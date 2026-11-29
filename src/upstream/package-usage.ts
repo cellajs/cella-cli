@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { git } from '../utils/git';
+import { dirname, join } from 'node:path';
+import { git, maxBuffer } from '../utils/git';
 import { isManagedFile, isPackageJson } from './managed-files';
 import { isUnderAnyFolder } from './protection';
 
@@ -43,7 +44,9 @@ function readSearchable(filePath: string): string {
 }
 
 const codeFilePattern = /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
-const proseFilePattern = /\.(?:md|mdx|markdown)$/i;
+const hashCommentFilePattern = /\.(?:ya?ml|sh|toml)$/;
+/** Markdown and translations, which only mention a package or script. */
+const proseFilePattern = /\.(?:md|mdx|markdown)$|(?:^|\/)locales\/.+\.json$/i;
 
 /**
  * Code with its block comments and full-line `//` comments dropped: a mention there is prose, not
@@ -53,11 +56,27 @@ function stripComments(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
-function fileSource(repoRoot: string, path: string): AppSource {
+/** A file's searchable text: code and YAML, shell or TOML without their full-line comments. */
+function stripFileComments(path: string, text: string): string {
+  if (codeFilePattern.test(path)) return stripComments(text);
+  return hashCommentFilePattern.test(path) ? text.replace(/^\s*#.*$/gm, '') : text;
+}
+
+/**
+ * A file the app changed or added. In a file upstream also has, only the lines upstream's copy lacks are the app's:
+ * upstream's own lines there do not use what it dropped.
+ */
+function fileSource(repoRoot: string, path: string, upstreamRef: string | null): AppSource {
   let text: string | undefined;
   const read = () => {
-    const content = readSearchable(join(repoRoot, path));
-    return codeFilePattern.test(path) ? stripComments(content) : content;
+    const code = stripFileComments(path, readSearchable(join(repoRoot, path)));
+    if (!upstreamRef) return code;
+    const upstream = execFileSync('git', ['show', `${upstreamRef}:${path}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer });
+    const upstreamLines = new Set(upstream.split('\n').map((line) => line.trim()));
+    return code
+      .split('\n')
+      .filter((line) => !upstreamLines.has(line.trim()))
+      .join('\n');
   };
   return { path, label: path, text: () => (text ??= read()) };
 }
@@ -119,9 +138,41 @@ function packagePatterns(repoRoot: string, location: string, name: string): RegE
   return patterns;
 }
 
-/** A package manager command that names the script as a whole word, e.g. `pnpm --filter backend geoip:download`. */
+/** Package manager options whose next word is their value: a package or a folder, never the script. */
+const valueOptions = ['--filter', '-F', '-C', '--dir', '--cwd', '--prefix'].map((option) => RegExp.escape(option)).join('|');
+
+/** One option of a package manager: a value option with its value, `-w` with an optional workspace, any flag, yarn's `workspace <name>`. */
+const managerOption = `(?:(?:${valueOptions})(?:=|[ \\t]+)\\S+|(?:-w|--workspace)(?:=\\S+|[ \\t]+[^\\s-]\\S*)?|(?!(?:${valueOptions})(?:[\\s=]|$))-\\S+|workspace[ \\t]+\\S+)`;
+
+/**
+ * A package manager command that runs the script: its name is the first word after the manager's options and an
+ * optional `run`, e.g. `pnpm --filter backend geoip:download`. A later word is an argument, as `infra` in
+ * `pnpm cella infra`.
+ */
 function scriptPattern(name: string): RegExp {
-  return new RegExp(`\\b(?:pnpm|npm|yarn|bun)\\s+(?:[^\\n;&|]*?\\s)?${RegExp.escape(name)}(?=$|[\\s'"\`);&|])`, 'm');
+  const options = `(?:[ \\t]+${managerOption})*`;
+  const run = `(?:[ \\t]+run(?:-script)?${options})?`;
+  return new RegExp(`\\b(?:pnpm|npm|yarn|bun)${options}${run}[ \\t]+${RegExp.escape(name)}(?=$|[\\s'"\`);&|])`, 'm');
+}
+
+const dependencyFields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+
+/**
+ * Whether the package nearest above `path`, other than the one at `location`, declares `name` itself. Its code then
+ * resolves that copy, never the entry upstream dropped at `location`.
+ */
+function hasOwnCopy(repoRoot: string, path: string, location: string, name: string): boolean {
+  for (let dir = dirname(path); dir !== '.' && dir !== location; dir = dirname(dir)) {
+    const manifest = join(repoRoot, dir, 'package.json');
+    if (!existsSync(manifest)) continue;
+    try {
+      const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+      return dependencyFields.some((field) => pkg[field]?.[name] !== undefined);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 /**
@@ -131,19 +182,24 @@ function scriptPattern(name: string): RegExp {
  */
 export async function loadAppUsage(repoRoot: string, upstreamRef: string, baseRef: string): Promise<AppUsage> {
   const diff = await git(['diff', '--name-only', '-z', '--diff-filter=d', upstreamRef], repoRoot);
+  const upstreamFiles = new Set((await git(['ls-tree', '-r', '--name-only', '-z', upstreamRef], repoRoot)).split('\0'));
   const sources: AppSource[] = [];
 
   for (const path of diff.split('\0').filter(Boolean)) {
     if (isPackageJson(path)) sources.push(...(await scriptSources(repoRoot, upstreamRef, baseRef, path)));
-    // Markdown only mentions a package or script; a mention is not use.
-    else if (!isManagedFile(path) && !proseFilePattern.test(path)) sources.push(fileSource(repoRoot, path));
+    // A mention is not use.
+    else if (!isManagedFile(path) && !proseFilePattern.test(path))
+      sources.push(fileSource(repoRoot, path, upstreamFiles.has(path) ? upstreamRef : null));
   }
 
   const findIn = (scoped: AppSource[], patterns: RegExp[]) => scoped.find((source) => patterns.some((pattern) => pattern.test(source.text())))?.label;
 
   return {
     findPackage: (location, name) =>
-      findIn(location ? sources.filter((source) => isUnderAnyFolder(source.path, [location])) : sources, packagePatterns(repoRoot, location, name)),
+      findIn(
+        sources.filter((source) => (!location || isUnderAnyFolder(source.path, [location])) && !hasOwnCopy(repoRoot, source.path, location, name)),
+        packagePatterns(repoRoot, location, name),
+      ),
     findScript: (name) => findIn(sources, [scriptPattern(name)]),
   };
 }
