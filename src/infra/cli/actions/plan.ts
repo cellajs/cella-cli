@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { replacedValues } from '../../lib/description';
 import { type KeyPair, organizationIdOfKey } from '../../lib/scaleway/operator-identity';
 import { projectAccessKey } from '../../lib/scaleway/s3-client';
 import { makeControlClient, readObjectEtag, stateBucket } from '../../lib/stack/control-store';
 import { checkpointKey } from '../../lib/stack/pending-operations';
-import { warningMark } from '../../lib/utils/cli-output';
+import { pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { infraDir } from '../../lib/utils/paths';
 import { confirm } from '../prompts/back';
@@ -63,6 +64,13 @@ export async function reviewPlan(context: InfraContext, key: KeyPair, opts: { en
     .then((s3) => readObjectEtag(s3, stateBucket(appConfig.slug), checkpointKey(stack)))
     .catch(() => undefined);
 
+  const replaced = replacedValues.length;
+  if (replaced > 0) {
+    const values = replaced === 1 ? '1 value' : `${replaced} values`;
+    console.info(
+      pc.dim(`description.app.yml replaces ${values} of description.yml: pnpm cella infra description --mode ${context.environment} lists them.`),
+    );
+  }
   const status = showPlan(env, stack);
   if (status !== 0) {
     console.error(`\n${warningMark} pulumi preview exited ${status}. Check provider auth (SCW_* env).`);

@@ -28,14 +28,18 @@ export async function main(words: string[]): Promise<number> {
 
 /**
  * The description of the app for one environment, indented for a reader: the canonical text `description-hash --json` prints on one line.
+ * The values `description.app.yml` replaced follow on stderr, which leaves stdout the description alone.
  * @returns 1 without `--mode` or APP_MODE
  */
 export async function printDescription(words: string[]): Promise<number> {
   if (!setMode(words, 'description --mode <staging|production>')) return 1;
-  const [{ appDescription }, { canonicalJson }] = await Promise.all([
+  const [{ appDescription }, { canonicalJson }, { replacedValues }, { replacementLines }] = await Promise.all([
     import('../lib/deploy/app-description'),
     import('../lib/deploy/applied-engine'),
+    import('../lib/description'),
+    import('../lib/description/merge'),
   ]);
   process.stdout.write(`${JSON.stringify(JSON.parse(canonicalJson(await appDescription())), null, 2)}\n`);
+  for (const line of replacementLines(replacedValues)) console.error(line);
   return 0;
 }

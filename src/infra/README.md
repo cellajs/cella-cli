@@ -8,14 +8,22 @@ What an operator does with it, how a release flows, the status checks and the vo
 
 - **The app's part** is its `cella/infra/` folder, a plain folder with no package of its own: the [description](#the-description), the Pulumi project, the stack files and the environment records. The app root is the working directory, or two folders up when that is `cella/infra`, where Pulumi runs the program. A root without `cella/infra/description.yml` is refused, and so is one that keeps its infra in `infra/`, with the alignment that moves it. Pulumi, the Scaleway provider and the S3 SDK are peers, which the app's `cella/package.json` pins with the engine: the app's `cella` folder is a workspace package, and Pulumi in `cella/infra` resolves them there.
 - **Commands**: `pnpm cella infra` opens the infra CLI. A first word that names a task, such as `main-job` or `description-hash`, runs that task. CI starts one with `pnpm cella infra <task>`; the engine image, the builder and the engine itself start one by the bin of the engine the `cella` package installs, `cella/node_modules/.bin/cella infra <task>`, from the app root. Two tasks are for a person to read. `pnpm cella infra compose` prints the Compose file a deploy renders. `pnpm cella infra description --mode <production|staging>` prints the app as the engine of that environment sees it, indented: the text the applied description's hash is taken of, which `description-hash --json` prints on one line.
-- **Exports**: `@cellajs/cli/infra/program` is the Pulumi program an app's `program.mjs` hands over to. `@cellajs/cli/infra/contract` holds what an app's own tests check its files against, the tasks a person runs among it. `@cellajs/cli/infra/description.schema.json` is the description's JSON Schema.
+- **Exports**: `@cellajs/cli/infra/program` is the Pulumi program an app's `program.mjs` hands over to. `@cellajs/cli/infra/contract` holds what an app's own tests check its files against, the tasks a person runs among it. `@cellajs/cli/infra/description.schema.json` is the description's JSON Schema, and `@cellajs/cli/infra/description-app.schema.json` the one of the app's own file.
 - **Build files**: the package ships the engine image's Dockerfile and the agent's and the frontend proxy's build folders under `dist/infra-assets`, the agent bundled. The builder stages them before it bakes.
 
 ## The description
 
 `cella/infra/description.yml` states what only a deployment knows: the services, the runtime secrets, the stores, the managed keys, the general settings and the env keys that select which service a container runs. The schema is strict. An unknown key, a wrong type or a broken rule stops the load, and the message names the key's path.
 
-The engine reads it in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The CLI's menus and several engine modules read the services and the secrets before the mode is known. The file stage serves them: it reads the file and imports nothing of the app. The app stage loads once the mode is set, imports `appConfig` and refuses a port or path the file states otherwise.
+An app keeps its own deployment lines in `cella/infra/description.app.yml`: a service or a secret of its own, its services in the template's lists, a value it sets otherwise. The template ships no such file. An upgrade keeps it as the app wrote it. Without one, the engine reads `description.yml` alone.
+
+The engine merges the app's file into `description.yml` before the file stage. Two maps merge key by key, the template's keys first. Two lists join: the template's members, then each of the app's it lacks. Any other value of the app's replaces the template's. A per-mode value is replaced whole: the app's file states every mode. The stages check the merged description, and the applied description's hash is taken of it.
+
+The load refuses a `null`, a prototype key or a list member that is no plain value in the app's file, and any other `description*.y*ml` in the folder. An entry of `services`, `runtimeSecrets`, `stores` or `managedKeys` that `description.yml` declares takes only the fields it changes in the app's file: a complete entry there is refused as a second declaration. A refusal of a line the app's file wrote names that file.
+
+`pnpm cella infra description` lists each replaced value with both values on stderr. A plan counts them on one line before it starts. The list stays out of the hash.
+
+The engine reads the description in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The CLI's menus and several engine modules read the services and the secrets before the mode is known. The file stage serves them: it reads the file and imports nothing of the app. The app stage loads once the mode is set, imports `appConfig` and refuses a port or path the file states otherwise.
 
 A **reference** names an export of an app file as `'<path from the app root>#<export>'`, the path under `shared/` or `cella/infra/`: the engine image holds those two folders alone. A derived secret's `with` names the function that turns its source's value into its own, and the proxy service's `headers` names its CSP, embed CSP and Permissions-Policy. The app stage refuses a missing file or export and a value of the wrong kind.
 
@@ -25,7 +33,7 @@ A generated secret states its `secretName`, the container that keeps its value: 
 
 ### In an editor
 
-An editor validates the file against the JSON Schema with a first line such as `# yaml-language-server: $schema=../node_modules/@cellajs/cli/dist/infra-description.schema.json`. The schema holds the structure, the key patterns and the enums.
+An editor validates the file against the JSON Schema with a first line such as `# yaml-language-server: $schema=../node_modules/@cellajs/cli/dist/infra-description.schema.json`. The schema holds the structure, the key patterns and the enums. The app's file takes `infra-description-app.schema.json` in that line: the same schema with no field required.
 
 The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required` and `derivedFrom` go together, a generated secret's `secretName`, the services and secrets an entry names, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
 

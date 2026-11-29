@@ -32,8 +32,8 @@ const subpathExports: Record<string, string[]> = {
   ],
 };
 
-/** The subpaths that name one file: the JSON Schema of `cella/infra/description.yml`, which an app's editor validates the file with. */
-const fileExports = ['./infra/description.schema.json'];
+/** The subpaths that name one file: the JSON Schemas an app's editor validates `cella/infra/description.yml` and `description.app.yml` with. */
+const fileExports = ['./infra/description.schema.json', './infra/description-app.schema.json'];
 
 /**
  * Packs this package and installs the tarball into a throwaway app, so every check runs the files and the dependency

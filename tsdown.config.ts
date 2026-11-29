@@ -5,6 +5,18 @@ import { z } from 'zod';
 // The build script loads this file through tsx: the schema's modules import each other without file extensions
 import { descriptionSchema } from './src/infra/lib/description/schema';
 
+const writeSchema = (file: string, schema: unknown) =>
+  writeFileSync(resolve(import.meta.dirname, 'dist', file), `${JSON.stringify(schema, null, 2)}\n`);
+
+/** The schema of the app's `description.app.yml`: an entry there states only the fields it changes. A property named `required` stays. */
+const withoutRequired = (node: unknown): unknown => {
+  if (Array.isArray(node)) return node.map(withoutRequired);
+  if (typeof node !== 'object' || node === null) return node;
+  return Object.fromEntries(
+    Object.entries(node).flatMap(([key, value]) => (key === 'required' && Array.isArray(value) ? [] : [[key, withoutRequired(value)]])),
+  );
+};
+
 export default defineConfig([
   {
     entry: {
@@ -33,12 +45,12 @@ export default defineConfig([
       { from: ['src/infra/agent/Dockerfile', 'src/infra/agent/docker.asc'], to: 'dist/infra-assets/agent' },
       { from: ['src/infra/caddy/Dockerfile', 'src/infra/caddy/Caddyfile'], to: 'dist/infra-assets/caddy' },
     ],
-    // The JSON Schema of infra/description.yml, which an app's editor validates the file with (the export ./infra/description.schema.json)
-    onSuccess: () =>
-      writeFileSync(
-        resolve(import.meta.dirname, 'dist/infra-description.schema.json'),
-        `${JSON.stringify(z.toJSONSchema(descriptionSchema), null, 2)}\n`,
-      ),
+    // The JSON Schemas an app's editor validates cella/infra/description.yml and description.app.yml with (the exports ./infra/*.schema.json)
+    onSuccess: () => {
+      const schema = z.toJSONSchema(descriptionSchema);
+      writeSchema('infra-description.schema.json', schema);
+      writeSchema('infra-description-app.schema.json', withoutRequired(schema));
+    },
   },
   {
     // The agent every machine runs: one CommonJS file its image copies, with no dependency to install
