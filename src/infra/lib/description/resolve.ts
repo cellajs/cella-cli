@@ -12,6 +12,7 @@ import { type RuntimeSecretConfig, uploadsKeySecrets } from '../runtime-secrets-
 import { principalSuffixes } from '../scaleway/principals';
 import type { StoreProvisioner } from '../stores';
 import { errorMessage } from '../utils/errors';
+import { descriptionFiles, keyPath, prototypeKeys } from './merge';
 import {
   type DescribedEngineConfig,
   type DescriptionFile,
@@ -49,16 +50,13 @@ export interface AppRegistries {
   derivationProbes: Readonly<Record<string, string>>;
 }
 
-const fileName = 'cella/infra/description.yml';
+const fileName = descriptionFiles.template;
 
 /** The `dockerfile` that names the engine's frontend proxy. */
 const proxyDockerfile = 'engine:proxy';
 
 /** The input each derived secret's function is called with once the mode loads, at least as long as a generated value. */
 const derivationProbe = 'derivation-probe:the-engine-calls-each-derivation-with-this';
-
-/** Keys a JavaScript object reads from its prototype: a parsed file holding one would lose or bend that entry. */
-const prototypeKeys = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** The slugs no service takes, each with the engine name it would collide with. */
 const reservedSlugs: readonly [slug: string | RegExp, collision: string][] = [
@@ -90,10 +88,6 @@ const strictKebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 function refuse(path: string, message: string): never {
   throw new Error(`${fileName}: ${path}: ${message}`);
 }
-
-/** A key path as a message shows it: a key holding anything beyond a name's characters is quoted, a control character escaped. */
-const keyPath = (keys: readonly PropertyKey[]): string =>
-  keys.map((key) => (typeof key === 'number' || /^[\w$-]+$/.test(String(key)) ? String(key) : JSON.stringify(String(key)))).join('.');
 
 /** Parses with a schema, or throws one line per issue that names the key path. */
 function parse<T extends z.ZodType>(schema: T, input: unknown, source: string): z.output<T> {

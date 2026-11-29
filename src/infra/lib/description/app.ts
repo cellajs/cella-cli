@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { appServices, importAppExport, proxyHeadersReference, runtimeSecretsConfig } from './index';
+import { appServices, appWrittenPaths, importAppExport, proxyHeadersReference, runtimeSecretsConfig } from './index';
+import { attributed } from './merge';
 import { resolveApp } from './resolve';
 
 /**
@@ -11,4 +12,6 @@ export const { engineConfig, proxyHeaders, derivationProbes } = await resolveApp
   await importAppExport(join('shared', 'index.ts'), 'appConfig'),
   process.env.APP_MODE,
   importAppExport,
-);
+).catch((error: unknown) => {
+  throw attributed(error, appWrittenPaths);
+});

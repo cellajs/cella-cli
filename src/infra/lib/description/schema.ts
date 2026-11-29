@@ -29,7 +29,8 @@ const envValue = z
 /** A service's environment: each key becomes a variable of its container. */
 const envMap = z.record(variable, envValue);
 
-const serviceSchema = z.strictObject({
+/** An entry of `services`: one container the engine deploys, keyed by its slug. */
+export const serviceSchema = z.strictObject({
   s3Access: z.boolean().optional(),
   port: z.int().min(1),
   startPeriod: z.string(),
@@ -58,7 +59,8 @@ const serviceSchema = z.strictObject({
   headers: referenceSchema.optional(),
 });
 
-const runtimeSecretSchema = z.strictObject({
+/** An entry of `runtimeSecrets`, keyed by its variable. */
+export const runtimeSecretSchema = z.strictObject({
   description: z.string().min(1),
   services: z.array(kebab).min(1),
   /**
@@ -73,12 +75,14 @@ const runtimeSecretSchema = z.strictObject({
   derivedFrom: z.strictObject({ secret: variable, with: referenceSchema }).optional(),
 });
 
-const storeSchema = z.strictObject({
+/** An entry of `stores`: a database and the services that read each of its secrets. */
+export const storeSchema = z.strictObject({
   kind: z.enum(['postgres-managed']),
   secretConsumers: z.strictObject({ runtime: z.array(kebab), admin: z.array(kebab), cdc: z.array(kebab), ca: z.array(kebab) }),
 });
 
-const managedKeySchema = z.strictObject({
+/** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */
+export const managedKeySchema = z.strictObject({
   suffix: z.string(),
   label: z.string(),
   appDescription: z.string(),

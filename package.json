@@ -56,6 +56,7 @@
       "import": "./dist/infra-contract.js"
     },
     "./infra/description.schema.json": "./dist/infra-description.schema.json",
+    "./infra/description-app.schema.json": "./dist/infra-description-app.schema.json",
     "./package.json": "./package.json"
   },
   "files": [
