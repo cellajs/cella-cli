@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/cellajs/cella-cli/compare/cli-0.12.1...cli-0.12.2) (2026-11-29)
+
+
+### 🐞 Bug fixes
+
+* **upgrade:** an entry upstream dropped stays only for the app's own use, not a mention ([#132](https://github.com/cellajs/cella-cli/issues/132)) ([bd32156](https://github.com/cellajs/cella-cli/commit/bd32156dd61e9d772d95062eec44f46d85ec91dc))
+
 ## [0.12.1](https://github.com/cellajs/cella-cli/compare/cli-0.12.0...cli-0.12.1) (2026-11-28)
 
 
