@@ -139,7 +139,7 @@ Each section merges three-way against the package.json of your last upgrade:
 - An entry your app never touched follows upstream: it is added, updated or removed.
 - An entry your app added or changed stays; only a strictly higher upstream version still bumps it, never in `scripts`.
 - An entry your app removed is not re-added.
-- A dependency or script upstream dropped stays while your own code still uses it, with a warning.
+- A dependency or script upstream dropped stays while your own code still uses it, with a warning. Your own code is the lines upstream's copy lacks, outside comments, translations and Markdown, and a package that declares its own copy uses that one.
 - `exports` are add-only and merge only when both sides are subpath maps.
 - A workspace upstream added arrives with its package.json as upstream has it.
 
