@@ -32,22 +32,26 @@ const appConfigSchema = z.object({
 });
 
 /**
- * What a testbed's database holds: the app's own seed (`pnpm seed`), or the curated `showcase.json` its marketing
+ * What a testbed's database holds: the app's own seed (`pnpm seed`), or the curated `showcase.app.json` its marketing
  * screenshots show (`pnpm seed showcase`). A start that asks for the other one seeds a new database, and every showcase
  * start does.
  */
 type TestbedData = 'seed' | 'showcase';
 
 /** The app's showcase, relative to its root. */
-const showcaseFile = 'backend/scripts/seeds/showcase.json';
-const showcasePath = (repoRoot: string) => join(repoRoot, showcaseFile);
+const showcaseFile = 'backend/scripts/seeds/showcase.app.json';
+/** Its name before the template gave app files an `.app.` name, read until 1.0. */
+const showcaseFileBefore = 'backend/scripts/seeds/showcase.json';
+const showcasePath = (repoRoot: string) => [showcaseFile, showcaseFileBefore].map((file) => join(repoRoot, file)).find((path) => existsSync(path));
 
 /** Whether the app keeps a showcase for its screenshots. */
-export const hasShowcase = (repoRoot: string) => existsSync(showcasePath(repoRoot));
+export const hasShowcase = (repoRoot: string) => showcasePath(repoRoot) !== undefined;
 
 /** The user the showcase seed creates as its admin, and the one a command signs in as. */
 function showcaseAdmin(repoRoot: string): string {
-  const { admin } = JSON.parse(readFileSync(showcasePath(repoRoot), 'utf8'));
+  const path = showcasePath(repoRoot);
+  if (!path) throw new Error(`this app keeps no ${showcaseFile}`);
+  const { admin } = JSON.parse(readFileSync(path, 'utf8'));
   if (typeof admin?.email !== 'string') throw new Error(`${showcaseFile} names no admin email`);
   return admin.email;
 }

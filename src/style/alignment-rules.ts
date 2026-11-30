@@ -1,4 +1,5 @@
 import { alignmentId, alignmentsDir, bodyLines, caughtBy, isCodemodFile, splitList } from '../upstream/alignments';
+import { isAppFile } from '../utils/repo-files';
 import type { BranchChanges } from './branch';
 import { type Finding, isUnder, type Rule } from './rule';
 
@@ -92,9 +93,9 @@ function meetsAlignment({ added, messages }: BranchChanges): boolean {
 }
 
 /**
- * A changed app-owned path template code reads from (a pinned file, `logo-art.tsx`, `backend/drizzle`) on a branch that
- * adds no alignment. Such a change never reaches an app's copy, so the app's template code breaks until someone tells
- * it what to add.
+ * A changed app-owned path template code reads from (an `.app.` file, a pinned one, `logo-art.tsx`, `backend/drizzle`)
+ * on a branch that adds no alignment. Such a change never reaches an app's copy: the app's template code breaks until
+ * someone tells it what to add.
  */
 export const owedAlignmentRule: Rule = {
   id: 'owed-alignment',
@@ -102,7 +103,7 @@ export const owedAlignmentRule: Rule = {
   // A Markdown file inside an owned folder is read by people, never by template code
   reads: (file) => !file.endsWith('.md'),
   check: (file, _source, { branch, owned }) =>
-    branch && owned.some((entry) => isUnder(file, entry)) && !meetsAlignment(branch)
+    branch && (isAppFile(file) || owned.some((entry) => isUnder(file, entry))) && !meetsAlignment(branch)
       ? [
           {
             file,

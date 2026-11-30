@@ -122,6 +122,7 @@ export function parseOverrideLists(source: string): OverrideLists | null {
  * - added: new upstream entries the app lacks (an exact entry or a parent folder covers it; an ignored folder covers a pin).
  * - removed: entries upstream dropped that the app list still carries verbatim.
  * - renamed: entries the app carries that upstream dropped for a same-named new entry.
+ * - narrowed: folders the app carries that upstream dropped for new entries beneath them.
  *
  * `packageJsonKeys` compare by name, and not at all when a side could not be read. Entries
  * upstream had all along are never reported, whether or not the app has them.
@@ -146,8 +147,14 @@ export function diffOverrideLists(
     };
 
     const renamed: NonNullable<OverrideListChanges['renamed']> = [];
+    const narrowed: NonNullable<OverrideListChanges['narrowed']> = [];
     const removed = dropped.filter((entry) => {
       if (!appEntries.includes(entry)) return false;
+      const beneath = newEntries.filter((added) => isUnderAnyFolder(added, [entry]));
+      if (beneath.length > 0) {
+        narrowed.push({ from: entry, to: beneath });
+        return false;
+      }
       const to = takeSameNamed(entry, newEntries);
       if (to === undefined) return true;
       const cover = coveredBy(to);
@@ -168,6 +175,7 @@ export function diffOverrideLists(
       removed,
       ...(moved.length > 0 ? { moved } : {}),
       ...(renamed.length > 0 ? { renamed } : {}),
+      ...(narrowed.length > 0 ? { narrowed } : {}),
     };
   };
   const diffKeys = (): OverrideListChanges => {
@@ -211,15 +219,15 @@ export async function compareUpstreamOverrides(
   };
   const changes = diffOverrideLists(base, incoming, app);
   const count = Object.values(changes).reduce(
-    (n, list) => n + list.added.length + list.removed.length + (list.moved?.length ?? 0) + (list.renamed?.length ?? 0),
+    (n, list) => n + list.added.length + list.removed.length + (list.moved?.length ?? 0) + (list.renamed?.length ?? 0) + (list.narrowed?.length ?? 0),
     0,
   );
   return count > 0 ? { type: 'changes', ...changes } : undefined;
 }
 
 /**
- * Whether the report holds entries the app must follow by hand. `moved` entries never block a merge, nor a rename
- * whose new path an app entry already protects; any other rename does, since the old entry would protect nothing after it.
+ * Whether the report holds entries the app must follow by hand. `moved` and `narrowed` entries never block a merge, nor
+ * a rename whose new path an app entry already protects; any other rename does, since the old entry would protect nothing after it.
  */
 export function hasBlockingOverrideChanges(report: UpstreamOverridesReport): boolean {
   if (report.type !== 'changes') return false;

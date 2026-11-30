@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestEnv, deleteFileAndCommit, fetchUpstream, makeCommit, type TestEnv } from '../../tests/helpers/test-env';
 import type { CellaCliConfig } from '../config/types';
 import { configFile, isManagedFile } from './managed-files';
-import { isIgnored, isPinned, isUnderAnyFolder, validateOverrides } from './protection';
+import { isHeldPin, isIgnored, isPinned, isUnderAnyFolder, validateOverrides } from './protection';
 
 /** Helper to build a minimal config with the given pinned and ignored entries */
 function buildConfig({ pinned = [], ignored = [] }: { pinned?: string[]; ignored?: string[] }): CellaCliConfig {
@@ -52,6 +52,13 @@ describe('overrides', () => {
       expect(isIgnored('any/file.ts', config)).toBe(false);
     });
 
+    it('ignores generated output without an entry', () => {
+      const config = buildConfig({});
+      expect(isIgnored('sdk/gen/types.gen.ts', config)).toBe(true);
+      expect(isIgnored('frontend/src/routes/routeTree.gen.ts', config)).toBe(true);
+      expect(isIgnored('frontend/src/routes/index.tsx', config)).toBe(false);
+    });
+
     it('handles exact path in ignored folders', () => {
       const config = buildConfig({ ignored: ['cella/cella.config.ts'] });
       expect(isIgnored('cella/cella.config.ts', config)).toBe(true);
@@ -72,6 +79,20 @@ describe('overrides', () => {
       expect(isPinned('frontend/src/modules/home/home-page.tsx', config)).toBe(true);
       expect(isPinned('frontend/src/modules/home/onboarding/onboarding-config.ts', config)).toBe(true);
       expect(isPinned('frontend/src/modules/marketing/logo.tsx', config)).toBe(false);
+    });
+
+    it("pins a file by its .app. name, as a pin that holds only the app's edits", () => {
+      const config = buildConfig({ pinned: ['backend/src/modules.ts', 'backend/src/listed.app.ts'] });
+      for (const path of ['backend/src/env.app.ts', 'frontend/src/styling/gradients.app.css', 'cella/infra/description.app.yml']) {
+        expect(isPinned(path, config), path).toBe(true);
+        expect(isHeldPin(path, config), path).toBe(false);
+      }
+      // A template file whose name only starts with the word stays the template's
+      expect(isPinned('frontend/src/modules/navigation/app-nav.tsx', config)).toBe(false);
+      expect(isPinned('backend/src/middlewares/app.ts', config)).toBe(false);
+      expect(isHeldPin('backend/src/modules.ts', config)).toBe(true);
+      expect(isHeldPin('backend/src/listed.app.ts', config)).toBe(true);
+      expect(isHeldPin('package.json', config)).toBe(true);
     });
 
     it('auto-pins managed files', () => {
@@ -154,9 +175,13 @@ describe('overrides', () => {
       expect(await validateOverrides(config, env.repoRoot, 'cella-upstream/unfetched')).toContainEqual('pin not found: json/ledger.json');
     });
 
-    it('never warns about a missing generated path: it appears with its build step', async () => {
-      const config = buildConfig({ ignored: ['shared/locales/resources.gen.d.ts', 'frontend/gen'] });
-      expect(await validateOverrides(config, env.repoRoot, 'cella-upstream/main')).toEqual([]);
+    it('warns about an entry a name already covers: generated output and an .app. file', async () => {
+      const config = buildConfig({ pinned: ['src/env.app.ts'], ignored: ['shared/locales/resources.gen.d.ts', 'frontend/gen'] });
+      expect(await validateOverrides(config, env.repoRoot, 'cella-upstream/main')).toEqual([
+        'pin is not needed, the .app. name pins the file: src/env.app.ts',
+        'ignored entry is not needed, generated output never merges: shared/locales/resources.gen.d.ts',
+        'ignored entry is not needed, generated output never merges: frontend/gen',
+      ]);
     });
 
     it('warns about pins that do nothing: ignored, gone from upstream, or identical to upstream', async () => {

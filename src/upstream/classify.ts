@@ -8,11 +8,12 @@ import {
   getFileChanges,
   getFileHashesAtRef,
   listMovedFrom,
+  listMovesInHistory,
 } from '../utils/git';
 import { isGeneratedFile } from '../utils/repo-files';
 import { isManagedFile } from './managed-files';
 import type { AnalysisSummary, AnalyzedFile, MergeResult, UpstreamContext } from './model';
-import { isIgnored, isPinned } from './protection';
+import { isHeldPin, isIgnored, isPinned } from './protection';
 
 /** The protection rules the classifier applies (direction-specific). */
 interface Protection {
@@ -20,6 +21,13 @@ interface Protection {
   isIgnored: (path: string) => boolean;
   /** True if the file is pinned (the app's copy wins). */
   isPinned: (path: string) => boolean;
+  /** True if a pin holds a copy the app never edited too; unset, every pin does. A pin by name alone lets it follow upstream. */
+  isHeldPin?: (path: string) => boolean;
+}
+
+/** Whether a path keeps a copy the app never edited: ignored territory and every pin but one by name alone. */
+function holdsUnedited(path: string, protection: Protection): boolean {
+  return protection.isIgnored(path) || (protection.isPinned(path) && (protection.isHeldPin?.(path) ?? true));
 }
 
 /** Whether an ignored path can carry `upstreamOnly`: not managed and not generated output. */
@@ -37,6 +45,8 @@ interface RenameRepairContext {
   localPaths: ReadonlySet<string>;
   /** True for a path whose local copy the merge carries whole (ignored or pinned). */
   isProtected: (path: string) => boolean;
+  /** Each path incoming's own commits moved a file to, with the path it had at the merge-base. */
+  historyMoves?: ReadonlyMap<string, string>;
 }
 
 const basenameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
@@ -72,6 +82,8 @@ const joinDir = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
  * crossed pairs swap in one pass, and any collision keeps git's pairing whole. A local path
  * incoming deleted is then paired with the same-named path added where its directory went, when
  * either path is protected: unpaired, a move into protected territory drops the file at both paths.
+ * A protected file incoming moved in one commit and edited in others is paired from `historyMoves`:
+ * unpaired, the app's copy stays at the old path and incoming's arrives at the new one.
  */
 export function repairIncomingRenames(changes: Map<string, FileChange>, context: RenameRepairContext): void {
   const dirMoves = directoryMoves(changes);
@@ -117,6 +129,16 @@ export function repairIncomingRenames(changes: Map<string, FileChange>, context:
     }
   }
 
+  for (const [target, oldPath] of context.historyMoves ?? []) {
+    const [arrival, removal] = [changes.get(target), changes.get(oldPath)];
+    if (arrival?.status !== 'A' || removal?.status !== 'D' || context.basePaths.has(target) || renameSources.has(oldPath)) continue;
+    if (!context.isProtected(oldPath) && !context.isProtected(target)) continue;
+
+    changes.set(target, { status: 'R', oldPath, baseHash: removal.baseHash, targetHash: arrival.targetHash });
+    changes.delete(oldPath);
+    renameSources.add(oldPath);
+  }
+
   for (const oldPath of context.localPaths) {
     if (context.incomingPaths.has(oldPath) || !context.basePaths.has(oldPath) || renameSources.has(oldPath)) continue;
     const mappedDir = dirMoves.get(dirnameOf(oldPath));
@@ -138,19 +160,25 @@ export interface Trees {
   upstream: Map<string, string>;
   appChanges: Map<string, FileChange>;
   upstreamChanges: Map<string, FileChange>;
+  /** Each path upstream's own commits moved a file to since the merge-base, with its path there; read for an upgrade alone. */
+  upstreamHistoryMoves?: ReadonlyMap<string, string>;
 }
 
-/** Read the trees {@link classifyFiles} compares, with git plumbing on refs only, never the working tree. */
-async function readTrees(repoRoot: string, appRef: string, upstreamRef: string, baseRef: string): Promise<Trees> {
+/**
+ * Read the trees {@link classifyFiles} compares, with git plumbing on refs only, never the working tree.
+ * `followHistory` also reads upstream's moves commit by commit, for a base that is upstream's own commit.
+ */
+async function readTrees(repoRoot: string, appRef: string, upstreamRef: string, baseRef: string, followHistory = false): Promise<Trees> {
   // Changes between base and each tip; rename detection runs at -M90%.
-  const [base, app, upstream, appChanges, upstreamChanges] = await Promise.all([
+  const [base, app, upstream, appChanges, upstreamChanges, upstreamHistoryMoves] = await Promise.all([
     getFileHashesAtRef(repoRoot, baseRef),
     getFileHashesAtRef(repoRoot, appRef),
     getFileHashesAtRef(repoRoot, upstreamRef),
     getFileChanges(repoRoot, baseRef, appRef),
     getFileChanges(repoRoot, baseRef, upstreamRef),
+    followHistory ? listMovesInHistory(repoRoot, baseRef, upstreamRef) : undefined,
   ]);
-  return { base, app, upstream, appChanges, upstreamChanges };
+  return { base, app, upstream, appChanges, upstreamChanges, upstreamHistoryMoves };
 }
 
 /** One path's classification, before the fields every file carries. */
@@ -166,8 +194,11 @@ function classifyMove(path: string, oldPath: string, trees: Trees, protection: P
   const differsAtPath = app.get(path) !== upstream.get(path);
   const ownAtPath = app.has(path) && differsAtPath;
   const isProtected = (entry: string) => protection.isIgnored(entry) || protection.isPinned(entry);
-  // A template copy the app never edited follows upstream's move: the app has nothing of its own to keep.
-  const untouchedArrival = !isProtected(oldPath) && app.has(oldPath) && app.get(oldPath) === base.get(oldPath) && !ownAtPath;
+  // A template copy the app never edited follows upstream's move: the app has nothing of its own to keep. So does
+  // one a listed pin held, moved to a path its name alone pins: there the pin holds only the app's edits.
+  const editsOnly = protection.isPinned(path) && !holdsUnedited(path, protection);
+  const untouched = app.has(oldPath) && app.get(oldPath) === base.get(oldPath) && !ownAtPath;
+  const untouchedArrival = untouched && (editsOnly || !holdsUnedited(oldPath, protection));
   if ((isProtected(path) || isProtected(oldPath)) && !untouchedArrival) {
     // The app's copy moves along; with no copy at the old path, the app's version of the new path stays.
     // A copy at both paths leaves git's conflict, so the move never overwrites the app's own file.
@@ -211,14 +242,16 @@ function classifyPath(path: string, trees: Trees, protection: Protection, appMov
   }
   if (appHash === baseHash) {
     // Changed upstream alone: upstream's version arrives, its deletion included. A pinned copy stays
-    // (a masking pin), except at a path new in upstream: pinned before its first arrival, as an
-    // alignment can ask, upstream's copy arrives as the app's first one. A managed file follows
-    // upstream's deletion: the package merge reads only the files upstream still has. A path under
-    // a pinned file the app keeps, where upstream made that file a folder, never arrives.
+    // (a masking pin), except under a pin by name alone, which holds only the app's edits, and at a
+    // path new in upstream: pinned before its first arrival, as an alignment can ask, upstream's
+    // copy arrives as the app's first one. A managed file follows upstream's deletion: the package
+    // merge reads only the files upstream still has. A path under a pinned file the app keeps,
+    // where upstream made that file a folder, never arrives.
     const underKeptFile = withFolders(path)
       .slice(1)
       .some((folder) => trees.app.has(folder) && protection.isPinned(folder));
-    const kept = underKeptFile || (pinned && baseHash !== undefined && (upstreamHash !== undefined || !isManagedFile(path)));
+    const held = pinned && holdsUnedited(path, protection);
+    const kept = underKeptFile || (held && baseHash !== undefined && (upstreamHash !== undefined || !isManagedFile(path)));
     if (kept) return { status: 'behind', resolution: 'keep' };
     return { status: 'behind', resolution: upstreamHash === undefined ? 'remove' : 'take' };
   }
@@ -269,6 +302,7 @@ export function classifyFiles(trees: Trees, protection: Protection): AnalyzedFil
     incomingPaths: new Set(trees.upstream.keys()),
     localPaths: new Set(trees.app.keys()),
     isProtected: (path) => protection.isIgnored(path) || protection.isPinned(path),
+    historyMoves: trees.upstreamHistoryMoves,
   });
 
   const movedFrom = new Map<string, string>();
@@ -411,9 +445,20 @@ async function countUpstreamLines(
 /**
  * Classify every file changed between the app and upstream refs from a shared merge-base, in a repo
  * that reaches all three, size the upstream changes the upgrade leaves out, and name the case collisions.
+ * `followHistory` pairs the moves of upstream's own commits (see {@link readTrees}).
  */
-async function classifyRefs(repoRoot: string, appRef: string, upstreamRef: string, baseRef: string, protection: Protection): Promise<ClassifiedRun> {
-  const [trees, appMoved] = await Promise.all([readTrees(repoRoot, appRef, upstreamRef, baseRef), listMovedFrom(repoRoot, baseRef, appRef)]);
+async function classifyRefs(
+  repoRoot: string,
+  appRef: string,
+  upstreamRef: string,
+  baseRef: string,
+  protection: Protection,
+  followHistory = false,
+): Promise<ClassifiedRun> {
+  const [trees, appMoved] = await Promise.all([
+    readTrees(repoRoot, appRef, upstreamRef, baseRef, followHistory),
+    listMovedFrom(repoRoot, baseRef, appRef),
+  ]);
   const files = classifyFiles(trees, protection);
   await countUpstreamLines(repoRoot, files, { appRef, upstreamRef, baseRef });
   return { files, collisions: caseCollisions(trees, files, appMoved) };
@@ -426,8 +471,9 @@ export async function analyzeRefs(
   upstreamRef: string,
   baseRef: string,
   protection: Protection,
+  followHistory = false,
 ): Promise<AnalyzedFile[]> {
-  return refuseCaseCollisions(await classifyRefs(repoRoot, appRef, upstreamRef, baseRef, protection));
+  return refuseCaseCollisions(await classifyRefs(repoRoot, appRef, upstreamRef, baseRef, protection, followHistory));
 }
 
 /**
@@ -475,13 +521,14 @@ function upgradeProtection(config: RuntimeConfig): Protection {
   return {
     isIgnored: (path) => isIgnored(path, config),
     isPinned: (path) => (config.unpinned ? isManagedFile(path) : isPinned(path, config)),
+    isHeldPin: (path) => (config.unpinned ? isManagedFile(path) : isHeldPin(path, config)),
   };
 }
 
 /** Classify every file the upgrade compares: the app at HEAD against upstream at the run's ref, from the merge's base. */
 export function classifyUpgradeRun(config: RuntimeConfig, upstream: UpstreamContext): Promise<ClassifiedRun> {
   spinnerText('analyzing files...');
-  return classifyRefs(config.repoRoot, 'HEAD', upstream.ref, upstream.mergeRef, upgradeProtection(config));
+  return classifyRefs(config.repoRoot, 'HEAD', upstream.ref, upstream.mergeRef, upgradeProtection(config), true);
 }
 
 /** {@link classifyUpgradeRun} for the upgrade, which refuses a case collision. */

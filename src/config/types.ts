@@ -40,7 +40,11 @@ export interface ForkConfig {
   pullBranch: string;
 }
 
-/** The app's cella/cella.config.ts. Paths in `ignored` and `pinned` are exact files or folders, never globs. */
+/**
+ * The app's cella/cella.config.ts. Paths in `ignored` and `pinned` are exact files or folders, never globs. Three kinds
+ * of path need no entry: generated output (a `gen` folder or a `.gen.` name) and the folder of a module with
+ * `owner: 'app'` are ignored, and a file with an `.app.` name (`env.app.ts`) is pinned.
+ */
 export interface CellaCliConfig {
   /** Upstream repository URL, e.g. 'git@github.com:cellajs/cella.git'. */
   upstreamUrl: string;
@@ -63,7 +67,10 @@ export interface CellaCliConfig {
   /** Paths the app owns whole: upstream never adds, changes or deletes anything under them. */
   ignored?: string[];
 
-  /** Paths where the app's copy wins whole-file: upstream's changes drop, and analyze lists them to adopt by hand. */
+  /**
+   * Paths where the app's copy wins whole-file: upstream's changes drop, and analyze lists them to adopt by hand. For
+   * a template file the app overrides; a file the template leaves to the app carries an `.app.` name and needs no entry.
+   */
   pinned?: string[];
 
   /** Downstream forks the template pulls contributions from (`cella adopt`). */

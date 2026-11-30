@@ -4,7 +4,7 @@ import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { checkMark, hyperlink, type NextStep, plural, writeStdout } from '../utils/display';
 import { ensureRemote, fetchRemote, git, gitHubRepo, revParse } from '../utils/git';
-import { isGeneratedFile } from '../utils/repo-files';
+import { isAppFile, isGeneratedFile } from '../utils/repo-files';
 import { printable } from '../utils/terminal-text';
 import { runAlignment } from './align-run';
 import {
@@ -160,7 +160,7 @@ async function readAppView(config: RuntimeConfig, ref: string): Promise<AppView>
   const out = await git(['diff', '--name-only', '--no-renames', '-z', ref, '--'], config.repoRoot);
   return {
     githubUrl: gitHubRepo(config.upstreamUrl)?.url,
-    owns: (path) => counts(path) && isUnderAnyFolder(path, [...pinned, ...ignored]),
+    owns: (path) => counts(path) && (isAppFile(path) || isUnderAnyFolder(path, [...pinned, ...ignored])),
     changed: new Set(out.split('\0').filter((path) => path && counts(path))),
   };
 }
