@@ -78,6 +78,17 @@ describe('diff helpers', () => {
       expect(patch).toContain('+++ b/x.ts');
     });
 
+    // raak's upgrades printed `parsePatchContent: hunk line count mismatch` for hunks ending in a blank line
+    it('keeps a last context line that is blank, so the renderer parses the hunk as git counts it', async () => {
+      fs.writeFileSync(path.join(repoRoot, 'x.ts'), 'const side = "upstream content";\n\n');
+      exec('git commit -qam "blank line"', repoRoot);
+      fs.writeFileSync(path.join(repoRoot, 'x.ts'), 'const side = "app content";\n\n');
+      const patch = await gitDiffFile(repoRoot, 'HEAD', 'x.ts');
+
+      const { parsePatchFiles } = await import('@pierre/diffs');
+      expect(() => parsePatchFiles(patch, { throwOnError: true })).not.toThrow();
+    });
+
     it('returns empty output for an unchanged file', async () => {
       expect(await gitDiffFile(repoRoot, 'HEAD', 'x.ts')).toBe('');
     });

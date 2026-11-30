@@ -21,6 +21,9 @@ export const alignmentsDir = 'cella/alignments';
  */
 export const pendingFile = 'cella/cella.alignments.json';
 
+/** The app's drizzle migrations: a migration and its snapshot record schema history, which no alignment edits. */
+const migrationsDir = 'backend/drizzle/';
+
 /** What handling an alignment took, as `align mark --outcome` names it; `owed` is an operator step still to run. */
 export const outcomes = ['nothing', 'config', 'generate', 'code', 'owed'] as const;
 
@@ -189,8 +192,8 @@ export async function readAlignmentSource(cwd: string, ref: string, id: string):
 }
 
 /**
- * Lines in the working tree where any of `terms` occurs, limited to the files `inFiles` accepts,
- * sorted by file and line. Terms match as fixed strings. A term that starts and ends with a letter
+ * Lines in the working tree where any of `terms` occurs, limited to the files `inFiles` accepts outside
+ * the app's migrations, sorted by file and line. Terms match as fixed strings. A term that starts and ends with a letter
  * or digit matches as a whole word. Any other term, such as `.results` or the prefix `onboarding_`,
  * matches anywhere, because git's `-w` would also demand a non-word character beside that edge.
  * An empty list yields no hits.
@@ -220,7 +223,7 @@ export async function grepAlignmentTerms(
     .join('\n')
     .split('\n')
     .map((match) => match.split('\0'))) {
-    if (file && line && inFiles(file)) hits.set(`${file}\0${line}`, { file, line: Number(line) });
+    if (file && line && !file.startsWith(migrationsDir) && inFiles(file)) hits.set(`${file}\0${line}`, { file, line: Number(line) });
   }
   return [...hits.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }

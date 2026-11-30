@@ -6,8 +6,10 @@ import { isFrontendStylesheet } from './tailwind-class-rules';
 const childSpacing = /^(?:-?space-[xy]-.+|divide-[xy](?:-.+)?)$/;
 const enterExit = /^animate-(?:in|out)$/;
 const easingStylesheet = 'frontend/src/styling/tailwind.css';
+/** The app's own theme file, where it declares easing tokens of its own. */
+const appStylesheet = 'frontend/src/styling/app.css';
 const motionMessage =
-  'a state change is a Tailwind transition on its attribute, with timing from the motion presets; an easing curve is a token declared in styling/tailwind.css';
+  "a state change is a Tailwind transition on its attribute, with timing from the motion presets; an easing curve is a token declared in styling/tailwind.css, or an app's own --ease-* token in styling/app.css";
 
 /** The class tokens of one frontend file whose utility, without its variants, matches `utility`. */
 function classFindings(rule: string, utility: RegExp, message: string, file: string, source: string): Finding[] {
@@ -33,13 +35,18 @@ export const childSpacingRule: Rule = {
       : [],
 };
 
-/** Enter and exit animation classes in one frontend file, and an easing curve written outside the stylesheet that declares the tokens. */
+/**
+ * Enter and exit animation classes in one frontend file, and an easing curve written outside the stylesheet that declares
+ * the tokens and outside an `--ease-*` token of the app's own theme file.
+ */
 export const motionTimingRule: Rule = {
   id: 'motion-timing',
   reads: (file) => (isFrontendSource(file) || isFrontendStylesheet(file)) && file !== easingStylesheet,
   check: (file, source) => {
-    const curves = [...source.matchAll(/cubic-bezier\(/g)].map(
-      ({ index }): Finding => ({ file, ...lineColumn(source, index), rule: 'motion-timing', term: 'cubic-bezier(', message: motionMessage }),
+    const curves = [...source.matchAll(/(--ease-[\w-]+\s*:\s*)?cubic-bezier\(/g)].flatMap(({ index, 1: token = '' }): Finding[] =>
+      token && file === appStylesheet
+        ? []
+        : [{ file, ...lineColumn(source, index + token.length), rule: 'motion-timing', term: 'cubic-bezier(', message: motionMessage }],
     );
     if (!isFrontendSource(file) || !/animate-(?:in|out)/.test(source)) return curves;
     return [...curves, ...classFindings('motion-timing', enterExit, motionMessage, file, source)];

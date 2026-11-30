@@ -10,7 +10,7 @@ import type { Command } from '../command';
 import { loadAppConfig, loadLocalDatabases, toolDir } from '../utils/app';
 import pc from '../utils/colors';
 import { createSpinner, printStep, spinnerFail } from '../utils/display';
-import { isAlive, killGroup } from '../utils/process-group';
+import { endGroup, isAlive, killGroup } from '../utils/process-group';
 import { onShutdown } from '../utils/signals';
 
 /** Above the checkout's own ports, clear of `pnpm dev` and of a second stack at offset 50 or 60. */
@@ -201,17 +201,24 @@ function isSeeded(testbed: Testbed): boolean {
   return users.status === 0 && Number(users.stdout.trim()) > 0;
 }
 
-/** Process groups of whatever listens on the testbed's ports: what a testbed left behind still runs. */
-function listenerGroups(testbed: Testbed): Set<number> {
-  const groups = new Set<number>();
+/** A process that listens on one of the testbed's ports. */
+interface Listener {
+  pid: number;
+  group: number;
+  command: string;
+}
+
+/** Whatever listens on the testbed's ports: what a testbed left behind still runs. */
+function listeners(testbed: Testbed): Listener[] {
+  const pids = new Set<string>();
   for (const port of testbed.ports) {
-    const pids = spawnSync('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout;
-    for (const pid of pids.split('\n').filter(Boolean)) {
-      const group = Number(spawnSync('ps', ['-o', 'pgid=', '-p', pid], { encoding: 'utf8' }).stdout.trim());
-      if (group > 1) groups.add(group);
-    }
+    const found = spawnSync('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout;
+    for (const pid of found.split('\n').filter(Boolean)) pids.add(pid);
   }
-  return groups;
+  return [...pids].map((pid) => {
+    const [group = '', ...command] = spawnSync('ps', ['-o', 'pgid=,command=', '-p', pid], { encoding: 'utf8' }).stdout.trim().split(/\s+/);
+    return { pid: Number(pid), group: Number(group), command: command.join(' ') };
+  });
 }
 
 function logTail(testbed: Testbed, lines = 30): string {
@@ -359,10 +366,16 @@ async function stopTestbed(testbed: Testbed): Promise<number> {
     const deadline = Date.now() + stopTimeoutMs + 5000;
     while (isAlive(lock.pid) && Date.now() < deadline) await sleep(250);
   }
-  const groups = listenerGroups(testbed);
-  for (const group of groups) killGroup(group, 'SIGTERM');
+  const groups = new Set(listeners(testbed).flatMap(({ group }) => (group > 1 ? [group] : [])));
+  await Promise.all([...groups].map((group) => endGroup(group, stopTimeoutMs)));
   compose(testbed, ['stop', databaseService]);
   rmSync(lockPath(testbed), { force: true });
+  const survivors = listeners(testbed);
+  if (survivors.length > 0) {
+    const named = survivors.map(({ pid, command }) => `  ${pid} ${command}`).join('\n');
+    spinnerFail(`these still listen on the testbed's ports:\n${named}`);
+    return 1;
+  }
   printStep('stopped', lock || groups.size > 0 ? (lock?.frontendUrl ?? testbed.frontendUrl) : pc.dim('no testbed was running'));
   return 0;
 }
