@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.2](https://github.com/cellajs/cella-cli/compare/cli-0.13.1...cli-0.13.2) (2026-11-30)
+
+
+### 🐞 Bug fixes
+
+* **align:** an alignment that shares its commit lists only the files of it that its README names or its grep hits ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+* **align:** an alignment's grep leaves the app's drizzle migrations out of its hits ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+* **style:** a changed line is upstream's only where a diff against upstream's copy keeps it, and CI reads that copy too ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+* **style:** motion-timing admits an app's own --ease-* tokens declared in frontend/src/styling/app.css ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+* **testbed:** stop kills what ignores SIGTERM and names a process still listening instead of printing stopped ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+* **upgrade:** the kept-app-version warning and its review page section leave out generated files ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+* **upgrade:** the review page reads each diff untrimmed, so a hunk ending in a blank line parses as git counts it ([3594b87](https://github.com/cellajs/cella-cli/commit/3594b87ff96eb72e981d98d8c14e4939f84c47ed))
+
 ## [0.13.1](https://github.com/cellajs/cella-cli/compare/cli-0.13.0...cli-0.13.1) (2026-11-30)
 
 
