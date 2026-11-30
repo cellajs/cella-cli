@@ -166,8 +166,22 @@ async function readAppView(config: RuntimeConfig, ref: string): Promise<AppView>
 }
 
 /**
+ * The paths of `files` an alignment names, for a commit it shares with others: a file its README names by path, by a
+ * tail of its path or by file name, or one its grep terms hit. Its codemod roots name no file: they are folders as wide
+ * as `frontend/src`.
+ */
+async function namedFiles(repoRoot: string, ref: string, id: string, files: string[], grepHits: Array<{ file: string }>): Promise<string[]> {
+  const readme = await git(['show', `${ref}:${alignmentsDir}/${id}/README.md`], repoRoot, { ignoreErrors: true });
+  // A path as the README writes it, without a link's leading `./` or a sentence's full stop
+  const named = new Set((readme.match(/[\w@$.\-/]+/g) ?? []).map((token) => token.replace(/^(\.\.?\/)+|\.+$/g, '')));
+  const hit = new Set(grepHits.map(({ file }) => file));
+  return files.filter((path) => hit.has(path) || path.split('/').some((_, i, segments) => named.has(segments.slice(i).join('/'))));
+}
+
+/**
  * An alignment plus what git can tell about it next to its README: the upstream commit and PR that added it, the
- * files of that commit the app owns or changed, and where app code still uses the README's `grep` terms.
+ * files of that commit the app owns or changed (those it names when other alignments share the commit), and where app
+ * code still uses the README's `grep` terms.
  */
 async function describeAlignment(
   config: RuntimeConfig,
@@ -182,6 +196,7 @@ async function describeAlignment(
     grepAlignmentTerms(repoRoot, alignment.grep, (path) => view.changed.has(path)),
   ]);
   const pr = source?.pr ?? null;
+  const ofApp = (source?.changedFiles ?? []).filter((path) => view.owns(path) || view.changed.has(path));
   return {
     ...alignment,
     kind: alignment.codemod ? 'codemod' : 'manual',
@@ -191,7 +206,7 @@ async function describeAlignment(
     pr,
     prUrl: pr !== null && view.githubUrl ? `${view.githubUrl}/pull/${pr}` : null,
     sharedCommit: source?.sharedCommit ?? [],
-    yourFiles: (source?.changedFiles ?? []).filter((path) => view.owns(path) || view.changed.has(path)),
+    yourFiles: source?.sharedCommit.length ? await namedFiles(repoRoot, ref, alignment.id, ofApp, grepHits) : ofApp,
     grepHits,
   };
 }
