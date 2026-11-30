@@ -10,7 +10,9 @@
  * app's first one.
  */
 import { describe, expect, it } from 'vitest';
+import type { CellaCliConfig } from '../../src/config/types';
 import { analyzeRefs, classifyFiles, repairIncomingRenames } from '../../src/upstream/classify';
+import { isHeldPin, isPinned } from '../../src/upstream/protection';
 import type { FileChange } from '../../src/utils/git';
 import { getMergeBase } from '../../src/utils/git';
 import { createRepo, exec, trees, write } from '../helpers/test-env';
@@ -160,6 +162,44 @@ function createMovedFolderRepo(): string {
   return dir;
 }
 
+/**
+ * A repo where upstream rewrote two files in one commit and moved both to an `.app.` name in the next: from the base,
+ * neither move pairs by content. The app filled `tables.ts` and deleted `gradients.css`.
+ */
+function createEditedThenMovedRepo(): string {
+  const dir = createRepo('cella-edited-then-moved-');
+  const lines = (prefix: string) => `${Array.from({ length: 12 }, (_, at) => `${prefix} ${at}`).join('\n')}\n`;
+  write(dir, { 'src/tables.ts': lines('base table'), 'src/gradients.css': lines('base hue'), 'src/index.ts': 'export {};\n' });
+  exec('git add -A && git commit -q -m base', dir);
+
+  exec('git checkout -q -b upstream', dir);
+  write(dir, { 'src/tables.ts': lines('upstream table'), 'src/gradients.css': lines('upstream hue') });
+  exec('git add -A && git commit -q -m "feat: new stubs"', dir);
+  exec('git mv src/tables.ts src/tables.app.ts && git mv src/gradients.css src/gradients.app.css', dir);
+  exec('git commit -q -m "refactor: app files by name"', dir);
+
+  exec('git checkout -q main', dir);
+  write(dir, { 'src/tables.ts': lines('app table') });
+  exec('git rm -q src/gradients.css && git add -A && git commit -q -m app', dir);
+  return dir;
+}
+
+describe('analyzeRefs moves upstream made in a commit of their own', () => {
+  const pinnedByName = { isIgnored: () => false, isPinned: (path: string) => path.includes('.app.') || path === 'src/tables.ts' };
+
+  it("carries the app's copy to the new name and keeps its deletion, where the whole range pairs neither move", async () => {
+    const repoPath = createEditedThenMovedRepo();
+    const mergeBase = await getMergeBase(repoPath, 'main', 'upstream');
+    const files = await analyzeRefs(repoPath, 'main', 'upstream', mergeBase, pinnedByName, true);
+    const verdict = (path: string) => files.find((file) => file.path === path);
+
+    expect(verdict('src/tables.app.ts')).toMatchObject({ status: 'pinned', resolution: 'move', renamedFrom: 'src/tables.ts', upstreamChanged: true });
+    expect(verdict('src/tables.ts')).toBeUndefined();
+    // Unpaired, upstream's stylesheet would arrive as the first copy of a path new in upstream
+    expect(verdict('src/gradients.app.css')).toMatchObject({ resolution: 'keep', renamedFrom: 'src/gradients.css', existsInApp: false });
+  });
+});
+
 describe('analyzeRefs protected moves', () => {
   it('carries every protected file of a moved folder by its own path', async () => {
     const repoPath = createMovedFolderRepo();
@@ -235,6 +275,47 @@ describe('classifyFiles', () => {
       upstreamChanged: true,
     });
     expect(files.find((file) => file.path === 'shared/b.ts')?.upstreamChanged).toBeUndefined();
+  });
+
+  /** The upgrade's protection over a config's `pinned` entries and the `.app.` name. */
+  const pins = (pinned: string[]) => {
+    const config: CellaCliConfig = { upstreamUrl: 'test', pinned };
+    return { isIgnored: () => false, isPinned: (path: string) => isPinned(path, config), isHeldPin: (path: string) => isHeldPin(path, config) };
+  };
+
+  it("lets a stub the app never filled follow upstream under a pin by name, and keeps the app's edits", () => {
+    const base = { 'src/env.app.ts': 'stub', 'src/gone.app.ts': 'stub', 'src/filled.app.ts': 'stub', 'src/listed.ts': 'stub' };
+    const app = { ...base, 'src/filled.app.ts': 'mine' };
+    const upstream = { 'src/env.app.ts': 'stub 2', 'src/filled.app.ts': 'stub 2', 'src/listed.ts': 'stub 2' };
+    const files = classifyFiles(trees(base, app, upstream), pins(['src/listed.ts']));
+    const verdict = (path: string) => files.find((file) => file.path === path);
+
+    expect(verdict('src/env.app.ts')).toMatchObject({ status: 'behind', resolution: 'take', isPinned: true });
+    expect(verdict('src/gone.app.ts')).toMatchObject({ status: 'behind', resolution: 'remove' });
+    expect(verdict('src/filled.app.ts')).toMatchObject({ status: 'pinned', resolution: 'keep', upstreamChanged: true });
+    // A listed pin holds the copy the app never edited: the masking pin
+    expect(verdict('src/listed.ts')).toMatchObject({ status: 'behind', resolution: 'keep' });
+  });
+
+  it("carries the app's copy to the .app. name upstream gave a file, whether or not the app still lists the old path", () => {
+    const base = { 'src/app-env.ts': 'stub', 'src/app-health.ts': 'stub h', 'src/modules.ts': 'stub m', 'src/bundle.ts': 'stub b' };
+    const app = { 'src/app-env.ts': 'mine', 'src/app-health.ts': 'stub h', 'src/modules.ts': 'mine m', 'src/bundle.ts': 'stub b' };
+    const upstream = { 'src/env.app.ts': 'stub', 'src/health.app.ts': 'stub h2', 'src/modules.app.ts': 'stub m', 'src/bundle.app.ts': 'stub b2' };
+    const moves = {
+      'src/env.app.ts': 'src/app-env.ts',
+      'src/health.app.ts': 'src/app-health.ts',
+      'src/modules.app.ts': 'src/modules.ts',
+      'src/bundle.app.ts': 'src/bundle.ts',
+    };
+    const files = classifyFiles(trees(base, app, upstream, moves), pins(['src/modules.ts', 'src/bundle.ts']));
+    const verdict = (path: string) => files.find((file) => file.path === path);
+
+    expect(verdict('src/env.app.ts')).toMatchObject({ status: 'pinned', resolution: 'move', renamedFrom: 'src/app-env.ts' });
+    expect(verdict('src/env.app.ts')?.upstreamChanged).toBeUndefined();
+    expect(verdict('src/modules.app.ts')).toMatchObject({ status: 'pinned', resolution: 'move', renamedFrom: 'src/modules.ts' });
+    // The stub the app never filled arrives as upstream has it, also where the app still lists its old path
+    expect(verdict('src/health.app.ts')).toMatchObject({ status: 'renamed', resolution: 'take' });
+    expect(verdict('src/bundle.app.ts')).toMatchObject({ status: 'renamed', resolution: 'take' });
   });
 
   it('takes upstream for a template copy moved into ignored territory, and keeps an edited one', () => {

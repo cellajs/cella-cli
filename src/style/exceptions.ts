@@ -71,7 +71,7 @@ export const templateExceptions: StyleExceptions = {
       'frontend/public/',
       'frontend/src/content',
       'frontend/src/routes/routeTree.gen.ts',
-      'frontend/src/styling/gradients.css',
+      'frontend/src/styling/gradients.app.css',
       'cella/infra/',
       'sdk/gen',
       'shared/config',

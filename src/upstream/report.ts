@@ -430,6 +430,12 @@ export function printUpstreamOverrideChanges(result: Pick<MergeResult, 'upstream
       const advice = coveredBy ? `'${coveredBy}' protects it already: drop the old entry` : 'rename it in your config';
       lines.push(`  ${pc.yellow('~')} ${list}: ${from} → ${to}${pc.dim(` · renamed upstream, ${advice}`)}`);
     }
+    for (const { from, to } of report[list].narrowed ?? []) {
+      const kept = to.map((entry) => entry.slice(from.length + 1)).join(', ');
+      lines.push(
+        `  ${pc.yellow('~')} ${list}: ${from} → ${kept}${pc.dim(' · narrowed upstream, yours still covers these: replace it to let the rest of the folder arrive')}`,
+      );
+    }
     for (const { from, to } of report[list].moved ?? []) {
       lines.push(pc.dim(`  ~ ${list}: ${from} → ${to} · renamed upstream, your config never had it`));
     }

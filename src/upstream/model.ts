@@ -152,6 +152,8 @@ export interface OverrideListChanges {
   moved?: { from: string; to: string }[];
   /** Entries the app carries that upstream renamed; `coveredBy`, the app entry that already protects the new path, makes it no stop. */
   renamed?: { from: string; to: string; coveredBy?: string }[];
+  /** Folders the app carries that upstream replaced by entries beneath them. Never a stop: the app's entry still covers those. */
+  narrowed?: { from: string; to: string[] }[];
 }
 
 /**

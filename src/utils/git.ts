@@ -504,6 +504,26 @@ export async function getFileChanges(cwd: string, baseRef: string, targetRef: st
   return changes;
 }
 
+/**
+ * The files `toRef`'s history moved since `fromRef`, read commit by commit: each new path with the path the file had
+ * at `fromRef`. A file moved in one commit and edited in others no longer pairs across the whole range, where the
+ * commit that moved it still shows the move. A file moved twice maps to its first path.
+ */
+export async function listMovesInHistory(cwd: string, fromRef: string, toRef: string): Promise<Map<string, string>> {
+  const args = ['-c', 'core.quotePath=false', 'log', '--reverse', '-M90%', '--diff-filter=R', '--name-status', '--format='];
+  const out = await git([...args, `${fromRef}..${toRef}`], cwd, { ignoreErrors: true });
+  const firstPath = new Map<string, string>();
+  for (const line of out.split('\n')) {
+    const move = line.match(/^R\d*\t([^\t]+)\t(.+)$/);
+    if (!move) continue;
+    const [, from, to] = move;
+    const first = firstPath.get(from) ?? from;
+    firstPath.delete(from);
+    if (first !== to) firstPath.set(to, first);
+  }
+  return firstPath;
+}
+
 /** The old paths of the files moved between two refs at git's merge threshold (50% similar): a merge follows them. */
 export async function listMovedFrom(cwd: string, fromRef: string, toRef: string): Promise<Set<string>> {
   const out = await git(['diff', '--name-status', '-z', '-M50%', '--diff-filter=R', fromRef, toRef], cwd);

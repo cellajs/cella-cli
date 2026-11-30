@@ -164,6 +164,21 @@ describe('diffOverrideLists', () => {
     expect(hasBlockingOverrideChanges({ type: 'changes', ...carrying })).toBe(true);
   });
 
+  it('reports a folder upstream replaced by entries beneath it as narrowed, which blocks nothing', () => {
+    const before = { pinned: [], ignored: ['static/common', 'old'], packageJsonKeys: defaultKeys };
+    const after = { pinned: [], ignored: ['static/common/icons', 'static/common/logo'], packageJsonKeys: defaultKeys };
+    const app = { pinned: [], ignored: ['static/common'], packageJsonKeys: defaultKeys };
+
+    // Dropping the folder entry as "dropped upstream" would let the merge overwrite the app's icons and logo
+    const changes = diffOverrideLists(before, after, app);
+    expect(changes.ignored).toEqual({
+      added: [],
+      removed: [],
+      narrowed: [{ from: 'static/common', to: ['static/common/icons', 'static/common/logo'] }],
+    });
+    expect(hasBlockingOverrideChanges({ type: 'changes', ...changes })).toBe(false);
+  });
+
   // raak, cella#1847: a pin moved into the app-owned marketing module stopped the upgrade as "dropped upstream".
   it('reports a carried rename into a folder the app ignores as covered, which blocks nothing', () => {
     const before = { pinned: ['auth/legal/legal-config.ts'], ignored: [], packageJsonKeys: defaultKeys };

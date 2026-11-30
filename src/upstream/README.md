@@ -20,6 +20,20 @@ your version whole but leaves it visible to `analyze`, for files you customize:
 Every run warns about an entry that does nothing, such as a pin identical to upstream, which only drops upstream's next
 change to it.
 
+Three kinds of path are protected by what they are, with no entry:
+
+| Path                                                                | Treated as | Why                                                                             |
+| ------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- |
+| A file with `.app.` in its name (`env.app.ts`, `gradients.app.css`) | `pinned`   | The template ships a stub for the app to fill, or the app added the file itself |
+| Generated output: a `gen` folder or a `.gen.` name                  | `ignored`  | The app's own build step writes it                                              |
+| The folder of a module with `owner: 'app'`, and its static assets   | `ignored`  | The module is the app's                                                         |
+
+A pin by name holds your edits only. A stub you never changed follows upstream, its deletion included, where a
+`pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
+
+When upstream moves a protected file, your copy moves with it, also where upstream edited the file in other commits
+since your last upgrade: the upgrade reads upstream's moves commit by commit.
+
 ## Upstream tracking
 
 `upstreamTrack: 'release'`, the default, upgrades to the latest cella release on `upstreamBranch`, and each bump maps to
@@ -91,19 +105,19 @@ next steps
 
 Both commands mark each file with its status:
 
-| Symbol | Label       | Meaning                                                                                                                    | Action                                                                    |
-| :----: | ----------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-|   ◇    | `managed`   | Package/config file changed                                                                                                | Handled separately by cella                                               |
-|   ⨂    | `ignored`   | Protected by ignored config                                                                                                | Excluded from upgrades                                                    |
-|   ✓    | `identical` | App matches upstream                                                                                                       | No action needed                                                          |
-|   ↑    | `ahead`     | App changed (pinned), upstream did not                                                                                     | Protected, keeping app                                                    |
-|   !    | `drifted`   | App changed, not protected                                                                                                 | At risk, consider pinning                                                 |
-|   ↓    | `behind`    | Upstream changed, app did not                                                                                              | Will update from upstream; a pinned file keeps the app copy (masking pin) |
-|   ⇅    | `diverged`  | Both sides changed                                                                                                         | Will merge from upstream                                                  |
-|   ⨀    | `pinned`    | Pinned and both changed (a deletion counts), moved upstream from a protected path, or edited by the app and moved into one | Protected, keeping app: review, see below                                 |
-|   →    | `renamed`   | Upstream moved a file the app left unchanged from an unprotected path                                                      | Takes upstream's copy at the new path                                     |
-|   ✗    | `deleted`   | App deleted it                                                                                                             | Stays deleted                                                             |
-|   +    | `local`     | Only in app, never in upstream                                                                                             | No action needed                                                          |
+| Symbol | Label       | Meaning                                                                                                                    | Action                                                                       |
+| :----: | ----------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+|   ◇    | `managed`   | Package/config file changed                                                                                                | Handled separately by cella                                                  |
+|   ⨂    | `ignored`   | Protected by ignored config                                                                                                | Excluded from upgrades                                                       |
+|   ✓    | `identical` | App matches upstream                                                                                                       | No action needed                                                             |
+|   ↑    | `ahead`     | App changed (pinned), upstream did not                                                                                     | Protected, keeping app                                                       |
+|   !    | `drifted`   | App changed, not protected                                                                                                 | At risk, consider pinning                                                    |
+|   ↓    | `behind`    | Upstream changed, app did not                                                                                              | Will update from upstream; a `pinned` entry keeps the app copy (masking pin) |
+|   ⇅    | `diverged`  | Both sides changed                                                                                                         | Will merge from upstream                                                     |
+|   ⨀    | `pinned`    | Pinned and both changed (a deletion counts), moved upstream from a protected path, or edited by the app and moved into one | Protected, keeping app: review, see below                                    |
+|   →    | `renamed`   | Upstream moved a file the app left unchanged from an unprotected path                                                      | Takes upstream's copy at the new path                                        |
+|   ✗    | `deleted`   | App deleted it                                                                                                             | Stays deleted                                                                |
+|   +    | `local`     | Only in app, never in upstream                                                                                             | No action needed                                                             |
 
 ### Protected but behind
 
@@ -121,8 +135,9 @@ Two more kinds of upstream change never reach the app on their own, and both com
 
 - **Ignored paths changed upstream**, which no conflict marks. New config keys under `shared/config` show up here.
 - **Upstream's CLI config.** `cella/cella.config.ts` never merges. The report names each entry upstream added to,
-  dropped from or renamed in its `pinned`, `ignored` or `packageJsonKeys`. `upgrade` stops before a new merge until you
-  adopt the entries that fit your app and commit, or pass `--keep-config`.
+  dropped from, renamed in or narrowed to entries beneath it in its `pinned`, `ignored` or `packageJsonKeys`.
+  `upgrade` stops before a new merge until you adopt the entries that fit your app and commit, or pass
+  `--keep-config`. A narrowed folder is no stop: your entry still covers what upstream kept.
 
 ### Review page
 

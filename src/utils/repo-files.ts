@@ -36,3 +36,11 @@ export function isGeneratedFile(filePath: string): boolean {
   const segments = filePath.split('/');
   return segments.includes('gen') || (segments.at(-1) ?? '').includes('.gen.');
 }
+
+/**
+ * Check if a file name marks a file the app fills: an `.app.` part (`env.app.ts`, `gradients.app.css`,
+ * `description.app.yml`). The template ships at most a stub of it, and the name alone pins it to the app.
+ */
+export function isAppFile(filePath: string): boolean {
+  return (filePath.split('/').at(-1) ?? '').includes('.app.');
+}

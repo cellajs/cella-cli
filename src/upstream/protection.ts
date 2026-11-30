@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CellaCliConfig } from '../config/types';
 import { fileExistsAtRef, git, listChangedSinceRef, revParse } from '../utils/git';
-import { isGeneratedFile } from '../utils/repo-files';
+import { isAppFile, isGeneratedFile } from '../utils/repo-files';
 import { isUpstreamOnly } from './alignments';
 import { parseOverrideLists } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
@@ -26,20 +26,24 @@ export function isUnderAnyFolder(filePath: string, folders: string[]): boolean {
 }
 
 /**
- * Whether a file is inside an ignored path, or an upstream-only one (alignments),
- * which every app ignores without listing it.
+ * Whether a file is inside an ignored path, or one every app ignores without listing it: an upstream-only path
+ * (alignments) and generated output, which the app's own build step writes.
  */
 export function isIgnored(filePath: string, config: CellaCliConfig): boolean {
-  return isUpstreamOnly(filePath) || isUnderAnyFolder(filePath, config.ignored || []);
+  return isUpstreamOnly(filePath) || isGeneratedFile(filePath) || isUnderAnyFolder(filePath, config.ignored || []);
 }
 
 /**
- * Whether a file is in the pinned list.
- * Managed files always count as pinned (handled separately by cella).
+ * Whether a pin holds the app's copy even when the app never edited it: a `pinned` entry or a managed file.
+ * A pin by name alone (`isAppFile`) holds only the app's edits, and an unedited stub follows upstream.
  */
+export function isHeldPin(filePath: string, config: CellaCliConfig): boolean {
+  return isManagedFile(filePath) || isUnderAnyFolder(filePath, config.pinned || []);
+}
+
+/** Whether the app's copy of a file wins whole: a `pinned` entry, a managed file, or a file the app fills by its `.app.` name. */
 export function isPinned(filePath: string, config: CellaCliConfig): boolean {
-  if (isManagedFile(filePath)) return true;
-  return isUnderAnyFolder(filePath, config.pinned || []);
+  return isHeldPin(filePath, config) || isAppFile(filePath);
 }
 
 /** Normalized, deduplicated entries in config order, and a lookup for the most specific one holding a path. */
@@ -81,8 +85,9 @@ export function groupIgnoredUpstreamChanges(files: AnalyzedFile[], ignored: stri
  * warns: it appears with its build step. Also pins that do nothing: inside an ignored path (app
  * modules included), absent from upstream (the path is the app's own; the merge base tells a file
  * upstream deleted from one it never had), or identical to upstream (it only drops upstream's next
- * change). Upstream is read at `upstreamRef` as last fetched; while it does not resolve, every
- * entry missing from the app warns and the upstream checks on pins are skipped.
+ * change). Also entries a name already covers: a pin of an `.app.` file and an ignored entry of
+ * generated output. Upstream is read at `upstreamRef` as last fetched; while it does not resolve,
+ * every entry missing from the app warns and the upstream checks on pins are skipped.
  */
 export async function validateOverrides(config: CellaCliConfig, repoRoot: string, upstreamRef?: string): Promise<string[]> {
   const warnings: string[] = [];
@@ -95,6 +100,7 @@ export async function validateOverrides(config: CellaCliConfig, repoRoot: string
     const path = normalizeEntry(entry);
     const ignoredEntry = ignored.find((folder) => isUnderAnyFolder(path, [folder]));
     if (/[*?]/.test(entry)) warnings.push(`pin uses glob (not supported, use a path or folder): ${entry}`);
+    else if (isAppFile(path)) warnings.push(`pin is not needed, the .app. name pins the file: ${entry}`);
     else if (!existsSync(join(repoRoot, path))) {
       // Upstream holds it: the merge brings it as the app's first copy, nothing to warn about.
       if (!upstream || !(await fileExistsAtRef(repoRoot, upstream, path))) warnings.push(`pin not found: ${entry}`);
@@ -124,10 +130,10 @@ export async function validateOverrides(config: CellaCliConfig, repoRoot: string
     const path = normalizeEntry(entry);
     if (/[*?]/.test(entry)) {
       warnings.push(`ignored entry uses glob (not supported, use a path or folder): ${entry}`);
+    } else if (isGeneratedFile(path)) {
+      warnings.push(`ignored entry is not needed, generated output never merges: ${entry}`);
     } else if (!existsSync(join(repoRoot, path))) {
       if (upstreamRef && (await fileExistsAtRef(repoRoot, upstreamRef, path))) continue;
-      // Generated output appears with its build step, so its absence proves nothing.
-      if (isGeneratedFile(path)) continue;
       warnings.push(`ignored entry not found: ${entry}`);
     }
   }
