@@ -1,16 +1,20 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
-import { git } from '../utils/git';
+import { promisify } from 'node:util';
+import { git, maxBuffer } from '../utils/git';
 
 /**
  * Run `git diff` for a single file over `range` (`a..b`, or one ref to diff against the working
  * tree). Returns the diff with standard a/ b/ prefixes, which the HTML renderer's patch parser
- * requires; empty when the file is identical.
+ * requires; empty when the file is identical. The diff stays untrimmed: a hunk whose last context
+ * line is blank ends in a line holding one space, and without it the hunk's line counts disagree.
  */
-export function gitDiffFile(cwd: string, range: string, filePath: string): Promise<string> {
-  return git(['diff', '--no-color', range, '--', filePath], cwd);
+export async function gitDiffFile(cwd: string, range: string, filePath: string): Promise<string> {
+  const env = { ...process.env, GIT_LITERAL_PATHSPECS: '1' };
+  const { stdout } = await promisify(execFile)('git', ['diff', '--no-color', range, '--', filePath], { cwd, env, maxBuffer });
+  return stdout;
 }
 
 /** One file on a diff page: its path and its unified diff, with standard a/ b/ prefixes. */
