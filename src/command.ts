@@ -49,7 +49,7 @@ interface CommandBase<Options, Job extends string | undefined> {
   options?: [flags: string, description: string, job?: Exclude<Job, undefined>][];
   /** What the words after `--` are for, in `--help`, for a command without operands. */
   passthrough?: CommandOption;
-  /** The options, by attribute name (`json` for `--json`), that keep stdout for the payload: the rest goes to stderr. */
+  /** The options, by attribute name (`json` for `--json`), and the jobs that keep stdout for the payload: the rest goes to stderr. */
   machineOutput?: string[];
   /** `menu` is true when the menu picked the command. */
   parse(input: { job: Job; operands: string[]; opts: Record<string, unknown>; passthrough: string[]; menu?: boolean }): Options;

@@ -14,11 +14,29 @@ import { printable } from '../utils/terminal-text';
 export const alignmentsDir = 'cella/alignments';
 
 /**
- * The app's record of alignments still to handle, as `{ "pending": [...] }`: the upgrade adds the ones that arrive with
- * it, and `cella align mark` removes them. A missing file means nothing is pending, so a new app needs no seed. A
- * pending alignment is information, never a gate.
+ * The app's record of alignments still to handle, as `{ "pending": [...], "marks": {...} }`: the upgrade adds the ones
+ * that arrive with it and starts the marks over, and `cella align mark` moves an id from `pending` to `marks` with its
+ * outcome. A missing file means nothing is pending, so a new app needs no seed. A pending alignment is information,
+ * never a gate.
  */
 export const pendingFile = 'cella/cella.alignments.json';
+
+/** What handling an alignment took, as `align mark --outcome` names it; `owed` is an operator step still to run. */
+export const outcomes = ['nothing', 'config', 'generate', 'code', 'owed'] as const;
+
+export type Outcome = (typeof outcomes)[number];
+
+/** A mark since the last upgrade: its outcomes, and what the app had to do that the README did not say. */
+export interface AlignmentMark {
+  outcome: Outcome[];
+  missed?: string;
+}
+
+/** The pending file's content. */
+export interface AlignmentsRecord {
+  pending: string[];
+  marks: Record<string, AlignmentMark>;
+}
 
 /** An alignment folder name: `<YYYYMMDDThhmm>-<slug>`, UTC minute precision, so ids sort chronologically. */
 export const alignmentId = /^\d{8}T\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -207,23 +225,62 @@ export async function grepAlignmentTerms(
   return [...hits.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-/** The app's pending alignment ids. A missing file is an empty list. */
-export async function readPending(cwd: string): Promise<string[]> {
+/** The app's pending alignment ids and marks. A missing file is an empty record. */
+export async function readAlignmentsRecord(cwd: string): Promise<AlignmentsRecord> {
   const path = join(cwd, pendingFile);
-  if (!existsSync(path)) return [];
-  const parsed = JSON.parse(await readFile(path, 'utf8')) as { pending?: unknown };
-  return Array.isArray(parsed.pending) ? parsed.pending.filter((id): id is string => typeof id === 'string') : [];
+  if (!existsSync(path)) return { pending: [], marks: {} };
+  const parsed = JSON.parse(await readFile(path, 'utf8')) as { pending?: unknown; marks?: Record<string, AlignmentMark> };
+  const pending = Array.isArray(parsed.pending) ? parsed.pending.filter((id): id is string => typeof id === 'string') : [];
+  return { pending, marks: parsed.marks ?? {} };
 }
 
-/** Write the pending ids, sorted and de-duplicated; an empty list deletes the file. */
-export async function writePending(cwd: string, ids: string[]): Promise<void> {
+/** The app's pending alignment ids. */
+export async function readPending(cwd: string): Promise<string[]> {
+  return (await readAlignmentsRecord(cwd)).pending;
+}
+
+/**
+ * Write the pending ids, sorted and de-duplicated, and the marks; an empty record deletes the file. Without marks the
+ * file is `{ "pending": [...] }` alone, the shape a CLI before marks reads and writes.
+ */
+export async function writePending(cwd: string, ids: string[], marks: Record<string, AlignmentMark> = {}): Promise<void> {
   const path = join(cwd, pendingFile);
   const pending = [...new Set(ids)].sort();
-  if (pending.length === 0) {
+  const marked = Object.keys(marks).length > 0;
+  if (pending.length === 0 && !marked) {
     await rm(path, { force: true });
     return;
   }
-  await writeOwnedFile(path, `${JSON.stringify({ pending }, null, 2)}\n`);
+  await writeOwnedFile(path, `${JSON.stringify(marked ? { pending, marks } : { pending }, null, 2)}\n`);
+}
+
+/** One row of the outcome table an upgrade PR carries. */
+export interface OutcomeRow {
+  id: string;
+  url?: string;
+  /** The marked outcomes joined, `open` while pending, `-` for an id an older CLI marked. */
+  outcome: string;
+  missed: string;
+}
+
+/** A row per pending or marked alignment, oldest first. */
+export function outcomeRows(record: AlignmentsRecord, url: (id: string) => string | undefined): OutcomeRow[] {
+  const ids = [...new Set([...record.pending, ...Object.keys(record.marks)])].sort();
+  return ids.map((id) => {
+    const mark = record.marks[id];
+    const outcome = mark ? mark.outcome.join(', ') : record.pending.includes(id) ? 'open' : '-';
+    return { id, url: url(id), outcome, missed: mark?.missed ?? '-' };
+  });
+}
+
+/** The outcome table as Markdown lines; a `|` or a line break in `missed` would end its cell. */
+export function outcomeTable(rows: OutcomeRow[]): string[] {
+  const cell = (text: string) => printable(text).replace(/\s+/g, ' ').replaceAll('|', '\\|');
+  return [
+    '| alignment | outcome | missed |',
+    '|---|---|---|',
+    ...rows.map((row) => `| ${row.url ? `[${row.id}](${row.url})` : row.id} | ${row.outcome} | ${cell(row.missed)} |`),
+  ];
 }
 
 /** GitHub permalink to an alignment's README at a commit, when upstream is on GitHub. */

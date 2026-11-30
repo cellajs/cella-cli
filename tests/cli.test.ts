@@ -62,6 +62,7 @@ describe('parseCommandLine', () => {
     expect(machine('analyze', '--list')).toBe(true);
     expect(machine('analyze')).toBe(false);
     expect(machine('align', '--json')).toBe(true);
+    expect(machine('align', 'report')).toBe(true);
     expect(machine('stats', '--since', 'origin/main', '--md')).toBe(true);
   });
 
@@ -74,7 +75,17 @@ describe('parseCommandLine', () => {
       codemodArgs: ['rewrite', 'frontend/src', '--module', '~/app x'],
     });
     expect(parse('align', 'run', id)).toEqual({ job: 'run', id, codemodArgs: [] });
-    expect(parse('align', 'mark', id, 'other')).toEqual({ job: 'mark', ids: [id, 'other'] });
+    expect(parse('align', 'mark', id, 'other', '--outcome', 'owed,code', '--missed', 'the seed')).toEqual({
+      job: 'mark',
+      ids: [id, 'other'],
+      outcome: ['code', 'owed'],
+      missed: 'the seed',
+    });
+    expect(() => parse('align', 'mark', id)).toThrow(/mark records what handling took: --outcome/);
+    expect(() => parse('align', 'mark', id, '--outcome', 'done')).toThrow(/unknown outcome 'done'/);
+    expect(() => parse('align', 'mark', id, '--outcome', 'nothing,code')).toThrow(/--outcome nothing stands alone/);
+    expect(() => parse('align', 'show', id, '--outcome', 'code')).toThrow(/--outcome goes with `align mark`/);
+    expect(parse('align', 'report')).toEqual({ job: 'report' });
     expect(() => parse('align', '--', 'rewrite')).toThrow(/only `align run <id>` takes arguments after --/);
     expect(() => parse('align', 'show', id, '--all')).toThrow(/--all goes with `align list`/);
     expect(() => parse('align', 'show')).toThrow(/show takes one alignment id/);
@@ -140,13 +151,15 @@ describe('promptForCommand', () => {
 
   it('offers what the app allows, and asks for a job only among the ones that run without words', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
-    selectMock.mockResolvedValueOnce('align');
+    selectMock.mockResolvedValueOnce('align').mockResolvedValueOnce('list');
     expect((await promptForCommand({ hasForks: false, isUpstreamRepo: false, hasInfra: false })).options).toEqual({
       job: 'list',
       all: false,
       json: false,
     });
-    expect(selectMock).toHaveBeenCalledOnce();
+    expect(selectMock).toHaveBeenCalledTimes(2);
+    expect(selectMock.mock.calls[1][0].choices.map((choice: { value?: string }) => choice.value)).toEqual(expect.arrayContaining(['list', 'report']));
+    expect(selectMock.mock.calls[1][0].choices.map((choice: { value?: string }) => choice.value)).not.toContain('mark');
     expect(offered()).toContain('analyze');
     expect(offered()).not.toContain('adopt');
     expect(offered()).not.toContain('testbed');

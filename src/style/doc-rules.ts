@@ -1,5 +1,6 @@
-import { extname } from 'node:path';
-import { blankOut, type Finding, lineColumn, type Rule } from './rule';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join, posix } from 'node:path';
+import { blankOut, type Finding, lineColumn, type Rule, type StyleRun } from './rule';
 
 const docExtensions = new Set(['.md', '.mdx']);
 
@@ -88,8 +89,49 @@ function longParagraphFindings(file: string, source: string): Finding[] {
   return findings;
 }
 
-/** The rules of Markdown and MDX files beside the wording rules: inline code in a link label, and a long paragraph. */
+const docsContent = 'frontend/src/content/docs/';
+/** A relative Markdown import of a docs page, `import Content from '../../cella/docs/TESTING.md'`, as the site's build reads it. */
+const markdownImport = /^import\s[^\n]*?from\s+['"](\.[^'"]+\.md)['"]/gm;
+const importedByRun = new WeakMap<StyleRun, Set<string>>();
+
+/** The repository Markdown the docs pages import, read once per run from every file of the repository. */
+function importedDocs(run: StyleRun): Set<string> {
+  let imported = importedByRun.get(run);
+  if (!imported) {
+    const pages = run.files.filter((file) => file.startsWith(docsContent) && isDoc(file) && existsSync(join(run.root, file)));
+    imported = new Set(
+      pages.flatMap((page) =>
+        [...readFileSync(join(run.root, page), 'utf8').matchAll(markdownImport)].map((match) => posix.join(posix.dirname(page), match[1])),
+      ),
+    );
+    importedByRun.set(run, imported);
+  }
+  return imported;
+}
+
+/** The most characters a `##` heading of a docs page renders. */
+const maxHeadingChars = 25;
+
+/** A `##` heading of a docs page over `maxHeadingChars` as it renders: a link counts by its label, code and bold without their marks. */
+function longHeadingFindings(file: string, source: string, run: StyleRun): Finding[] {
+  if (!file.startsWith(docsContent) && !importedDocs(run).has(file)) return [];
+  const text = outsideFences(source, (line) => line);
+  return [...text.matchAll(/^## +(.+?)[ #]*$/gm)].flatMap((match) => {
+    const rendered = match[1]
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/(\*\*|__)(.*?)\1/g, '$2')
+      .replace(/(\*|\b_)(.*?)\1/g, '$2')
+      .trim();
+    if ([...rendered].length <= maxHeadingChars) return [];
+    const message = `shorten the heading to at most ${maxHeadingChars} characters as it renders, links by their label and code without its ticks`;
+    return [{ file, ...lineColumn(text, match.index), rule: 'long-heading', term: rendered, message }];
+  });
+}
+
+/** The rules of Markdown and MDX files beside the wording rules: inline code in a link label, a long paragraph, and a long heading of a docs page. */
 export const docRules: Rule[] = [
   { id: 'code-in-link', reads: isDoc, check: codeLinkFindings },
   { id: 'long-paragraph', reads: isDoc, check: longParagraphFindings },
+  { id: 'long-heading', reads: isDoc, check: longHeadingFindings },
 ];

@@ -147,10 +147,16 @@ Each section merges three-way against the package.json of your last upgrade:
 
 ## Alignments
 
-The app lists the alignments it has not handled in `cella/cella.alignments.json`: the upgrade adds the ones that arrive,
-`align mark` removes them, and no file means none are pending. Alignments never block an upgrade. The upgrade PR lists
-the open ones, and they stay listed until marked. What an alignment holds and what its frontmatter says:
+The app lists the alignments it has not handled in `cella/cella.alignments.json`: the upgrade adds the ones that arrive
+and starts the marks over, `align mark --outcome` moves one to the marks with what handling it took (`nothing`,
+`config`, `generate`, `code`, or `owed` for an operator step still to run), and no file means none are pending.
+Alignments never block an upgrade. The upgrade PR carries a row per open or marked alignment, and `align report`
+prints that table again after later marks. What an alignment holds and what its frontmatter says:
 [cella/alignments](https://github.com/cellajs/cella/blob/main/cella/alignments/README.md).
+
+`align` also prints what the upgrade's own commits tell beyond its alignments: the one `generate` command for the open
+schema alignments with their hints joined, the commits that changed the template's reference modules, and the
+operation ids and locale keys the upgrade removed that app files still name.
 
 `align show <id>` adds the upstream commit and PR that brought the alignment, the files of that commit the app pins,
 ignores or changed, and the app lines that hold a `grep` term. `align run <id>` runs the codemod with `tsx` from your app

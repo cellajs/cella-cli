@@ -133,8 +133,8 @@ branch, one stage per run, and never commits to the trunk:
 
 When upstream changes a pattern app code has to follow, it ships an
 [alignment](https://github.com/cellajs/cella/blob/main/cella/alignments/README.md): steps and sometimes a codemod.
-`pnpm cella align` lists the ones the app has not handled, `align run <id>` runs a codemod, and `align mark <id>`
-records one as handled.
+`pnpm cella align` lists the ones the app has not handled, `align run <id>` runs a codemod, `align mark <id> --outcome
+<list>` records one as handled with what it took, and `align report` prints the outcome table for the upgrade PR.
 
 Tracking modes, merge rules, file statuses, the package.json merge and adopting from forks:
 [src/upstream](src/upstream/README.md).

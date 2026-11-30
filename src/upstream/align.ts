@@ -5,6 +5,7 @@ import pc from '../utils/colors';
 import { checkMark, hyperlink, type NextStep, plural, writeStdout } from '../utils/display';
 import { ensureRemote, fetchRemote, git, gitHubRepo, revParse } from '../utils/git';
 import { isGeneratedFile } from '../utils/repo-files';
+import { printable } from '../utils/terminal-text';
 import { runAlignment } from './align-run';
 import {
   type Alignment,
@@ -14,26 +15,36 @@ import {
   grepAlignmentTerms,
   isUpstreamOnly,
   listAlignmentIds,
+  type Outcome,
+  outcomeRows,
+  outcomes,
+  outcomeTable,
   parseAlignment,
   pendingFile,
   readAlignment,
   readAlignmentSource,
+  readAlignmentsRecord,
   readPending,
   writePending,
 } from './alignments';
 import { isManagedFile } from './managed-files';
 import { isUnderAnyFolder } from './protection';
+import { readGenerateLead, readUpgradeLeads, referenceModules } from './upgrade-leads';
 import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
 
 /** How many paths or grep hits `align show` lists per block before it cuts the list short. */
 const showListMax = 30;
 
-/** What `align` does: list the alignments, show one, run its codemod with the words after `--`, or mark some handled. */
+/**
+ * What `align` does: list the alignments, show one, run its codemod with the words after `--`, mark some handled with
+ * their outcome, or print the outcome table for the upgrade PR.
+ */
 export type AlignOptions =
   | { job: 'list'; all: boolean; json: boolean }
   | { job: 'show'; id: string }
   | { job: 'run'; id: string; codemodArgs: string[] }
-  | { job: 'mark'; ids: string[] };
+  | { job: 'mark'; ids: string[]; outcome: Outcome[]; missed?: string }
+  | { job: 'report' };
 
 /** An alignment with what git tells about it, as `--json` writes it. */
 interface DescribedAlignment extends Alignment {
@@ -254,16 +265,28 @@ async function showAlignment(config: RuntimeConfig, ref: string, pending: string
   );
 }
 
-/** `align mark <ids…>`: drop handled alignments from the pending list. */
-async function markAlignments(config: RuntimeConfig, ref: string, pending: string[], ids: string[]): Promise<void> {
+/** `align mark <ids…>`: move handled alignments from the pending list to the marks; a marked id takes a new outcome. */
+async function markAlignments(config: RuntimeConfig, ref: string, options: Extract<AlignOptions, { job: 'mark' }>): Promise<void> {
+  const { pending, marks } = await readAlignmentsRecord(config.repoRoot);
   const open = new Set(pending);
-  const unknown = ids.filter((id) => !open.has(id));
-  for (const id of ids) open.delete(id);
-  await writePending(config.repoRoot, [...open]);
-  const marked = ids.length - unknown.length;
-  if (marked > 0) console.info(`${checkMark} recorded ${marked} alignment(s) as handled`);
+  const known = options.ids.filter((id) => open.has(id) || id in marks);
+  for (const id of known) {
+    open.delete(id);
+    marks[id] = options.missed ? { outcome: options.outcome, missed: options.missed } : { outcome: options.outcome };
+  }
+  await writePending(config.repoRoot, [...open], marks);
+  const unknown = options.ids.filter((id) => !known.includes(id));
+  if (known.length > 0) console.info(`${checkMark} recorded ${plural(known.length, 'alignment')} as ${options.outcome.join(', ')}`);
   if (unknown.length > 0) console.info(pc.dim(`not pending, left as is: ${unknown.join(', ')}`));
   console.info(pc.dim(formatAlignmentsLine((await listAlignmentIds(config.repoRoot, ref)).length, open.size)));
+}
+
+/** `align report`: the outcome table of the pending and marked alignments, as Markdown for the upgrade PR. */
+async function reportAlignments(config: RuntimeConfig, ref: string): Promise<void> {
+  const githubUrl = gitHubRepo(config.upstreamUrl)?.url;
+  const rows = outcomeRows(await readAlignmentsRecord(config.repoRoot), (id) => alignmentUrl(githubUrl, ref, id));
+  if (rows.length === 0) console.info(pc.dim('no alignment pending or marked since the last upgrade'));
+  else writeStdout(outcomeTable(rows).join('\n'));
 }
 
 /** `align`: the open alignments, or with `all` every upstream alignment, each with what git tells about it. */
@@ -282,24 +305,38 @@ async function listAlignments(config: RuntimeConfig, ref: string, pending: strin
   const view = await readAppView(config, ref);
   const described = await Promise.all(alignments.map((alignment) => describeAlignment(config, view, ref, alignment, pending.includes(alignment.id))));
 
+  const schemaIds = described.filter((alignment) => alignment.open && alignment.generate).map((alignment) => alignment.id);
+  const [generate, upgrade] = await Promise.all([
+    readGenerateLead(repoRoot, ref, schemaIds),
+    readUpgradeLeads(config, ref, (path) => view.changed.has(path)),
+  ]);
+
   if (options.json) {
-    const payload = { upstreamCommit: ref, total: every.length, open: pending.length, alignments: described };
+    const payload = { upstreamCommit: ref, total: every.length, open: pending.length, alignments: described, generate, upgrade };
     writeStdout(JSON.stringify(payload, null, 2));
     return;
   }
 
   console.info(pc.dim(formatAlignmentsLine(every.length, pending.length)));
-  if (described.length === 0) return;
-  console.info();
+  if (described.length > 0) console.info();
   for (const [i, alignment] of described.entries()) printAlignment(i + 1, alignment);
 
-  const schema = described.filter((alignment) => alignment.open && alignment.generate);
-  if (schema.length > 1) {
-    console.info(pc.dim(`${schema.length} open alignments change the schema: work their code steps first, then run pnpm generate once.`));
+  if (generate) {
+    console.info(pc.dim(`the schema changes in ${plural(schemaIds.length, 'open alignment')}: work their code steps first, then generate once:`));
+    console.info(pc.dim(`  ${generate.command}`));
+    printShowBlock('then place each data.sql where its README says', generate.dataSql);
+  }
+  if (upgrade) {
+    const commits = upgrade.referenceCommits.map((commit) => `${commit.hash} ${printable(commit.subject)}`);
+    printShowBlock(`reference-module commits since ${upgrade.from.slice(0, 7)}, those without ! first`, commits);
+    if (commits.length > 0) console.info(pc.dim(`  read one against the app's own modules: git show <hash> -- ${referenceModules.join(' ')}`));
+    const named = upgrade.removedStillNamed.map((entry) => `${entry.name}: ${entry.hits.map((hit) => `${hit.file}:${hit.line}`).join(', ')}`);
+    printShowBlock('removed upstream, still named in app files', named);
   }
   if (pending.length > 0) {
-    console.info(pc.dim("work each alignment's README, check with `pnpm check`, then record it:"));
-    console.info(pc.dim(`  pnpm cella align mark ${pending.join(' ')}`));
+    console.info(pc.dim("work each alignment's README, check with `pnpm check`, then record what it took:"));
+    console.info(pc.dim(`  pnpm cella align mark <ids...> --outcome <${outcomes.join('|')}>[,...] [--missed "<what the README left out>"]`));
+    console.info(pc.dim('  pnpm cella align report  # the outcome table for the upgrade PR'));
   }
 }
 
@@ -320,9 +357,10 @@ export async function runAlign(config: RuntimeConfig, options: AlignOptions): Pr
     return 0;
   }
 
-  const pending = await readPending(config.repoRoot);
   if (options.job === 'run') return runAlignment(config.repoRoot, ref, options.id, options.codemodArgs);
-  if (options.job === 'mark') await markAlignments(config, ref, pending, options.ids);
+  const pending = await readPending(config.repoRoot);
+  if (options.job === 'mark') await markAlignments(config, ref, options);
+  else if (options.job === 'report') await reportAlignments(config, ref);
   else if (options.job === 'show') await showAlignment(config, ref, pending, options.id);
   else await listAlignments(config, ref, pending, options);
   return 0;

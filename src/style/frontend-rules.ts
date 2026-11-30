@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ts } from 'ts-morph';
+import { classNamePattern } from './class-strings';
 import { type Finding, isFrontendSource, lineColumn, parseSource, type Rule, type StyleRun } from './rule';
 
 type Report = (node: ts.Node, message: string) => void;
@@ -96,6 +97,61 @@ function checkButtonPressCancel(node: ts.Node, report: Report, sourceFile: ts.So
     if (!ts.isJsxAttribute(attribute) || attribute.name.getText(sourceFile) !== 'className' || !attribute.initializer) continue;
     if (!/(?<![\w-])!?active:translate-y-0!?(?![\w-])/.test(attribute.initializer.getText(sourceFile))) continue;
     report(attribute, 'active:translate-y-0 does not cancel the press nudge, which is a transform; pass press={false} to the Button');
+  }
+}
+
+/**
+ * An element that reveals its underline on hover sets `link-decoration` (or `link-reveal`, which holds it), whose
+ * offset and faded color at rest give the underline something to fade from.
+ */
+function checkHoverUnderline(node: ts.Node, report: Report, sourceFile: ts.SourceFile): void {
+  if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return;
+  for (const attribute of node.attributes.properties) {
+    if (!ts.isJsxAttribute(attribute) || attribute.name.getText(sourceFile) !== 'className' || !attribute.initializer) continue;
+    const classes = attribute.initializer.getText(sourceFile);
+    if (!/(?<![\w-])(?:[^\s'"`]+:)?hover:underline(?![\w-])/.test(classes)) continue;
+    if (/(?<![\w-])(?:[^\s'"`]+:)?link-(?:decoration|reveal)(?![\w-])/.test(classes)) continue;
+    report(attribute, 'hover:underline goes with link-decoration on the same element, or write link-reveal, which holds both');
+  }
+}
+
+/** Class helpers whose result an exported constant holds. */
+const classHelpers = new Set(['clsx', 'cn', 'cx', 'tw', 'twJoin', 'twMerge']);
+
+/** Two or more class-like tokens, or one with a variant: a single kebab word is an id or a storage key. */
+function isClassString(text: string): boolean {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || !tokens.every((token) => /^!?-?[a-z@*[]\S*$/.test(token))) return false;
+  return tokens.length > 1 ? tokens.some((token) => token.includes('-')) : tokens[0].includes(':');
+}
+
+/**
+ * A class string exported outside `modules/ui/`: a shared look is a component, a primitive variant or an `@utility`.
+ * Only a primitive's own classes that siblings or consumers share stay exported, from `modules/ui/`.
+ */
+function checkClassConstant(sourceFile: ts.SourceFile, report: Report): void {
+  for (const statement of sourceFile.statements.filter(ts.isVariableStatement)) {
+    if (!statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      let value = initializer;
+      while (value && (ts.isAsExpression(value) || ts.isSatisfiesExpression(value) || ts.isParenthesizedExpression(value))) value = value.expression;
+      if (!value || !ts.isIdentifier(name)) continue;
+      const helper = ts.isTaggedTemplateExpression(value) ? value.tag : ts.isCallExpression(value) ? value.expression : undefined;
+      const text = ts.isStringLiteralLike(value)
+        ? value.text
+        : ts.isTemplateExpression(value)
+          ? [value.head.text, ...value.templateSpans.map((span) => span.literal.text)].join(' ')
+          : undefined;
+      const isClass =
+        (helper && ts.isIdentifier(helper) && classHelpers.has(helper.text)) ||
+        (text !== undefined && (classNamePattern.test(name.text) || isClassString(text)));
+      if (isClass) {
+        report(
+          name,
+          `${name.text} exports a class string: make it a component, a ui/ primitive variant, an @utility or a constant of one file, or exempt a kept one with its reason`,
+        );
+      }
+    }
   }
 }
 
@@ -267,5 +323,11 @@ export const frontendRules: Rule[] = [
   nodeRule('route-context-selector', checkRouteContextSelector),
   nodeRule('button-press-cancel', checkButtonPressCancel),
   nodeRule('form-no-validate', checkFormNoValidate),
+  nodeRule('hover-underline', checkHoverUnderline),
+  // Fires on 14 constants of the template, the kept ones exempt by file: it reports what a branch adds or changes
+  {
+    ...frontendRule('class-constant', checkClassConstant, (file) => isFrontendSource(file) && !file.startsWith('frontend/src/modules/ui/')),
+    changedLines: true,
+  },
   nodeRule('memo-dependency-unread', checkMemoDependencies),
 ];
