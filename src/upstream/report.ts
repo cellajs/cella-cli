@@ -199,27 +199,36 @@ export async function upgradeAlignmentsStep(config: RuntimeConfig, run?: MergeRe
   return view ? alignmentsStep(config, view) : undefined;
 }
 
-export function formatMergeInProgressDetail(conflictCount: number, autoMergedFiles: string[], linkOptions: LinkOptions, maxFiles = 100): string {
+/** The conflict count, then the auto-merged files, those of `markedFiles` (a fork marker) in a list of their own. */
+export function formatMergeInProgressDetail(
+  conflictCount: number,
+  autoMergedFiles: string[],
+  linkOptions: LinkOptions,
+  { maxFiles = 100, markedFiles = [] }: { maxFiles?: number; markedFiles?: string[] } = {},
+): string {
   const lines = [`${plural(conflictCount, 'conflict')} to resolve in your editor`];
-
-  if (autoMergedFiles.length === 0) {
-    return lines.join('\n');
-  }
-
-  lines.push('');
-  lines.push(`  auto-merged files (${autoMergedFiles.length}):`);
-
   // Each file opens in VS Code from the app workspace when the app path is known
   const { repoRoot } = linkOptions;
-  const shown = autoMergedFiles.slice(0, maxFiles);
-  for (const filePath of shown) {
-    lines.push(`  - ${repoRoot ? hyperlink(filePath, `vscode://file${resolve(repoRoot, filePath)}`) : filePath}`);
-  }
+  const list = (heading: string, files: string[], why?: string) => {
+    if (files.length === 0) return;
+    lines.push('', `  ${heading} (${files.length}):`);
+    if (why) lines.push(pc.dim(`  ${why}`));
+    const shown = files.slice(0, maxFiles);
+    for (const filePath of shown) {
+      lines.push(`  - ${repoRoot ? hyperlink(filePath, `vscode://file${resolve(repoRoot, filePath)}`) : filePath}`);
+    }
+    if (files.length > shown.length) lines.push(`  ... + ${files.length - shown.length} more`);
+  };
 
-  if (autoMergedFiles.length > shown.length) {
-    lines.push(`  ... + ${autoMergedFiles.length - shown.length} more`);
-  }
-
+  list(
+    'auto-merged files',
+    autoMergedFiles.filter((path) => !markedFiles.includes(path)),
+  );
+  list(
+    'auto-merged files with a fork marker',
+    markedFiles,
+    "git can merge the app's marked line beside the template's own. Look for an import or a call that now stands twice.",
+  );
   return lines.join('\n');
 }
 

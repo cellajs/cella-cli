@@ -365,6 +365,8 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
     printPrCreateStep(branch, trunk, prTitle);
   }
 
+  // Read on the pushed tip, whose manifest and pending list are the upgrade's: the trunk holds the last upgrade's
+  const alignments = await upgradeAlignmentsStep(config);
   const position = await returnToTrunk(repoRoot, trunk);
 
   console.info();
@@ -383,7 +385,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
           details: [pc.dim(`squash-merge it into '${trunk}'; the next upgrade offers to while it is open`)],
         }
       : undefined,
-    await upgradeAlignmentsStep(config),
+    alignments,
   ];
   printNextSteps(steps.filter((step): step is NextStep => !!step));
   return 0;

@@ -13,6 +13,10 @@ const markerComment = /\/\/[ \t]*fork:[^\n]*|\/\*[ \t]*fork:[\s\S]*?\*\/|<!--[ \
 /** The YAML marker: a comment starts a line or follows whitespace, and a `#` inside a value is text. */
 const yamlMarkerComment = /(^|[ \t])#[ \t]*fork:[^\n]*/gim;
 const sourceControlAdvice = 'use template/app terminology';
+
+/** Whether a file's text holds a fork marker in one of the forms above. */
+export const holdsForkMarker = (file: string, source: string) =>
+  source.search(markerComment) !== -1 || (/\.ya?ml$/.test(file) && source.search(yamlMarkerComment) !== -1);
 const productNameAdvice = 'derive it from appConfig or use a neutral name; the product name is not an identifier or wire string';
 
 /** The CLI's source-control term in a file's path and text, outside the fork markers. */

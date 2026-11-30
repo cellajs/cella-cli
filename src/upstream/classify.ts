@@ -213,8 +213,12 @@ function classifyPath(path: string, trees: Trees, protection: Protection, appMov
     // Changed upstream alone: upstream's version arrives, its deletion included. A pinned copy stays
     // (a masking pin), except at a path new in upstream: pinned before its first arrival, as an
     // alignment can ask, upstream's copy arrives as the app's first one. A managed file follows
-    // upstream's deletion: the package merge reads only the files upstream still has.
-    const kept = pinned && baseHash !== undefined && (upstreamHash !== undefined || !isManagedFile(path));
+    // upstream's deletion: the package merge reads only the files upstream still has. A path under
+    // a pinned file the app keeps, where upstream made that file a folder, never arrives.
+    const underKeptFile = withFolders(path)
+      .slice(1)
+      .some((folder) => trees.app.has(folder) && protection.isPinned(folder));
+    const kept = underKeptFile || (pinned && baseHash !== undefined && (upstreamHash !== undefined || !isManagedFile(path)));
     if (kept) return { status: 'behind', resolution: 'keep' };
     return { status: 'behind', resolution: upstreamHash === undefined ? 'remove' : 'take' };
   }

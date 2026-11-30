@@ -44,9 +44,9 @@ function render({ argv: [command, ...args], cwd }: RenderCommand, mode: string, 
 
 /**
  * The pull request check that needs no key: render, for every environment with a stack file, what the base and the head declare that only
- * an Owner moment or an apply writes, and say what merging owes. It passes either way, as owing an apply is no fault; a head that does not
- * render fails it. `--base` is a checkout of the base commit with its dependencies installed. Whether the release PR deploys without an apply
- * is release-applied-check.ts.
+ * an Owner moment or an apply writes, and say what merging owes. It passes either way, as owing an apply is no fault; a head or a base that
+ * does not render fails it, after the job summary says so. `--base` is a checkout of the base commit with its dependencies installed. Whether
+ * the release PR deploys without an apply is release-applied-check.ts.
  */
 export async function main(words: string[]): Promise<void> {
   const baseRoot = getFlag(words, '--base');
@@ -55,6 +55,7 @@ export async function main(words: string[]): Promise<void> {
   const lines: string[] = ['### Privileged changes', ''];
   let owes = false;
   let uncompared = false;
+  const unrendered: string[] = [];
   const headCommand = { argv: engineTaskCommand(repoRoot, renderTask), cwd: repoRoot };
   const baseCommand = renderCommand(baseRoot);
   for (const mode of environments.filter((mode) => existsSync(stackFilePath(mode)))) {
@@ -71,6 +72,7 @@ export async function main(words: string[]): Promise<void> {
       lines.push(`**${mode}:** the base did not render, so there is nothing to compare with.`, '');
       console.error(errorMessage(error));
       uncompared = true;
+      unrendered.push(mode);
       continue;
     }
     const owed = owedWork(base, head);
@@ -87,4 +89,5 @@ export async function main(words: string[]): Promise<void> {
   const text = `${lines.join('\n')}\n`;
   process.stdout.write(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+  if (unrendered.length > 0) throw new Error(`the base did not render ${unrendered.join(', ')}: its error is above`);
 }

@@ -15,6 +15,7 @@ import {
   isUpstreamOnly,
   listAlignmentIds,
   parseAlignment,
+  pendingFile,
   readAlignment,
   readAlignmentSource,
   readPending,
@@ -143,7 +144,8 @@ export async function alignmentsStep(config: RuntimeConfig, view: AlignmentsView
 /** Read the app's `pinned` and `ignored` entries and its differences from the upgrade point, for the derived fields. */
 async function readAppView(config: RuntimeConfig, ref: string): Promise<AppView> {
   const { pinned = [], ignored = [] } = config;
-  const counts = (path: string) => !isManagedFile(path) && !isGeneratedFile(path) && !isUpstreamOnly(path);
+  // The pending list names each open alignment by id, which would match its own grep terms
+  const counts = (path: string) => path !== pendingFile && !isManagedFile(path) && !isGeneratedFile(path) && !isUpstreamOnly(path);
   const out = await git(['diff', '--name-only', '--no-renames', '-z', ref, '--'], config.repoRoot);
   return {
     githubUrl: gitHubRepo(config.upstreamUrl)?.url,

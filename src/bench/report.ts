@@ -194,7 +194,8 @@ export function summaryLines(view: SummaryView): string[] {
       lines.push(`  baseline ${view.baseline.timestamp.slice(0, 16).replace('T', ' ')} (${runnerEpoch}): ${deltas.join(', ')}`);
     } else {
       const older = view.olderBaselines > 0 ? `, ${view.olderBaselines} older-runner entries kept` : '';
-      lines.push(pc.dim(`  no comparable baseline: first ${runnerEpoch} run${rttText(view.rttMs)}${older}`));
+      const stack = view.current.stack === 'testbed' ? ' · testbed' : '';
+      lines.push(pc.dim(`  no comparable baseline: first ${runnerEpoch} run${stack}${rttText(view.rttMs)}${older}`));
     }
     if (view.saved !== null) lines.push(pc.dim(`  baseline saved (${view.saved} run${view.saved === 1 ? '' : 's'})`));
   }

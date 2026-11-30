@@ -3,7 +3,7 @@
  *
  * Git refuses to switch to a branch another worktree has checked out, so the upgrade never checks
  * the trunk out: it compares refs to bring the trunk up to date, cuts the upgrade branch from where
- * the run started, and detaches at the trunk after shipping when the main checkout holds it.
+ * the run started, and detaches at the pushed tip after shipping when the main checkout holds the trunk.
  * Covers the worktree-aware git helpers and full `runUpgradeCommand` runs, with `pnpm` (install +
  * check) stubbed and `gh` reported missing.
  */
@@ -133,7 +133,7 @@ describe('upgrade from a linked worktree', () => {
       expect(exec('git status --porcelain', env.repoRoot)).toBe('');
     });
 
-    it('ships from the worktree and detaches at the trunk the main checkout holds', async () => {
+    it('ships from the worktree and detaches at the pushed tip while the main checkout holds the trunk', async () => {
       const worktreePath = setupAppWithWorktree(env);
       // A merge commit between the stale trunk and origin's must not read as part of the upgrade branch
       const pushed = pushTeammateCommit(env, { merge: true });
@@ -148,7 +148,7 @@ describe('upgrade from a linked worktree', () => {
       expect(exec(`git ls-remote --heads origin ${branch}`, worktreePath).split(/\s+/)[0]).toBe(committed);
       expect(exec(`git log -1 --format=%P ${committed}`, worktreePath)).toBe(pushed);
       expect(exec('git rev-parse --abbrev-ref HEAD', worktreePath)).toBe('HEAD');
-      expect(exec('git rev-parse HEAD', worktreePath)).toBe(exec('git rev-parse main', env.repoRoot));
+      expect(exec('git rev-parse HEAD', worktreePath)).toBe(committed);
       expect(exec('git rev-parse --abbrev-ref HEAD', env.repoRoot)).toBe('main');
     });
 
