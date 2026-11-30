@@ -348,13 +348,18 @@ export function printUpgradeComplete(result: MergeResult): void {
   console.info();
 }
 
+/** The protected files the upgrade kept the app version of, generated output left out: `pnpm check` regenerates it. */
+export function keptAppVersion(result: Pick<MergeResult, 'protectedConflicts'>): string[] {
+  return (result.protectedConflicts ?? []).filter((path) => !isGeneratedFile(path));
+}
+
 /**
  * List protected files the upgrade resolved to the app side although upstream changed them
- * (`MergeResult.protectedConflicts`). Printed right when the drop happens so it is not
+ * ({@link keptAppVersion}). Printed right when the drop happens so it is not
  * discovered weeks later as a styling or behavior regression. Silent when empty.
  */
 function printProtectedConflicts(result: MergeResult): void {
-  const paths = result.protectedConflicts ?? [];
+  const paths = keptAppVersion(result);
   if (paths.length === 0) return;
 
   const byPath = new Map(result.files.map((file) => [file.path, file]));

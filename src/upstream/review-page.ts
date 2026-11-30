@@ -9,7 +9,7 @@ import { git } from '../utils/git';
 import { printable } from '../utils/terminal-text';
 import { type DiffPageSection, diffPagePath, gitDiffFile, openInBrowser, writeDiffPage } from './diff-page';
 import type { MergeResult } from './model';
-import { filesWithStatus, findMaskingPins, findProtectedBehindUpstream } from './report';
+import { filesWithStatus, findMaskingPins, findProtectedBehindUpstream, keptAppVersion } from './report';
 
 /** Paths whose change decides what `pnpm install`, `pnpm check`, a git hook or CI runs. */
 const runConfigPath =
@@ -161,7 +161,7 @@ export function reviewSections(result: MergeResult, command: 'analyze' | 'upgrad
             title: 'protected files kept the app version',
             hint: 'What upstream changed in these files since the last upgrade. The app kept its own version, so none of it arrived: adopt what you need.',
             range: sinceUpgradePoint,
-            paths: result.protectedConflicts ?? [],
+            paths: keptAppVersion(result),
           },
           {
             title: 'ignored paths changed upstream',
