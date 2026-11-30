@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/cellajs/cella-cli/compare/cli-0.12.2...cli-0.13.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* an alignment mark records its outcome, the upgrade report lists marked auto-merged files, and an unrendered base fails its check ([#136](https://github.com/cellajs/cella-cli/issues/136))
+
+### 🎉 New features
+
+* an alignment mark records its outcome, the upgrade report lists marked auto-merged files, and an unrendered base fails its check ([#136](https://github.com/cellajs/cella-cli/issues/136)) ([2dd2b46](https://github.com/cellajs/cella-cli/commit/2dd2b46d6f292cccfd75e82e829b23aa7f69fef5))
+* **infra:** an app keeps its own deployment lines in cella/infra/description.app.yml ([#134](https://github.com/cellajs/cella-cli/issues/134)) ([45cab02](https://github.com/cellajs/cella-cli/commit/45cab02c74fb0140a6c78b5fa23788daeb526a50))
+
 ## [0.12.2](https://github.com/cellajs/cella-cli/compare/cli-0.12.1...cli-0.12.2) (2026-11-29)
 
 
