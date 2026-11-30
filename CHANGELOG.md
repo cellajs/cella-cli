@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/cellajs/cella-cli/compare/cli-0.13.0...cli-0.13.1) (2026-11-30)
+
+
+### 🎉 New features
+
+* **upgrade:** a file with .app. in its name is pinned by name, and a file upstream moved and edited is followed ([#137](https://github.com/cellajs/cella-cli/issues/137)) ([54e75ff](https://github.com/cellajs/cella-cli/commit/54e75ffe4e434a065e54a0ee06307d05e0cf567d))
+
 ## [0.13.0](https://github.com/cellajs/cella-cli/compare/cli-0.12.2...cli-0.13.0) (2026-11-30)
 
 
