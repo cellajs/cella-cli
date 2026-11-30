@@ -196,6 +196,17 @@ describe('classifyFiles', () => {
     });
   });
 
+  it('keeps a pinned file upstream made a folder, and labels the folder files that cannot arrive kept', () => {
+    const base = { 'src/index.ts': 'export {};', 'docs/guide': 'guide' };
+    const files = classifyFiles(trees(base, base, { 'src/index.ts': 'export {};', 'docs/guide/intro.md': '# intro' }), {
+      isIgnored: () => false,
+      isPinned: (path) => path === 'docs/guide' || path.startsWith('docs/guide/'),
+    });
+
+    expect(files.find((file) => file.path === 'docs/guide')).toMatchObject({ status: 'behind', resolution: 'keep' });
+    expect(files.find((file) => file.path === 'docs/guide/intro.md')).toMatchObject({ status: 'behind', resolution: 'keep', existsInApp: false });
+  });
+
   it('keeps an app-only file whose content upstream adds at another path', () => {
     const base = { 'src/index.ts': 'export {};' };
     const app = { ...base, 'app/keep/.gitkeep': '', 'src/own.ts': 'export {};' };

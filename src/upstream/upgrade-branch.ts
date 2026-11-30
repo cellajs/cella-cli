@@ -128,15 +128,16 @@ export async function resolveTrunkRef(repoRoot: string, trunk: string): Promise<
 
 /**
  * Leave the upgrade branch for the trunk, after shipping it. When another worktree has the trunk
- * checked out, git refuses to switch to it: detach at the trunk instead, so this worktree holds
- * no branch and the upgrade branch can be deleted once its PR lands. Returns where it left HEAD.
+ * checked out, git refuses to switch to it: detach at the pushed tip. This worktree then keeps the
+ * upgrade it shipped and holds no branch, and the upgrade branch can be deleted once its PR lands.
+ * Returns where it left HEAD.
  */
 export async function returnToTrunk(repoRoot: string, trunk: string): Promise<string> {
   const worktree = await getBranchWorktree(repoRoot, trunk);
   if (worktree) {
-    console.info(pc.dim(`'${trunk}' is checked out at ${worktree}; detaching at '${trunk}' here instead...`));
-    await switchDetached(repoRoot, trunk);
-    return `detached at '${trunk}'`;
+    console.info(pc.dim(`'${trunk}' is checked out at ${worktree}; detaching at the pushed tip here...`));
+    await switchDetached(repoRoot, 'HEAD');
+    return 'detached at the pushed tip';
   }
 
   console.info(pc.dim(`switching back to '${trunk}'...`));

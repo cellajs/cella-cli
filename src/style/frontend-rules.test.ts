@@ -108,6 +108,68 @@ describe('button-press-cancel', () => {
   });
 });
 
+describe('hover-underline', () => {
+  const component = 'frontend/src/modules/example/example.tsx';
+  const found = (source: string) => check(frontendRules, component, source, { root }).map(({ rule }) => rule);
+
+  it('reports hover:underline without link-decoration on its element, plain or conditional', () => {
+    const source = [
+      'export function Example({ link }: { link: boolean }) {',
+      '  return (',
+      '    <>',
+      '      <Link className="truncate underline-offset-4 hover:underline" />',
+      "      <span className={cn('truncate', link && 'hover:underline')} />",
+      '    </>',
+      '  );',
+      '}',
+    ].join('\n');
+    expect(found(source)).toEqual(['hover-underline', 'hover-underline']);
+  });
+
+  it('accepts link-decoration beside it, under a variant too, and link-reveal', () => {
+    const source = [
+      'export function Example() {',
+      '  return (',
+      '    <>',
+      '      <Link className="link-decoration active:link-decoration-strong hover:underline" />',
+      '      <span className="group-data-[on=true]:link-decoration group-data-[on=true]:hover:underline" />',
+      '      <Link className="link-reveal" />',
+      '    </>',
+      '  );',
+      '}',
+    ].join('\n');
+    expect(found(source)).toEqual([]);
+  });
+});
+
+describe('class-constant', () => {
+  const found = (path: string, source: string) =>
+    check(frontendRules, path, source, { root }).flatMap(({ rule, message }) => (rule === 'class-constant' ? [message.split(' ')[0]] : []));
+
+  it('reports an exported tw, cn or class string outside modules/ui/', () => {
+    const source = [
+      'export const rowClass = tw`flex items-center`;',
+      "export const cellClass = cn('px-2', dense && 'py-1');",
+      "export const chromeFill = 'bg-muted dark:bg-muted-foreground';",
+      "export const ringClass = 'outline-none';",
+      "export const fade = 'data-[on]:opacity-0' as const;",
+    ].join('\n');
+    expect(found(file, source)).toEqual(['rowClass', 'cellClass', 'chromeFill', 'ringClass', 'fade']);
+  });
+
+  it('accepts an id, a storage key, a constant of one file, one in modules/ui/, and a kept file of the template', () => {
+    const source = [
+      "export const inviteDialogId = 'invite-users';",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture line is source holding a template literal
+      'export const storageKey = `${prefix}-user`;',
+      "const localClass = 'flex gap-2';",
+    ].join('\n');
+    expect(found(file, source)).toEqual([]);
+    expect(found('frontend/src/modules/ui/input.tsx', "export const inputClass = 'h-9 rounded-md';")).toEqual([]);
+    expect(found('frontend/src/modules/common/row-expand-toggle.tsx', "export const expandRowLinkClass = cn('flex');")).toEqual([]);
+  });
+});
+
 describe('reorder-grip', () => {
   const component = 'frontend/src/modules/example/example.tsx';
   const found = (source: string, path = component) => check(frontendRules, path, source, { root }).map(({ rule }) => rule);

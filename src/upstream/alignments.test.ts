@@ -124,20 +124,26 @@ describe('isUpstreamOnly', () => {
 describe('buildUpgradePrBody alignments section', () => {
   const base = { repoSlug: 'cellajs/cella', toSha: 'b'.repeat(40), commits: [], totalCount: 0 };
 
-  it('lists open alignments with their permalinks', () => {
+  it('writes the outcome table upstream reads, one row per alignment, whatever its missed text holds', () => {
     const body = buildUpgradePrBody({
       ...base,
       alignments: {
         total: 97,
-        open: [{ id: '20261002T0614-config-switch', title: 'Config switch', url: 'https://example.test/n' }],
+        open: 1,
+        rows: [
+          { id: '20261002T0614-config-switch', url: 'https://example.test/n', outcome: 'code, owed', missed: 'a | b\n| c |' },
+          { id: '20261003T0614-other', outcome: 'open', missed: '-' },
+        ],
       },
     });
-    expect(body).toContain('**Alignments**: 96 of 97 handled, open (`pnpm cella align`):');
-    expect(body).toContain('- [`Config switch`](https://example.test/n) (`20261002T0614-config-switch`)');
+    expect(body).toContain(
+      '**Alignments**: 96 of 97 handled, 1 open (`pnpm cella align`).\n\n| alignment | outcome | missed |\n|---|---|---|\n' +
+        '| [20261002T0614-config-switch](https://example.test/n) | code, owed | a \\| b \\| c \\| |\n| 20261003T0614-other | open | - |\n',
+    );
   });
 
   it('says so when every alignment is handled, and stays silent without alignments', () => {
-    expect(buildUpgradePrBody({ ...base, alignments: { total: 97, open: [] } })).toContain('**Alignments**: all 97 handled.');
-    expect(buildUpgradePrBody({ ...base, alignments: { total: 0, open: [] } })).not.toContain('Alignments');
+    expect(buildUpgradePrBody({ ...base, alignments: { total: 97, open: 0, rows: [] } })).toContain('**Alignments**: all 97 handled.');
+    expect(buildUpgradePrBody({ ...base, alignments: { total: 0, open: 0, rows: [] } })).not.toContain('Alignments');
   });
 });

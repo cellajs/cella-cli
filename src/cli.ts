@@ -79,7 +79,7 @@ function addCommand(program: CommanderCommand, declared: Command, argv: string[]
     pick({
       command: declared,
       options: declared.parse({ job, operands, opts, passthrough }),
-      machineOutput: declared.machineOutput?.some((name) => opts[name] === true) ?? false,
+      machineOutput: declared.machineOutput?.some((name) => opts[name] === true || name === job) ?? false,
     });
   });
 }
@@ -116,7 +116,7 @@ export function parseCommandLine(argv: string[]): Selection | undefined {
         '  $ cella upgrade --track branch',
         '  $ cella upgrade --ref 4f7d87c',
         '  $ cella align run 20261001T2116-tailwind-class-conventions -- rewrite frontend/src',
-        '  $ cella align mark 20261002T0614-config-switch',
+        '  $ cella align mark 20261002T0614-config-switch --outcome code,owed',
         '  $ cella infra apply --mode production',
         '  $ cella audit',
         '  $ cella stats --since origin/main --md',

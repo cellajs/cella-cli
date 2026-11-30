@@ -26,7 +26,8 @@ export function splitToken(token: string): { variants: string[]; base: string } 
 
 /** Calls whose arguments are class values; object keys are class names and object values conditions, as in clsx. */
 const classFunctions = new Set(['clsx', 'cn', 'cx', 'tw', 'twJoin', 'twMerge']);
-const classNamePattern = /^(?:class|classes|className|classNames|classList)$|[a-z](?:Class|Classes|Class[Nn]ames?|ClassList)$/;
+/** A name that marks a class value: `className`, `headerClass`, `itemClassNames`. */
+export const classNamePattern = /^(?:class|classes|className|classNames|classList)$|[a-z](?:Class|Classes|Class[Nn]ames?|ClassList)$/;
 type Mode = 'class' | 'clsx';
 
 /** Text of one string or template piece in a class position; `open*` marks a side that touches a `${...}` placeholder. */

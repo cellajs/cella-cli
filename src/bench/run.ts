@@ -4,7 +4,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import pc from '../utils/colors';
-import { type BaselineEntry, loadBaseline, runnerEpoch, saveBaseline } from './baseline';
+import { type BaselineEntry, type BenchStack, loadBaseline, runnerEpoch, saveBaseline } from './baseline';
 import { evaluateChecks } from './checks';
 import { counted, createHttpClient, errorCode } from './http';
 import { type Distribution, type EndpointSummary, Metrics } from './metrics';
@@ -31,6 +31,8 @@ interface RunOptions {
   /** Holds `baselines/` and `logs/`. */
   dataDir: string;
   short?: boolean;
+  /** `dev` when unset. */
+  stack?: BenchStack;
   /** Milliseconds of network round trip every request and stream of the run emulates; 0 when unset. */
   rttMs?: number;
   /** One result line at the end, no full summary. */
@@ -300,8 +302,9 @@ async function drain(state: RunState, scenario: AnyScenario): Promise<void> {
 function baselineEntry(
   metrics: Metrics,
   distributions: Record<string, Distribution>,
-  { name, startedAt, durationS, primaryKey, rttMs }: { name: string; startedAt: Date; durationS: number; primaryKey: string; rttMs: number },
+  run: { name: string; startedAt: Date; durationS: number; primaryKey: string; stack: BenchStack; rttMs: number },
 ): BaselineEntry {
+  const { name, startedAt, durationS, primaryKey, stack, rttMs } = run;
   const requests = metrics.get('http.requests');
   const http = distributions['http.response_time'];
   const { name: primaryName, stat: primaryStat } = splitMetricKey(primaryKey);
@@ -309,6 +312,7 @@ function baselineEntry(
     runner: runnerEpoch,
     timestamp: startedAt.toISOString(),
     scenario: name,
+    stack,
     rttMs,
     requests,
     requestRate: Math.round((requests / durationS) * 10) / 10,
@@ -342,7 +346,7 @@ function baselineEntry(
  * interval and the summary go to a JSONL log.
  */
 export async function runScenario(scenario: AnyScenario, options: RunOptions): Promise<RunResult> {
-  const { name, target, dataDir, short = false, quiet = false, rttMs = 0 } = options;
+  const { name, target, dataDir, short = false, quiet = false, stack = 'dev', rttMs = 0 } = options;
   const output = options.output ?? process.stdout;
   const startedAt = new Date();
   const logFile = logFileFor(dataDir, name, startedAt);
@@ -397,8 +401,8 @@ export async function runScenario(scenario: AnyScenario, options: RunOptions): P
   display.clear();
   const ok = checks.every((check) => check.ok);
 
-  const current = baselineEntry(metrics, distributions, { name, startedAt, durationS, primaryKey, rttMs });
-  const { baseline, older } = short ? { baseline: null, older: 0 } : loadBaseline(dataDir, name, rttMs);
+  const current = baselineEntry(metrics, distributions, { name, startedAt, durationS, primaryKey, stack, rttMs });
+  const { baseline, older } = short ? { baseline: null, older: 0 } : loadBaseline(dataDir, current);
   const saved = !short && ok ? saveBaseline(dataDir, current) : null;
   const summary: RunSummary = {
     type: 'summary',

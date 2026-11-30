@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { holdsForkMarker } from '../style/vocabulary-rules';
 import { printProgressStep } from '../utils/display';
 import { checkoutFromRef, getConflictedFiles, merge, mergeAbort, mergeInProgress, moveFromRef, removeFilesFully } from '../utils/git';
 import { changedFromUpstream } from './classify';
@@ -11,6 +14,8 @@ type ProgressCallback = (message: string) => void;
 interface AppliedMerge {
   remainingConflicts: string[];
   autoMergedFiles: string[];
+  /** The auto-merged files that hold a fork marker. */
+  markedFiles: string[];
 }
 
 /**
@@ -56,7 +61,11 @@ export async function applyDirectMerge(
   const remainingConflicts = await getConflictedFiles(repoRoot);
   const conflicted = new Set(remainingConflicts);
   const autoMergedFiles = files.filter((file) => file.resolution === 'merge' && !conflicted.has(file.path)).map((file) => file.path);
-  return { remainingConflicts, autoMergedFiles };
+  const markedFiles: string[] = [];
+  for (const path of autoMergedFiles) {
+    if (holdsForkMarker(path, await readFile(join(repoRoot, path), 'utf8').catch(() => ''))) markedFiles.push(path);
+  }
+  return { remainingConflicts, autoMergedFiles, markedFiles };
 }
 
 /**
@@ -69,7 +78,7 @@ export async function applyDirectMerge(
 export async function settleMerge(repoRoot: string, files: AnalyzedFile[], applied: AppliedMerge): Promise<boolean> {
   const conflicts = applied.remainingConflicts.length;
   if (conflicts > 0) {
-    printProgressStep('merged', formatMergeInProgressDetail(conflicts, applied.autoMergedFiles, { repoRoot }, 100));
+    printProgressStep('merged', formatMergeInProgressDetail(conflicts, applied.autoMergedFiles, { repoRoot }, { markedFiles: applied.markedFiles }));
     return true;
   }
   const merging = await mergeInProgress(repoRoot);

@@ -1,6 +1,6 @@
 /**
  * E2E tests for upstream alignments: the upgrade keeps `cella/alignments/` out of the app, records
- * the alignments that arrive as pending, and `cella align mark` clears them.
+ * the alignments that arrive as pending, and `cella align mark` records their outcome.
  */
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -172,7 +172,7 @@ describe('alignments e2e', () => {
     expect(out).toMatch(/ {2}2 align {4}1 alignment arrives with this upgrade\n/);
   });
 
-  it('marks an alignment as handled and deletes the file once nothing is pending', async () => {
+  it('records a mark with its outcome beside the pending list', async () => {
     makeCommit(env.upstreamPath, {
       files: { [`cella/alignments/${newId}/README.md`]: readme('New alignment') },
       message: 'feat: new alignment',
@@ -180,8 +180,9 @@ describe('alignments e2e', () => {
     fetchUpstream(env.repoRoot);
     await runUpgrade(buildRuntimeConfig(env));
 
-    await runAlign(buildRuntimeConfig(env), { job: 'mark', ids: [newId] });
+    await runAlign(buildRuntimeConfig(env), { job: 'mark', ids: [newId], outcome: ['code', 'owed'], missed: 'the seed' });
 
-    expect(pending(env.repoRoot)).toBeNull();
+    // A CLI before marks reads `pending` alone
+    expect(pending(env.repoRoot)).toEqual({ pending: [], marks: { [newId]: { outcome: ['code', 'owed'], missed: 'the seed' } } });
   });
 });

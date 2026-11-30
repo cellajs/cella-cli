@@ -43,6 +43,7 @@ async function launchBench(repoRoot: string, options: BenchOptions): Promise<num
     all: options.all,
     short: options.short,
     skipSeed: options.skipSeed,
+    stack: options.isolated ? 'testbed' : 'dev',
     rttMs: options.rttMs,
     scenariosDir,
     dataDir: toolDir(repoRoot, 'bench', 'repository'),

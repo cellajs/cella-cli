@@ -22,7 +22,7 @@ import {
   readRemoteUrl,
 } from '../utils/git';
 import { printable } from '../utils/terminal-text';
-import { alignmentUrl, listAlignmentIds, readAlignment, readPending } from './alignments';
+import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
 import { upgradeAlignmentsStep } from './report';
 import { listRunChanges, printRunChanges } from './review-page';
 import { resolveTrunkRef, returnToTrunk } from './upgrade-branch';
@@ -202,8 +202,8 @@ interface UpgradePrBodyInput {
   commits: CommitRangeEntry[];
   /** Total commits in the range (may exceed `commits.length` when truncated). */
   totalCount: number;
-  /** Upstream alignments at the upgrade point: the total, and the ones the app has not handled yet. */
-  alignments?: { total: number; open: Array<{ id: string; title: string; url?: string }> };
+  /** Upstream alignments at the upgrade point: the total, how many the app has not handled yet, and the outcome table. */
+  alignments?: { total: number; open: number; rows: OutcomeRow[] };
 }
 
 /** Render the upgrade PR body: where the upgrade moved to, plus the upstream commits it brought in. */
@@ -228,13 +228,10 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
   }
 
   if (alignments && alignments.total > 0) {
-    const { total, open } = alignments;
-    if (open.length === 0) lines.push('', `**Alignments**: all ${total} handled.`);
-    else {
-      lines.push('', `**Alignments**: ${Math.max(0, total - open.length)} of ${total} handled, open (\`pnpm cella align\`):`, '');
-      for (const alignment of open)
-        lines.push(`- ${alignment.url ? `[${codeSpan(alignment.title)}](${alignment.url})` : codeSpan(alignment.title)} (\`${alignment.id}\`)`);
-    }
+    const { total, open, rows } = alignments;
+    const handled = open === 0 ? `all ${total} handled` : `${Math.max(0, total - open)} of ${total} handled, ${open} open (\`pnpm cella align\`)`;
+    lines.push('', `**Alignments**: ${handled}.`);
+    if (rows.length > 0) lines.push('', ...outcomeTable(rows));
   }
 
   return `${lines.join('\n')}\n`;
@@ -269,18 +266,11 @@ async function buildUpgradePrBodyForBranch(repoRoot: string, trunk: string): Pro
   });
 }
 
-/** Alignments for the PR body: the total at the upgrade point and the app's open ones, with permalinks. */
+/** Alignments for the PR body: the total at the upgrade point, and the outcome table of the pending and marked ones. */
 async function readPrBodyAlignments(repoRoot: string, toSha: string, repoSlug?: string): Promise<UpgradePrBodyInput['alignments']> {
   const githubUrl = repoSlug ? gitHubRepo(repoSlug)?.url : undefined;
-  const [ids, pending] = await Promise.all([listAlignmentIds(repoRoot, toSha), readPending(repoRoot)]);
-  const open = await Promise.all(
-    pending.map(async (id) => ({
-      id,
-      title: (await readAlignment(repoRoot, toSha, id))?.title ?? id,
-      url: alignmentUrl(githubUrl, toSha, id),
-    })),
-  );
-  return { total: ids.length, open };
+  const [ids, record] = await Promise.all([listAlignmentIds(repoRoot, toSha), readAlignmentsRecord(repoRoot)]);
+  return { total: ids.length, open: record.pending.length, rows: outcomeRows(record, (id) => alignmentUrl(githubUrl, toSha, id)) };
 }
 
 /** Print the GitHub CLI command for opening the finished upgrade PR. */
@@ -365,6 +355,8 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
     printPrCreateStep(branch, trunk, prTitle);
   }
 
+  // Read on the pushed tip, whose manifest and pending list are the upgrade's: the trunk holds the last upgrade's
+  const alignments = await upgradeAlignmentsStep(config);
   const position = await returnToTrunk(repoRoot, trunk);
 
   console.info();
@@ -383,7 +375,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
           details: [pc.dim(`squash-merge it into '${trunk}'; the next upgrade offers to while it is open`)],
         }
       : undefined,
-    await upgradeAlignmentsStep(config),
+    alignments,
   ];
   printNextSteps(steps.filter((step): step is NextStep => !!step));
   return 0;

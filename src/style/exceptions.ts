@@ -50,6 +50,16 @@ export const templateExceptions: StyleExceptions = {
       // Syntax colors of the code on the hero phone, an editor that stays dark in both modes
       'frontend/src/modules/marketing/about/hero-stack.tsx',
     ],
+    // Class constants a primitive's or component's contract shares across files
+    'class-constant': [
+      'frontend/src/modules/attachment/attachments-carousel.tsx',
+      'frontend/src/modules/common/data-grid/utils/style-utils.ts',
+      'frontend/src/modules/common/page/tab-nav-shell.tsx',
+      'frontend/src/modules/common/resizable-panels/resizable-panels.tsx',
+      'frontend/src/modules/common/row-expand-toggle.tsx',
+      'frontend/src/modules/common/spotlighter/use-spotlighter.ts',
+      'frontend/src/modules/docs/sidebar/docs-sidebar-section.tsx',
+    ],
     // The editor's block handle moves blocks from its own menu
     'reorder-grip': ['frontend/src/modules/common/blocknote/custom-side-menu/side-menu.tsx'],
     // App-owned paths with nothing template code depends on: content, brand files and generated output. `shared/config`

@@ -1,5 +1,6 @@
+import { rmSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { check } from '../../tests/helpers/style-repo';
+import { check, makeRepo } from '../../tests/helpers/style-repo';
 import { detachedCommentRule } from './comment-rules';
 import { docRules } from './doc-rules';
 import { wordingRules } from './wording-rules';
@@ -75,6 +76,38 @@ describe('doc and wording rules', () => {
     expect(found('guide.md', `${words(79)} \`code counts nothing\` [label](target)`)).toEqual([]);
     expect(found('cella/skills/x/SKILL.md', words(81))).toEqual([]);
     expect(found('cella/alignments/x/README.md', words(81))).toEqual([]);
+  });
+
+  it('finds a ## heading of a docs page over 25 characters as rendered, in the content folder and the Markdown a page imports', () => {
+    const root = makeRepo({
+      'frontend/src/content/docs/guides/testing.mdx': "import Content from '../../../../../cella/docs/TESTING.md';\n\n<Content />\n",
+      'cella/docs/TESTING.md': '',
+    });
+    const run = { root, files: ['frontend/src/content/docs/guides/testing.mdx', 'cella/docs/TESTING.md'] };
+    const source = [
+      '## Exactly twenty-five chars',
+      '## Exactly twenty-six chars!!',
+      '## [Linked label](https://example.com/a-long-target) in `code`',
+      '## **Bold** and `code` count as text',
+      '## [A label that runs too long](./x.md)',
+      '### A deeper heading passes whatever its length',
+      '```md',
+      '## A fenced heading passes whatever its length',
+      '```',
+    ].join('\n');
+    const headings = (path: string) =>
+      check(docRules, path, source, run).flatMap(({ line, rule, term }) => (rule === 'long-heading' ? [`${line}:${term}`] : []));
+    try {
+      expect(headings('frontend/src/content/docs/index.mdx')).toEqual([
+        '2:Exactly twenty-six chars!!',
+        '4:Bold and code count as text',
+        '5:A label that runs too long',
+      ]);
+      expect(headings('cella/docs/TESTING.md')).toEqual(headings('frontend/src/content/docs/index.mdx'));
+      expect(headings('cella/docs/OTHER.md')).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('finds a ", so" tail outside "so that", and never in alignments', () => {

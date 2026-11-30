@@ -3,9 +3,12 @@ import { join } from 'node:path';
 
 /**
  * Marks the entries this runner wrote: an entry of another epoch (Artillery's has none) stays in the file and is never
- * compared. A new epoch starts when a measurement changes what it times.
+ * compared. A new epoch starts when a measurement changes what it times or what an entry records to be compared.
  */
-export const runnerEpoch = 'cella-bench@2';
+export const runnerEpoch = 'cella-bench@3';
+
+/** The stack a run measured: a testbed (`--isolated`) or the one `pnpm dev` runs. */
+export type BenchStack = 'testbed' | 'dev';
 
 interface EndpointBaseline {
   requests: number;
@@ -21,6 +24,7 @@ export interface BaselineEntry {
   runner: typeof runnerEpoch;
   timestamp: string;
   scenario: string;
+  stack: BenchStack;
   /** The emulated round trip in milliseconds; an entry without one ran at 0. */
   rttMs?: number;
   requests: number;
@@ -60,11 +64,14 @@ function readEntries(file: string): unknown[] {
 
 export const baselineFile = (dir: string, scenario: string) => join(dir, 'baselines', `${scenario}.json`);
 
-/** The newest entry of this runner epoch and round trip, with the count of older-epoch entries kept beside it. */
-export function loadBaseline(dir: string, scenario: string, rttMs = 0): { baseline: BaselineEntry | null; older: number } {
+/** The newest entry of this runner epoch, stack and round trip, with the count of older-epoch entries kept beside it. */
+export function loadBaseline(
+  dir: string,
+  { scenario, stack, rttMs = 0 }: Pick<BaselineEntry, 'scenario' | 'stack' | 'rttMs'>,
+): { baseline: BaselineEntry | null; older: number } {
   const entries = readEntries(baselineFile(dir, scenario));
   const comparable = entries.filter(isComparable);
-  const baseline = comparable.findLast((entry) => (entry.rttMs ?? 0) === rttMs) ?? null;
+  const baseline = comparable.findLast((entry) => entry.stack === stack && (entry.rttMs ?? 0) === rttMs) ?? null;
   return { baseline, older: entries.length - comparable.length };
 }
 

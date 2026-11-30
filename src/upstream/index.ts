@@ -4,6 +4,7 @@ import type { CellaCliConfig, EngineOptions, RuntimeConfig } from '../config/typ
 import { warningMark } from '../utils/display';
 import { type AdoptOptions, runAdopt } from './adopt';
 import { type AlignOptions, runAlign } from './align';
+import { type Outcome, outcomes, splitList } from './alignments';
 import { type AnalyzeOutput, runAnalyze } from './analyze';
 import { validateOverrides } from './protection';
 import { runUpgradeCommand } from './upgrade';
@@ -95,10 +96,20 @@ export const upgradeCommand: Command<EngineOptions> = {
   run: async (repoRoot, options, config) => runUpgradeCommand(await upstreamContext(repoRoot, config, options)),
 };
 
+/** The `--outcome` list of `align mark`. */
+function parseOutcomes(list: string | undefined): Outcome[] {
+  if (!list) throw new Error(`mark records what handling took: --outcome <${outcomes.join('|')}>[,...]`);
+  const named = splitList(list);
+  const unknown = named.filter((name) => !outcomes.some((outcome) => outcome === name));
+  if (unknown.length > 0) throw new Error(`unknown outcome '${unknown[0]}': pick from ${outcomes.join(', ')}`);
+  if (named.includes('nothing') && named.length > 1) throw new Error('--outcome nothing stands alone');
+  return outcomes.filter((outcome) => named.includes(outcome));
+}
+
 export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
   name: 'align',
   group: 'upstream',
-  description: 'the upstream alignments this app has not handled yet: list, read, run their codemods, record them',
+  description: 'the upstream alignments this app has not handled yet: list, read, run their codemods, record and report them',
   summary: 'the upstream alignments this app has not handled yet',
   needsConfig: true,
   inMenu: notTemplate,
@@ -106,26 +117,33 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     ['list', 'the open alignments, with summary and links'],
     ['show', "one alignment's README and what git tells about it"],
     ['run', "run one alignment's codemod; files identical to upstream stay as they are"],
-    ['mark', 'record alignments as handled'],
+    ['mark', 'record alignments as handled, with what handling them took'],
+    ['report', 'the outcome table of this upgrade, as Markdown for its pull request'],
   ],
   operands: [
     '[ids...]',
-    "show and run: one alignment id; mark: the ids to record. run hands the words after `--` to the codemod (default: inventory and the alignment's roots)",
+    "show and run: one alignment id; mark: the ids to record, or to give a new outcome. run hands the words after `--` to the codemod (default: inventory and the alignment's roots)",
   ],
   options: [
     ['--all', 'every upstream alignment, handled or not', 'list'],
     ['--json', 'machine-readable output for tooling/agents', 'list'],
+    ['--outcome <list>', `what handling them took, comma-separated: ${outcomes.join(', ')} (nothing stands alone)`, 'mark'],
+    ['--missed <text>', 'what the app had to do that the README did not say', 'mark'],
   ],
-  machineOutput: ['json'],
+  machineOutput: ['json', 'report'],
   parse: ({ job, operands, opts, passthrough }) => {
     if (passthrough.length > 0 && job !== 'run') throw new Error('only `align run <id>` takes arguments after --');
     if (job === 'list') {
       if (operands.length > 0) throw new Error(`unexpected argument '${operands[0]}'. list takes no ids`);
       return { job, all: opts.all === true, json: opts.json === true };
     }
+    if (job === 'report') {
+      if (operands.length > 0) throw new Error(`unexpected argument '${operands[0]}'. report takes no ids`);
+      return { job };
+    }
     if (job === 'mark') {
-      if (operands.length === 0) throw new Error('mark takes the ids to record: cella align mark <ids...>');
-      return { job, ids: operands };
+      if (operands.length === 0) throw new Error('mark takes the ids to record: cella align mark <ids...> --outcome <list>');
+      return { job, ids: operands, outcome: parseOutcomes(text(opts.outcome)), missed: text(opts.missed) };
     }
     const [id, ...extra] = operands;
     if (!id || extra.length > 0) throw new Error(`${job} takes one alignment id: cella align ${job} <id>`);

@@ -34,9 +34,17 @@ describe('formatMergeInProgressDetail', () => {
 
   it('caps the auto-merged file list and reports the remainder', () => {
     const files = ['a.ts', 'b.ts', 'c.ts'];
-    const out = formatMergeInProgressDetail(1, files, {}, 2);
+    const out = formatMergeInProgressDetail(1, files, {}, { maxFiles: 2 });
     expect(out).toContain('auto-merged files (3):');
     expect(out).toContain('... + 1 more');
+  });
+
+  // git can merge an app's marked import beside the template's: both stand twice and nothing conflicts
+  it('lists an auto-merged file with a fork marker apart, with the reason', () => {
+    const out = stripVTControlCharacters(formatMergeInProgressDetail(1, ['a.ts', 'b.test.ts'], {}, { markedFiles: ['b.test.ts'] }));
+    expect(out).toContain('auto-merged files (1):\n  - a.ts');
+    expect(out).toContain('auto-merged files with a fork marker (1):');
+    expect(out).toContain('stands twice.\n  - b.test.ts');
   });
 
   it('links auto-merged files to VS Code from the app path, and prints the bare path without one', () => {
