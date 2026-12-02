@@ -118,7 +118,9 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
         // A replace deletes the instance before its successor exists, and the data with it. Protected, a plan that replaces or deletes it
         // fails and names it; `pulumi state unprotect <urn>` before the apply is the deliberate way through, and a teardown lifts every
         // protection itself.
-        { deleteBeforeReplace: true, protect: true },
+        // The provider applies an `engine` change as Scaleway's major upgrade: a clone from a snapshot takes the endpoints, the provider
+        // deletes this instance, and every write between the snapshot and the switch is lost. The engine above is a new instance's alone.
+        { deleteBeforeReplace: true, protect: true, ignoreChanges: ['engine'] },
       );
 
       if (acl?.ok) {
