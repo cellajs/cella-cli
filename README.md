@@ -13,8 +13,7 @@ The CLI runs on macOS and Linux with Node 26 or later, and calls `git` and `pnpm
 
 | Group | Command | What it does |
 |-------|---------|--------------|
-| Develop | `dev` | Run the dev stack and record it: a second start refuses, `status --all` lists every app's stacks |
-| | `testbed` | A throwaway copy of the app on its own seeded database and ports, beside `pnpm dev` |
+| Develop | `testbed` | A throwaway copy of the app on its own seeded database and ports, beside `pnpm dev` |
 | | `bench` | Load-test the running app and check what the stack did with the load |
 | | `a11y` | Audit the app against WCAG 2.2 AA and keep the conformance ledger |
 | | `shoot` | Shoot the marketing screenshots |
@@ -28,20 +27,6 @@ The CLI runs on macOS and Linux with Node 26 or later, and calls `git` and `pnpm
 | | `align` | The upstream alignments this app has not handled yet |
 | | `adopt` | Pull and adopt changes from local forks |
 | Gate | `style` | The style check: terminology, docs, comments and frontend code |
-
-## Dev stacks
-
-`cella dev -- <command>` runs an app's dev stack: the command in a process group of its own, recorded while it runs
-with its checkout, port offset, ports, URL and log. The records live in the account's home directory, where every app
-and checkout on the machine reads them.
-
-A second start in one checkout at one port offset refuses and names the stack that runs, as does a start on ports
-another stack or another process holds. Ctrl-C ends the whole group, and a command that exits takes the rest of its
-group with it.
-
-`cella dev status` lists this checkout's stacks with their processes and memory, and `--all` every app's, with the
-machine's swap. `cella dev stop` ends this checkout's stack at its port offset, and `--group` any stack the status lists,
-one whose `cella dev` was killed included.
 
 ## Testbed
 
