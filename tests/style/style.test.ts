@@ -212,6 +212,25 @@ describe('tailwind classes', () => {
     }
   });
 
+  it("loads the app's utilities from the app stylesheet that imports the Tailwind one", () => {
+    const root = makeRepo(
+      {
+        'frontend/package.json': '{ "name": "frontend", "private": true }\n',
+        'frontend/src/styling/tailwind.css': lines("@import 'tailwindcss';"),
+        'frontend/src/styling/tailwind.app.css': lines('@import "./tailwind.css";', '@utility soft-text {', '  color: red;', '}'),
+        'frontend/src/card.tsx': 'export const card = <div className="flex hover:soft-text bad-card" />;\n',
+      },
+      { frontend: true },
+    );
+    try {
+      expect(run(root, 'frontend/src/card.tsx').stdout).toBe(
+        lines('[style] 1 finding(s):', `  frontend/src/card.tsx:1:58 [tailwind-class] "bad-card": ${deadMessage}`),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('reports a stylesheet Tailwind cannot load on the entry file', () => {
     const root = tailwindRepo(`${stylesheet}.box {\n  @apply p-2 bad-apply;\n}\n`);
     try {

@@ -35,6 +35,9 @@ describe('motion-timing', () => {
     // raak's own easing tokens were refused
     ['frontend/src/styling/app.css', '@theme { --ease-out-soft: cubic-bezier(0.2, 0, 0, 1); }', []],
     ['frontend/src/styling/app.css', '.panel { transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1); }', ['cubic-bezier(']],
+    ['frontend/src/styling/tailwind.app.css', '@theme { --ease-out-soft: cubic-bezier(0.2, 0, 0, 1); }', []],
+    ['frontend/src/styling/tailwind.app.css', '.panel { transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1); }', ['cubic-bezier(']],
+    ['frontend/src/modules/example/example.css', '@theme { --ease-out-soft: cubic-bezier(0.2, 0, 0, 1); }', ['cubic-bezier(']],
   ];
 
   it.each(cases)('%s: %s', (path, source, found) => {
