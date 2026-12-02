@@ -15,7 +15,7 @@ describe('cliVersionMismatch', () => {
   it('blocks a CLI below the lower bound and names the range to install', () => {
     const message = cliVersionMismatch('0.2.2', '^0.2.3');
     expect(message).toContain('@cellajs/cli ^0.2.3, this is 0.2.2');
-    expect(message).toContain(`pnpm add -D -w '@cellajs/cli@^0.2.3'`);
+    expect(message).toContain(`pnpm dlx '@cellajs/cli@^0.2.3' upgrade`);
     expect(cliVersionMismatch('0.2.9', '>=0.3.0')).not.toBeNull();
     expect(cliVersionMismatch('0.2.3', '0.2.4')).not.toBeNull();
   });
