@@ -11,7 +11,7 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-export const isGroupAlive = (group: number): boolean => isAlive(-group);
+const isGroupAlive = (group: number): boolean => isAlive(-group);
 
 export function killGroup(group: number, signal: NodeJS.Signals): void {
   try {
@@ -22,7 +22,7 @@ export function killGroup(group: number, signal: NodeJS.Signals): void {
 }
 
 /** Waits until no process of `group` runs; resolves false when one still runs after `timeoutMs`. */
-export async function untilGroupGone(group: number, timeoutMs: number): Promise<boolean> {
+async function untilGroupGone(group: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (isGroupAlive(group)) {
     if (Date.now() > deadline) return false;
