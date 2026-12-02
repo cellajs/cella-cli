@@ -16,6 +16,10 @@ describe('resource options', () => {
     expect(readFileSync(resolve(__dirname, '../../cli/actions/teardown.ts'), 'utf-8')).toMatch(/'state', 'unprotect', '--all'/);
   });
 
+  it('keeps an engine change off the running database instance: the provider would upgrade it from a snapshot, lose the writes after it and delete the instance', () => {
+    expect(read('stores/postgres-managed.ts')).toMatch(/ignoreChanges: \['engine'\]/);
+  });
+
   it('leaves what a teardown keeps live through a destroy by hand: the upload and boot-diag buckets with their policies, the state bucket policy, the keys that protect stored data', () => {
     expect(read('storage.ts').match(/^\s+kept,$/gm)).toHaveLength(6);
     expect(read('state-bucket-policy.ts')).toMatch(/retainOnDelete: true/);
