@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.3](https://github.com/cellajs/cella-cli/compare/cli-0.13.2...cli-0.13.3) (2026-12-02)
+
+
+### 🎉 New features
+
+* the style rules read the app stylesheet that imports the Tailwind entry ([#141](https://github.com/cellajs/cella-cli/issues/141)) ([49e6b62](https://github.com/cellajs/cella-cli/commit/49e6b623995561da129d00a9aa710c9c49e4e6ce))
+
 ## [0.13.2](https://github.com/cellajs/cella-cli/compare/cli-0.13.1...cli-0.13.2) (2026-11-30)
 
 
