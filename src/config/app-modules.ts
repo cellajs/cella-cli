@@ -17,15 +17,15 @@ function readOwner(call: import('ts-morph').CallExpression): string | undefined 
 }
 
 /**
- * Scan a repository for module territory owned by the app. A module with `owner: 'app'` in its `registerModule`,
- * `defineBackendModule` or `defineFrontendModule` call is app territory: its source folder, plus a matching frontend
- * static asset folder, never merges and is never offered back upstream. The parse is syntax-only (ts-morph, no
- * type-checker).
+ * Scan a repository for the folders of the modules whose `registerModule`, `defineBackendModule` or
+ * `defineFrontendModule` call declares `owner`: each source folder, plus a matching frontend static asset folder. An
+ * `owner: 'app'` module is app territory, which never merges and is never offered back upstream. The parse is
+ * syntax-only (ts-morph, no type-checker).
  *
  * @param repoPath - Absolute path to the repository root to scan.
  * @returns Repo-relative folder paths (POSIX separators), deduplicated.
  */
-export function resolveAppModuleFolders(repoPath: string): string[] {
+export function resolveModuleFolders(repoPath: string, owner: 'app' | 'cella'): string[] {
   const project = new Project({
     skipAddingFilesFromTsConfig: true,
     skipFileDependencyResolution: true,
@@ -38,11 +38,11 @@ export function resolveAppModuleFolders(repoPath: string): string[] {
   const moduleNames = new Set<string>();
 
   for (const sourceFile of sourceFiles) {
-    const ownsApp = sourceFile
+    const owned = sourceFile
       .getDescendantsOfKind(SyntaxKind.CallExpression)
-      .some((call) => moduleRegisterCalls.has(call.getExpression().getText()) && readOwner(call) === 'app');
+      .some((call) => moduleRegisterCalls.has(call.getExpression().getText()) && readOwner(call) === owner);
 
-    if (!ownsApp) continue;
+    if (!owned) continue;
 
     const folder = relative(repoPath, sourceFile.getDirectoryPath()).split(sep).join('/');
     folders.add(folder);

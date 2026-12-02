@@ -2,11 +2,12 @@ import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RuntimeConfig } from '../config/types';
-import { printProgressStep } from '../utils/display';
+import { plural, printProgressStep } from '../utils/display';
 import { countCommitsBetween, getCommitInfo, getMergeBase, git, gitHubRepo, isAncestor, revParse, stagePath } from '../utils/git';
 import { writeOwnedFile } from '../utils/repo-files';
 import { onShutdown } from '../utils/signals';
-import { alignmentsDir, arrivedAlignmentIds, listAlignmentIds, pendingFile, readPending, writePending } from './alignments';
+import { printable } from '../utils/terminal-text';
+import { alignmentsDir, arrivedAlignmentIds, listAlignmentIds, pendingFile, readAlignmentsRecord, readPending, writePending } from './alignments';
 import type { MergeResult, UpstreamContext } from './model';
 import type { UpstreamRef } from './upstream-ref';
 
@@ -303,15 +304,23 @@ export async function withUpgradePointGraft<T>(cwd: string, headRef: string, upg
 
 /**
  * Record a staged upgrade, the manifest last: the app's open alignments (`pending`, an empty list
- * deletes the file), the app's copy of the alignments folder removed (apps that received it before it
- * became upstream-only, and new apps whose scaffold cloned it), the local ref moved to the upstream
- * commit, then the manifest. Each is staged so it rides in the upgrade commit, and a manifest naming
- * MERGE_HEAD tells a later run that this one finished the merge.
+ * deletes the file) with the marks of the cycle it ends cleared and printed, the app's copy of the
+ * alignments folder removed (apps that received it before it became upstream-only, and new apps whose
+ * scaffold cloned it), the local ref moved to the upstream commit, then the manifest. Each is staged so
+ * it rides in the upgrade commit, and a manifest naming MERGE_HEAD tells a later run that this one
+ * finished the merge.
  */
 export async function recordUpgrade(repoRoot: string, upstream: UpstreamContext, pending: string[]): Promise<void> {
   const { commit, releaseTag, gitHub } = upstream;
+  const { marks } = await readAlignmentsRecord(repoRoot);
   await writePending(repoRoot, pending);
   await stagePath(repoRoot, pendingFile);
+  const cleared = Object.entries(marks).map(([id, mark]) => {
+    const missed = mark.missed ? `  missed: ${printable(mark.missed).replace(/\s+/g, ' ')}` : '';
+    return `${id}  ${mark.outcome.join(', ')}${missed}`;
+  });
+  // A cleared mark no report carried yet is otherwise left in git history alone.
+  if (cleared.length > 0) printProgressStep('alignments', [`cleared ${plural(cleared.length, 'mark')} of the last cycle:`, ...cleared].join('\n'));
 
   if (existsSync(join(repoRoot, alignmentsDir))) {
     await git(['rm', '-r', '-q', '--ignore-unmatch', '--', alignmentsDir], repoRoot);

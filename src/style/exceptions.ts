@@ -32,6 +32,8 @@ export const templateExceptions: StyleExceptions = {
       'cella/skills/cella-upgrade/SKILL.md',
       // Alignment READMEs address app maintainers pulling template changes, whom the CLI's term describes precisely
       'cella/alignments/',
+      // The CLI writes this file, and `align mark --missed` copies a maintainer's note into it word for word
+      'cella/cella.alignments.json',
     ],
     // The marketing site and the docs content are the template's own voice
     'product-name': ['frontend/src/modules/marketing/', 'frontend/src/content/'],

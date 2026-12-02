@@ -31,7 +31,7 @@ export async function readUpstreamCliRange(repoPath: string, ref: string): Promi
  */
 export function releaseAgeExcludeHint(range: string): string {
   const version = range.match(/\d+\S*/)?.[0] ?? range;
-  return `  pnpm delays fresh releases (minimumReleaseAge): if the install is refused, add '${cliPackage}@${version}' to minimumReleaseAgeExclude in pnpm-workspace.yaml.`;
+  return `  pnpm delays fresh releases (minimumReleaseAge): if pnpm refuses that version, add '${cliPackage}@${version}' to minimumReleaseAgeExclude in pnpm-workspace.yaml.`;
 }
 
 /**
@@ -45,7 +45,7 @@ export function cliVersionMismatch(running: string, range: string): string | nul
   if (!required || !current || compareVersions(current, required) >= 0) return null;
   return [
     `upstream needs ${cliPackage} ${range}, this is ${running}: an older CLI misses fixes to the upgrade itself.`,
-    `  update it, commit, then rerun: pnpm add -D -w '${cliPackage}@${range}'`,
+    `  run that version for this upgrade, whose merge brings the bump: pnpm dlx '${cliPackage}@${range}' upgrade`,
   ].join('\n');
 }
 

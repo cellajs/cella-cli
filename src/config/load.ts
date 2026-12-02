@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { configFile } from '../upstream/managed-files';
 import { warningMark } from '../utils/display';
 import { errorMessage } from '../utils/errors';
-import { resolveAppModuleFolders } from './app-modules';
+import { resolveModuleFolders } from './app-modules';
 import { type CellaCliConfig, cellaConfigSchema, type PackageJsonKey } from './types';
 
 /** Default git remote name used to point at the upstream repository. */
@@ -156,7 +156,7 @@ export async function loadConfig(repoRoot: string): Promise<CellaCliConfig> {
   // adds/modifies/deletes them during upgrade, and the adopt command never offers
   // them back upstream. Derived entries always exist (they come from real files), so
   // config validation never warns about them.
-  const appModuleFolders = resolveAppModuleFolders(realRepoRoot);
+  const appModuleFolders = resolveModuleFolders(realRepoRoot, 'app');
   if (appModuleFolders.length > 0) config.ignored = [...new Set([...(config.ignored ?? []), ...appModuleFolders])];
 
   return config;

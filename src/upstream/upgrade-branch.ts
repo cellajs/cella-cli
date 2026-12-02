@@ -59,6 +59,7 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
     return trunk;
   }
 
+  console.info(pc.dim(`comparing '${trunk}' with '${tracking}'...`));
   // Best-effort, so an offline run compares with what is already local.
   await fetchRemote(repoRoot, tracking.split('/')[0]).catch(() => {});
   const { ahead, behind } = await getTrackingStatus(repoRoot, trunk);
@@ -99,11 +100,10 @@ export async function cutUpgradeBranch(config: RuntimeConfig): Promise<UpgradeBr
   const startBranch = await getCurrentBranch(repoRoot);
   const startCommit = (await getCommitInfo(repoRoot, 'HEAD')).hash;
 
-  console.info(pc.dim(`updating '${trunk}'...`));
   let startPoint = await resolveCycleStart(repoRoot, trunk, startBranch);
   const added = await countCommitsBetween(repoRoot, startPoint, 'HEAD');
   if (added > 0 && (await isAncestor(repoRoot, startPoint, 'HEAD'))) {
-    console.info(pc.dim(`cutting from HEAD, which adds ${plural(added, 'commit')} to '${startPoint}'.`));
+    console.info(pc.dim(`cutting from HEAD: the upgrade branch carries the ${plural(added, 'commit')} HEAD has past '${startPoint}'.`));
     startPoint = 'HEAD';
   }
 

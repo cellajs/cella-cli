@@ -22,11 +22,11 @@ change to it.
 
 Three kinds of path are protected by what they are, with no entry:
 
-| Path                                                                | Treated as | Why                                                                             |
-| ------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- |
-| A file with `.app.` in its name (`env.app.ts`, `gradients.app.css`) | `pinned`   | The template ships a stub for the app to fill, or the app added the file itself |
-| Generated output: a `gen` folder or a `.gen.` name                  | `ignored`  | The app's own build step writes it                                              |
-| The folder of a module with `owner: 'app'`, and its static assets   | `ignored`  | The module is the app's                                                         |
+| Path                                                                | Treated as | Why                                           |
+| ------------------------------------------------------------------- | ---------- | --------------------------------------------- |
+| A file with `.app.` in its name (`env.app.ts`, `gradients.app.css`) | `pinned`   | The template ships a stub for the app to fill |
+| Generated output: a `gen` folder or a `.gen.` name                  | `ignored`  | The app's own build step writes it            |
+| The folder of a module with `owner: 'app'`, and its static assets   | `ignored`  | The module is the app's                       |
 
 A pin by name holds your edits only. A stub you never changed follows upstream, its deletion included, where a
 `pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
@@ -191,3 +191,7 @@ forks: [
 `pnpm cella adopt` asks for a fork, fetches its `pullBranch` and builds a local `contrib/<fork>` branch with only that
 fork's contributed files. Press `d` on a file to open its diff in your browser. Accepted files are checked out from the
 contrib branch and staged for review. Nothing of the fork runs.
+
+It offers each template file the fork changed or deleted, and each file the fork added inside the folder of a module
+that declares `owner: 'cella'`, new folders included. Every other file the fork added is the fork's own; copy one by
+hand with `git checkout <forkRef> -- <path>`. The fork's `ignored` paths and `owner: 'app'` modules stay out.
