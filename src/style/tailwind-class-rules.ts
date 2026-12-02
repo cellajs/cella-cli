@@ -14,6 +14,8 @@ const libraryPrefixes: Record<string, string> = {
 
 const groupPattern = /^(?:group|peer)(?:\/[\w-]+)?$/;
 const tailwindImport = /@import\s+['"]tailwindcss(?:\/[\w.-]+)?['"]/;
+/** The path of an `@import` relative to the importing stylesheet, whatever `layer(...)` or media part follows it. */
+const relativeImport = /@import\s+(['"])(\.{1,2}\/[^'"]+)\1/g;
 
 interface DesignSystem {
   candidatesToCss(classes: string[]): (string | null)[];
@@ -86,9 +88,31 @@ function usedClassNames(root: string, files: string[]): Set<string> {
   return names;
 }
 
-/** The design system from the frontend stylesheet that imports Tailwind; undefined in a repo without one. */
+/**
+ * The frontend stylesheet the app loads Tailwind through: the one that imports Tailwind, or the stylesheet that imports
+ * that one by a relative path, as `tailwind.app.css` imports `./tailwind.css`, followed up to the last importer.
+ */
+function tailwindEntry(root: string, files: string[]): string | undefined {
+  const stylesheets = files.filter(isFrontendStylesheet).map((file) => {
+    const css = readFileSync(join(root, file), 'utf8');
+    return { file, css, imports: [...css.matchAll(relativeImport)].map(([, , path]) => join(dirname(file), path)) };
+  });
+  let entry = stylesheets.find(({ css }) => tailwindImport.test(css))?.file;
+  const chain = new Set<string>();
+  while (entry) {
+    chain.add(entry);
+    const imported = entry;
+    // A stylesheet in the chain is no importer: an import cycle ends the walk
+    const importer = stylesheets.find(({ file, imports }) => !chain.has(file) && imports.includes(imported));
+    if (!importer) break;
+    entry = importer.file;
+  }
+  return entry;
+}
+
+/** The design system from the stylesheet the app loads Tailwind through; undefined in a repo without one. */
 export async function tailwindContext(root: string, files: string[], markerClasses: string[]): Promise<TailwindContext | undefined> {
-  const entry = files.filter(isFrontendStylesheet).find((file) => tailwindImport.test(readFileSync(join(root, file), 'utf8')));
+  const entry = tailwindEntry(root, files);
   if (!entry) return undefined;
   const path = join(root, entry);
   const knownClasses = usedClassNames(root, files);
