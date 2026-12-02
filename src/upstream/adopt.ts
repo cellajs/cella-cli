@@ -1,7 +1,7 @@
 import process from 'node:process';
 import { createPrompt, isDownKey, isEnterKey, isSpaceKey, isUpKey, useKeypress, usePagination, useState } from '@inquirer/core';
 import select from '@inquirer/select';
-import { resolveAppModuleFolders } from '../config/app-modules';
+import { resolveModuleFolders } from '../config/app-modules';
 import { printNoForksHint, resolveForkBasePath, type ValidatedFork, validateForkPath } from '../config/forks';
 import { defaultBranch, isUpstreamRepo } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
@@ -203,8 +203,8 @@ async function collectContributions(config: RuntimeConfig, { fork, resolvedPath 
 
   // The other repository's `ignored` folders and app modules hold its own code, read as text: none of it runs.
   const forkConfig = await git(['show', `${forkRef}:${configFile}`], repoRoot, { ignoreErrors: true });
-  const forkTerritory = [...(parseOverrideLists(forkConfig)?.ignored ?? []), ...resolveAppModuleFolders(resolvedPath)];
-  const files = await detectContributableFiles(repoRoot, baseRef, forkRef, config, forkTerritory);
+  const forkTerritory = [...(parseOverrideLists(forkConfig)?.ignored ?? []), ...resolveModuleFolders(resolvedPath, 'app')];
+  const files = await detectContributableFiles(repoRoot, baseRef, forkRef, config, forkTerritory, resolveModuleFolders(resolvedPath, 'cella'));
   if (files.length === 0) return empty;
   const { branch, appliedFiles } = await buildContribBranch(repoRoot, baseRef, forkRef, files, fork.name);
   if (appliedFiles.length === 0) return empty;

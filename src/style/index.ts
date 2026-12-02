@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from '../command';
-import { resolveAppModuleFolders } from '../config/app-modules';
+import { resolveModuleFolders } from '../config/app-modules';
 import { loadConfig } from '../config/load';
 import { git } from '../utils/git';
 import { listRepoFiles } from '../utils/repo-files';
@@ -58,7 +58,7 @@ function isRequested(file: string, roots: string[]): boolean {
 
 /** The `ignored` and `pinned` entries of the CLI config; the template's own `owner: 'app'` modules hold nothing template code reads. */
 async function ownedPaths(root: string): Promise<string[]> {
-  const appModules = resolveAppModuleFolders(root);
+  const appModules = resolveModuleFolders(root, 'app');
   const { ignored = [], pinned = [] } = await loadConfig(root);
   return [...ignored, ...pinned].filter((entry) => !appModules.includes(entry));
 }

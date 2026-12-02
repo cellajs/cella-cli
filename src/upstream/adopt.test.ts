@@ -18,7 +18,7 @@ it("reads the other repository's ignored list without running its config", async
           "export default { ignored: ['own'] };",
         ].join('\n'),
         'own/secret.ts': 'export const s = 1;\n',
-        'shared.ts': 'export const x = 1;\n',
+        'backend/src/index.ts': 'export const backend = 2;\n',
       },
       message: 'feat: own module and a contribution',
     });
@@ -35,7 +35,7 @@ it("reads the other repository's ignored list without running its config", async
     expect(exitCode).toBe(0);
 
     expect(existsSync(marker)).toBe(false);
-    expect(offered).toContain('shared.ts');
+    expect(offered).toContain('backend/src/index.ts');
     expect(offered).not.toContain('own/secret.ts');
   } finally {
     env.cleanup();

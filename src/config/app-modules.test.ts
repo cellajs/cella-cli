@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { resolveAppModuleFolders } from './app-modules';
+import { resolveModuleFolders } from './app-modules';
 
 let repoPath: string;
 
@@ -30,14 +30,14 @@ afterEach(() => {
   rmSync(repoPath, { recursive: true, force: true });
 });
 
-describe('resolveAppModuleFolders', () => {
+describe('resolveModuleFolders', () => {
   it('returns source folders for app-owned modules only', () => {
     writeModule('backend', 'projects', 'app');
     writeModule('backend', 'attachment', 'cella');
     writeModule('frontend', 'projects', 'app');
     writeModule('frontend', 'page', 'cella');
 
-    const folders = resolveAppModuleFolders(repoPath);
+    const folders = resolveModuleFolders(repoPath, 'app');
 
     expect(folders.sort()).toEqual(['backend/src/modules/projects', 'frontend/src/modules/projects']);
   });
@@ -48,7 +48,7 @@ describe('resolveAppModuleFolders', () => {
     mkdirSync(join(repoPath, 'frontend', 'public', 'static', 'marketing'), { recursive: true });
     mkdirSync(join(repoPath, 'frontend', 'public', 'static', 'ui'), { recursive: true });
 
-    const folders = resolveAppModuleFolders(repoPath);
+    const folders = resolveModuleFolders(repoPath, 'app');
 
     expect(folders.sort()).toEqual(['frontend/public/static/marketing', 'frontend/src/modules/marketing']);
   });
@@ -56,18 +56,18 @@ describe('resolveAppModuleFolders', () => {
   it('does not return missing static asset folders for app-owned modules', () => {
     writeModule('frontend', 'marketing', 'app');
 
-    expect(resolveAppModuleFolders(repoPath)).toEqual(['frontend/src/modules/marketing']);
+    expect(resolveModuleFolders(repoPath, 'app')).toEqual(['frontend/src/modules/marketing']);
   });
 
   it('returns an empty array when no app modules exist', () => {
     writeModule('backend', 'attachment', 'cella');
     writeModule('frontend', 'page', 'cella');
 
-    expect(resolveAppModuleFolders(repoPath)).toEqual([]);
+    expect(resolveModuleFolders(repoPath, 'app')).toEqual([]);
   });
 
   it('returns an empty array when there are no module files', () => {
-    expect(resolveAppModuleFolders(repoPath)).toEqual([]);
+    expect(resolveModuleFolders(repoPath, 'app')).toEqual([]);
   });
 
   it('is tolerant of formatting, comments, and property order', () => {
@@ -89,6 +89,6 @@ describe('resolveAppModuleFolders', () => {
       ].join('\n'),
     );
 
-    expect(resolveAppModuleFolders(repoPath)).toEqual(['backend/src/modules/tasks']);
+    expect(resolveModuleFolders(repoPath, 'app')).toEqual(['backend/src/modules/tasks']);
   });
 });
