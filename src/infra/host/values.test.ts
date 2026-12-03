@@ -53,22 +53,22 @@ describe('the values file', () => {
 
   it("keeps the operator's lines and reads a value as written: a `#` or a quote is part of it", () => {
     // The operator's last line ends without a newline
-    const operator = `# The operator's own\nSMTP_PASSWORD=p#ss "w=rd"\nSENTRY_DSN=`;
+    const operator = `# The operator's own\nMAIL_SENDER=a#b "c=d"\nSENTRY_DSN=`;
     writeFileSync(path, operator);
     appendValues(path, new Map([['SIGNING_KEY', 'abc-DEF_123']]));
     expect(readFileSync(path, 'utf8').startsWith(`${operator}\n`)).toBe(true);
     expect(readValues(path)).toEqual(
       new Map([
-        ['SMTP_PASSWORD', 'p#ss "w=rd"'],
+        ['MAIL_SENDER', 'a#b "c=d"'],
         ['SIGNING_KEY', 'abc-DEF_123'],
       ]),
     );
   });
 
   it('refuses to append a value that would start a line of its own', () => {
-    writeFileSync(path, 'SMTP_PASSWORD=kept\n');
+    writeFileSync(path, 'MAIL_SENDER=kept\n');
     expect(() => appendValues(path, new Map([['SIGNING_KEY', 'abc\nADMIN_EMAIL=someone@else.example']]))).toThrow('SIGNING_KEY');
-    expect(readFileSync(path, 'utf8')).toBe('SMTP_PASSWORD=kept\n');
+    expect(readFileSync(path, 'utf8')).toBe('MAIL_SENDER=kept\n');
   });
 
   it.each([
