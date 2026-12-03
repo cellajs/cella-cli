@@ -143,7 +143,7 @@ function problem(context: TailwindContext, token: string): string | undefined {
   if (base !== token && (context.knownClasses.has(base) || groupPattern.test(base))) {
     return `${base} is a plain CSS class, so variants and ! do not apply to it; define it with @utility`;
   }
-  return 'Tailwind compiles no CSS for it and no stylesheet or script selects it; fix the name, or list it under markerClasses in shared/config/style-exceptions.ts';
+  return 'Tailwind compiles no CSS for it and no stylesheet or script selects it; fix the name or remove it';
 }
 
 /**

@@ -85,8 +85,8 @@ results: [src/pentest](src/pentest/README.md).
 ## Style
 
 `pnpm cella style` is the style check an app runs as a gate, in `pnpm check` and in CI: terminology, docs, comments and
-frontend code that Biome cannot check. It exits 1 on any finding. An app lists its exceptions in
-`shared/config/style-exceptions.ts`. The rules and the exceptions: [src/style](src/style/README.md).
+frontend code that Biome cannot check. It exits 1 on any finding. The rules and what they skip:
+[src/style](src/style/README.md).
 
 ## Upgrades
 

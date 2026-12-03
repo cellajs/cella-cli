@@ -1,28 +1,22 @@
 # Style check
 
 `pnpm cella style` is the style check an app runs as a gate: `pnpm lint:fix` and `pnpm check` call it, and CI runs it on
-every PR. It reads every file git lists, untracked ones it does not ignore included, prints each finding as
-`file:line:column [rule] "term": message` and exits 1 on any. Paths limit the files the in-file rules read:
-`pnpm cella style frontend/src`.
+every PR. It reads the app's own files, prints each finding as `file:line:column [rule] "term": message` and exits 1 on
+any. Paths limit the files the in-file rules read: `pnpm cella style frontend/src`.
 
 It compiles classes with the frontend's own Tailwind, loaded from the entry stylesheet: the one that imports
 `tailwindcss`, or the stylesheet that imports that one in turn, as an app's `tailwind.app.css` imports `./tailwind.css`.
 
-## Exceptions
+## What it reads
 
-An app lists its exceptions in `shared/config/style-exceptions.ts`. They join the exceptions of the template's own code,
-and an id that names no rule fails the run:
+The app's own files are the ones git lists, untracked ones it does not ignore included, in the workspace packages, at the
+repo root and in its dot-folders. A folder outside `pnpm-workspace.yaml`, such as a clone of an older app kept for
+reference, is skipped, as is generated output: a `gen` folder or a `.gen.` file name. A repo without a workspace file is
+read whole.
 
-```typescript
-import type { StyleExceptions } from '@cellajs/cli/style';
-
-export const styleExceptions: StyleExceptions = {
-  // The files and folders each rule skips, by rule id
-  exempt: { 'long-paragraph': ['docs/reference/'] },
-  // Class names kept as hooks with no Tailwind utility or stylesheet rule behind them
-  markerClasses: ['is-dragging'],
-};
-```
+The template's exceptions are the only ones: files a rule skips, such as the changelogs for the source-control term, and
+class names the template sets as hooks for an app's styles. An app has no exceptions of its own. A finding on its code is
+fixed there, or, when the rule misreads it, in the rule.
 
 ## Rules
 
@@ -39,7 +33,7 @@ export const styleExceptions: StyleExceptions = {
 | `long-paragraph`                | a prose paragraph of more than 80 words, inline code and link targets uncounted                                                                               | Markdown and MDX, outside `cella/alignments/` and `cella/skills/`                                                                                                                                               |
 | `long-heading`                  | a `##` heading of more than 25 characters as it renders: a link by its label, code and bold without their marks                                               | `frontend/src/content/docs/` and the Markdown files its pages import                                                                                                                                            |
 | `consequence-tail`              | `, so` joining a reason and its consequence                                                                                                                   | comments, Markdown and MDX prose, on the lines the branch changed since its merge base with `origin/main`, in an app only on lines that a diff from upstream's copy adds; alignments and migration notes exempt |
-| `source-control-term`           | the CLI's source-control term                                                                                                                                 | file paths and text, outside the `fork:` markers and the exempt files                                                                                                                                           |
+| `source-control-term`           | the CLI's source-control term                                                                                                                                 | file paths and text, in a script its comments alone, outside the `fork:` markers and the exempt files                                                                                                           |
 | `product-name`                  | `cella_*`, `Cella*`, `_cella-*`, `cellajs.com`                                                                                                                | `backend/src`, `shared/src` and `frontend/src`, outside tests, marketing and content                                                                                                                            |
 | `component-declaration`         | a component declared as an arrow function, or a helper such as `memo` wrapping an unnamed render function                                                     | frontend `.tsx` sources                                                                                                                                                                                         |
 | `store-selector`                | a zustand store called without a selector                                                                                                                     | frontend sources                                                                                                                                                                                                |
