@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.14.0](https://github.com/cellajs/cella-cli/compare/cli-0.13.3...cli-0.14.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* an app has no style exceptions: the check reads the app's workspace and skips generated output ([#148](https://github.com/cellajs/cella-cli/issues/148))
+* the dev command goes: no app runs its stack through it ([#145](https://github.com/cellajs/cella-cli/issues/145))
+
+### 🎉 New features
+
+* **adopt:** offer a file the fork added only inside a module of owner 'cella' ([1f3a2b7](https://github.com/cellajs/cella-cli/commit/1f3a2b748adc5cf52e764ad35964a13e3245545f))
+* pnpm cella brand writes the brand's CSS, config values, logo components and images from the brand folder ([#150](https://github.com/cellajs/cella-cli/issues/150)) ([387abf4](https://github.com/cellajs/cella-cli/commit/387abf4b4f551bfb619b91b9538e16153fc93643))
+
+
+### 🐞 Bug fixes
+
+* **infra:** an apply never changes the engine of a running database instance ([#143](https://github.com/cellajs/cella-cli/issues/143)) ([83154c9](https://github.com/cellajs/cella-cli/commit/83154c9cdd33830bc3ab236ecfb052ceb839d351))
+* **infra:** the engine pins the Node 26.14.0 images ([#149](https://github.com/cellajs/cella-cli/issues/149)) ([881eb08](https://github.com/cellajs/cella-cli/commit/881eb08c8ec0eada6255de99d7345a08bf1c957f))
+* **style:** exempt cella/cella.alignments.json from source-control-term, since align mark --missed copies a note into it ([1f3a2b7](https://github.com/cellajs/cella-cli/commit/1f3a2b748adc5cf52e764ad35964a13e3245545f))
+* **upgrade:** name the refs the trunk is compared with, without claiming the trunk moves when it is checked out elsewhere ([1f3a2b7](https://github.com/cellajs/cella-cli/commit/1f3a2b748adc5cf52e764ad35964a13e3245545f))
+* **upgrade:** print each alignment mark the upgrade clears, so a mark no pull request reported yet is seen ([1f3a2b7](https://github.com/cellajs/cella-cli/commit/1f3a2b748adc5cf52e764ad35964a13e3245545f))
+* **upgrade:** the version gate runs the required CLI through pnpm dlx, so the app commits no CLI bump ahead of the merge ([1f3a2b7](https://github.com/cellajs/cella-cli/commit/1f3a2b748adc5cf52e764ad35964a13e3245545f))
+
+
+### 🔧 Small improvements
+
+* an app has no style exceptions: the check reads the app's workspace and skips generated output ([#148](https://github.com/cellajs/cella-cli/issues/148)) ([7ea4dd0](https://github.com/cellajs/cella-cli/commit/7ea4dd0d9098e7ff2b68a945b64f5db5610ccb33))
+* the Compose model, the static env and the env files know no placement ([#147](https://github.com/cellajs/cella-cli/issues/147)) ([cf5a17d](https://github.com/cellajs/cella-cli/commit/cf5a17d7d0bbe40fa135a827f607f2fd51e5e069))
+* the dev command goes: no app runs its stack through it ([#145](https://github.com/cellajs/cella-cli/issues/145)) ([f182ace](https://github.com/cellajs/cella-cli/commit/f182ace06a9071c21278ec84c3e03f72d5828a9e))
+
 ## [0.13.3](https://github.com/cellajs/cella-cli/compare/cli-0.13.2...cli-0.13.3) (2026-12-02)
 
 
