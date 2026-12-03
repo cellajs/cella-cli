@@ -558,7 +558,7 @@ function liveEffects(config: RunConfig): DeployEffects {
         { proxyEnvSuppliers },
         { supplierContext },
         { projectAccessKey },
-        { composeConfig },
+        { machineComposeFile },
         { renderCompose },
       ] = await Promise.all([
         import('../lib/scaleway/foundation'),
@@ -582,7 +582,7 @@ function liveEffects(config: RunConfig): DeployEffects {
       const s3 = await diagnosticsClient(region);
       const control = await controlClient(region);
       const foundation = await readFoundation({ secretKey }, { region, zone, projectId, naming, mode, roles: request.roles });
-      const composeContent = renderCompose(composeConfig);
+      const composeContent = renderCompose(machineComposeFile);
       const effects = liveSwitchEffects({
         secretKey,
         projectId,

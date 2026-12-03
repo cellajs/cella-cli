@@ -47,6 +47,7 @@ describe('renderMachineUserData', () => {
       expect(out).toContain(`  - path: ${path}\n    permissions: '${mode}'\n`);
     }
     expect(cloudConfigFile(out, '/etc/systemd/system/infra-agent.service')).toContain('EnvironmentFile=/etc/cella/agent.env');
+    expect(cloudConfigFile(out, '/opt/app/.env')).toMatch(/\nAGENT_TAG=abc123def\nAGENT_DIR=\/etc\/cella$/);
     const { plan } = bootPlanIn(out, '/etc/cella/boot-plan.json');
     expect(plan.bootDiagnostics.logFile).toBe('/var/log/infra-boot.log');
     expect(plan.agent).toEqual({ ports: [{ service: 'backend', agentPort: 9000, port: 4000 }], drainSeconds: 10 });

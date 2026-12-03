@@ -24,8 +24,7 @@ function render(singleVM: boolean, role: string, csp = 'csp', { staticEnv, machi
       role: machine,
       registry: 'rg.fr-par.scw.cloud/cella',
       release: 'abc',
-      agentDir: '/etc/cella',
-      lbInternalAddress: '10.0.0.200',
+      internalAddress: (_slug, internalPort) => ({ host: '10.0.0.200', port: 10000 + internalPort }),
       suppliers: {
         FRONTEND_CSP: () => csp,
         FRONTEND_EMBED_CSP: () => 'csp',
@@ -47,12 +46,10 @@ describe("a machine's static env", () => {
     expect(render(true, 'backend').BACKEND_INTERNAL_URL).toBe('http://127.0.0.1:4005');
   });
 
-  it('names the release tag of every image it runs and the agent it starts', () => {
+  it('names the registry and the release tag of every image it runs', () => {
     expect(render(false, 'backend')).toMatchObject({
       REGISTRY: 'rg.fr-par.scw.cloud/cella',
       BACKEND_TAG: 'abc',
-      AGENT_TAG: 'abc',
-      AGENT_DIR: '/etc/cella',
     });
   });
 
@@ -79,7 +76,7 @@ describe("a machine's static env", () => {
       };
       return { ...original, ...resolveFile(file, original.importAppExport) };
     });
-    const [{ composeConfig }, { staticEnv }, { machineRoles }, { deriveInfra }] = await Promise.all([
+    const [{ appComposeFile }, { staticEnv }, { machineRoles }, { deriveInfra }] = await Promise.all([
       import('../../compose/compose'),
       import('./static-env'),
       import('../machine-roles'),
@@ -87,7 +84,7 @@ describe("a machine's static env", () => {
     ]);
     vi.doUnmock('../description');
     const env = render(false, 'bg-jobs', 'csp', { staticEnv, machineRoles, deriveInfra });
-    const tagVariable = composeConfig.services['bg-jobs']?.image.match(/\$\{(\w+):-latest\}$/)?.[1] ?? '';
+    const tagVariable = appComposeFile.services['bg-jobs']?.image.match(/\$\{(\w+):-latest\}$/)?.[1] ?? '';
     expect({ tagVariable, tag: env[tagVariable], OWN_PORT: env.OWN_PORT }).toEqual({ tagVariable: 'BG_JOBS_TAG', tag: 'abc', OWN_PORT: '4007' });
   });
 });

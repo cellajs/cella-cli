@@ -1,17 +1,15 @@
 import { writeFile } from 'node:fs/promises';
 import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
+import { composeMachineEnvs, machineEnvEntries } from '../lib/deploy/machine-env';
 import { mainJobExit } from '../lib/deploy/main-job';
 import { envObjectKey, releaseMachine } from '../lib/deploy/release-archives';
 import { runStamp } from '../lib/deploy/run-record';
-import type { EngineConfig } from '../lib/engine-config';
 import { deriveInfra } from '../lib/naming';
 import { actionCommand } from '../lib/operator-actions';
-import { type RuntimeEnvEntry, runtimeEnvEntries } from '../lib/runtime-secrets';
+import type { RuntimeEnvEntry } from '../lib/runtime-secrets';
 import { deployS3Key, makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
-import { carriedServices, deployedServices } from '../lib/services';
-import { isEnvFileDeliverable } from '../lib/utils/compose-env-value';
 import { ExitCodeError } from '../lib/utils/errors';
 
 /** One machine's env file of a release: the env object it is written to and the boot account key its machine uploads to. */
@@ -23,54 +21,8 @@ export interface MachineEnv {
   bootAccount: string;
 }
 
-/** The names each machine of an environment carries in its env file: its own service's, and on the singleVM host those of every service it carries. */
-export function machineEnvEntries(appConfig: Pick<EngineConfig, 'services' | 'singleVM'>): Array<{ service: string; entries: RuntimeEnvEntry[] }> {
-  return deployedServices(appConfig.services, appConfig.singleVM).map((machine) => ({
-    service: machine.slug,
-    entries: runtimeEnvEntries(carriedServices(appConfig.services, appConfig.singleVM, machine)),
-  }));
-}
-
-/**
- * Compose each machine's env file from the runtime values, one `NAME='value'` line per name it carries, which Compose reads literally. A
- * required name without a value, or a value that is not one line or holds `'`, ends the deploy blocked before any machine exists: the
- * operator stores it, which starts the target again.
- * @throws ExitCodeError with the blocked exit code, naming every value owed
- */
-export function composeMachineEnvs(
-  machines: ReadonlyArray<{ service: string; entries: readonly RuntimeEnvEntry[] }>,
-  values: ReadonlyMap<string, string>,
-): Record<string, string> {
-  const missing = new Set<string>();
-  const multiline = new Set<string>();
-  const quoted = new Set<string>();
-  const files: Record<string, string> = {};
-  for (const { service, entries } of machines) {
-    const lines: string[] = [];
-    for (const entry of entries) {
-      const value = values.get(entry.secretName);
-      if (value === undefined || value === '') {
-        if (entry.required) missing.add(`${entry.envVar} [${entry.secretName}]`);
-        continue;
-      }
-      const verdict = isEnvFileDeliverable(value);
-      if (verdict.ok) lines.push(`${entry.envVar}='${value}'`);
-      else (verdict.reason === 'quote' ? quoted : multiline).add(`${entry.envVar} [${entry.secretName}]`);
-    }
-    files[service] = lines.length > 0 ? `${lines.join('\n')}\n` : '';
-  }
-  if (missing.size + multiline.size + quoted.size > 0) {
-    throw blocked([
-      ...(missing.size > 0 ? [`required runtime values are not set: ${[...missing].join(', ')}`] : []),
-      ...(multiline.size > 0 ? [`values are not one line: ${[...multiline].join(', ')}`] : []),
-      ...(quoted.size > 0 ? [`values hold a single quote or end in a backslash, which the env file cannot carry: ${[...quoted].join(', ')}`] : []),
-    ]);
-  }
-  return files;
-}
-
 /** The blocked end that names every value owed and what stores each kind. */
-function blocked(owed: string[]): ExitCodeError {
+export function blocked(owed: string[]): ExitCodeError {
   return new ExitCodeError(
     `Blocked: ${owed.join('; ')}. Store an operator value with \`${actionCommand('env')}\`, which starts this target again; a generated or database value is made by \`${actionCommand('apply')}\`, the uploads key by \`${actionCommand('identities')}\`.`,
     mainJobExit.blocked,
@@ -128,7 +80,8 @@ export async function main(step: ComposeEnvStep): Promise<void> {
   for (const container of listed.filter((secret) => needed.has(secret.name) && (secret.version_count ?? 0) > 0)) {
     values.set(container.name, await secrets.accessLatestValue(container.id));
   }
-  const files = composeMachineEnvs(machines, values);
+  const { files, owed } = composeMachineEnvs(machines, values);
+  if (owed.length > 0) throw blocked(owed);
 
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
   const s3 = await makeS3Client(region, projectAccessKey(accessKey, projectId), secretKey);

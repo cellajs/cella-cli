@@ -16,7 +16,7 @@ export interface MachineUserDataParams {
   /** Compose services the agent starts (the role's plus any collocated containers). */
   startServices: [string, ...string[]];
   releaseSha: string;
-  /** The machine's static `.env`, which holds no secret (lib/deploy/static-env.ts). */
+  /** The machine's static env, which holds no secret (lib/deploy/static-env.ts): its `.env` adds the agent's tag and folder after it. */
   envFileContent: string;
   /** compose.yml body written to /opt/app/compose.yml. */
   composeContent: string;
@@ -164,7 +164,7 @@ export function renderMachineUserData(p: MachineUserDataParams): string {
   const paths = machinePaths(p.slug);
   const files: CloudConfigFile[] = [
     { path: '/opt/app/compose.yml', permissions: '0600', content: p.composeContent },
-    { path: '/opt/app/.env', permissions: '0600', content: p.envFileContent },
+    { path: '/opt/app/.env', permissions: '0600', content: [p.envFileContent, `AGENT_TAG=${p.releaseSha}`, `AGENT_DIR=${paths.etcDir}`].join('\n') },
     { path: paths.plan, permissions: '0600', content: bootPlan(p) },
     { path: paths.agentEnv, permissions: '0600', content: agentEnvContent(p) },
     { path: paths.launcher, permissions: '0700', content: launcher },

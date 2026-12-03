@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { composeConfig, services } from './compose';
+import { machineComposeFile, services } from './compose';
 import { renderCompose } from './synth';
 import type { ComposeService } from './types';
 
 describe('compose synth', () => {
   it('every logical service slug matches a compose profile', () => {
-    const profiles = new Set<string>(Object.values(composeConfig.services).flatMap((s) => s.profiles));
+    const profiles = new Set<string>(Object.values(machineComposeFile.services).flatMap((s) => s.profiles));
     for (const meta of services) expect(profiles.has(meta.slug)).toBe(true);
   });
 
   it('published port equals the declared healthPort for each logical service', () => {
-    for (const svc of Object.values(composeConfig.services)) {
+    for (const svc of Object.values(machineComposeFile.services)) {
       const meta = svc['x-service'];
       if (!meta || !svc.ports) continue;
       expect(svc.ports.some((port) => port.includes(String(meta.healthPort)))).toBe(true);
@@ -19,9 +19,9 @@ describe('compose synth', () => {
   });
 
   it('folds every co-hosted service env onto the host block (singleVM in-process wiring)', () => {
-    const host = Object.values(composeConfig.services).find((s) => s['x-service']?.primaryRollout);
+    const host = Object.values(machineComposeFile.services).find((s) => s['x-service']?.primaryRollout);
     expect(host).toBeDefined();
-    for (const svc of Object.values(composeConfig.services)) {
+    for (const svc of Object.values(machineComposeFile.services)) {
       const meta = svc['x-service'];
       if (!meta?.coHosted) continue;
       for (const [key, value] of Object.entries(svc.environment ?? {})) {
@@ -40,7 +40,7 @@ describe('compose synth', () => {
 // The Compose file every machine of the fixture app runs: a rendering change shows in the engine's pull request as a change to this file
 describe('the rendered Compose file', () => {
   it('of the fixture app is the recorded one, which `vitest -u` rewrites', async () => {
-    await expect(renderCompose(composeConfig)).toMatchFileSnapshot('../tests/fixtures/app/compose.expected.yml');
+    await expect(renderCompose(machineComposeFile)).toMatchFileSnapshot('../tests/fixtures/app/compose.expected.yml');
   });
 
   const block: ComposeService = { image: 'r/x:latest', pull_policy: 'never', profiles: ['x'], restart: 'no' };

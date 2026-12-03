@@ -36,7 +36,7 @@ const engineVariables: readonly [name: string | RegExp, setBy: string][] = [
   ['APP_MODE', "the static env and each service's standard env: the mode"],
   ['RELEASE_SHA', 'the image build: the release each image reports'],
   [/_TAG$/, "the static env: a service's release tag"],
-  [/^AGENT_/, "the static env and the machine's launcher: the agent's image, tag and folder"],
+  [/^AGENT_/, "the machine's .env and its launcher: the agent's image, tag and folder"],
 ];
 
 /** What sets a variable the engine owns; undefined for a variable the app may set. */

@@ -91,12 +91,13 @@ export interface ComposeService {
   depends_on?: Readonly<Record<string, { condition: 'service_completed_successfully' }>>;
   restart: 'unless-stopped' | 'no';
   command?: readonly string[];
-  /** `host` for the agent, which answers health checks on the machine's own addresses and reads the metadata service. */
+  /** `host` for the agent a machine on Scaleway adds, which answers health checks on the machine's own addresses and reads the metadata service. */
   network_mode?: 'host';
   cap_add?: readonly string[];
   cap_drop?: readonly string[];
   security_opt?: readonly string[];
   volumes?: readonly string[];
+  /** Host ports, which the placement publishes; an app block as assembled carries none. */
   ports?: readonly string[];
   stop_grace_period?: string;
   /** `.env` first; the agent fetches `.env.runtime` at its boot, so Compose loads the file before it exists without a refusal. */
@@ -107,6 +108,7 @@ export interface ComposeService {
   'x-service'?: ServiceMeta;
 }
 
+/** A Compose file: the app's services alone, or with the blocks and ports a placement adds. */
 export interface ComposeFile {
   services: Readonly<Record<string, ComposeService>>;
 }

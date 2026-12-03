@@ -1,5 +1,5 @@
 import { basename, dirname } from 'node:path';
-import { agentProfile } from '../../compose/infrastructure';
+import { agentProfile } from '../../compose/machine';
 import { pinnedNodeImage } from '../deploy/node-image';
 import { agentImageName } from '../deploy/release-archives';
 import { engineAssets } from './builder-machine';
