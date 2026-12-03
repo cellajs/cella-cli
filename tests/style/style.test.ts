@@ -112,17 +112,20 @@ describe('style check', () => {
   });
 });
 
-describe('app-owned exceptions', () => {
-  it('exempt the listed paths from a rule, in comments and docs', () => {
+describe("the app's files", () => {
+  it('are its workspace packages, root and dot-folders, generated output left out', () => {
     const root = makeRepo({
-      'shared/config/style-exceptions.ts': "export const styleExceptions = { exempt: { 'em-dash': ['reference/'] } };\n",
+      'pnpm-workspace.yaml': 'packages:\n  - src\n',
       'reference/old.ts': `// ${dash}\n`,
-      'reference/README.md': `${dash}\n`,
       'src/new.ts': `// ${dash}\n`,
+      'src/icons.gen.json': `["${dash}"]\n`,
+      'NOTES.md': `${dash}\n`,
+      '.github/README.md': `${dash}\n`,
     });
+    const finding = (file: string, at: string) => `  ${file}:${at} [em-dash] "${dash}": split the sentence, use a colon, or drop the clause`;
     try {
       expect(run(root).stdout).toBe(
-        lines('[style] 1 finding(s):', `  src/new.ts:1:4 [em-dash] "${dash}": split the sentence, use a colon, or drop the clause`),
+        lines('[style] 3 finding(s):', finding('.github/README.md', '1:1'), finding('NOTES.md', '1:1'), finding('src/new.ts', '1:4')),
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -180,8 +183,7 @@ describe('tailwind classes', () => {
 
   const stylesheet = lines("@import 'tailwindcss';", '@utility soft-text {', '  color: red;', '}', '.plain-marker {', '  color: red;', '}');
 
-  const deadMessage =
-    'Tailwind compiles no CSS for it and no stylesheet or script selects it; fix the name, or list it under markerClasses in shared/config/style-exceptions.ts';
+  const deadMessage = 'Tailwind compiles no CSS for it and no stylesheet or script selects it; fix the name or remove it';
   const dead = (at: string, className: string) => `  frontend/src/view.tsx:${at} [tailwind-class] "${className}": ${deadMessage}`;
 
   it('reports class names that compile to no CSS and that no stylesheet, script or selector uses', () => {

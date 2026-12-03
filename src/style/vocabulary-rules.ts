@@ -1,3 +1,5 @@
+import { basename, extname } from 'node:path';
+import { fileComments, scriptExtensions } from './comments';
 import { blankOut, type Finding, lineColumn, type Rule } from './rule';
 
 const disallowedTerm = /fork/gi;
@@ -7,26 +9,45 @@ const productNameInLogic = /cella_[a-z0-9]|\bCella[A-Z]|cellajs\.com|_cella-/g;
 const logicRoots = ['backend/src/', 'shared/src/', 'frontend/src/'];
 /**
  * The app-side marker the cella-upgrade skill puts on intentional app edits: `// fork: <why>`, the css/md forms and a
- * ` * fork: <why>` line inside a JSDoc block. YAML has a `# fork: <why>` line, which elsewhere could be a private field.
+ * ` * fork: <why>` line inside a JSDoc block. A file whose comments start with `#` has a `# fork: <why>` line, which in a
+ * script could be a private field.
  */
 const markerComment = /\/\/[ \t]*fork:[^\n]*|\/\*[ \t]*fork:[\s\S]*?\*\/|<!--[ \t]*fork:[\s\S]*?-->|^[ \t]*\*[ \t]*fork:[^\n]*/gim;
-/** The YAML marker: a comment starts a line or follows whitespace, and a `#` inside a value is text. */
-const yamlMarkerComment = /(^|[ \t])#[ \t]*fork:[^\n]*/gim;
+/** The `#` marker: a comment starts a line or follows whitespace, and a `#` inside a value is text. */
+const hashMarkerComment = /(^|[ \t])#[ \t]*fork:[^\n]*/gim;
 const sourceControlAdvice = 'use template/app terminology';
+const productNameAdvice = 'derive it from appConfig or use a neutral name; the product name is not an identifier or wire string';
+
+/** YAML, TOML, shell, Dockerfiles, Caddyfiles, env files and git's or a tool's ignore and attribute files. */
+function hasHashComments(file: string): boolean {
+  const name = basename(file);
+  return /\.(?:ya?ml|toml|sh)$/.test(name) || /^(?:Dockerfile|Caddyfile|\.env)/.test(name) || /^\.\w+(?:ignore|attributes)$/.test(name);
+}
 
 /** Whether a file's text holds a fork marker in one of the forms above. */
 export const holdsForkMarker = (file: string, source: string) =>
-  source.search(markerComment) !== -1 || (/\.ya?ml$/.test(file) && source.search(yamlMarkerComment) !== -1);
-const productNameAdvice = 'derive it from appConfig or use a neutral name; the product name is not an identifier or wire string';
+  source.search(markerComment) !== -1 || (hasHashComments(file) && source.search(hashMarkerComment) !== -1);
 
-/** The CLI's source-control term in a file's path and text, outside the fork markers. */
+/** A script's comments in place, its code blanked: an API name such as Node's process `fork` is no vocabulary. */
+function scriptCommentText(file: string, source: string): string {
+  let text = '';
+  let at = 0;
+  for (const { offset, end } of fileComments(file, source)) {
+    text += blankOut(source.slice(at, offset)) + source.slice(offset, end);
+    at = end;
+  }
+  return text + blankOut(source.slice(at));
+}
+
+/** The CLI's source-control term in a file's path and text, a script's comments alone, outside the fork markers. */
 export const sourceControlTermRule: Rule = {
   id: 'source-control-term',
   reads: () => true,
   check: (file, source) => {
     const finding = (term: string) => ({ file, rule: 'source-control-term', term, message: sourceControlAdvice });
-    const markers = source.replace(markerComment, blankOut);
-    const scanned = /\.ya?ml$/.test(file) ? markers.replace(yamlMarkerComment, blankOut) : markers;
+    const text = scriptExtensions.has(extname(file)) ? scriptCommentText(file, source) : source;
+    const markers = text.replace(markerComment, blankOut);
+    const scanned = hasHashComments(file) ? markers.replace(hashMarkerComment, blankOut) : markers;
     return [
       ...[...file.matchAll(disallowedTerm)].map((match) => finding(match[0])),
       ...[...scanned.matchAll(disallowedTerm)].map((match) => ({

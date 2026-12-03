@@ -20,7 +20,7 @@ export interface Finding {
 export interface StyleRun {
   /** Absolute path of the repository. */
   root: string;
-  /** Every file of the repository, also in a run limited to a few paths. */
+  /** The app's own files, generated ones included, also in a run limited to a few paths. */
   files: string[];
   /** The zustand stores the frontend creates. */
   stores: Set<string>;

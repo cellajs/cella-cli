@@ -1,19 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { check } from '../../tests/helpers/style-repo';
-import { loadExceptions, templateExceptions } from './exceptions';
-import { styleRules } from './index';
 import { productNameRule, sourceControlTermRule } from './vocabulary-rules';
 
 const legacyTerm = ['fo', 'rk'].join('');
 
 describe('source-control-term', () => {
-  it('finds the term in prose, casing, plurals, and identifiers', () => {
-    const source = [`// ${legacyTerm}-owned`, `const ${legacyTerm}Breaking = true`, legacyTerm.toUpperCase(), `${legacyTerm}s`].join('\n');
+  it('finds the term in prose, casing, plurals, and keys', () => {
+    const source = [`${legacyTerm}-owned`, `${legacyTerm}Breaking: true`, legacyTerm.toUpperCase(), `${legacyTerm}s`].join('\n');
 
-    expect(check([sourceControlTermRule], 'example.ts', source).map(({ line, term }) => ({ line, term }))).toEqual([
+    expect(check([sourceControlTermRule], 'example.md', source).map(({ line, term }) => ({ line, term }))).toEqual([
       { line: 1, term: legacyTerm },
       { line: 2, term: legacyTerm },
       { line: 3, term: legacyTerm.toUpperCase() },
@@ -21,11 +16,25 @@ describe('source-control-term', () => {
     ]);
   });
 
+  it("reads a script's comments alone: an API name in its code is no vocabulary", () => {
+    const source = [
+      `import { ${legacyTerm} } from 'node:child_process';`,
+      `const child = ${legacyTerm}(entry); // a ${legacyTerm} of the worker`,
+      `/** Starts a ${legacyTerm}. */`,
+      'export const start = () => child;',
+    ].join('\n');
+
+    expect(check([sourceControlTermRule], 'example.ts', source).map(({ line, column }) => ({ line, column }))).toEqual([
+      { line: 2, column: 33 },
+      { line: 3, column: 14 },
+    ]);
+  });
+
   it('skips the upgrade marker comments but not the term elsewhere on the same lines', () => {
     const source = [
       `const a = 1; // ${legacyTerm}: keeps the app's default`,
       `/* ${legacyTerm}: multi`,
-      `   line */ const ${legacyTerm}Config = {};`,
+      `   line */ /* a ${legacyTerm} after it */`,
       `<!-- ${legacyTerm}: app copy -->`,
       '/**',
       ` * ${legacyTerm}: the app keeps its own default`,
@@ -34,18 +43,22 @@ describe('source-control-term', () => {
     ].join('\n');
 
     expect(check([sourceControlTermRule], 'example.ts', source).map(({ line, column, term }) => ({ line, column, term }))).toEqual([
-      { line: 3, column: 18, term: legacyTerm },
+      { line: 3, column: 17, term: legacyTerm },
       { line: 7, column: 10, term: legacyTerm },
     ]);
   });
 
-  it('skips a YAML marker line, in YAML only', () => {
+  it('skips a `#` marker line in the files whose comments start with `#`, and nowhere else', () => {
     const source = [`  '@babel/traverse': 7.29.0 # ${legacyTerm}: pinned until the upstream fix`, `  # ${legacyTerm}: the app's own catalog`].join(
       '\n',
     );
 
     expect(check([sourceControlTermRule], 'pnpm-workspace.yaml', source)).toEqual([]);
-    expect(check([sourceControlTermRule], 'example.ts', `class A { #${legacyTerm}: string }`)).toHaveLength(1);
+    for (const file of ['Dockerfile', '.dockerignore', '.gitignore', '.env.example', 'scripts/run.sh']) {
+      expect(check([sourceControlTermRule], file, `# ${legacyTerm}: the app's own step`)).toEqual([]);
+    }
+    // A Markdown heading is text
+    expect(check([sourceControlTermRule], 'README.md', `# ${legacyTerm}: a heading`)).toHaveLength(1);
     // Inside a value a `#` starts no comment
     expect(check([sourceControlTermRule], 'pnpm-workspace.yaml', `key: abc#${legacyTerm}: value`)).toHaveLength(1);
   });
@@ -104,48 +117,5 @@ describe('product-name', () => {
     expect(check([productNameRule], 'frontend/src/content/docs/x.mdx', source)).toEqual([]);
     expect(check([productNameRule], 'infra/lib/x.ts', source)).toEqual([]);
     expect(check([productNameRule], 'frontend/src/modules/me/x.tsx', source)).toHaveLength(1);
-  });
-});
-
-describe('loadExceptions', () => {
-  const ids = styleRules.map((rule) => rule.id);
-  const appRepo = (file: string, source: string) => {
-    const root = mkdtempSync(join(tmpdir(), 'style-exceptions-'));
-    mkdirSync(join(root, 'shared/config'), { recursive: true });
-    writeFileSync(join(root, 'shared/config', file), source);
-    return root;
-  };
-
-  it('merges the app-owned file into the template exceptions', async () => {
-    const root = appRepo(
-      'style-exceptions.ts',
-      "export const styleExceptions = { exempt: { 'source-control-term': ['json/icons.json'] }, markerClasses: ['hook'] };\n",
-    );
-    const { exempt, markerClasses } = await loadExceptions(root, ids);
-    expect(exempt['source-control-term']).toEqual(expect.arrayContaining(['cella/CHANGELOG.md', 'json/icons.json']));
-    expect(markerClasses).toEqual(['is-selected', 'hook']);
-  });
-
-  it('refuses a rule id no rule has and a key the shape lacks', async () => {
-    const unknownRule = appRepo('style-exceptions.ts', "export const styleExceptions = { exempt: { 'no-rule': [] } };\n");
-    await expect(loadExceptions(unknownRule, ids)).rejects.toThrow(/no rule named no-rule/);
-    const unknownKey = appRepo('style-exceptions.ts', 'export const styleExceptions = { prefixes: [] };\n');
-    await expect(loadExceptions(unknownKey, ids)).rejects.toThrow(/exports no valid styleExceptions/);
-  });
-
-  it('maps the 0.7 allowlist: files and prefixes to the source-control term, proseExclude to every prose rule', async () => {
-    const root = appRepo(
-      'vocabulary-allowlist.ts',
-      "export const vocabularyAllowlist = { files: ['json/icons.json'], prefixes: ['generated/'], proseExclude: ['old/'], markerClasses: { hook: 'why' } };\n",
-    );
-    const { exempt, markerClasses } = await loadExceptions(root, ids);
-    expect(exempt['source-control-term']).toEqual(expect.arrayContaining(['json/icons.json', 'generated/']));
-    expect(exempt['em-dash']).toEqual(['old/']);
-    expect(exempt['detached-long-comment']).toEqual(['old/']);
-    expect(markerClasses).toEqual(['is-selected', 'hook']);
-  });
-
-  it('falls back to the template exceptions without an app file', async () => {
-    expect(await loadExceptions(mkdtempSync(join(tmpdir(), 'style-exceptions-')), ids)).toEqual(templateExceptions);
   });
 });
