@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/cellajs/cella-cli/compare/cli-0.14.0...cli-0.14.1) (2026-12-03)
+
+
+### 🎉 New features
+
+* **infra:** a release deploys to one Docker host with cella infra host ([#151](https://github.com/cellajs/cella-cli/issues/151)) ([d6f64a6](https://github.com/cellajs/cella-cli/commit/d6f64a60e9e3cb99e0ec9ac8fcab77414ff14383))
+
 ## [0.14.0](https://github.com/cellajs/cella-cli/compare/cli-0.13.3...cli-0.14.0) (2026-12-03)
 
 
