@@ -129,6 +129,23 @@ export function commitName(refs: readonly RemoteRef[] | undefined, sha: string):
   return head ? `${head.ref.slice('refs/heads/'.length)}@${short}` : short;
 }
 
+/**
+ * Why a commit does not deploy where the environment deploys releases only: no release tag names it, or the default branch does not
+ * contain it. A tag is one right in the repository and the branch's rules are another, and a release needs both.
+ * @returns undefined when it deploys
+ */
+export async function releaseRefusal(opts: {
+  environment: string;
+  sha: string;
+  refs: readonly RemoteRef[];
+  onDefaultBranch: () => Promise<boolean>;
+}): Promise<string | undefined> {
+  const { environment, sha, refs } = opts;
+  if (!isReleaseCommit(refs, sha)) return `${environment} deploys releases only: ${sha} is no release`;
+  if (await opts.onDefaultBranch()) return undefined;
+  return `${environment} deploys releases of the default branch only, which does not contain ${commitName(refs, sha)} (${sha})`;
+}
+
 /** An environment that follows the releases, in a repository that has published none yet: it has nothing to deploy. */
 export class NoReleaseError extends Error {}
 

@@ -2,10 +2,12 @@ import { variableName } from '../lib/description/schema';
 import { machineComposeFile } from './compose';
 import type { ComposeFile, ComposeService } from './types';
 
-const generatedHeader = [
-  '# Rendered from cella/infra/description.yml by the deploy engine: `cella infra compose` prints it.',
-  '# The deploy machinery and its rationale ship in @cellajs/cli (src/infra/compose/infrastructure.ts).',
-].join('\n');
+/** The file's header, whose first line names the command that prints the file. */
+const generatedHeader = (printedBy: string): string =>
+  [
+    `# Rendered from cella/infra/description.yml by the deploy engine: \`${printedBy}\` prints it.`,
+    '# The deploy machinery and its rationale ship in @cellajs/cli (src/infra/compose/infrastructure.ts).',
+  ].join('\n');
 
 /** Keys whose array value is rendered as an inline flow sequence, not a block. */
 const flowKeys = new Set(['profiles', 'test']);
@@ -110,6 +112,7 @@ const serviceKeyOrder = [
   'security_opt',
   'volumes',
   'ports',
+  'networks',
   'stop_grace_period',
   'env_file',
   'environment',
@@ -126,14 +129,18 @@ function inKeyOrder(svc: ComposeService): Record<string, unknown> {
   return Object.fromEntries(Object.entries(svc).sort(([a], [b]) => rank(a) - rank(b)));
 }
 
-/** Render a ComposeFile to deterministic YAML text. */
-export function renderCompose(file: ComposeFile): string {
+/**
+ * Render a ComposeFile to deterministic YAML text.
+ * @param printedBy the command that prints the file, which its header names
+ */
+export function renderCompose(file: ComposeFile, printedBy = 'cella infra compose'): string {
   const lines: string[] = ['services:'];
   for (const [name, svc] of Object.entries(file.services)) {
     lines.push(`  ${scalar(name)}:`);
     lines.push(...emitMapping(inKeyOrder(svc), 2));
   }
-  return `${generatedHeader}\n\n${lines.join('\n')}\n`;
+  if (file.volumes?.length) lines.push('volumes:', ...file.volumes.map((name) => `  ${scalar(name)}: {}`));
+  return `${generatedHeader(printedBy)}\n\n${lines.join('\n')}\n`;
 }
 
 /** The task `compose`: prints the Compose file the deploy renders from the description, which each machine's user data carries. */

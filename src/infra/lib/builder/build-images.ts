@@ -1,4 +1,4 @@
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { agentProfile } from '../../compose/machine';
 import { pinnedNodeImage } from '../deploy/node-image';
 import { agentImageName } from '../deploy/release-archives';
@@ -13,7 +13,7 @@ export interface BuildImageRow {
   target?: string;
 }
 
-export interface BakeOptions {
+export interface ImageOptions {
   registry: string;
   namespace: string;
   /** The release sha: every image's tag and its `RELEASE_SHA`. */
@@ -22,8 +22,43 @@ export interface BakeOptions {
   nodeVersion: string;
   /** Path of the build context relative to the bake process cwd (the repo root). */
   context?: string;
+  /** The folder that holds the engine's build folders on the machine that builds; the builder machine's `/engine-assets` when absent. */
+  engineAssets?: string;
+}
+
+export interface BakeOptions extends ImageOptions {
   /** The folder each image's archive is written to, as `<name>.tar`. */
   archiveDir: string;
+}
+
+/** One image's entry in a bake definition's `target`. */
+export interface ImageTarget {
+  context: string;
+  dockerfile: string;
+  target?: string;
+  tags: string[];
+  args: Record<string, string>;
+}
+
+const imageTag = (opts: ImageOptions, name: string): string => `${opts.registry}/${opts.namespace}/${name}:${opts.releaseSha}`;
+
+const fromEngine = (row: BuildImageRow): boolean => row.dockerfile.startsWith(`${engineAssets}/`);
+
+/** The bake target of each app image, keyed by its service, tagged as the release's compose file names it and written nowhere. */
+export function imageTargets(rows: readonly BuildImageRow[], opts: ImageOptions): Record<string, ImageTarget> {
+  const assets = opts.engineAssets ?? engineAssets;
+  const targets: Record<string, ImageTarget> = {};
+  for (const row of rows) {
+    targets[row.service] = {
+      // An engine Dockerfile copies what lies beside it
+      context: fromEngine(row) ? join(assets, relative(engineAssets, dirname(row.dockerfile))) : (opts.context ?? '.'),
+      dockerfile: fromEngine(row) ? basename(row.dockerfile) : row.dockerfile,
+      ...(row.target ? { target: row.target } : {}),
+      tags: [imageTag(opts, row.service)],
+      args: { RELEASE_SHA: opts.releaseSha, NODE_IMAGE: pinnedNodeImage(opts.nodeVersion, 'alpine') },
+    };
+  }
+  return targets;
 }
 
 /**
@@ -32,30 +67,17 @@ export interface BakeOptions {
  * compose file names it, and pushed nowhere.
  */
 export function bakeDefinition(rows: BuildImageRow[], opts: BakeOptions): { group: unknown; target: Record<string, unknown> } {
-  const context = opts.context ?? '.';
-  const image = (name: string) => `${opts.registry}/${opts.namespace}/${name}:${opts.releaseSha}`;
   const archive = (name: string) => [`type=docker,dest=${opts.archiveDir}/${name}.tar`];
   const target: Record<string, unknown> = {};
-  for (const row of rows) {
-    const fromEngine = row.dockerfile.startsWith(`${engineAssets}/`);
-    target[row.service] = {
-      // An engine Dockerfile copies what lies beside it
-      context: fromEngine ? dirname(row.dockerfile) : context,
-      dockerfile: fromEngine ? basename(row.dockerfile) : row.dockerfile,
-      ...(row.target ? { target: row.target } : {}),
-      tags: [image(row.service)],
-      args: { RELEASE_SHA: opts.releaseSha, NODE_IMAGE: pinnedNodeImage(opts.nodeVersion, 'alpine') },
-      output: archive(row.service),
-    };
-  }
+  for (const [service, image] of Object.entries(imageTargets(rows, opts))) target[service] = { ...image, output: archive(service) };
   target[agentProfile] = {
-    context: `${engineAssets}/agent`,
+    context: join(opts.engineAssets ?? engineAssets, 'agent'),
     dockerfile: 'Dockerfile',
-    tags: [image(agentImageName)],
+    tags: [imageTag(opts, agentImageName)],
     args: { NODE_IMAGE: pinnedNodeImage(opts.nodeVersion, 'bookworm-slim') },
     output: archive(agentImageName),
   };
-  const services = rows.filter((row) => !row.dockerfile.startsWith(`${engineAssets}/`)).map((row) => row.service);
+  const services = rows.filter((row) => !fromEngine(row)).map((row) => row.service);
   const engine = [...rows.filter((row) => !services.includes(row.service)).map((row) => row.service), agentProfile];
   return {
     group: { default: { targets: [...services, ...engine] }, services: { targets: services }, engine: { targets: engine } },

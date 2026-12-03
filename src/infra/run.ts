@@ -14,6 +14,7 @@ export const tasks: Record<string, (words: string[]) => Promise<unknown>> = {
     process.exit(await mainJob(process.env, liveEffects()));
   },
   deploy: async (words) => (await import('./tasks/deploy')).main(words),
+  host: async (words) => (await import('./host/main')).main(words),
   'description-hash': async (words) => (await import('./tasks/description-hash')).main(words),
   description: async (words) => (await import('./tasks/description-hash')).printDescription(words),
   'builder-script': async (words) => (await import('./tasks/print-builder-script')).main(words),

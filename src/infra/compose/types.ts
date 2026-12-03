@@ -84,8 +84,11 @@ export interface HealthCheck {
 
 export interface ComposeService {
   image: string;
-  /** `never`: a machine runs only the images it loaded from the release's archives, and never reaches a registry. */
-  pull_policy: 'never';
+  /**
+   * `never`: a machine runs only the images it loaded from the release's archives, and never reaches a registry. `missing`: a host pulls
+   * an image from a public registry once.
+   */
+  pull_policy: 'never' | 'missing';
   profiles: readonly string[];
   /** The release companion the app starts after, once it exited 0. */
   depends_on?: Readonly<Record<string, { condition: 'service_completed_successfully' }>>;
@@ -99,6 +102,8 @@ export interface ComposeService {
   volumes?: readonly string[];
   /** Host ports, which the placement publishes; an app block as assembled carries none. */
   ports?: readonly string[];
+  /** Names the service answers to on the project's network beside its own. */
+  networks?: { default: { aliases: readonly string[] } };
   stop_grace_period?: string;
   /** `.env` first; the agent fetches `.env.runtime` at its boot, so Compose loads the file before it exists without a refusal. */
   env_file?: readonly (string | { path: string; required: false })[];
@@ -111,6 +116,8 @@ export interface ComposeService {
 /** A Compose file: the app's services alone, or with the blocks and ports a placement adds. */
 export interface ComposeFile {
   services: Readonly<Record<string, ComposeService>>;
+  /** Named volumes, which Docker creates and owns. */
+  volumes?: readonly string[];
 }
 
 /**

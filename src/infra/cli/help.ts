@@ -22,6 +22,7 @@ const actionItems = (ids: readonly OperatorActionId[]): Item[] => ids.map((id) =
 const personTasks = {
   compose: 'the Compose file a deploy renders',
   description: 'with --mode <mode>: the app as the engine of that mode sees it',
+  host: 'deploy, tick, compose or caddyfile, with --mode <mode>: the environment on one Docker host',
 } as const;
 
 /** The first words of `pnpm cella infra` a person runs as a task: the help lists them, and an app's docs test accepts each. */

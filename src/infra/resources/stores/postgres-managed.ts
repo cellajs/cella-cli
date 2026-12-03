@@ -4,6 +4,9 @@ import type { ProvisionContext, ProvisionedStore, StoreProvisioner, StoreSecretC
 /** Pulumi resource name of the managed PostgreSQL instance, which the database exposure actions address by URN. */
 export const dbInstanceResource = 'main-postgres';
 
+/** The secret that carries the database's CA certificate, base64 of its PEM text. */
+export const databaseSslCaSecretName = 'database-ssl-ca';
+
 /** Configuration for a managed Scaleway PostgreSQL store. */
 export interface PostgresManagedConfig {
   /** Services consuming each role's DSN and the instance CA. The store owns these secret declarations; an empty list declares none. */
@@ -56,7 +59,7 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
         },
         {
           id: 'databaseSslCa',
-          secretName: 'database-ssl-ca',
+          secretName: databaseSslCaSecretName,
           envVar: 'DATABASE_SSL_CA',
           description:
             'base64-encoded PEM CA cert of the Scaleway RDB instance, used by services to verify the PostgreSQL TLS connection (derived by pulumi from the database instance; base64 keeps the multi-line PEM deliverable through the line-based .env.runtime)',

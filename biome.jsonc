@@ -9,8 +9,8 @@
       "tsdown.config.ts",
       "vitest.config.ts",
       "vitest.release.config.ts",
-      // The renderer's recorded output: synth.test.ts holds it to what the renderer writes
-      "!src/infra/tests/fixtures/app/compose.expected.yml"
+      // The renderer's recorded output: a test holds each file to what the renderer writes
+      "!src/infra/tests/fixtures/app/*.expected.yml"
     ]
   },
   "assist": {
