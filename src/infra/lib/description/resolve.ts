@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import type { z } from 'zod';
-import { agentProfile, agentService, validateServices } from '../../compose/infrastructure';
+import { validateServices } from '../../compose/infrastructure';
+import { agentProfile, agentService, validateAgentPorts } from '../../compose/machine';
 import type { AppServiceConfig } from '../../compose/types';
 import { postgresManaged } from '../../resources/stores/catalog';
 import { frontendProxyDockerfile } from '../builder/builder-machine';
@@ -212,6 +213,7 @@ function resolveServices(
   }
   try {
     validateServices(services);
+    validateAgentPorts(services);
   } catch (error) {
     refuse('services', errorMessage(error));
   }

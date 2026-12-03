@@ -1,14 +1,14 @@
-import { composeConfig, type ServiceName } from '../../compose/compose';
+import { appComposeFile, type ServiceName } from '../../compose/compose';
 import { imageTagVariable } from '../description/resolve';
 import { variableName } from '../description/schema';
 import type { EngineConfig } from '../engine-config';
 import type { EnvSupplier, EnvSupplierContext } from '../env-suppliers';
-import { internalLbPort, type MachineRole } from '../machine-roles';
+import type { MachineRole } from '../machine-roles';
 import { deriveInfra } from '../naming';
 import { type ServiceDefinition, serviceEndpoints, servicesByName } from '../services';
 
-/** Placeholders the engine sets on every machine: the registry the release's images are named for, the mode, and the agent's own. */
-const injectedVars = new Set(['REGISTRY', 'APP_MODE', 'AGENT_TAG', 'AGENT_DIR']);
+/** Placeholders the engine sets on every machine: the registry the release's images are named for, and the mode. */
+const injectedVars = new Set(['REGISTRY', 'APP_MODE']);
 const placeholderRe = new RegExp(String.raw`\$\{(${variableName})(?::-[^}]*)?\}`, 'g');
 /** `@{<slug or self>.<property>}`, the slug in kebab-case. */
 const bindingRe = /@\{([a-z][a-z0-9-]*)\.([a-zA-Z]+)\}/g;
@@ -16,9 +16,9 @@ const bindingRe = /@\{([a-z][a-z0-9-]*)\.([a-zA-Z]+)\}/g;
 /** All `${VAR}` placeholders in the compose blocks that run in a service's profile. */
 function composePlaceholders(slug: string): string[] {
   const vars = new Set<string>();
-  for (const block of Object.values(composeConfig.services)) {
+  for (const block of Object.values(appComposeFile.services)) {
     if (!block.profiles.includes(slug)) continue;
-    const texts = [block.image, ...(block.ports ?? []), ...Object.values(block.environment ?? {})];
+    const texts = [block.image, ...Object.values(block.environment ?? {})];
     for (const text of texts) for (const match of text.matchAll(placeholderRe)) vars.add(match[1] ?? '');
   }
   return [...vars].filter(Boolean);
@@ -30,10 +30,8 @@ export interface StaticEnvInput {
   /** Where the release's images are named for: `rg.<region>.scw.cloud/<namespace>`. */
   registry: string;
   release: string;
-  /** The folder of the machine's boot plan, which the agent's compose service mounts. */
-  agentDir: string;
-  /** The load balancer's private address, which `@{<slug>.internalHost}` resolves to. */
-  lbInternalAddress: string;
+  /** Where a service's internal listener is reached from another machine or container: on Scaleway the load balancer's private address and shifted port. */
+  internalAddress(slug: string, internalPort: number): { host: string; port: number };
   suppliers: Readonly<Record<string, EnvSupplier>>;
   context: EnvSupplierContext;
 }
@@ -77,8 +75,9 @@ function bindingPart(input: StaticEnvInput, binding: EffectiveBinding, target: s
     case 'internalPort': {
       if (definition.internalPort === undefined)
         throw new Error(`static env: binding @{${target}.${prop}} on '${binding.owner}': '${slug}' has no internalPort.`);
-      if (prop === 'internalHost') return onThisMachine ? '127.0.0.1' : input.lbInternalAddress;
-      return String(onThisMachine ? definition.internalPort : internalLbPort(definition.internalPort));
+      if (onThisMachine) return prop === 'internalHost' ? '127.0.0.1' : String(definition.internalPort);
+      const address = input.internalAddress(slug, definition.internalPort);
+      return prop === 'internalHost' ? address.host : String(address.port);
     }
     case 'url':
       return input.context.serviceUrl(slug);
@@ -91,18 +90,16 @@ function bindingPart(input: StaticEnvInput, binding: EffectiveBinding, target: s
 }
 
 /**
- * A role's static `.env`, one `NAME=value` per line: the registry, the mode, the release tag of every image it runs, the agent's tag and
- * folder, then each compose placeholder of its services from a binding or an engine supplier. It holds no secret: the runtime values travel in
- * the machine's env file. A placeholder neither defines throws, naming where to add it, as does a value with a control character, which
- * would end its line here or in a header the Caddy proxy sends from it.
+ * A role's static `.env`, one `NAME=value` per line: the registry, the mode, the release tag of every image it runs, then each compose
+ * placeholder of its services from a binding or an engine supplier. It holds no secret: the runtime values travel in the machine's env file.
+ * A placeholder neither defines throws, naming where to add it, as does a value with a control character, which would end its line here or
+ * in a header the Caddy proxy sends from it.
  */
 export function staticEnv(input: StaticEnvInput): string {
   const { role } = input;
   const env: Record<string, string> = {
     REGISTRY: input.registry,
     APP_MODE: input.context.mode,
-    AGENT_TAG: input.release,
-    AGENT_DIR: input.agentDir,
   };
   for (const service of role.services) env[imageTagVariable(service.slug)] = input.release;
   const bindings = effectiveBindings(role);

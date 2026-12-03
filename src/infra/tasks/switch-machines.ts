@@ -1,4 +1,4 @@
-import { composeConfig } from '../compose/compose';
+import { appComposeFile } from '../compose/compose';
 import { accountFailed } from '../lib/deploy/boot-accounts';
 import type { DeployTarget, LiveRecord, LiveRole } from '../lib/deploy/live-record';
 import { manifestKey, renderMachineUserData, renderManifest } from '../lib/deploy/machine-user-data';
@@ -6,11 +6,11 @@ import { agentImageName, imageRepositoryOf, type ReleaseManifest, releaseArchive
 import { staticEnv } from '../lib/deploy/static-env';
 import { generalConfig } from '../lib/description';
 import type { EnvSupplier, EnvSupplierContext } from '../lib/env-suppliers';
-import { lbServerStats, waitForPools } from '../lib/health-probes';
 import {
   agentPort,
   checkedServicesOf,
   instanceTypeOf,
+  internalLbPort,
   isRouted,
   type MachineRole,
   machineName,
@@ -21,6 +21,7 @@ import {
 } from '../lib/machine-roles';
 import type { InfraDerivations } from '../lib/naming';
 import type { Foundation } from '../lib/scaleway/foundation';
+import { lbServerStats, waitForPools } from '../lib/scaleway/lb-pools';
 import { createMachine, deleteMachine, getUserData, listMachines, readMachine, setUserData } from '../lib/scaleway/machines';
 import type { Presigner } from '../lib/scaleway/presign';
 import { scwRegistryHost } from '../lib/scaleway/scw-fetch';
@@ -268,7 +269,7 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       if (!own) throw new Error(`switch: ${role.role} carries no service of its own name`);
       const env = envOf(role.role);
       const startServices = startServicesOf(role);
-      const archives = [...new Set(startServices.map((slug) => imageRepositoryOf(composeConfig.services[slug]?.image ?? '')))];
+      const archives = [...new Set(startServices.map((slug) => imageRepositoryOf(appComposeFile.services[slug]?.image ?? '')))];
       const agent = await archive(agentImageName);
       const cloudInit = renderMachineUserData({
         slug: ctx.naming.slug,
@@ -279,8 +280,7 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
           role,
           registry,
           release: ctx.sha,
-          agentDir: `/etc/${ctx.naming.slug}`,
-          lbInternalAddress: ctx.foundation.lbPrivateAddress,
+          internalAddress: (_slug, internalPort) => ({ host: ctx.foundation.lbPrivateAddress, port: internalLbPort(internalPort) }),
           suppliers: ctx.suppliers,
           context: ctx.supplierContext,
         }),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { composeConfig } from '../../compose/compose';
+import { machineComposeFile } from '../../compose/compose';
 import { validateServices } from '../../compose/infrastructure';
+import { validateAgentPorts } from '../../compose/machine';
 import { appServices } from '../../lib/description';
 import { internalLbPort } from '../../lib/machine-roles';
 import { services } from '../../lib/services';
@@ -17,7 +18,7 @@ describe('internal listener routing', () => {
   });
 
   it('publishes the internal listener', () => {
-    expect(composeConfig.services.backend?.ports).toContain('4005:4005');
+    expect(machineComposeFile.services.backend?.ports).toContain('4005:4005');
   });
 
   it('must not let the cdc or yjs worker reach the backend through its public URL', () => {
@@ -39,8 +40,8 @@ describe('internal listener routing', () => {
   });
 
   it("must not accept a service whose agent port is another service's port: the host publishes them side by side", () => {
-    expect(() => validateServices({ a: { ...base, port: 4000 }, b: { ...base, port: 9000 } })).toThrow(/agent port on 9000/);
-    expect(() => validateServices({ a: { ...base, port: 61000 } })).toThrow(/outside the port range/);
+    expect(() => validateAgentPorts({ a: { ...base, port: 4000 }, b: { ...base, port: 9000 } })).toThrow(/agent port on 9000/);
+    expect(() => validateAgentPorts({ a: { ...base, port: 61000 } })).toThrow(/outside the port range/);
   });
 
   it('shifts the internal listener port into the internal frontend range', () => {

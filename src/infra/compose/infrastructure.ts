@@ -2,18 +2,11 @@ import { healthContract } from '../lib/health-contract';
 import type { AppServiceConfig, AppServices, ComposeFile, ComposeService, HealthCheck, ServiceMeta } from './types';
 
 /**
- * A service's agent port, on which the machine's agent answers the load balancer's check for it, is its own port shifted by this: it moves
- * only with that port, so a registry change moves no other service's check.
- */
-export const agentPortOffset = 5000;
-
-/**
  * Checks a service registry's ports and path prefixes, which the description loader runs on the services it resolved.
- * @throws for an internal or agent port another service holds, or a path prefix that is malformed, unrouted or taken
+ * @throws for an internal port another service holds, or a path prefix that is malformed, unrouted or taken
  */
 export function validateServices(services: AppServices): void {
   validateInternalPorts(services);
-  validateAgentPorts(services);
   const seenPrefixes = new Map<string, string>();
   for (const [slug, cfg] of Object.entries(services)) {
     const prefix = cfg.pathPrefix;
@@ -51,24 +44,8 @@ function validateInternalPorts(services: AppServices): void {
   }
 }
 
-/** The static env, and the runtime one the agent fetches at the machine's first boot: optional, as Compose starts the agent before it exists. */
+/** The static env, then the runtime one: optional, as a machine on Scaleway starts its agent before that file exists. */
 const envFiles = ['.env', { path: '.env.runtime', required: false as const }];
-
-/** An agent port must be a port of its own: the single-process host publishes every service's ports beside its agent's. */
-function validateAgentPorts(services: AppServices): void {
-  const taken = new Map<number, string>();
-  for (const [slug, cfg] of Object.entries(services)) {
-    taken.set(cfg.port, slug);
-    if (cfg.internalPort !== undefined) taken.set(cfg.internalPort, slug);
-  }
-  for (const [slug, cfg] of Object.entries(services)) {
-    const port = cfg.port + agentPortOffset;
-    const owner = taken.get(port);
-    if (port > 65535 || owner) {
-      throw new Error(`'${slug}' port ${cfg.port} puts its agent port on ${port}, ${owner ? `the port of '${owner}'` : 'outside the port range'}.`);
-    }
-  }
-}
 
 /** Standard environment injected into every app service unless opted out. */
 const standardEnv = { NODE_ENV: 'production', APP_MODE: '${APP_MODE:-production}', TZ: 'UTC' } as const;
@@ -133,8 +110,6 @@ function appBlock(slug: string, cfg: AppServiceConfig): ComposeService {
     ...(cfg.release ? { depends_on: { [releaseServiceName(slug)]: { condition: 'service_completed_successfully' as const } } } : {}),
     restart: 'unless-stopped',
     ...privileges(cfg),
-    // The pools forward to the host ports directly, with no ingress hop on the machine; their check asks the machine's agent, which probes the app's own health path.
-    ports: [cfg.port, ...(cfg.internalPort === undefined ? [] : [cfg.internalPort])].map((port) => `${port}:${port}`),
     // SIGTERM drain window for in-flight requests.
     stop_grace_period: '30s',
     ...(cfg.includeEnvFile === false ? {} : { env_file: envFiles }),
@@ -168,40 +143,9 @@ function releaseBlock(slug: string, cfg: AppServiceConfig): ComposeService {
   };
 }
 
-/** The agent's compose service, which every machine runs beside its app (agent/): the launcher starts it, and it starts the rest. */
-export const agentService = 'infra-agent';
-
-/** The agent's compose profile and bake target, which an app service takes from its slug. */
-export const agentProfile = 'agent';
-
 /**
- * The agent: on the host network, where it answers the load balancer on each service's agent port and reads its manifest from the metadata
- * service, which answers only a source port below 1024, so it keeps that one capability and drops the rest. It drives the host's Docker
- * daemon through its socket, reads its plan from `AGENT_DIR` (`/etc/<slug>`, set in the machine's static env) and the boot log read-only.
- * The machine's unit supervises it, so Docker restarts it never.
- */
-function agentBlock(): ComposeService {
-  return {
-    image: '${REGISTRY}/infra-agent:${AGENT_TAG}',
-    pull_policy: 'never',
-    profiles: [agentProfile],
-    restart: 'no',
-    command: ['agent', '--plan', '${AGENT_DIR}/boot-plan.json'],
-    network_mode: 'host',
-    cap_drop: ['ALL'],
-    cap_add: ['NET_BIND_SERVICE'],
-    volumes: [
-      '/var/run/docker.sock:/var/run/docker.sock',
-      '/opt/app:/opt/app',
-      '${AGENT_DIR}:${AGENT_DIR}',
-      '/var/log/infra-boot.log:/var/log/infra-boot.log:ro',
-    ],
-  };
-}
-
-/**
- * Assemble the full `ComposeFile` from the app's service registry. Each service is one app block binding the host
- * port directly; zero-downtime overlap happens at the load balancer between two machines, not inside one.
+ * Assemble the app's `ComposeFile` from its service registry: one app block per service, publishing no port, as the placement decides
+ * where its ports reach; zero-downtime overlap happens at the load balancer between two machines, not inside one.
  * A `release` step additionally emits a one-shot companion run at the new machine's boot before the app starts.
  * `processIdentityEnv` names the env keys selecting a container's process identity (which service);
  * they are never folded from a co-hosted worker into the singleVM host.
@@ -213,8 +157,6 @@ export function assembleCompose(appServices: AppServices, options: { processIden
     services[slug] = appBlock(slug, cfg);
     if (cfg.release) services[releaseServiceName(slug)] = releaseBlock(slug, cfg);
   }
-  services[agentService] = agentBlock();
-  publishCoHostedPorts(appServices, services);
   publishCoHostedEnv(appServices, services, processIdentityEnv);
   return { services };
 }
@@ -249,20 +191,4 @@ function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, Com
     }
   }
   hostBlock.environment = merged;
-}
-
-/**
- * Publish co-hosted worker ports on the singleVM host for load-balancer access.
- * Split mode keeps them in the shared Compose output, where nothing binds them and network policy keeps them unreachable.
- */
-function publishCoHostedPorts(appServices: AppServices, blocks: Record<string, ComposeService>): void {
-  const hostBlock = singleVmHost(appServices, blocks)?.hostBlock;
-  if (!hostBlock) return;
-  const coHostedPorts = Object.values(appServices)
-    .filter((cfg) => cfg.coHosted)
-    .flatMap((cfg) => [cfg.port, ...(cfg.internalPort === undefined ? [] : [cfg.internalPort])])
-    .map((port) => `${port}:${port}`);
-  if (coHostedPorts.length === 0) return;
-  const existing = new Set(hostBlock.ports ?? []);
-  hostBlock.ports = [...(hostBlock.ports ?? []), ...coHostedPorts.filter((p) => !existing.has(p))];
 }

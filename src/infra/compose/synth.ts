@@ -1,6 +1,6 @@
 import { variableName } from '../lib/description/schema';
-import { composeConfig } from './compose';
-import type { ComposeFile } from './types';
+import { machineComposeFile } from './compose';
+import type { ComposeFile, ComposeService } from './types';
 
 const generatedHeader = [
   '# Rendered from cella/infra/description.yml by the deploy engine: `cella infra compose` prints it.',
@@ -96,17 +96,47 @@ function emitMapping(obj: object, indent: number, parent?: string): string[] {
   return lines;
 }
 
+/** A service's top-level keys in the order they render, as placements add keys to a block after it is assembled. */
+const serviceKeyOrder = [
+  'image',
+  'pull_policy',
+  'profiles',
+  'depends_on',
+  'restart',
+  'command',
+  'network_mode',
+  'cap_drop',
+  'cap_add',
+  'security_opt',
+  'volumes',
+  'ports',
+  'stop_grace_period',
+  'env_file',
+  'environment',
+  'healthcheck',
+  'x-service',
+];
+
+/** A service block with its top-level keys in `serviceKeyOrder`; a key outside the list keeps its place after them. */
+function inKeyOrder(svc: ComposeService): Record<string, unknown> {
+  const rank = (key: string) => {
+    const index = serviceKeyOrder.indexOf(key);
+    return index === -1 ? serviceKeyOrder.length : index;
+  };
+  return Object.fromEntries(Object.entries(svc).sort(([a], [b]) => rank(a) - rank(b)));
+}
+
 /** Render a ComposeFile to deterministic YAML text. */
 export function renderCompose(file: ComposeFile): string {
   const lines: string[] = ['services:'];
   for (const [name, svc] of Object.entries(file.services)) {
     lines.push(`  ${scalar(name)}:`);
-    lines.push(...emitMapping(svc, 2));
+    lines.push(...emitMapping(inKeyOrder(svc), 2));
   }
   return `${generatedHeader}\n\n${lines.join('\n')}\n`;
 }
 
 /** The task `compose`: prints the Compose file the deploy renders from the description, which each machine's user data carries. */
 export function main(): void {
-  process.stdout.write(renderCompose(composeConfig));
+  process.stdout.write(renderCompose(machineComposeFile));
 }

@@ -1,5 +1,5 @@
 import type { ServiceName } from '../compose/compose';
-import { agentPortOffset } from '../compose/infrastructure';
+import { agentPortOffset } from '../compose/machine';
 import type { ReplacementStrategy } from '../compose/types';
 import type { EngineConfig } from './engine-config';
 import type { PerMode } from './general-config';

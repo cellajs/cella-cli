@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mainJobExit } from '../lib/deploy/main-job';
-import { runtimeSecretsForConsumer } from '../lib/runtime-secrets';
-import { uploadsKeySecrets } from '../lib/runtime-secrets-config';
-import { servicesByName } from '../lib/services';
-import { ExitCodeError } from '../lib/utils/errors';
-import { fakeConfig } from '../tests/helpers/fake-config';
-import { composeMachineEnvs, machineEnvEntries } from './compose-env';
+import { blocked } from '../../tasks/compose-env';
+import { fakeConfig } from '../../tests/helpers/fake-config';
+import { runtimeSecretsForConsumer } from '../runtime-secrets';
+import { uploadsKeySecrets } from '../runtime-secrets-config';
+import { servicesByName } from '../services';
+import { composeMachineEnvs, machineEnvEntries } from './machine-env';
+import { mainJobExit } from './main-job';
 
 const everyService = Object.fromEntries([...servicesByName.keys()].map((slug) => [slug, { enabled: true }]));
 
@@ -29,14 +29,14 @@ const registryNames = (services: string[]) => {
 describe("a machine's env file", () => {
   it('holds on its own machine exactly the names its service reads in the registry, no other service’s', () => {
     const machines = machineEnvEntries(fakeConfig({ services: everyService }));
-    const files = composeMachineEnvs(machines, valuesFor(machines));
+    const { files } = composeMachineEnvs(machines, valuesFor(machines));
     expect(Object.keys(files).sort()).toEqual([...servicesByName.keys()].sort());
     for (const [service, file] of Object.entries(files)) expect(new Set(namesIn(file)), service).toEqual(registryNames([service]));
   });
 
   it('holds on the singleVM host the names of every service it carries, and the host is the one machine', () => {
     const machines = machineEnvEntries(fakeConfig({ services: everyService, singleVM: true }));
-    const files = composeMachineEnvs(machines, valuesFor(machines));
+    const { files } = composeMachineEnvs(machines, valuesFor(machines));
     const [host, ...others] = Object.keys(files);
     expect(others).toEqual([]);
     expect(new Set(namesIn(files[host ?? ''] ?? ''))).toEqual(registryNames([...servicesByName.keys()]));
@@ -46,9 +46,9 @@ describe("a machine's env file", () => {
     const machines = machineEnvEntries(fakeConfig({ services: everyService }));
     const values = valuesFor(machines);
     values.set('cookie-secret', 'ab${X:?boom}cd #tail');
-    expect(Object.values(composeMachineEnvs(machines, values)).join('').split('\n')).toContain("COOKIE_SECRET='ab${X:?boom}cd #tail'");
+    expect(Object.values(composeMachineEnvs(machines, values).files).join('').split('\n')).toContain("COOKIE_SECRET='ab${X:?boom}cd #tail'");
     values.set('cookie-secret', "ab' X='cd");
-    expect(() => composeMachineEnvs(machines, values)).toThrow(
+    expect(composeMachineEnvs(machines, values).owed.join('\n')).toMatch(
       /single quote or end in a backslash, which the env file cannot carry: COOKIE_SECRET \[cookie-secret\]/,
     );
   });
@@ -58,16 +58,9 @@ describe("a machine's env file", () => {
     const values = valuesFor(machines);
     values.delete('cookie-secret');
     values.set('cdc-secret', 'two\nlines');
-    const error = (() => {
-      try {
-        composeMachineEnvs(machines, values);
-      } catch (thrown) {
-        return thrown;
-      }
-    })();
-    expect(error).toBeInstanceOf(ExitCodeError);
-    expect((error as ExitCodeError).exitCode).toBe(mainJobExit.blocked);
-    expect((error as Error).message).toContain('COOKIE_SECRET [cookie-secret]');
-    expect((error as Error).message).toContain('CDC_SECRET [cdc-secret]');
+    const error = blocked(composeMachineEnvs(machines, values).owed);
+    expect(error.exitCode).toBe(mainJobExit.blocked);
+    expect(error.message).toContain('COOKIE_SECRET [cookie-secret]');
+    expect(error.message).toContain('CDC_SECRET [cdc-secret]');
   });
 });

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { composeConfig } from './compose';
+import { machineComposeFile } from './compose';
 import { renderCompose } from './synth';
 
 // The Compose Specification's own schema, vendored at the commit its `$comment` names: what every Compose implementation reads.
@@ -12,7 +12,7 @@ const schema = JSON.parse(readFileSync(join(import.meta.dirname, 'compose-spec.j
 describe('the rendered Compose file', () => {
   it('is a Compose file the Compose Specification accepts, the completion dependency and the pull policy included', () => {
     const validate = new Ajv2020({ strict: false, allErrors: true, validateFormats: false }).compile(schema);
-    const file = parse(renderCompose(composeConfig)) as Record<string, unknown>;
+    const file = parse(renderCompose(machineComposeFile)) as Record<string, unknown>;
     expect(validate(file) ? [] : validate.errors).toEqual([]);
     // Positive control: the schema refuses a condition Compose does not know.
     const broken = structuredClone(file) as { services: Record<string, { depends_on?: Record<string, { condition: string }> }> };
