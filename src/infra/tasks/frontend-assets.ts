@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { deployS3Key, listObjectEtags, makeS3Client } from '../lib/scaleway/s3-client';
 import { putJsonObject, readObjectText } from '../lib/stack/control-store';
+import { errorMessage } from '../lib/utils/errors';
 
 /**
  * Entry files that must not upload with the bundle: they go live last. The deploy owns asset semantics (the SST StaticSite pattern): the
@@ -80,12 +81,20 @@ export function listDistKeys(distDir: string): string[] {
   return keys;
 }
 
+/** An S3 key pair that writes the frontend bucket. */
+export interface FrontendBucketKey {
+  accessKey: string;
+  secretKey: string;
+}
+
 export interface UploadAssetsOptions {
   distDir: string;
   bucket: string;
   region: string;
   /** The release whose entry files wait under its prefix once the bundle is up. */
   sha: string;
+  /** The deploy key (`deployS3Key()`) when absent. */
+  key?: FrontendBucketKey;
   log?: (message: string) => void;
 }
 
@@ -95,10 +104,7 @@ const assetListName = 'assets.json';
 /** The frontend's publishes, newest first: what the prune reads to know which releases an open tab may still run. */
 const publishesKey = 'releases/published.json';
 
-const frontendClient = async (region: string) => {
-  const { accessKey, secretKey } = deployS3Key();
-  return makeS3Client(region, accessKey, secretKey);
-};
+const frontendClient = async (region: string, key: FrontendBucketKey = deployS3Key()) => makeS3Client(region, key.accessKey, key.secretKey);
 
 /** The public copy of a file in the frontend bucket, or undefined when the bucket has none. */
 export async function publicFrontendFile(bucket: string, region: string, key: string): Promise<Buffer | undefined> {
@@ -125,7 +131,7 @@ async function eachConcurrently<T>(items: readonly T[], work: (item: T) => Promi
 export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{ uploaded: number; skipped: number }> {
   const log = opts.log ?? ((message: string) => console.info(message));
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
-  const s3 = await frontendClient(opts.region);
+  const s3 = await frontendClient(opts.region, opts.key);
 
   // An ETag is the content MD5 of a single-part upload, the only kind this uploader performs.
   const remoteEtags = await listObjectEtags(s3, opts.bucket);
@@ -185,9 +191,15 @@ export function keptPublishes(publishes: readonly FrontendPublish[], now: Date, 
  * Record the publish of a release, then delete every hashed file no kept publish lists. A history this call starts holds an entry for what
  * served before, whose files are unknown, and a kept release without its file list stops the prune: nothing is deleted then.
  */
-export async function pruneFrontendAssets(opts: { bucket: string; region: string; sha: string; retentionDays: number }): Promise<void> {
+export async function pruneFrontendAssets(opts: {
+  bucket: string;
+  region: string;
+  sha: string;
+  retentionDays: number;
+  key?: FrontendBucketKey;
+}): Promise<void> {
   const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
-  const s3 = await frontendClient(opts.region);
+  const s3 = await frontendClient(opts.region, opts.key);
   const readJson = async (key: string): Promise<unknown> => {
     const { body } = await readObjectText(s3, opts.bucket, key);
     return body === undefined ? undefined : JSON.parse(body);
@@ -214,4 +226,38 @@ export async function pruneFrontendAssets(opts: { bucket: string; region: string
     await s3.send(new DeleteObjectCommand({ Bucket: opts.bucket, Key: key }));
   });
   console.info(`[deploy] frontend assets: ${stale.length} deleted, which no release served within ${opts.retentionDays} days lists`);
+}
+
+/**
+ * Publish a release's entry files from its build to the bucket root, then prune the hashed files no release served within the retention
+ * lists. A failed prune only warns: the next publish deletes what it left.
+ */
+export async function publishEntryFiles(opts: {
+  distDir: string;
+  bucket: string;
+  region: string;
+  sha: string;
+  retentionDays: number;
+  key?: FrontendBucketKey;
+}): Promise<void> {
+  const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+  const s3 = await frontendClient(opts.region, opts.key);
+  for (const name of entryFileNames) {
+    const path = join(opts.distDir, name);
+    if (!existsSync(path)) continue;
+    const body = readFileSync(path);
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: opts.bucket,
+        Key: name,
+        Body: body,
+        ContentType: contentTypeFor(name),
+        CacheControl: 'no-cache, no-store, must-revalidate',
+      }),
+    );
+    console.info(`[deploy] published ${name} (${body.length} bytes)`);
+  }
+  await pruneFrontendAssets(opts).catch((err) =>
+    console.warn(`[deploy] frontend assets: the prune failed (${errorMessage(err)}); the next publish deletes what it left`),
+  );
 }

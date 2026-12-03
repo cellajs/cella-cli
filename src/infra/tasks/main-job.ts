@@ -6,7 +6,7 @@ import { type EngineStamp, readEngineStamp } from '../lib/deploy/applied-engine'
 import { mainJobExit } from '../lib/deploy/main-job';
 import { RunRecorder } from '../lib/deploy/run-record';
 import { type ScheduledEffects, scheduledVerdict } from '../lib/deploy/scheduled-run';
-import { commitName, defaultRule, fullCommitPattern, isReleaseCommit, type RemoteRef } from '../lib/deploy/target';
+import { defaultRule, fullCommitPattern, type RemoteRef, releaseRefusal } from '../lib/deploy/target';
 import { leaseOwnerOfRun } from '../lib/stack/control-store';
 import { engineTaskCommand } from '../lib/utils/engine-task';
 import { errorMessage } from '../lib/utils/errors';
@@ -124,16 +124,13 @@ interface DeployTargetOptions {
 }
 
 /**
- * Why a target does not deploy where the environment deploys releases only: no release tag names it, or the default branch does not
- * contain it. A tag is one right in the repository and the branch's rules are another, and a release needs both. Undefined when it deploys.
+ * The release check of a target, on the refs its scheduled run found it with or else the repository's.
  * @throws when the repository cannot be read.
  */
-async function releaseRefusal(fx: MainJobEffects, opts: DeployTargetOptions): Promise<string | undefined> {
+async function targetRefusal(fx: MainJobEffects, opts: DeployTargetOptions): Promise<string | undefined> {
   const { mode, key, projectId, sha } = opts;
   const refs = opts.refs ?? (await fx.releaseRefs({ mode, key, projectId }));
-  if (!isReleaseCommit(refs, sha)) return `${mode} deploys releases only: ${sha} is no release`;
-  if (await fx.onDefaultBranch({ mode, key, projectId, sha })) return undefined;
-  return `${mode} deploys releases of the default branch only, which does not contain ${commitName(refs, sha)} (${sha})`;
+  return releaseRefusal({ environment: mode, sha, refs, onDefaultBranch: () => fx.onDefaultBranch({ mode, key, projectId, sha }) });
 }
 
 /**
@@ -148,7 +145,7 @@ async function deployTarget(env: NodeJS.ProcessEnv, fx: MainJobEffects, opts: De
   }
   console.info(`[main-job] ${mode}: ${sha} (retry ${retry})`);
   if (defaultRule(mode)?.kind === 'releases') {
-    const refusal = await releaseRefusal(fx, opts).catch(
+    const refusal = await targetRefusal(fx, opts).catch(
       (error: unknown) => `the release check could not read the repository: ${errorMessage(error)}`,
     );
     if (refusal) {

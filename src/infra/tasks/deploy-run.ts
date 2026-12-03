@@ -1,7 +1,6 @@
-import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { ApplyNeededError, applyNeeded, descriptionMismatch, type EngineStamp, engineMismatch, readEngineStamp } from '../lib/deploy/applied-engine';
 import { describeChanges } from '../lib/deploy/description-diff';
 import { type DeployTarget, type LiveRecord, rolesToReplace } from '../lib/deploy/live-record';
@@ -402,36 +401,6 @@ async function writeRunRecordToBucket(opts: { bucket: string; region: string; re
   );
 }
 
-async function publishEntryFilesToBucket(opts: { distDir: string; bucket: string; region: string; sha: string }, runMode: string): Promise<void> {
-  const [{ PutObjectCommand }, { generalConfig }, { resolvePerMode }, { contentTypeFor, entryFileNames, pruneFrontendAssets }] = await Promise.all([
-    import('@aws-sdk/client-s3'),
-    import('../lib/description'),
-    import('../lib/general-config'),
-    import('./frontend-assets'),
-  ]);
-  const mode = environmentOf(runMode);
-  const { accessKey, secretKey } = deployS3Key();
-  const s3 = await makeS3Client(opts.region, accessKey, secretKey);
-  for (const name of entryFileNames) {
-    const path = resolve(opts.distDir, name);
-    if (!existsSync(path)) continue;
-    const body = await readFile(path);
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: opts.bucket,
-        Key: name,
-        Body: body,
-        ContentType: contentTypeFor(name),
-        CacheControl: 'no-cache, no-store, must-revalidate',
-      }),
-    );
-    console.info(`[deploy] published ${basename(path)} (${body.length} bytes)`);
-  }
-  await pruneFrontendAssets({ ...opts, retentionDays: resolvePerMode(generalConfig.assets.retentionDays, mode) }).catch((err) =>
-    console.warn(`[deploy] frontend assets: the prune failed (${errorMessage(err)}); the next publish deletes what it left`),
-  );
-}
-
 // The deploy runs each step's main in-process: config is read once and a failing step keeps its stack trace.
 const taskRunners: { [N in TaskName]: (options: StepOptions[N]) => Promise<void> } = {
   'build-release': async (options) => (await import('./build-release')).main(options),
@@ -617,7 +586,15 @@ function liveEffects(config: RunConfig): DeployEffects {
         effects,
       );
     },
-    publishEntryFiles: (opts) => publishEntryFilesToBucket(opts, config.appConfig.mode),
+    async publishEntryFiles(opts) {
+      const [{ generalConfig }, { resolvePerMode }, { publishEntryFiles }] = await Promise.all([
+        import('../lib/description'),
+        import('../lib/general-config'),
+        import('./frontend-assets'),
+      ]);
+      const retentionDays = resolvePerMode(generalConfig.assets.retentionDays, environmentOf(config.appConfig.mode));
+      await publishEntryFiles({ ...opts, retentionDays });
+    },
     writeRunRecord: writeRunRecordToBucket,
     async bootAccounts(envs) {
       const [{ accountFailed, bootAccountsPrefix, storedBeforeItsKey }, { GetObjectCommand }] = await Promise.all([
