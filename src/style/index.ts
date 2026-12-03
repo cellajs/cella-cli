@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import type { Command } from '../command';
 import { resolveModuleFolders } from '../config/app-modules';
 import { loadConfig } from '../config/load';
+import { getWorkspacePackages } from '../stats/file-kinds';
 import { git } from '../utils/git';
-import { listRepoFiles } from '../utils/repo-files';
+import { isGeneratedFile, listRepoFiles } from '../utils/repo-files';
 import { alignmentRule, owedAlignmentRule } from './alignment-rules';
 import { branchChanges, changedLines, onChangedLines } from './branch';
 import { detachedCommentRule } from './comment-rules';
 import { docRules } from './doc-rules';
-import { loadExceptions, type StyleExceptions } from './exceptions';
+import { templateExceptions } from './exceptions';
 import { frontendRules, frontendStores } from './frontend-rules';
 import { type Finding, formatFinding, isUnder, type Rule, type StyleRun } from './rule';
 import { childSpacingRule, motionTimingRule } from './spacing-motion-rules';
@@ -44,9 +45,9 @@ export const styleRules: Rule[] = [
 ];
 
 /** The findings of each rule in `rules` that reads `file` and is not exempt from it, by position. */
-export function checkFile(rules: Rule[], file: string, source: string, run: StyleRun, { exempt }: StyleExceptions): Finding[] {
+export function checkFile(rules: Rule[], file: string, source: string, run: StyleRun): Finding[] {
   return rules
-    .filter((rule) => rule.reads(file) && !exempt[rule.id]?.some((entry) => isUnder(file, entry)))
+    .filter((rule) => rule.reads(file) && !templateExceptions.exempt[rule.id]?.some((entry) => isUnder(file, entry)))
     .flatMap((rule) => rule.check(file, source, run))
     .sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0));
 }
@@ -63,13 +64,21 @@ async function ownedPaths(root: string): Promise<string[]> {
   return [...ignored, ...pinned].filter((entry) => !appModules.includes(entry));
 }
 
-/** Runs every rule over the repository in `root` and prints the findings; 1 when there are any. */
-async function runStyle(root: string, { paths }: StyleOptions): Promise<number> {
-  const exceptions = await loadExceptions(
-    root,
-    styleRules.map((rule) => rule.id),
-  );
+/**
+ * The app's own files: its workspace packages', the root's and the dot-folders', or every file of a repo without
+ * `pnpm-workspace.yaml`. A folder outside the workspace, such as a clone of an older app kept for reference, holds no
+ * code of the app.
+ */
+async function appFiles(root: string): Promise<string[]> {
   const files = listRepoFiles(root);
+  const packages = await getWorkspacePackages(root);
+  if (packages.length === 0) return files;
+  return files.filter((file) => !file.includes('/') || file.startsWith('.') || packages.some(({ prefix }) => file.startsWith(prefix)));
+}
+
+/** Runs every rule over the app's files in `root` and prints the findings; 1 when there are any. */
+async function runStyle(root: string, { paths }: StyleOptions): Promise<number> {
+  const files = await appFiles(root);
   const base = await git(['merge-base', 'HEAD', 'origin/main'], root, { ignoreErrors: true });
   // Alignments are written where they live: an app's own changes to its own paths owe none. Every upgraded app has an
   // upgrade manifest, and an app's scaffold can hold a copy of the alignments folder, so the folder alone does not mark
@@ -80,7 +89,7 @@ async function runStyle(root: string, { paths }: StyleOptions): Promise<number> 
     root,
     files,
     stores: frontendStores(root, files),
-    tailwind: await tailwindContext(root, files, exceptions.markerClasses),
+    tailwind: await tailwindContext(root, files, templateExceptions.markerClasses),
     branch,
     owned: branch ? await ownedPaths(root) : [],
   };
@@ -89,11 +98,12 @@ async function runStyle(root: string, { paths }: StyleOptions): Promise<number> 
     .filter((path) => !files.some((file) => isRequested(file, [path])))
     .map((path) => ({ file: path, rule: 'path-argument', message: 'no file matches this path' }));
   const branchRules = styleRules.filter((rule) => rule.branch);
-  for (const file of run.branch?.changed ?? []) findings.push(...checkFile(branchRules, file, '', run, exceptions));
+  for (const file of run.branch?.changed ?? []) findings.push(...checkFile(branchRules, file, '', run));
   const fileRules = styleRules.filter((rule) => !rule.branch);
-  for (const file of files.filter((file) => isRequested(file, paths))) {
+  // Generated output holds the words of its generator and its input, such as a library's icon names
+  for (const file of files.filter((file) => isRequested(file, paths) && !isGeneratedFile(file))) {
     const content = readFileSync(join(root, file));
-    if (!content.includes(0)) findings.push(...checkFile(fileRules, file, content.toString('utf8'), run, exceptions));
+    if (!content.includes(0)) findings.push(...checkFile(fileRules, file, content.toString('utf8'), run));
   }
 
   const changedLineRules = new Set(styleRules.filter((rule) => rule.changedLines).map((rule) => rule.id));
