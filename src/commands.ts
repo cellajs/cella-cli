@@ -1,6 +1,7 @@
 import { a11yCommand } from './a11y';
 import { auditCommand } from './audit';
 import { benchCommand } from './bench';
+import { brandCommand } from './brand';
 import type { Command } from './command';
 import { i18nCommand } from './i18n';
 import { infraCommand } from './infra/command';
@@ -17,6 +18,7 @@ export const commands: Command[] = [
   benchCommand,
   a11yCommand,
   shootCommand,
+  brandCommand,
   i18nCommand,
   statsCommand,
   auditCommand,

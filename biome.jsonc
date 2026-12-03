@@ -10,7 +10,9 @@
       "vitest.config.ts",
       "vitest.release.config.ts",
       // The renderer's recorded output: synth.test.ts holds it to what the renderer writes
-      "!src/infra/tests/fixtures/app/compose.expected.yml"
+      "!src/infra/tests/fixtures/app/compose.expected.yml",
+      // A copy of cella's brand folder as it is: the brand tests read it
+      "!src/brand/tests/fixtures/brand"
     ]
   },
   "assist": {

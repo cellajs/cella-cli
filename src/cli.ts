@@ -109,6 +109,7 @@ export function parseCommandLine(argv: string[]): Selection | undefined {
         '  $ cella a11y --states sign-in,home',
         '  $ cella a11y decide --file decisions.json',
         '  $ cella shoot settings',
+        '  $ cella brand',
         '  $ cella i18n unused --json',
         '  $ cella i18n rename c:old_key c:new_key',
         '  $ cella analyze',
