@@ -17,6 +17,7 @@ The CLI runs on macOS and Linux with Node 26 or later, and calls `git` and `pnpm
 | | `bench` | Load-test the running app and check what the stack did with the load |
 | | `a11y` | Audit the app against WCAG 2.2 AA and keep the conformance ledger |
 | | `shoot` | Shoot the marketing screenshots |
+| | `brand` | Write the brand's CSS, config values, logo components and images from the brand folder |
 | | `i18n` | Translation status, unused keys and renames |
 | | `stats` | Count files by kind, in the repository or in what a branch changed |
 | Security | `audit` | Outdated packages, runtime pins and security overrides; `audit fix` updates them |
@@ -62,6 +63,27 @@ partial runs and publishing: [src/a11y](src/a11y/README.md).
 `pnpm cella shoot` shoots the marketing screenshots `cella/screenshots.ts` lists on a testbed, a light and a dark file
 each, over the files the app ships. Ids pick some shots (`pnpm cella shoot settings`), and `--out <dir>` writes a trial
 run elsewhere.
+
+### Brand
+
+`pnpm cella brand` writes what the app derives from its brand folder, `brand/` at the root. Run it when the brand
+changes and commit what it writes. The folder holds:
+
+- `tokens.app.json`, in the Design Tokens format 2025.10: a palette, the roles that point into it, gradients and fonts;
+- `mark.app.svg`, the mark in a square, and `wordmark.app.svg`, the name outlined;
+- optionally `mark-small.app.svg`, a heavier cut of the mark for the icons of 64 px and below, and `banner.app.txt`,
+  the console banner.
+
+The command needs the logo's ink, the nine mail roles, the app icon ground, the lockup gap and three fonts. cella's own
+folder shows each. It writes:
+
+- `brand.gen.css`: the font variables, `--brand`, the logo's ink and the gradients, for light and dark;
+- `brand.gen.ts`: the values the config builder, the mail and the manifest read, every color in hex;
+- `logo-art.gen.tsx`: the `LogoMark` and `LogoText` components;
+- the favicons, app icons and logo images the template names, drawn in the app's Chromium.
+
+A broken token, an alias that leads nowhere or a drawing with text, an image, a style or a script is refused by its
+name, and nothing is written. Upgrades leave every file the command writes alone.
 
 ### Pentest
 
@@ -110,9 +132,9 @@ whole, dropping upstream's changes to it: `analyze` lists those for you to adopt
 
 A name protects a file without an entry. `.app.` in a name, such as `env.app.ts`, marks only a file the template reads
 and the app fills: its stub arrives once, and from then on your copy wins. The app's own files keep plain names, and an
-upgrade leaves a file upstream lacks as it is. Generated output (a `gen` folder, a `.gen.` name) and the folder of a
-module with `owner: 'app'` never merge. That leaves `ignored` for brand, content and deploy files, and `pinned` for a
-template file you chose to override.
+upgrade leaves a file upstream lacks as it is. Generated output (a `gen` folder, a `.gen.` name, the images
+`pnpm cella brand` writes) and the folder of a module with `owner: 'app'` never merge. That leaves `ignored` for brand,
+content and deploy files, and `pinned` for a template file you chose to override.
 
 `pnpm cella analyze` is a dry run of the next upgrade. `pnpm cella upgrade` merges the latest cella release on a fresh
 branch, one stage per run, and never commits to the trunk:

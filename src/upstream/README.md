@@ -22,11 +22,11 @@ change to it.
 
 Three kinds of path are protected by what they are, with no entry:
 
-| Path                                                                | Treated as | Why                                           |
-| ------------------------------------------------------------------- | ---------- | --------------------------------------------- |
-| A file with `.app.` in its name (`env.app.ts`, `gradients.app.css`) | `pinned`   | The template ships a stub for the app to fill |
-| Generated output: a `gen` folder or a `.gen.` name                  | `ignored`  | The app's own build step writes it            |
-| The folder of a module with `owner: 'app'`, and its static assets   | `ignored`  | The module is the app's                       |
+| Path                                                                                         | Treated as | Why                                           |
+| -------------------------------------------------------------------------------------------- | ---------- | --------------------------------------------- |
+| A file with `.app.` in its name (`env.app.ts`, `gradients.app.css`)                          | `pinned`   | The template ships a stub for the app to fill |
+| Generated output: a `gen` folder, a `.gen.` name, or an image that `pnpm cella brand` writes | `ignored`  | The app's own build step writes it            |
+| The folder of a module with `owner: 'app'`, and its static assets                            | `ignored`  | The module is the app's                       |
 
 A pin by name holds your edits only. A stub you never changed follows upstream, its deletion included, where a
 `pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
