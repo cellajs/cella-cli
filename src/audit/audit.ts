@@ -173,28 +173,39 @@ function packageRows(outdated: Record<string, OutdatedPackage>, advisories: Advi
     return manifests.get(location);
   };
 
-  const rows = Object.entries(outdated).map(([key, pkg]): UpdateRow => {
+  // pnpm gives each dependency type its own entry. One version in dependencies and devDependencies is one row.
+  const rows = new Map<string, UpdateRow>();
+  for (const [key, pkg] of Object.entries(outdated)) {
     const name = outdatedPackageName(key);
     // pnpm leaves `current` out for a dependency that is not installed.
     const current = pkg.current ?? 'missing';
-    return {
+    const isDev = pkg.dependencyType === 'devDependencies';
+    // An exact pin: a specifier without ^, ~ or > in front
+    const pinnedIn = pkg.dependentPackages
+      .filter(({ location }) => /^[^^~>]/.test(manifestAt(location)?.[pkg.dependencyType]?.[name] ?? ''))
+      .map((dependent) => dependent.name);
+    const row = rows.get(`${name}@${current}`);
+    if (row) {
+      row.dependentPackages = [...row.dependentPackages, ...pkg.dependentPackages];
+      row.isDev &&= isDev;
+      row.pinnedIn = [...row.pinnedIn, ...pinnedIn];
+      continue;
+    }
+    rows.set(`${name}@${current}`, {
       key,
       name,
       current,
       latest: pkg.latest,
       dependentPackages: pkg.dependentPackages,
-      isDev: pkg.dependencyType === 'devDependencies',
+      isDev,
       breaking: isBreakingJump(current, pkg.latest),
-      // An exact pin: a specifier without ^, ~ or > in front
-      pinnedIn: pkg.dependentPackages
-        .filter(({ location }) => /^[^^~>]/.test(manifestAt(location)?.[pkg.dependencyType]?.[name] ?? ''))
-        .map((dependent) => dependent.name),
+      pinnedIn,
       ...repoLinks(pkg.latestManifest?.repository?.url),
       severity: severityOf(advisories, name),
-    };
-  });
+    });
+  }
 
-  return rows.sort((a, b) => inText(a).localeCompare(inText(b)) || a.name.localeCompare(b.name));
+  return [...rows.values()].sort((a, b) => inText(a).localeCompare(inText(b)) || a.name.localeCompare(b.name));
 }
 
 function runtimeRow(update: RuntimeUpdate): UpdateRow {
