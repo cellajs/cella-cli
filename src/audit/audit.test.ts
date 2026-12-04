@@ -84,7 +84,7 @@ describe('audit', () => {
       expect(securityPass).not.toHaveBeenCalled();
     });
 
-    it('updates a package that one workspace lists as a dependency and another as a devDependency', async () => {
+    it('shows a package that one workspace lists as a dependency and another as a devDependency once, and updates both', async () => {
       const fork = join(bin, 'fork');
       const entry = (dependencyType: string, dependent: string) => {
         mkdirSync(join(fork, dependent), { recursive: true });
@@ -105,10 +105,12 @@ describe('audit', () => {
         'i18next@26.5.4 (dev)': entry('devDependencies', 'backend'),
       };
       vi.stubEnv('FAKE_PNPM_STDOUT', JSON.stringify(outdated));
-      vi.spyOn(console, 'info').mockImplementation(() => {});
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
       await runAudit(fork, true);
 
+      const tableRows = info.mock.calls.flat().filter((line) => String(line).includes('26.5.4'));
+      expect(tableRows).toHaveLength(1);
       const { manifests } = securityPass.mock.calls[0][1].edits;
       expect(JSON.parse(manifests['frontend/package.json']).dependencies.i18next).toBe('^26.5.6');
       expect(JSON.parse(manifests['backend/package.json']).devDependencies.i18next).toBe('^26.5.6');
