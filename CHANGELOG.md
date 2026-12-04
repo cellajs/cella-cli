@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/cellajs/cella-cli/compare/cli-0.14.1...cli-0.14.2) (2026-12-04)
+
+
+### 🐞 Bug fixes
+
+* **audit:** a package that is a dependency in one workspace and a devDependency in another is one row ([#153](https://github.com/cellajs/cella-cli/issues/153)) ([abd0ab5](https://github.com/cellajs/cella-cli/commit/abd0ab5c66c3ecd15555cf6b15f351a36936a510))
+
 ## [0.14.1](https://github.com/cellajs/cella-cli/compare/cli-0.14.0...cli-0.14.1) (2026-12-03)
 
 
