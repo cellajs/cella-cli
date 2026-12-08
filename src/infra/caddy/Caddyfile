@@ -137,7 +137,7 @@
 
 	# A share link (shared/src/share-link.ts) goes to its preview under the API's
 	# links, which unfurls in chats and sends a browser on into the app.
-	@shareLink path_regexp ^/[0-9][a-z0-9]{6}(?:/[a-z][1-9][0-9]*)?(?:\?|$)
+	@shareLink path_regexp ^/[0-9][a-z0-9]{11}(?:/[a-z][1-9][0-9]*)?(?:\?|$)
 	handle @shareLink {
 		redir * /api/links{uri}
 	}
