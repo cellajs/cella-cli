@@ -1,5 +1,6 @@
 import process from 'node:process';
-import { createPrompt, isDownKey, isEnterKey, isSpaceKey, isUpKey, useKeypress, usePagination, useState } from '@inquirer/core';
+import { createPrompt, isDownKey, isEnterKey, isSpaceKey, isUpKey, Separator, useKeypress, useMemo, useState, ValidationError } from '@inquirer/core';
+import { type Choice, useListPrompt } from '@inquirer/core/list';
 import select from '@inquirer/select';
 import { resolveModuleFolders } from '../config/app-modules';
 import { printNoForksHint, resolveForkBasePath, type ValidatedFork, validateForkPath } from '../config/forks';
@@ -19,8 +20,6 @@ interface ContribItem extends ContribFile {
   additions: number | null;
   /** Lines removed in the fork vs cella base (null for binary files) */
   deletions: number | null;
-  /** Whether file is selected for acceptance */
-  checked: boolean;
 }
 
 interface ContribPromptConfig {
@@ -40,10 +39,31 @@ interface ContribPromptConfig {
 const contribPrompt = createPrompt<ContribItem[], ContribPromptConfig>((config, done) => {
   const { baseRef, branch, cwd, forkName } = config;
 
-  const [items, setItems] = useState<ContribItem[]>(config.items);
-  const [active, setActive] = useState(0);
   const [statusMsg, setStatusMsg] = useState('');
   const [promptStatus, setPromptStatus] = useState<'idle' | 'done'>('idle');
+
+  // A new array on a render would reset the cursor and every selection.
+  const files = useMemo(() => config.items.map((item) => ({ value: item })), [config.items]);
+  const { choices, active, page } = useListPrompt<Choice<ContribItem>, { checked: boolean }>({
+    choices: files,
+    extend: () => ({ checked: false }),
+    renderItem({ item, isActive }) {
+      if (Separator.isSeparator(item)) return '';
+      const { value: file } = item;
+      const checkbox = item.checked ? pc.green('●') : pc.dim('○');
+      const cursor = isActive ? pc.cyan('❯') : ' ';
+      const newLabel = file.kind === 'created' ? pc.yellow(' · not in cella') : '';
+      const delLabel = file.kind === 'deleted' ? pc.yellow(' [del]') : '';
+      const statusTag = file.status === 'diverged' ? pc.yellow(' ⚠ diverged') : '';
+      const dateLabel = file.changedAt ? pc.dim(` · ${file.changedAt}`) : '';
+      const line = `${cursor} ${checkbox} ${file.path}${delLabel}${statusTag}${newLabel}${dateLabel}`;
+      return isActive ? pc.cyan(line) : line;
+    },
+    pageSize: 20,
+    loop: false,
+  });
+  if (!active) throw new ValidationError('no contributions to review');
+  const selected = choices.filter((choice) => choice.checked);
 
   useKeypress(async (key) => {
     if (key.name === 'q') {
@@ -53,32 +73,32 @@ const contribPrompt = createPrompt<ContribItem[], ContribPromptConfig>((config, 
     }
 
     if (isEnterKey(key)) {
-      const selected = items.filter((i) => i.checked);
       if (selected.length === 0) {
         setStatusMsg('select files with space first, or q to quit');
         return;
       }
       setPromptStatus('done');
-      done(selected);
+      done(selected.map((choice) => choice.value));
       return;
     }
 
     // ctrl jumps to the first or last item
     if (isUpKey(key) || isDownKey(key)) {
-      const to = key.ctrl ? (isUpKey(key) ? 0 : items.length - 1) : active + (isUpKey(key) ? -1 : 1);
-      setActive(Math.min(items.length - 1, Math.max(0, to)));
+      const up = isUpKey(key);
+      const to = key.ctrl ? choices[up ? 0 : choices.length - 1] : up ? active.prev() : active.next();
+      to.setActive();
       setStatusMsg('');
       return;
     }
 
     if (isSpaceKey(key)) {
-      setItems(items.map((item, i) => (i === active ? { ...item, checked: !item.checked } : item)));
+      active.update({ checked: !active.checked });
       return;
     }
 
     // d = open diff in browser (non-blocking, the list stays up)
     if (key.name === 'd') {
-      const { path } = items[active];
+      const { path } = active.value;
       try {
         const patch = await gitDiffFile(cwd, `${baseRef}..${branch}`, path);
         if (patch.length === 0) return setStatusMsg(`no changes for ${path}`);
@@ -91,34 +111,17 @@ const contribPrompt = createPrompt<ContribItem[], ContribPromptConfig>((config, 
     }
 
     if (key.name === 'a') {
-      const allChecked = items.every((item) => item.checked);
-      setItems(items.map((item) => ({ ...item, checked: !allChecked })));
+      const allChecked = selected.length === choices.length;
+      for (const choice of choices) choice.update({ checked: !allChecked });
       setStatusMsg(allChecked ? 'deselected all' : 'selected all');
       return;
     }
   });
 
-  const checkedCount = items.filter((i) => i.checked).length;
+  const checkedCount = selected.length;
   if (promptStatus === 'done') return checkedCount > 0 ? `${checkMark} ${checkedCount} files accepted` : `${checkMark} done`;
 
-  const page = usePagination({
-    items,
-    active,
-    renderItem({ item, isActive }) {
-      const checkbox = item.checked ? pc.green('●') : pc.dim('○');
-      const cursor = isActive ? pc.cyan('❯') : ' ';
-      const newLabel = item.kind === 'created' ? pc.yellow(' · not in cella') : '';
-      const delLabel = item.kind === 'deleted' ? pc.yellow(' [del]') : '';
-      const statusTag = item.status === 'diverged' ? pc.yellow(' ⚠ diverged') : '';
-      const dateLabel = item.changedAt ? pc.dim(` · ${item.changedAt}`) : '';
-      const line = `${cursor} ${checkbox} ${item.path}${delLabel}${statusTag}${newLabel}${dateLabel}`;
-      return isActive ? pc.cyan(line) : line;
-    },
-    pageSize: 20,
-    loop: false,
-  });
-
-  const countInfo = checkedCount > 0 ? `${items.length} files, ${pc.green(`${checkedCount} selected`)}` : `${items.length} files`;
+  const countInfo = checkedCount > 0 ? `${choices.length} files, ${pc.green(`${checkedCount} selected`)}` : `${choices.length} files`;
   const header = `${pc.cyan('⬇')} ${config.message} ${pc.dim(`(${countInfo})`)}`;
 
   const keys: [string, string][] = [
@@ -212,7 +215,7 @@ async function collectContributions(config: RuntimeConfig, { fork, resolvedPath 
   const stat = await getDiffStat(repoRoot, baseRef, branch);
   const items = files.map((file): ContribItem => {
     const { additions = null, deletions = null } = stat.get(file.path) ?? {};
-    return { ...file, additions, deletions, checked: false };
+    return { ...file, additions, deletions };
   });
   // Undated files last, path as tie-breaker: the top shows where the fork last drifted apart.
   items.sort((a, b) => (b.changedTs ?? 0) - (a.changedTs ?? 0) || a.path.localeCompare(b.path));
