@@ -272,7 +272,7 @@ export async function secretsMenu(options: SecretsMenuOptions): Promise<{ change
   ctx.log('');
   if (notice) ctx.log(`${notice}\n`);
   const infraLabel = `Made by infra (${runtimeSecrets.filter((definition) => definition.valueSource !== 'operator').length})`;
-  const note = rotation === null ? 'never rotated' : rotation && `rotated ${rotation}`;
+  const note = rotation === null ? 'not rotated yet' : rotation && `rotated ${rotation}`;
   let containers = read;
   let picked: string | undefined;
   while (true) {
