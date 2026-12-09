@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.5](https://github.com/cellajs/cella-cli/compare/cli-0.14.4...cli-0.14.5) (2026-12-09)
+
+
+### 🐞 Bug fixes
+
+* **infra:** a first install makes the boot-diag bucket before it takes the stack lease that lives there ([#167](https://github.com/cellajs/cella-cli/issues/167)) ([34f4fad](https://github.com/cellajs/cella-cli/commit/34f4fadbe92af33135f3f232067b6455d4908de0))
+
 ## [0.14.4](https://github.com/cellajs/cella-cli/compare/cli-0.14.3...cli-0.14.4) (2026-12-09)
 
 
