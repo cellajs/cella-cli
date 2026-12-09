@@ -28,7 +28,7 @@ export interface StyleRun {
   tailwind?: TailwindContext;
   /** Set in a full run of the template that has a merge base with `origin/main`. */
   branch?: BranchChanges;
-  /** The `ignored` and `pinned` entries of the CLI config, without the template's own `owner: 'app'` modules. */
+  /** The `ignored` and `pinned` entries of the CLI config, without the template's own `maintainer: 'app'` modules. */
   owned: string[];
 }
 

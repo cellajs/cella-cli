@@ -43,7 +43,7 @@ export interface ForkConfig {
 /**
  * The app's cella/cella.config.ts. Paths in `ignored` and `pinned` are exact files or folders, never globs. Three kinds
  * of path need no entry: generated output (a `gen` folder or a `.gen.` name) and the folder of a module with
- * `owner: 'app'` are ignored, and a file with an `.app.` name (`env.app.ts`) is pinned.
+ * `maintainer: 'app'` are ignored, and a file with an `.app.` name (`env.app.ts`) is pinned.
  */
 export interface CellaCliConfig {
   /** Upstream repository URL, e.g. 'git@github.com:cellajs/cella.git'. */

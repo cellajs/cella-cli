@@ -4,7 +4,7 @@ import { type ImportExport, resolveApp, resolveFile } from './resolve';
 import type { descriptionSchema, engineConfigSchema } from './schema';
 
 type File = z.input<typeof descriptionSchema>;
-type AppConfig = z.input<typeof engineConfigSchema>;
+type AppConfig = z.output<typeof engineConfigSchema>;
 
 const service = { startPeriod: '10s', replacementStrategy: 'start-first', instanceType: 'DEV1-S' } as const;
 
@@ -46,7 +46,7 @@ const baseAppConfig = (): AppConfig => ({
   mode: 'production',
   domain: 'example.com',
   frontendUrl: 'https://www.example.com',
-  backendUrl: 'https://www.example.com/api',
+  apiUrl: 'https://www.example.com/api',
   singleVM: false,
   s3: { region: 'nl-ams', host: 's3.example.com', publicBucketName: 'p', privateBucketName: 'q', publicCDNUrl: '', privateCDNUrl: '' },
   services: { api: { port: 4000, publicUrl: 'https://www.example.com/api' }, web: { port: 3000 } },
@@ -269,6 +269,19 @@ describe('the description refuses', () => {
 
   it("an appConfig of another mode than APP_MODE's", async () => {
     await expect(resolveWith(undefined, 'staging')).rejects.toThrow("appConfig: mode 'production' loaded where APP_MODE is 'staging'");
+  });
+});
+
+describe('the app stage reads appConfig', () => {
+  it('the API URL under its former name backendUrl', async () => {
+    const { apiUrl, ...appConfig } = baseAppConfig();
+    const { engineConfig } = await resolveApp(
+      resolveFile(baseFile(), importExport),
+      { ...appConfig, backendUrl: apiUrl },
+      'production',
+      importExport,
+    );
+    expect(engineConfig.apiUrl).toBe(apiUrl);
   });
 });
 

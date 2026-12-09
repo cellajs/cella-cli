@@ -7,7 +7,7 @@ const fakeAppConfig = {
   s3: { region: 'nl-ams', publicBucketName: 'cella-public', privateBucketName: 'cella-private', host: 's3.nl-ams.scw.cloud' },
   domain: 'cella.example',
   frontendUrl: 'https://www.cella.example',
-  backendUrl: 'https://www.cella.example/api',
+  apiUrl: 'https://www.cella.example/api',
   yjsUrl: 'wss://www.cella.example/yjs',
   mcpUrl: 'https://www.cella.example/mcp',
   oauthUrl: 'https://www.cella.example/oauth',
@@ -66,7 +66,7 @@ describe('buildDeployEnv', () => {
     const cfg = {
       ...fakeAppConfig,
       frontendUrl: 'https://legacy-front.example',
-      backendUrl: 'https://legacy-api.example',
+      apiUrl: 'https://legacy-api.example',
       services: {
         ...fakeAppConfig.services,
         frontend: { enabled: true, publicUrl: 'https://app.cella.example' },

@@ -63,7 +63,7 @@ describe('deriveInfra', () => {
   });
 
   it('hasDomain is false for a local mode, whose domain is empty', () => {
-    const d = deriveInfra(fakeConfig({ domain: '', frontendUrl: 'http://localhost:3000', backendUrl: 'http://localhost:4000' }));
+    const d = deriveInfra(fakeConfig({ domain: '', frontendUrl: 'http://localhost:3000', apiUrl: 'http://localhost:4000' }));
     expect(d.hasDomain).toBe(false);
   });
 

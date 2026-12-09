@@ -104,8 +104,8 @@ describe('product-name', () => {
     ]);
   });
 
-  it('leaves prose, tags and ownership markers alone', () => {
-    const source = [`// none in ${name}; apps with other vocabularies add theirs`, `tags: ['me', '${name}'],`, `owner: '${name}',`].join('\n');
+  it('leaves prose, tags and module maintainers alone', () => {
+    const source = [`// none in ${name}; apps with other vocabularies add theirs`, `tags: ['me', '${name}'],`, `maintainer: '${name}',`].join('\n');
     expect(check([productNameRule], 'backend/src/modules/x/x.ts', source)).toEqual([]);
   });
 

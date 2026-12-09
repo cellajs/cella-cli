@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 /** The app's local database helpers (`shared/src/local-database.ts`), as the develop commands call them. */
 interface LocalDatabases {
@@ -34,6 +34,17 @@ export async function loadAppConfig<T>(repoRoot: string, schema: z.ZodType<T>, m
   const parsed = schema.safeParse((await importFromApp(repoRoot, 'shared/index.ts', mode)).appConfig);
   if (!parsed.success) throw new Error(`shared/index.ts exports no appConfig this CLI can read: ${parsed.error.message}`);
   return parsed.data;
+}
+
+/**
+ * `schema` over an app config that may give `key` under `formerKey`, its name before the template renamed it. The parse
+ * answers the value as `key`, and `key` wins when the config gives both. Read until 1.0.
+ */
+export function withFormerKey<T extends z.ZodObject>(schema: T, key: keyof T['shape'] & string, formerKey: string) {
+  return z.preprocess((config) => {
+    if (typeof config !== 'object' || config === null || key in config || !(formerKey in config)) return config;
+    return { ...config, [key]: Reflect.get(config, formerKey) };
+  }, schema);
 }
 
 /** The app's local database helpers. */

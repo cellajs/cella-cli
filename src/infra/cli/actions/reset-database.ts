@@ -81,7 +81,7 @@ export async function runResetDatabase(context: InfraContext): Promise<void> {
     console.info(`\n${checkMark} ${pc.green(`${databaseName} recreated`)}: empty, with ${result.granted.join(' + ')} re-granted.`);
     if (result.backupId) console.info(`  ${pc.dim(`Backup retained ${backupDays} days: ${result.backupId}`)}\n`);
     console.info(rebuildSteps(databaseName));
-    console.info(`\n  ${pc.dim(`Then confirm: curl ${appConfig.backendUrl}/health?depth=full`)}`);
+    console.info(`\n  ${pc.dim(`Then confirm: curl ${appConfig.apiUrl}/health?depth=full`)}`);
   } catch (error) {
     if (endsAction(error)) throw error;
     if (error instanceof ResetIrrecoverableError) {

@@ -10,6 +10,8 @@ export interface Session {
   email: string;
   frontendUrl: string;
   /** The API, a path under the frontend's origin. */
+  apiUrl: string;
+  /** @deprecated `apiUrl` under its former name, which an app's `cella/a11y.ts` reads before the rename. Kept for one release. */
   backendUrl: string;
   /** The app's slug, read off the cookie name; the persisted UI store's key starts with it. */
   slug: string;
@@ -52,6 +54,7 @@ export function mintSession(email: string, { repoRoot = process.cwd(), env, hour
   return {
     email,
     frontendUrl,
+    apiUrl: api[1],
     backendUrl: api[1],
     slug: cookie[2],
     cookie: { name: cookie[1], value: cookie[3], url: frontendUrl, httpOnly: true, sameSite: 'Strict' },
@@ -66,7 +69,7 @@ export function mintSession(email: string, { repoRoot = process.cwd(), env, hour
 export async function signOut(session: Session | null | undefined): Promise<void> {
   if (!session) return;
   const headers = { cookie: session.header, 'content-type': 'application/json' };
-  await fetch(`${session.backendUrl}/auth/sign-out`, { method: 'POST', headers }).catch(() => {});
+  await fetch(`${session.apiUrl}/auth/sign-out`, { method: 'POST', headers }).catch(() => {});
 }
 
 /**

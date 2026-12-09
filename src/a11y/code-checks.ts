@@ -140,13 +140,13 @@ export function runCodeChecks(evidence: EvidenceSet, { repoRoot, app }: AuditRun
     where: files(dragging),
   });
 
-  const strategies = app.enabledAuthStrategies;
+  const methods = app.enabledAuthMethods;
   const oneTimeCode = search('one-time-code');
-  const memoryFree = strategies.some((strategy) => ['passkey', 'magic', 'oauth'].includes(strategy));
+  const memoryFree = methods.some((method) => ['passkey', 'magic', 'oauth'].includes(method));
   evidence.add(['3.3.8'], {
     check: 'code:authentication',
-    result: memoryFree && (!strategies.includes('totp') || oneTimeCode.length) ? 'pass' : 'fail',
-    summary: `Sign-in uses ${strategies.join(', ')}: no password to remember, and one-time codes support autofill (autocomplete="one-time-code").`,
+    result: memoryFree && (!methods.includes('totp') || oneTimeCode.length) ? 'pass' : 'fail',
+    summary: `Sign-in uses ${methods.join(', ')}: no password to remember, and one-time codes support autofill (autocomplete="one-time-code").`,
     where: [],
   });
 }

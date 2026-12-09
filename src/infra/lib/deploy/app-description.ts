@@ -6,7 +6,7 @@ import { descriptionHash } from './applied-engine';
 import { supplierContext } from './static-env';
 
 /** The fields of the engine config the engine reads, and no other field of the app's config: a change to one of them owes an apply. */
-function engineFields(config: EngineConfig): EngineConfig {
+function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { backendUrl: string } {
   const { s3 } = config;
   return {
     slug: config.slug,
@@ -14,7 +14,8 @@ function engineFields(config: EngineConfig): EngineConfig {
     mode: config.mode,
     domain: config.domain,
     frontendUrl: config.frontendUrl,
-    backendUrl: config.backendUrl,
+    // Under its name before the template renamed it: the rename alone changes no app's hash
+    backendUrl: config.apiUrl,
     singleVM: config.singleVM,
     s3: {
       region: s3.region,

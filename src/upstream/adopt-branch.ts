@@ -23,7 +23,7 @@ export interface ContribFile {
 /**
  * One analyzed file in adopt's terms, or null when the fork offers nothing in it. The analyzer
  * names its sides for an app pulling from upstream: its local side is cella here, and its incoming
- * side the fork. A file the fork created is offered only inside one of its modules of `owner: 'cella'`
+ * side the fork. A file the fork created is offered only inside one of its modules of `maintainer: 'cella'`
  * (`cellaModules`): every other file it added is its own.
  */
 function toContribution(file: AnalyzedFile, cellaModules: string[]): ContribFile | null {

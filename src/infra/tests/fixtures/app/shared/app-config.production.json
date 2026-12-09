@@ -171,7 +171,7 @@
   "apiVersion": "v1",
   "cookieVersion": "v3",
   "clientCacheVersion": 55,
-  "enabledAuthStrategies": ["passkey", "oauth", "totp", "magic", "sso"],
+  "enabledAuthMethods": ["passkey", "oauth", "totp", "magic", "sso"],
   "enabledOAuthProviders": ["github"],
   "ltiFrameAncestors": [],
   "federations": {
@@ -335,7 +335,7 @@
   "isDeployed": true,
   "appSlug": "cella",
   "frontendUrl": "https://www.cellajs.com",
-  "backendUrl": "https://www.cellajs.com/api",
+  "apiUrl": "https://www.cellajs.com/api",
   "backendAuthUrl": "https://www.cellajs.com/api/auth",
   "yjsUrl": "wss://www.cellajs.com/yjs",
   "mcpUrl": "https://www.cellajs.com/mcp",

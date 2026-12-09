@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import type { Command } from '../command';
-import { loadAppConfig, loadLocalDatabases, toolDir } from '../utils/app';
+import { loadAppConfig, loadLocalDatabases, toolDir, withFormerKey } from '../utils/app';
 import pc from '../utils/colors';
 import { createSpinner, printStep, spinnerFail } from '../utils/display';
 import { endGroup, isAlive, killGroup } from '../utils/process-group';
@@ -24,12 +24,16 @@ const database = 'testbed';
 const databaseService = 'db_testbed';
 
 /** The part of the app's development config a testbed reads. */
-const appConfigSchema = z.object({
-  frontendUrl: z.string(),
-  backendUrl: z.string(),
-  devPortOffset: z.number(),
-  services: z.record(z.string(), z.object({ enabled: z.boolean(), port: z.number(), internalPort: z.number().optional() })),
-});
+export const appConfigSchema = withFormerKey(
+  z.object({
+    frontendUrl: z.string(),
+    apiUrl: z.string(),
+    devPortOffset: z.number(),
+    services: z.record(z.string(), z.object({ enabled: z.boolean(), port: z.number(), internalPort: z.number().optional() })),
+  }),
+  'apiUrl',
+  'backendUrl',
+);
 
 /**
  * What a testbed's database holds: the app's own seed (`pnpm seed`), or the curated `showcase.app.json` its marketing
@@ -69,7 +73,7 @@ interface TestbedOptions {
 /** A testbed a tool runs against: where it answers, and the env that points a process at it. */
 export interface TestbedHandle {
   frontendUrl: string;
-  backendUrl: string;
+  apiUrl: string;
   /** `DEV_PORT_OFFSET` of the testbed's servers. */
   portOffset: number;
   /** Ports, database URLs and the seeded admin, over this process's own env. */
@@ -117,7 +121,7 @@ async function resolveTestbed(repoRoot: string, data: TestbedData = 'seed', blan
   return {
     repoRoot,
     frontendUrl: shiftPort(facts.frontendUrl),
-    backendUrl: shiftPort(facts.backendUrl),
+    apiUrl: shiftPort(facts.apiUrl),
     databasePort,
     portOffset,
     env: {
@@ -229,7 +233,7 @@ function logTail(testbed: Testbed, lines = 30): string {
 /** Waits until the frontend and the API answer; ends early with `failure()` once `alive()` turns false. */
 async function untilAnswering(testbed: Testbed, alive: () => boolean, failure: () => string): Promise<void> {
   const deadline = Date.now() + startupTimeoutMs;
-  while (!((await reachable(testbed.frontendUrl)) && (await reachable(`${testbed.backendUrl}/health`)))) {
+  while (!((await reachable(testbed.frontendUrl)) && (await reachable(`${testbed.apiUrl}/health`)))) {
     if (!alive()) throw new Error(failure());
     if (Date.now() > deadline) throw new Error(`nothing answered at ${testbed.frontendUrl} within five minutes`);
     await sleep(2000);
