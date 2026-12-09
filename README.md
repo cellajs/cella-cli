@@ -98,7 +98,7 @@ export default defineConfig({
 A file no entry names follows upstream. `ignored` keeps a path out of upgrades. `pinned` keeps the app's version
 whole, dropping upstream's changes to it: `analyze` lists those for you to adopt by hand.
 
-A name protects a file without an entry. `.app.` in a name (ie `env.app.ts`) marks a file the app controls: its stub arrives once, and from then on your copy wins. Generated output and module folders with `owner: 'app'` never merge. You typically use `ignored` for brand, content and deploy files. `pinned` for a template file you chose to override and a marker `// fork` is insufficient protection.
+A name protects a file without an entry. `.app.` in a name (ie `env.app.ts`) marks a file the app controls: its stub arrives once, and from then on your copy wins. Generated output and module folders with `maintainer: 'app'` never merge. You typically use `ignored` for brand, content and deploy files. `pinned` for a template file you chose to override and a marker `// fork` is insufficient protection.
 
 `pnpm cella analyze` is a dry run of the next upgrade. `pnpm cella upgrade` merges the latest cella release on a fresh
 branch, one stage per run, and never commits to the trunk:

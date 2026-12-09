@@ -26,7 +26,7 @@ Three kinds of path are protected by what they are, with no entry:
 | -------------------------------------------------------------------------------------------- | ---------- | --------------------------------------------- |
 | A file with `.app.` in its name (`env.app.ts`, `gradients.app.css`)                          | `pinned`   | The template ships a stub for the app to fill |
 | Generated output: a `gen` folder, a `.gen.` name, or an image that `pnpm cella brand` writes | `ignored`  | The app's own build step writes it            |
-| The folder of a module with `owner: 'app'`, and its static assets                            | `ignored`  | The module is the app's                       |
+| The folder of a module with `maintainer: 'app'`, and its static assets                       | `ignored`  | The module is the app's                       |
 
 A pin by name holds your edits only. A stub you never changed follows upstream, its deletion included, where a
 `pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
@@ -193,5 +193,5 @@ fork's contributed files. Press `d` on a file to open its diff in your browser. 
 contrib branch and staged for review. Nothing of the fork runs.
 
 It offers each template file the fork changed or deleted, and each file the fork added inside the folder of a module
-that declares `owner: 'cella'`, new folders included. Every other file the fork added is the fork's own; copy one by
-hand with `git checkout <forkRef> -- <path>`. The fork's `ignored` paths and `owner: 'app'` modules stay out.
+that declares `maintainer: 'cella'`, new folders included. Every other file the fork added is the fork's own; copy one
+by hand with `git checkout <forkRef> -- <path>`. The fork's `ignored` paths and `maintainer: 'app'` modules stay out.

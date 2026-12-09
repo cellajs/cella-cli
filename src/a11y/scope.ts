@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import { z } from 'zod';
+import { withFormerKey } from '../utils/app';
 import { applyDelta, loadAdapter, mergeSignIn, type SignInSetup } from '../utils/app-adapter';
 import { type A11yState, appSchema, baseSchema } from './adapter';
 
@@ -19,17 +20,21 @@ export async function loadScope(repoRoot: string): Promise<Scope> {
 }
 
 /** The part of the app's config the audit and the report read. */
-export const appConfigSchema = z.object({
-  name: z.string(),
-  slug: z.string(),
-  description: z.string(),
-  supportEmail: z.string(),
-  frontendUrl: z.string(),
-  company: z.object({ name: z.string() }),
-  languageCodes: z.array(z.string()).min(1),
-  defaultLanguageCode: z.string(),
-  enabledAuthStrategies: z.array(z.string()),
-});
+export const appConfigSchema = withFormerKey(
+  z.object({
+    name: z.string(),
+    slug: z.string(),
+    description: z.string(),
+    supportEmail: z.string(),
+    frontendUrl: z.string(),
+    company: z.object({ name: z.string() }),
+    languageCodes: z.array(z.string()).min(1),
+    defaultLanguageCode: z.string(),
+    enabledAuthMethods: z.array(z.string()),
+  }),
+  'enabledAuthMethods',
+  'enabledAuthStrategies',
+);
 
 export type AppConfig = z.infer<typeof appConfigSchema>;
 

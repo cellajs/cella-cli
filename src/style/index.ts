@@ -57,7 +57,7 @@ function isRequested(file: string, roots: string[]): boolean {
   return roots.length === 0 || roots.some((root) => isUnder(file, root.replace(/^\.\//, '').replace(/\/$/, '')));
 }
 
-/** The `ignored` and `pinned` entries of the CLI config; the template's own `owner: 'app'` modules hold nothing template code reads. */
+/** The `ignored` and `pinned` entries of the CLI config; the template's own `maintainer: 'app'` modules hold nothing template code reads. */
 async function ownedPaths(root: string): Promise<string[]> {
   const appModules = resolveModuleFolders(root, 'app');
   const { ignored = [], pinned = [] } = await loadConfig(root);

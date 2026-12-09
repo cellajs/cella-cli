@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withFormerKey } from '../../../utils/app';
 import { environments } from '../stack/environment';
 
 /** A value fixed for every mode, or one per mode. */
@@ -126,8 +127,7 @@ export const proxyHeadersSchema = z.strictObject({ csp: headerValue, embedCsp: h
 
 export type ProxyHeaders = z.infer<typeof proxyHeadersSchema>;
 
-/** The engine's part of the app's `appConfig`: every other field is dropped. */
-export const engineConfigSchema = z.object({
+const engineConfigFields = z.object({
   /**
    * The prefix of every Scaleway resource and bucket, a machine's `/etc/<slug>` and the `::<slug>::` serial marker of its first-boot
    * script: kebab-case keeps each shell use of it safe without quoting.
@@ -140,7 +140,7 @@ export const engineConfigSchema = z.object({
   /** The registered DNS zone the app deploys under: 'localhost' disables deploys. */
   domain: z.string(),
   frontendUrl: z.string(),
-  backendUrl: z.string(),
+  apiUrl: z.string(),
   /** The backend co-hosts every enabled worker in its process. */
   singleVM: z.boolean(),
   s3: z.object({
@@ -157,5 +157,8 @@ export const engineConfigSchema = z.object({
   ),
   retention: z.object({ backupDays: z.number() }),
 });
+
+/** The engine's part of the app's `appConfig`: every other field is dropped. */
+export const engineConfigSchema = withFormerKey(engineConfigFields, 'apiUrl', 'backendUrl');
 
 export type DescribedEngineConfig = z.infer<typeof engineConfigSchema>;

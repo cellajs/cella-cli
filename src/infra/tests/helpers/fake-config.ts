@@ -8,7 +8,7 @@ export function fakeConfig(overrides: Partial<EngineConfig> = {}): EngineConfig 
     mode: 'production',
     domain: 'cellajs.com',
     frontendUrl: 'https://www.cellajs.com',
-    backendUrl: 'https://www.cellajs.com/api',
+    apiUrl: 'https://www.cellajs.com/api',
     singleVM: false,
     services: {
       frontend: { enabled: true, publicUrl: 'https://www.cellajs.com' },

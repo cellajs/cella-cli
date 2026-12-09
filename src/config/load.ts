@@ -151,7 +151,7 @@ export async function loadConfig(repoRoot: string): Promise<CellaCliConfig> {
   }
   const config: CellaCliConfig = result.data;
 
-  // Auto-derive app-owned module folders (modules declaring `owner: 'app'`) and merge
+  // Auto-derive app-owned module folders (modules declaring `maintainer: 'app'`) and merge
   // them into ignored. This keeps app modules as app territory: upstream never
   // adds/modifies/deletes them during upgrade, and the adopt command never offers
   // them back upstream. Derived entries always exist (they come from real files), so
