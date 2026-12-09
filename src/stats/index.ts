@@ -9,7 +9,7 @@ interface StatsOptions {
   verbose: boolean;
 }
 
-/** Reads git only, so it runs in any repository, one without `cella.config.ts` included. */
+/** Reads git and the upgrade manifest only, so it runs in any repository, one without `cella.config.ts` included. */
 export const statsCommand: Command<StatsOptions> = {
   name: 'stats',
   group: 'develop',
