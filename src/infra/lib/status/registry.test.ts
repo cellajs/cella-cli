@@ -248,10 +248,10 @@ describe('primary components check (same verdict rule as the smoke step)', () =>
   });
 
   it('only-degraded components warn without an action', () => {
-    const report = reportFor(base({ components: at({ issues: [{ name: 'cdc', status: 'degraded', reason: 'worker_report_stale' }] }) }));
+    const report = reportFor(base({ components: at({ issues: [{ name: 'cdc', status: 'degraded', reason: 'cdc_report_stale' }] }) }));
     const check = find(report.checks, 'live.components');
     expect(check?.status).toBe('warn');
-    expect(check?.detail).toBe('cdc=degraded(worker_report_stale)');
+    expect(check?.detail).toBe('cdc=degraded(cdc_report_stale)');
     expect(check?.nextAction).toBeUndefined();
   });
 

@@ -92,7 +92,7 @@ describe('unhealthyComponents', () => {
 
 describe('componentSeverity', () => {
   it('warns when every issue is merely degraded', () => {
-    expect(componentSeverity([{ name: 'cdc', status: 'degraded', reason: 'worker_report_stale' }])).toBe('warn');
+    expect(componentSeverity([{ name: 'cdc', status: 'degraded', reason: 'cdc_report_stale' }])).toBe('warn');
   });
   it('errors when any issue is unhealthy or the body was malformed', () => {
     expect(
@@ -252,7 +252,7 @@ describe('runSmoke', () => {
   it('retries the component check and passes once the cdc worker reconnects', async () => {
     const reconnecting = JSON.stringify({
       status: 'unhealthy',
-      components: { api: { status: 'healthy' }, database: { status: 'healthy' }, cdc: { status: 'unhealthy', reason: 'worker_disconnected' } },
+      components: { api: { status: 'healthy' }, database: { status: 'healthy' }, cdc: { status: 'unhealthy', reason: 'cdc_disconnected' } },
     });
     let depthFullCalls = 0;
     const get = (url: string) => {
@@ -280,7 +280,7 @@ describe('runSmoke', () => {
   it('fails the component check after exhausting retries, reporting the last issue', async () => {
     const unhealthy = JSON.stringify({
       status: 'unhealthy',
-      components: { api: { status: 'healthy' }, cdc: { status: 'unhealthy', reason: 'worker_disconnected' } },
+      components: { api: { status: 'healthy' }, cdc: { status: 'unhealthy', reason: 'cdc_disconnected' } },
     });
     let depthFullCalls = 0;
     const get = (url: string) => {
@@ -303,14 +303,14 @@ describe('runSmoke', () => {
 
     const components = results.find((r) => r.name === 'primary components healthy');
     expect(components?.status).toBe('fail');
-    expect(components?.detail).toContain('cdc=unhealthy(worker_disconnected)');
+    expect(components?.detail).toContain('cdc=unhealthy(cdc_disconnected)');
     expect(depthFullCalls).toBe(3);
     expect(sleep).toHaveBeenCalledTimes(2);
   });
 
   const degradedOnly = JSON.stringify({
     status: 'degraded',
-    components: { api: { status: 'healthy' }, cdc: { status: 'degraded', reason: 'worker_report_stale' } },
+    components: { api: { status: 'healthy' }, cdc: { status: 'degraded', reason: 'cdc_report_stale' } },
   });
   const getWith =
     (body: string, status = 200) =>
@@ -328,7 +328,7 @@ describe('runSmoke', () => {
     });
     const components = results.find((r) => r.name === 'primary components healthy');
     expect(components?.status).toBe('warn');
-    expect(components?.detail).toBe('cdc=degraded(worker_report_stale)');
+    expect(components?.detail).toBe('cdc=degraded(cdc_report_stale)');
   });
 
   it('reads the component body of a 503 aggregate and fails on an unhealthy component', async () => {
