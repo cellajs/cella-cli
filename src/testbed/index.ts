@@ -309,8 +309,9 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     writeFileSync(dataPath(testbed), JSON.stringify({ data: testbed.data }), { mode: 0o600 });
     printStep('database', `${seeded ? 'migrated' : `seeded with ${describeData(testbed.data)}`}, port ${testbed.databasePort}`);
 
-    // `pnpm offline` starts no Yjs relay; with one the editors show their usual sync status
-    const relay = testbed.yjs ? 'pnpm --filter yjs-worker dev & ' : '';
+    // `pnpm offline` starts no Yjs relay; with one the editors show their usual sync status. The relay is picked by
+    // its folder: its package name differs between template versions
+    const relay = testbed.yjs ? 'pnpm --filter ./yjs dev & ' : '';
     stack = spawn('sh', ['-c', `${relay}pnpm offline`], {
       cwd: testbed.repoRoot,
       env: testbed.env,
