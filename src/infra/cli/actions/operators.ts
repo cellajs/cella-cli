@@ -6,7 +6,7 @@ import { errorMessage } from '../../lib/utils/errors';
 import { type OperatorsResult, setupOperators } from '../../tasks/setup-operators';
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext } from '../shared';
-import { oneDayKeyHowto } from './operator-unlock';
+import { operatorKeyHowto } from './operator-unlock';
 import { acquireOwnerKey, type OwnerKey, printRevokeReminder } from './owner-key';
 
 /** The environments the operators reach: the one the action runs for, then every other environment that has a project on this machine. */
@@ -58,7 +58,7 @@ export async function runOperators(context: InfraContext): Promise<void> {
   }
   const ownerKey = await acquireOwnerKey({ names, projectId, slug: appConfig.slug, mode });
   await writeOperators(context, ownerKey, reach);
-  console.info(`\n${checkMark} ${pc.bold('The CLI asks for a one-day operator key, once per session.')} ${oneDayKeyHowto(names)}`);
+  console.info(`\n${checkMark} ${pc.bold('The CLI asks for an operator key once per session, and again once it ends.')} ${operatorKeyHowto(names)}`);
   console.info(pc.dim(`  Members join '${names.operators}' in the console: IAM → Groups → ${names.operators} → Members.`));
   printRevokeReminder();
 }
