@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { databaseSetupSql } from './database';
 
-const setup = { database: 'app_staging', runtimePassword: 'r-1', adminPassword: 'a_2' };
+const setup = { database: 'app_staging', runtimePassword: 'r-1', adminPassword: 'a_2', yjsPassword: 'y-3' };
 
 describe('databaseSetupSql', () => {
   it.each([

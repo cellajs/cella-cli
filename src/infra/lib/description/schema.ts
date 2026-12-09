@@ -79,7 +79,7 @@ export const runtimeSecretSchema = z.strictObject({
 /** An entry of `stores`: a database and the services that read each of its secrets. */
 export const storeSchema = z.strictObject({
   kind: z.enum(['postgres-managed']),
-  secretConsumers: z.strictObject({ runtime: z.array(kebab), admin: z.array(kebab), cdc: z.array(kebab), ca: z.array(kebab) }),
+  secretConsumers: z.strictObject({ runtime: z.array(kebab), admin: z.array(kebab), cdc: z.array(kebab), yjs: z.array(kebab), ca: z.array(kebab) }),
 });
 
 /** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */

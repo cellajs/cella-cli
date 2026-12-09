@@ -231,6 +231,7 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
         database: naming.dbName,
         runtimePassword: requiredValue(values, hostValueNames.runtimePassword),
         adminPassword: requiredValue(values, hostValueNames.adminPassword),
+        yjsPassword: requiredValue(values, hostValueNames.yjsPassword),
       };
       const certificate = await step('Database', () => startDatabase(compose, setup));
       const frontend = await step('Env files', async () => writeRuntimeEnvs(paths, values, { ...setup, certificate }, env));

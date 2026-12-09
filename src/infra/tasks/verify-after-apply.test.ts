@@ -24,10 +24,11 @@ const privileges = (rows: Array<[string, string, string]>) =>
   rows.map(([database_name, user_name, permission]) => ({ database_name, user_name, permission }));
 
 describe('expectedDbPrivileges', () => {
-  it('declares both roles on the app database', () => {
-    expect(expectedDbPrivileges('cella').map((p) => `${p.user}@${p.database}`)).toEqual([
-      `${postgresRoleNames.admin}@cella`,
-      `${postgresRoleNames.runtime}@cella`,
+  it('declares every role on the app database, and `all` for the migration role alone', () => {
+    expect(expectedDbPrivileges('cella').map((p) => `${p.user}@${p.database}:${p.level}`)).toEqual([
+      `${postgresRoleNames.admin}@cella:all`,
+      `${postgresRoleNames.runtime}@cella:readonly`,
+      `${postgresRoleNames.yjs}@cella:readonly`,
     ]);
   });
 });
@@ -47,26 +48,36 @@ describe('verifyAfterApply', () => {
           privileges: privileges([
             ['cella', 'admin_role', 'custom'],
             ['cella', 'runtime_role', 'custom'],
+            ['cella', 'yjs_role', 'readonly'],
+          ]),
+          total_count: 3,
+        },
+      },
+    ]);
+    const result = await verifyAfterApply({ appConfig, secretKey: 's', fetchImpl, log: () => {} });
+    expect(result).toEqual({ ok: true, problems: [], errors: [], notices: [] });
+  });
+
+  it('reports a missing privilege, and a runtime role that reads `all`', async () => {
+    const fetchImpl = makeFetch([
+      instance,
+      {
+        match: 'privileges?database_name=cella',
+        body: {
+          privileges: privileges([
+            ['cella', 'admin_role', 'all'],
+            ['cella', 'runtime_role', 'all'],
           ]),
           total_count: 2,
         },
       },
     ]);
     const result = await verifyAfterApply({ appConfig, secretKey: 's', fetchImpl, log: () => {} });
-    expect(result).toEqual({ ok: true, problems: [], errors: [] });
-  });
-
-  it('reports a missing privilege', async () => {
-    const fetchImpl = makeFetch([
-      instance,
-      {
-        match: 'privileges?database_name=cella',
-        body: { privileges: privileges([['cella', 'admin_role', 'all']]), total_count: 1 },
-      },
-    ]);
-    const result = await verifyAfterApply({ appConfig, secretKey: 's', fetchImpl, log: () => {} });
     expect(result.ok).toBe(false);
-    expect(result.problems).toEqual(["database privilege runtime_role on cella: live 'none', expected one of all/custom"]);
+    expect(result.problems).toEqual([
+      "database privilege runtime_role on cella: live 'all', expected one of readonly/custom",
+      "database privilege yjs_role on cella: live 'none', expected one of readonly/custom",
+    ]);
   });
 
   it('keeps probe failures apart from verified differences: a revoked key is unknown, not wrong', async () => {

@@ -32,7 +32,7 @@ describe('postgresManaged public endpoint ACL', () => {
   async function render(config: Record<string, string>) {
     for (const [key, value] of Object.entries(config)) harness.pulumi.runtime.setConfig(key, value);
     harness.resources.length = 0;
-    postgresManaged({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: ['cdc'], ca: ['backend'] } }).provision(ctx);
+    postgresManaged({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: ['cdc'], yjs: ['yjs'], ca: ['backend'] } }).provision(ctx);
     await harness.settle();
     const instance = harness.oneOfType('scaleway:databases/instance:Instance');
     const acls = harness.byType('scaleway:databases/acl:Acl');
@@ -89,9 +89,9 @@ describe('postgresManaged public endpoint ACL', () => {
 });
 
 describe('postgresManaged secret declarations', () => {
-  it('declares no secret for a role no service reads, so an app without a cdc service still loads', async () => {
+  it('declares no secret for a role no service reads, so an app without a cdc or yjs service still loads', async () => {
     const { buildRuntimeSecrets, validateRuntimeSecrets } = await import('../../lib/runtime-secrets');
-    const store = postgresManaged({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: [], ca: ['backend'] } });
+    const store = postgresManaged({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: [], yjs: [], ca: ['backend'] } });
     const secrets = buildRuntimeSecrets({ primary: store }, {});
     expect(secrets.map((secret) => secret.id)).toEqual(['databaseUrlRuntime', 'databaseUrlAdmin', 'databaseSslCa']);
     expect(() => validateRuntimeSecrets(secrets, new Set(['backend']))).not.toThrow();

@@ -8,7 +8,7 @@ import { z } from 'zod';
 /** The app's local database helpers (`shared/src/local-database.ts`), as the develop commands call them. */
 interface LocalDatabases {
   port: (database: string) => number;
-  url: (database: string, role: 'postgres' | 'runtime_role' | 'admin_role') => string;
+  url: (database: string, role: 'postgres' | 'runtime_role' | 'admin_role' | 'yjs_role') => string;
   /** The env `backend/compose.yaml` reads: the project name and each database's host port. */
   composeEnv: () => Record<string, string>;
 }

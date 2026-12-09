@@ -2,11 +2,11 @@ import { randomInt } from 'node:crypto';
 import { formatPostgresUrl } from '../lib/postgres-url';
 import { databaseRuntimeSecrets, type RuntimeSecretDefinition } from '../lib/runtime-secrets';
 import { expectedDbPrivileges, postgresRoleNames } from '../lib/scaleway/db-privileges';
-import { createRdbClient, type RdbPrivilege, type RdbUser } from '../lib/scaleway/scaleway-rdb';
+import { createRdbClient, type RdbPermission, type RdbPrivilege, type RdbUser } from '../lib/scaleway/scaleway-rdb';
 import { createSecretManagerClient, type SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { engineFolder, runtimeFolder } from '../lib/scaleway/secret-paths';
 import { readDatabaseOutputs } from '../lib/stack/store-outputs';
-import type { DatabaseRole } from '../lib/stores';
+import { type DatabaseRole, databaseRoles } from '../lib/stores';
 
 /** The database API calls the task needs, so a test passes its own. */
 export interface EnsureDatabaseRdb {
@@ -14,7 +14,7 @@ export interface EnsureDatabaseRdb {
   createUser(instanceId: string, user: { name: string; password: string; isAdmin: boolean }): Promise<unknown>;
   setUserPassword(instanceId: string, name: string, password: string): Promise<void>;
   listPrivileges(instanceId: string, databaseName: string): Promise<RdbPrivilege[]>;
-  setPrivilege(instanceId: string, databaseName: string, userName: string, permission: 'all'): Promise<void>;
+  setPrivilege(instanceId: string, databaseName: string, userName: string, permission: RdbPermission): Promise<void>;
 }
 
 /** The Secret Manager calls the task needs. */
@@ -27,8 +27,6 @@ export interface DatabaseEndpoint {
   port: string;
   databaseName: string;
 }
-
-const roles: readonly DatabaseRole[] = ['admin', 'runtime'];
 
 const lower = 'abcdefghijklmnopqrstuvwxyz';
 const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -61,11 +59,12 @@ export function rolePasswordSecretName(role: DatabaseRole): string {
 export type PasswordSource = 'stored' | 'generated';
 
 /**
- * Make the database roles, their passwords and privileges, and the connection strings, through the database API and Secret Manager, so no
- * password passes through the Pulumi state.
+ * Make the database roles, their passwords and levels, and the connection strings, through the database API and Secret Manager, so no
+ * password passes through the Pulumi state. Every role is a user of the provider's: on a database made through its API, only a level lets
+ * a role connect.
  * - A role's password is the one kept in the engine folder; failing that, a fresh one, which is kept there.
- * - A missing role is created with its password. A role that exists gets a fresh password only when none could be found. A role that holds
- *   no privilege on the database is granted one.
+ * - A missing role is created with its password. A role that exists gets a fresh password only when none could be found.
+ * - A role that holds no privilege on the database is granted its level (`databaseRoleLevels`), once: the migrations grant the rest.
  * - A connection string is written when it is missing or names another endpoint or password.
  */
 export async function ensureDatabase(opts: {
@@ -87,7 +86,7 @@ export async function ensureDatabase(opts: {
 
   const passwords = {} as Record<DatabaseRole, string>;
   const sources = {} as Record<DatabaseRole, PasswordSource>;
-  for (const role of roles) {
+  for (const role of databaseRoles) {
     const kept = await opts.secrets.getSecretByName(rolePasswordSecretName(role), engineFolder);
     if (!opts.rotate && kept && (kept.version_count ?? 0) > 0) {
       passwords[role] = await opts.secrets.accessLatestValue(kept.id);
@@ -103,7 +102,7 @@ export async function ensureDatabase(opts: {
     (await opts.rdb.listPrivileges(instanceId, databaseName)).filter((entry) => entry.permission !== 'none').map((entry) => entry.user_name),
   );
   const created: string[] = [];
-  for (const role of roles) {
+  for (const role of databaseRoles) {
     const name = postgresRoleNames[role];
     if (!live.has(name)) {
       await opts.rdb.createUser(instanceId, { name, password: passwords[role], isAdmin: role === 'admin' });
@@ -113,16 +112,16 @@ export async function ensureDatabase(opts: {
       await opts.rdb.setUserPassword(instanceId, name, passwords[role]);
       log(`[ensure-database] ${name} given the fresh password`);
     }
-    // On a database with tables, `all` grants every privilege on each of them over the migrations' grants: a role that holds one keeps it.
+    // A level set again covers every table over the migrations' grants: a role that holds a privilege keeps it.
     for (const privilege of expectedDbPrivileges(databaseName).filter((entry) => entry.user === name && !granted.has(name))) {
-      await opts.rdb.setPrivilege(instanceId, privilege.database, name, 'all');
-      log(`[ensure-database] ${name} granted on ${privilege.database}`);
+      await opts.rdb.setPrivilege(instanceId, privilege.database, name, privilege.level);
+      log(`[ensure-database] ${name} granted ${privilege.level} on ${privilege.database}`);
     }
   }
 
   // A password is kept only once its role has it: kept before, a failure in between would leave the engine folder naming a password no role
   // has, which the next run would trust and write into every connection string.
-  for (const role of roles) {
+  for (const role of databaseRoles) {
     if (sources[role] === 'stored') continue;
     const container =
       (await opts.secrets.getSecretByName(rolePasswordSecretName(role), engineFolder)) ??

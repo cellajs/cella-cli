@@ -10,13 +10,16 @@ import { type EnsureDatabaseRdb, type EnsureDatabaseSecrets, ensureDatabase, gen
 /** Where ensure-database keeps each role's password. */
 const adminKept = `${engineFolder}db-password-admin`;
 const runtimeKept = `${engineFolder}db-password-runtime`;
+const yjsKept = `${engineFolder}db-password-yjs`;
+const everyRole = Object.values(postgresRoleNames);
 const endpoint = { instanceId: 'inst', privateIp: '10.0.0.9', port: '5432', databaseName: 'app' };
 const definitions = [
   { id: 'databaseUrlRuntime', secretName: 'database-url-runtime', services: ['backend'], database: { role: 'runtime' } },
   { id: 'databaseUrlAdmin', secretName: 'database-url-admin', services: ['backend'], database: { role: 'admin' } },
   { id: 'databaseUrlCdc', secretName: 'database-url-cdc', services: ['cdc'], database: { role: 'admin' } },
+  { id: 'databaseUrlYjs', secretName: 'database-url-yjs', services: ['yjs'], database: { role: 'yjs' } },
 ] as unknown as RuntimeSecretDefinition[];
-const dsn = (role: 'admin' | 'runtime', password: string, ip = endpoint.privateIp) =>
+const dsn = (role: keyof typeof postgresRoleNames, password: string, ip = endpoint.privateIp) =>
   formatPostgresUrl(postgresRoleNames[role], password, ip, 5432, 'app');
 
 /** Secret Manager as a fake: `path + name` → latest value, or undefined for an empty container; writes recorded. */
@@ -71,21 +74,28 @@ const run = (rdb: EnsureDatabaseRdb, secrets: EnsureDatabaseSecrets, ip = endpoi
   });
 
 describe('ensureDatabase', () => {
-  it('makes the roles of a fresh database, and only the migration role is a Scaleway admin', async () => {
+  it('makes the roles of a fresh database: only the migration role is a Scaleway admin, and only it takes `all`', async () => {
     const { secrets, writes } = fakeSecrets({ '/runtime/database-url-runtime': undefined, '/runtime/database-url-cdc': undefined });
     const { rdb, calls } = fakeRdb([]);
     await run(rdb, secrets);
     expect(calls.filter((call) => call.startsWith('create'))).toEqual([
       `create ${postgresRoleNames.admin} admin=true`,
       `create ${postgresRoleNames.runtime} admin=false`,
+      `create ${postgresRoleNames.yjs} admin=false`,
+    ]);
+    expect(calls.filter((call) => call.startsWith('privilege'))).toEqual([
+      `privilege ${postgresRoleNames.admin} app all`,
+      `privilege ${postgresRoleNames.runtime} app readonly`,
+      `privilege ${postgresRoleNames.yjs} app readonly`,
     ]);
 
     expect(writes['/runtime/database-url-runtime']).toBe(dsn('runtime', 'fresh'));
     expect(writes['/runtime/database-url-cdc']).toBe(dsn('admin', 'fresh'));
   });
 
-  it('must not grant a role that holds a privilege: on a migrated database `all` gives runtime_role every table', async () => {
+  it('must not grant a role that holds a privilege: on a migrated database a level set again covers every table', async () => {
     const { secrets } = fakeSecrets({ [adminKept]: 'adm-pw', [runtimeKept]: 'run-pw' });
+    // A database an earlier engine made: no relay role yet, and a runtime role whose level reads `custom`.
     const { rdb, calls } = fakeRdb(
       [postgresRoleNames.admin, postgresRoleNames.runtime],
       [
@@ -94,16 +104,20 @@ describe('ensureDatabase', () => {
       ],
     );
     await run(rdb, secrets);
-    expect(calls.filter((call) => call.startsWith('privilege'))).toEqual([`privilege ${postgresRoleNames.admin} app all`]);
+    expect(calls.filter((call) => call.startsWith('privilege'))).toEqual([
+      `privilege ${postgresRoleNames.admin} app all`,
+      `privilege ${postgresRoleNames.yjs} app readonly`,
+    ]);
   });
 
   it('rewrites a connection string that names another endpoint', async () => {
     const { secrets, writes } = fakeSecrets({
       [adminKept]: 'adm-pw',
       [runtimeKept]: 'run-pw',
+      [yjsKept]: 'yjs-pw',
       '/runtime/database-url-runtime': dsn('runtime', 'run-pw', '10.0.0.1'),
     });
-    await run(fakeRdb([postgresRoleNames.admin, postgresRoleNames.runtime]).rdb, secrets);
+    await run(fakeRdb(everyRole).rdb, secrets);
     expect(writes).toEqual({ '/runtime/database-url-runtime': dsn('runtime', 'run-pw') });
   });
 
@@ -118,10 +132,12 @@ describe('ensureDatabase', () => {
     const { secrets, writes } = fakeSecrets({
       [adminKept]: 'adm-pw',
       [runtimeKept]: 'run-pw',
+      [yjsKept]: 'yjs-pw',
       '/runtime/database-url-runtime': dsn('runtime', 'run-pw'),
       '/runtime/database-url-cdc': dsn('admin', 'adm-pw'),
+      '/runtime/database-url-yjs': dsn('yjs', 'yjs-pw'),
     });
-    const { rdb, calls } = fakeRdb([postgresRoleNames.admin, postgresRoleNames.runtime]);
+    const { rdb, calls } = fakeRdb(everyRole);
     await ensureDatabase({
       rdb,
       secrets,
@@ -131,13 +147,11 @@ describe('ensureDatabase', () => {
       rotate: true,
       log: () => {},
     });
-    expect(calls.filter((call) => call.startsWith('password'))).toEqual([
-      `password ${postgresRoleNames.admin}`,
-      `password ${postgresRoleNames.runtime}`,
-    ]);
+    expect(calls.filter((call) => call.startsWith('password'))).toEqual(everyRole.map((name) => `password ${name}`));
     expect(writes[adminKept]).toBe('rotated');
     expect(writes['/runtime/database-url-runtime']).toBe(dsn('runtime', 'rotated'));
     expect(writes['/runtime/database-url-cdc']).toBe(dsn('admin', 'rotated'));
+    expect(writes['/runtime/database-url-yjs']).toBe(dsn('yjs', 'rotated'));
   });
 
   it('must not keep a password the role never got: a failed role update leaves the engine folder as it was', async () => {

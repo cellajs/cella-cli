@@ -11,6 +11,16 @@ export interface RdbInstance {
   engine?: string;
   node_type?: string;
   endpoints?: RdbEndpoint[];
+  maintenances?: RdbMaintenance[];
+}
+
+/** A maintenance Scaleway scheduled for an instance. A minor PostgreSQL version arrives only through one. */
+export interface RdbMaintenance {
+  reason: string;
+  /** `pending` until it ran; then `done` or `canceled`. */
+  status: string;
+  /** When Scaleway applies it itself; the operator may apply it earlier in the console. */
+  starts_at?: string | null;
 }
 
 /** One way into an instance. Scaleway sets exactly one of `private_network`, `load_balancer` and `direct_access`; `load_balancer` is the public one. */
@@ -61,7 +71,7 @@ export interface RdbBackup {
   download_url_expires_at?: string | null;
 }
 
-/** Scaleway's coarse per-database permission. `all` is what tasks/ensure-database.ts grants both roles. */
+/** Scaleway's coarse per-database permission; `databaseRoleLevels` names the one each role takes. */
 export type RdbPermission = 'readonly' | 'readwrite' | 'all' | 'custom' | 'none';
 
 interface InstanceListResponse {

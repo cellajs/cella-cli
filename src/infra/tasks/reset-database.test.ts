@@ -12,8 +12,10 @@ function makePlan(overrides: Partial<ResetDatabasePlan> = {}) {
   const plan: ResetDatabasePlan = {
     instanceName: 'cella-postgres',
     databaseName: 'cella',
-    roles: ['admin_role', 'runtime_role'],
-    permission: 'all',
+    grants: [
+      { user: 'admin_role', level: 'all' },
+      { user: 'runtime_role', level: 'readonly' },
+    ],
     backupName: 'pre-reset-cella',
 
     findInstance: vi.fn(async () => {
