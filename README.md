@@ -123,4 +123,4 @@ stays. More info: [src/audit](src/audit/README.md).
 
 ## Stats
 
-`pnpm cella stats --since origin/main --md` prints what the branch committed by kind of file. A single `pnpm cella stats` counts the whole repository (include `-V` to list every file).
+`pnpm cella stats --since origin/main --md` prints what the branch committed by kind of file. A single `pnpm cella stats` counts the whole repository (include `-V` to list every file). In an app, an `app` column shows the share of each kind's and package's lines in files the template lacked at the last upgrade.
