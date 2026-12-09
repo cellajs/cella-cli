@@ -1,8 +1,9 @@
 import { crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { discardEngine, type PublishedEngine, publishEngine } from '../../tasks/publish-engine';
+import { confirm } from '../prompts/back';
 import { endAction, type InfraContext, pointTo } from '../shared';
-import { openDbEndpoints } from './db-exposure';
+import { openDbEndpoints, prepareClose, removeExposureOverlay } from './db-exposure';
 import { dropKeptPassphrase } from './drop-passphrase';
 import { endOnIdentityChanges } from './identity';
 import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
@@ -11,8 +12,8 @@ import { checkWaitingRelease } from './releases';
 import { startBlockedTarget } from './start-deploy';
 
 /**
- * End the action while the database has a public endpoint, before an apply or an install's resume runs `pulumi up`. The committed stack config
- * never records an open endpoint: its plan keeps the endpoint and deletes the ACL.
+ * End the action while the database has a public endpoint, before an install's resume runs `pulumi up`. The committed stack config never
+ * records an open endpoint: its plan keeps the endpoint, which the program never declares, and deletes the ACL.
  */
 export async function endOnOpenDbEndpoint(context: InfraContext, secretKey: string): Promise<void> {
   const open = await openDbEndpoints(context, secretKey);
@@ -21,6 +22,14 @@ export async function endOnOpenDbEndpoint(context: InfraContext, secretKey: stri
     `${crossMark} Public DB endpoint ${open.join(', ')} is open, and a pulumi up would remove its ACL. Close it with ${pointTo('db-close')}, then run it again.`,
   );
   endAction(1, { fix: 'db-close' });
+}
+
+/** Ask whether this apply closes the open endpoint: its `up` deletes the ACL, so the apply closes the endpoint first or does not run. */
+async function askToCloseDbEndpoint(open: string[]): Promise<boolean> {
+  console.warn(`${warningMark} Public DB endpoint ${open.join(', ')} is open. An apply removes its ACL, so this one closes the endpoint first.`);
+  if (await confirm({ message: 'Close the endpoint and go on with the apply?', default: true })) return true;
+  console.info(`Left open; nothing applied. ${pointTo('db-close')} closes it.`);
+  return false;
 }
 
 /**
@@ -36,7 +45,10 @@ export async function runApply(context: InfraContext): Promise<void> {
   const operator = await acquireAdmittedOperatorKey(context);
   // Before anything runs Pulumi, the close of an open endpoint included.
   await dropKeptPassphrase(context, operator);
-  await endOnOpenDbEndpoint(context, operator.secretKey);
+  const openEndpoints = await openDbEndpoints(context, operator.secretKey);
+  if (openEndpoints.length > 0 && !(await askToCloseDbEndpoint(openEndpoints))) return;
+  // Under the apply's lease, right before its `up`: the endpoint goes over the database API, and the `up` then removes the ACL.
+  const closeDbEndpoint = openEndpoints.length > 0 ? prepareClose(context) : undefined;
   // A missing identity would break the plan itself: the program looks up every application it names.
   await endOnIdentityChanges(context, operator);
   // A release waiting on an apply deploys only on the description of its own checkout: another one ends the action before the build.
@@ -68,6 +80,7 @@ export async function runApply(context: InfraContext): Promise<void> {
   const debugProvider = process.argv.includes('--debug-provider') || process.env.INFRA_DEBUG_PROVIDER === 'true';
   const { completed, verified, declined } = await runOperatorApply(context, {
     operation: 'apply',
+    prepare: closeDbEndpoint,
     confirmPlan: true,
     reviewed,
     verifyAfter: true,
@@ -77,6 +90,8 @@ export async function runApply(context: InfraContext): Promise<void> {
   if (declined) return discard();
   // A failed `up` keeps its engine image: the definition may name it already, and the next apply's prune ages it out.
   if (!completed) endAction(1);
+  // The `up` ran on the committed config: no ACL is left for an overlay to describe.
+  removeExposureOverlay(context.environment);
   await startBlockedTarget(context, operator).catch((error) =>
     console.warn(`${warningMark} Could not start the blocked target again (${errorMessage(error)}): ${pointTo('deploy-now')} does.`),
   );
