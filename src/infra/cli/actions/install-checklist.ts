@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { commitRefs } from '../../lib/deploy/git-remote';
 import { repositoryUrl } from '../../lib/deploy/repository-key';
-import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
+import { defaultRule, environmentsFile, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
@@ -13,8 +14,6 @@ import { repoRoot } from '../../lib/utils/paths';
 import { installedPulumiVersion } from '../../lib/utils/pulumi-version';
 import { rememberedOperatorKey } from '../session';
 import { type InfraContext, pointTo } from '../shared';
-
-const releaseTag = /^\d+\.\d+\.\d+$/;
 
 /** What the launch checklist ticks, read from this checkout, this machine and, with an operator key, the account. */
 export interface ChecklistFacts {
@@ -30,8 +29,8 @@ export interface ChecklistFacts {
   /** The first provisioning started and has not finished: the stack file still carries its marker. */
   firstProvisioning: boolean;
   stackFile: 'untracked' | 'modified' | 'committed' | 'pushed' | 'missing';
-  /** The newest release tag in this checkout. */
-  releaseTag?: string;
+  /** The repository's newest release tag; null when it has none, undefined when it could not be read. */
+  releaseTag?: string | null;
   /** The target the environments file gives this environment, such as `branch:main`; undefined without a line. */
   environmentsTarget?: string;
   /** Undefined when not read: no operator key in the session, or Secret Manager did not answer. */
@@ -57,8 +56,12 @@ function firstReleaseRow(facts: ChecklistFacts): ChecklistRow {
   if (defaultRule(facts.mode)?.kind === 'releases') {
     return {
       title: 'First release',
-      done: Boolean(facts.releaseTag),
-      detail: facts.releaseTag ? `${facts.releaseTag} published` : 'merge the release PR',
+      done: facts.releaseTag === undefined ? undefined : Boolean(facts.releaseTag),
+      detail: facts.releaseTag
+        ? `${facts.releaseTag} published`
+        : facts.releaseTag === null
+          ? 'merge the release PR'
+          : "the repository's tags could not be read",
     };
   }
   const target = facts.environmentsTarget;
@@ -137,10 +140,13 @@ export function gitFileState(file: string): ChecklistFacts['stackFile'] {
   return gitOutput(['log', '@{u}..HEAD', '--oneline', '--', file]) === '' ? 'pushed' : 'committed';
 }
 
-/** The newest release tag in this checkout, read locally. */
-export function newestReleaseTag(): string | undefined {
-  const tags = (gitOutput(['tag', '-l']) ?? '').split('\n').filter((tag) => releaseTag.test(tag));
-  return tags.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
+/**
+ * The repository's newest release tag, the release a deploy of production takes, as the deploy reads it: a checkout also holds the tags it
+ * fetched from other remotes, such as the template's. Null when the repository has none, undefined when it could not be read.
+ */
+export async function newestReleaseTag(): Promise<string | null | undefined> {
+  const refs = await commitRefs();
+  return refs && (sortedReleases(refs)[0]?.tag ?? null);
 }
 
 /** The target this checkout's environments file gives an environment; undefined without a line or when the file does not parse. */
@@ -191,7 +197,7 @@ async function collectChecklistFacts(context: InfraContext): Promise<ChecklistFa
     stackState,
     firstProvisioning: Boolean(detectComputeDeferred(stackYaml)),
     stackFile: gitFileState(`cella/infra/Pulumi.${mode}.yaml`),
-    releaseTag: newestReleaseTag(),
+    releaseTag: await newestReleaseTag(),
     environmentsTarget: environmentsTarget(mode),
     adminEmailSet: await readAdminEmailSet(context, stackState),
     mode,

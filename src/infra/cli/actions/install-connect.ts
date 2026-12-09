@@ -84,8 +84,8 @@ function pushToBase(base: string, pullRequest: string): void {
 export async function offerFirstDeploy(context: InfraContext): Promise<void> {
   const { environment } = context;
   const releases = defaultRule(environment)?.kind === 'releases';
-  const target = releases ? newestReleaseTag() : environmentsTarget(environment)?.replace(/^branch:/, '');
-  if (releases && !target) {
+  const target = releases ? await newestReleaseTag() : environmentsTarget(environment)?.replace(/^branch:/, '');
+  if (releases && target === null) {
     console.info(
       `\n${checkMark} ${environment} is installed. Publish your first release: merge the release PR; the first scheduled run deploys it within a minute, and ${pc.cyan('pnpm cella infra')} shows how it went.`,
     );

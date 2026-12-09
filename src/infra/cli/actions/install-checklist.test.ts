@@ -31,7 +31,8 @@ describe('checklistRows', () => {
     ['Connect', { stackFile: 'committed' }, false],
     ['Connect', { stackFile: 'untracked' }, false],
     ['Connect', { stackFile: 'missing' }, false],
-    ['First release', { releaseTag: undefined }, false],
+    ['First release', { releaseTag: null }, false],
+    ['First release', { releaseTag: undefined }, undefined],
     ['First release', { mode: 'staging' }, false],
     ['First release', { mode: 'staging', releaseTag: undefined, environmentsTarget: 'branch:main' }, true],
     ['First admin', { adminEmailSet: false }, false],
@@ -43,7 +44,7 @@ describe('checklistRows', () => {
   });
 
   it('marks the first row not done as now, and only that one', () => {
-    const rows = checklistRows({ ...ready, hasCiKey: false, stackState: 'fresh', stackFile: 'missing', releaseTag: undefined });
+    const rows = checklistRows({ ...ready, hasCiKey: false, stackState: 'fresh', stackFile: 'missing', releaseTag: null });
     expect(rows.filter((row) => row.now).map((row) => row.title)).toEqual(['Sign in']);
   });
 
