@@ -6,6 +6,9 @@ const reviewPlan = vi.fn();
 const askToApply = vi.fn();
 const runOperatorApply = vi.fn();
 const openDbEndpoints = vi.fn();
+const prepareClose = vi.fn();
+const removeExposureOverlay = vi.fn();
+const confirm = vi.fn();
 const publishEngine = vi.fn();
 const discardEngine = vi.fn();
 const startBlockedTarget = vi.fn();
@@ -23,7 +26,12 @@ vi.mock('./operator-apply', () => ({
   acquireAdmittedOperatorKey: (...args: unknown[]) => acquireOperatorKey(...args),
   runOperatorApply: (...args: unknown[]) => runOperatorApply(...args),
 }));
-vi.mock('./db-exposure', () => ({ openDbEndpoints: (...args: unknown[]) => openDbEndpoints(...args) }));
+vi.mock('./db-exposure', () => ({
+  openDbEndpoints: (...args: unknown[]) => openDbEndpoints(...args),
+  prepareClose: (...args: unknown[]) => prepareClose(...args),
+  removeExposureOverlay: (...args: unknown[]) => removeExposureOverlay(...args),
+}));
+vi.mock('../prompts/back', () => ({ confirm: (...args: unknown[]) => confirm(...args) }));
 vi.mock('./drop-passphrase', () => ({ dropKeptPassphrase: async () => {} }));
 vi.mock('./owner-key', () => ({ printRevokeReminder: () => {} }));
 vi.mock('./identity', () => ({ endOnIdentityChanges: async () => {} }));
@@ -57,14 +65,27 @@ afterEach(() => {
 });
 
 describe('runApply', () => {
-  it('refuses while the database has a public endpoint: the plan would delete its ACL and keep it open', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('must not plan or apply while the operator keeps a public database endpoint open: the up would delete its ACL', async () => {
     openDbEndpoints.mockResolvedValue(['db.example:6317']);
+    confirm.mockResolvedValue(false);
 
-    await expect(runApply(context)).rejects.toMatchObject({ name: 'ActionEnded', exitCode: 1 });
+    await runApply(context);
 
     expect(reviewPlan).not.toHaveBeenCalled();
     expect(runOperatorApply).not.toHaveBeenCalled();
+  });
+
+  it('closes an open database endpoint in its own run, before the up that deletes the ACL', async () => {
+    const close = async () => undefined;
+    openDbEndpoints.mockResolvedValue(['db.example:6317']);
+    confirm.mockResolvedValue(true);
+    prepareClose.mockReturnValue(close);
+    askToApply.mockResolvedValue(true);
+
+    await runApply(context);
+
+    expect(runOperatorApply).toHaveBeenCalledWith(context, expect.objectContaining({ operation: 'apply', prepare: close }));
+    expect(removeExposureOverlay).toHaveBeenCalledWith('production');
   });
 
   it('must not apply a plan the operator declined', async () => {
