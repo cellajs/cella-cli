@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.15.0](https://github.com/cellajs/cella-cli/compare/cli-0.14.5...cli-0.15.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infra:** apply makes the three database logins at the provider's levels, with a connection string for the relay ([#169](https://github.com/cellajs/cella-cli/issues/169))
+
+### 🎉 New features
+
+* **infra:** apply makes the three database logins at the provider's levels, with a connection string for the relay ([#169](https://github.com/cellajs/cella-cli/issues/169)) ([5d7458b](https://github.com/cellajs/cella-cli/commit/5d7458b389767b8ceabb9926619616acac58715c))
+
 ## [0.14.5](https://github.com/cellajs/cella-cli/compare/cli-0.14.4...cli-0.14.5) (2026-12-09)
 
 
