@@ -142,7 +142,7 @@ describe('acquireOperatorKey', () => {
       bearers.set('SCWOPERATOR', bearer);
       await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
       expect(errorsPrinted()).toContain('must die within the day');
-      expect(errorsPrinted()).toContain("IAM → API keys → Generate, with 'cella-operator' as its bearer, expiring within a day");
+      expect(errorsPrinted()).toContain("IAM → API keys → Generate, with 'cella-operator' as its bearer, expiring in an hour");
       expect(rememberedOperatorKey()).toBeUndefined();
     }
   });

@@ -161,8 +161,8 @@ export function durableKeyLife(desc: Pick<KeyDescription, 'expiresAt'>, now = Da
   return hours > durableKeyHours ? `for ${Math.round(hours / 24)} more day(s)` : undefined;
 }
 
-/** The life a key needs to be taken: an apply or a teardown may run that long, and a key that ends halfway leaves pending operations and a held lease. */
-const keyMinMinutes = 30;
+/** The life a key needs to be taken: the console makes one-hour keys, and a key that ends halfway leaves pending operations and a held lease. */
+const keyMinMinutes = 10;
 
 /** Minutes left of a key that ends too soon to start an action on, for the refusal that names them; undefined for a key with life enough. */
 export function endingKeyMinutes(desc: Pick<KeyDescription, 'expiresAt'>, now = Date.now()): number | undefined {

@@ -15,8 +15,8 @@ import { acquireOwnerKey, type OwnerKey } from './owner-key';
 type StackRef = Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>;
 
 /** Where a person makes the key a session takes, for every refusal that sends them there. */
-export function oneDayKeyHowto(names: AppPrincipalNames): string {
-  return `Make one in the console: IAM → API keys → Generate, with '${names.operator}' as its bearer, expiring within a day; or your own key as a member of '${names.operators}', with the same expiration.`;
+export function operatorKeyHowto(names: AppPrincipalNames): string {
+  return `Make one in the console: IAM → API keys → Generate, with '${names.operator}' as its bearer, expiring in an hour; or your own key as a member of '${names.operators}', with the same expiration.`;
 }
 
 /**
@@ -25,8 +25,8 @@ export function oneDayKeyHowto(names: AppPrincipalNames): string {
  */
 export function refusalLines(opts: { status: number | undefined; detail: string; names: AppPrincipalNames }): string[] {
   const { names } = opts;
-  if (opts.status === 401) return ['Scaleway does not know that secret key.', oneDayKeyHowto(names)];
-  if (opts.status === 404) return ['Scaleway knows no such access key.', oneDayKeyHowto(names)];
+  if (opts.status === 401) return ['Scaleway does not know that secret key.', operatorKeyHowto(names)];
+  if (opts.status === 404) return ['Scaleway knows no such access key.', operatorKeyHowto(names)];
   if (opts.status !== 403) return [`Scaleway did not take the key: ${opts.detail}`];
   return [
     `Scaleway refused the key (403): it reads no IAM, so it is no key of '${names.operator}' and none of a member of '${names.operators}'.`,
@@ -47,7 +47,7 @@ async function bearerVerdict(desc: KeyDescription, pair: KeyPair, names: AppPrin
   if (!organizationId) return { refusal: `${pair.accessKey} names no organization.` };
   if (desc.bearer === 'application') {
     if (desc.name !== names.operator) {
-      return { refusal: `${pair.accessKey} is a key of '${desc.name}', not of '${names.operator}'. ${oneDayKeyHowto(names)}` };
+      return { refusal: `${pair.accessKey} is a key of '${desc.name}', not of '${names.operator}'. ${operatorKeyHowto(names)}` };
     }
   } else {
     // A read Scaleway did not answer is no verdict on the key: it goes to the caller, which keeps the key.
@@ -69,13 +69,13 @@ async function bearerVerdict(desc: KeyDescription, pair: KeyPair, names: AppPrin
   const life = durableKeyLife(desc);
   if (life) {
     return {
-      refusal: `${pair.accessKey} would work ${life}, and a key that leaks must die within the day, so the session refuses it. ${oneDayKeyHowto(names)}`,
+      refusal: `${pair.accessKey} would work ${life}, and a key that leaks must die within the day, so the session refuses it. ${operatorKeyHowto(names)}`,
     };
   }
   const minutes = endingKeyMinutes(desc);
   if (minutes !== undefined) {
     return {
-      refusal: `${pair.accessKey} ends in ${minutes} min, and an action must not lose its key halfway, so the session refuses it. ${oneDayKeyHowto(names)}`,
+      refusal: `${pair.accessKey} ends in ${minutes} min, and an action must not lose its key halfway, so the session refuses it. ${operatorKeyHowto(names)}`,
     };
   }
   return { organizationId };
