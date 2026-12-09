@@ -216,7 +216,10 @@ function checkMemoDependencies(node: ts.Node, report: Report): void {
   }
 }
 
-/** The cache calls that clear a query's refetch mark, each with the helper in `~/query/basic/cache-mutations` that keeps it. */
+/** The file of the helpers that keep a query's refetch mark, and its path in an app that has yet to move its query folder. */
+const markKeeperFiles = ['frontend/src/query/lists/cache-mutations.ts', 'frontend/src/query/basic/cache-mutations.ts'];
+
+/** The cache calls that clear a query's refetch mark, each with the helper in `~/query/lists/cache-mutations` that keeps it. */
 const markKeepers: Record<string, string> = {
   setQueryData: 'writeKeepingMark',
   setQueriesData: 'writeKeepingMark',
@@ -260,7 +263,7 @@ function checkProductCacheWrite(sourceFile: ts.SourceFile, report: Report, { roo
   const { calls, registersRangeFetch } = markCalls(sourceFile);
   if (!calls.length || !(file.startsWith('frontend/src/query/') || registersRangeFetch || inProductModule(root, file))) return;
   for (const { node, name } of calls) {
-    report(node, `${name} clears the refetch mark; call ${markKeepers[name]} from ~/query/basic/cache-mutations`);
+    report(node, `${name} clears the refetch mark; call ${markKeepers[name]} from ~/query/lists/cache-mutations`);
   }
 }
 
@@ -314,11 +317,7 @@ export const frontendRules: Rule[] = [
   ),
   frontendRule('reorder-grip', checkReorderGrip, (file) => isFrontendSource(file) && !file.endsWith('-preview.tsx')),
   // The helpers that keep the mark write through the plain calls
-  frontendRule(
-    'product-cache-write',
-    checkProductCacheWrite,
-    (file) => isFrontendSource(file) && file !== 'frontend/src/query/basic/cache-mutations.ts',
-  ),
+  frontendRule('product-cache-write', checkProductCacheWrite, (file) => isFrontendSource(file) && !markKeeperFiles.includes(file)),
   nodeRule('store-selector', checkStoreSelector),
   nodeRule('route-context-selector', checkRouteContextSelector),
   nodeRule('button-press-cancel', checkButtonPressCancel),
