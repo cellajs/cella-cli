@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/cellajs/cella-cli/compare/cli-0.15.0...cli-0.15.1) (2026-12-09)
+
+
+### 🎉 New features
+
+* **infra:** an apply closes an open database endpoint in its own run, after one question ([#171](https://github.com/cellajs/cella-cli/issues/171)) ([626216f](https://github.com/cellajs/cella-cli/commit/626216fd0ea70a5bf773c805ad5f9e7f24cc433b))
+
 ## [0.15.0](https://github.com/cellajs/cella-cli/compare/cli-0.14.5...cli-0.15.0) (2026-12-09)
 
 
