@@ -81,9 +81,9 @@ describe('postgresManaged public endpoint ACL', () => {
     ).rejects.toThrow(/entire internet/);
   });
 
-  it('declares the operator ACL as canonical CIDRs (positive control)', async () => {
+  it('declares the operator ACL as canonical CIDRs, and leaves the endpoint to the CLI (positive control)', async () => {
     const { instance, rules } = await render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': '203.0.113.7, 198.51.100.0/24' });
-    expect(instance.inputs.loadBalancer).toEqual({});
+    expect(instance.inputs.loadBalancer).toBeUndefined();
     expect(rules?.map((rule) => rule.ip)).toEqual(['203.0.113.7/32', '198.51.100.0/24']);
   });
 });
