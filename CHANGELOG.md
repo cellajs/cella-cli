@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.14.3](https://github.com/cellajs/cella-cli/compare/cli-0.14.2...cli-0.14.3) (2026-12-09)
+
+
+### 🎉 New features
+
+* read apiUrl, maintainer and enabledAuthMethods beside their former names ([#162](https://github.com/cellajs/cella-cli/issues/162)) ([a39b5c4](https://github.com/cellajs/cella-cli/commit/a39b5c4cc67affed5942ac633fcb5370607e5ff5))
+
+
+### 🐞 Bug fixes
+
+* **infra:** db-open makes the database endpoint over the RDB API, so it opens again after a db-close ([#158](https://github.com/cellajs/cella-cli/issues/158)) ([f8e5adc](https://github.com/cellajs/cella-cli/commit/f8e5adca2b65b7a04bb32f7a0a7a06be3afa040e))
+* **infra:** the printed database connection string verifies the instance CA without the host name ([#161](https://github.com/cellajs/cella-cli/issues/161)) ([3d70ec7](https://github.com/cellajs/cella-cli/commit/3d70ec7349a2345718844d94fad43c1d0bba1db3))
+* **style:** product-cache-write reads the mark keepers in query/lists ([#160](https://github.com/cellajs/cella-cli/issues/160)) ([b3f32d6](https://github.com/cellajs/cella-cli/commit/b3f32d641197b23d1590a210a8e3a061cea4bab9))
+* **testbed:** the testbed starts the Yjs relay by its folder, whatever its package is named ([#157](https://github.com/cellajs/cella-cli/issues/157)) ([4d182c7](https://github.com/cellajs/cella-cli/commit/4d182c79d9f7ee4b32a1fd621ca43ec34358ac5e))
+
 ## [0.14.2](https://github.com/cellajs/cella-cli/compare/cli-0.14.1...cli-0.14.2) (2026-12-08)
 
 
