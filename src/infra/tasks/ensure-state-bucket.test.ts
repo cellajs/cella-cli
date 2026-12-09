@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { assertBucketProject, ensureStateBucket, hardenStateBucket } from './ensure-state-bucket';
+import { assertBucketProject, ensureBucket, hardenStateBucket } from './ensure-state-bucket';
 
 /**
  * Builds a mock S3Client that responds to HEAD/CREATE commands using the
@@ -28,48 +28,48 @@ function makeS3(responses: { head?: Array<true | { status: number }>; create?: A
   return { send } as any;
 }
 
-describe('ensureStateBucket', () => {
+describe('ensureBucket', () => {
   it('returns "exists" when HEAD succeeds (200)', async () => {
     const s3 = makeS3({ head: [true] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
     expect(s3.send).toHaveBeenCalledTimes(1);
   });
 
   it('returns "created" when HEAD 404 → CREATE 200', async () => {
     const s3 = makeS3({ head: [{ status: 404 }], create: [true] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
     expect(s3.send).toHaveBeenCalledTimes(2);
   });
 
   it('treats HEAD 301 as not-exists (redirect on stale region)', async () => {
     const s3 = makeS3({ head: [{ status: 301 }], create: [true] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
   });
 
   it('treats HEAD 403 as ambiguous → falls through to CREATE → BucketAlreadyOwnedByYou = "exists"', async () => {
     const s3 = makeS3({ head: [{ status: 403 }], create: [{ name: 'BucketAlreadyOwnedByYou' }] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
   });
 
   it('treats HEAD 403 as ambiguous → falls through to CREATE → BucketAlreadyExists as reusable', async () => {
     const s3 = makeS3({ head: [{ status: 403 }], create: [{ name: 'BucketAlreadyExists' }] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
   });
 
   it('throws on BucketAlreadyExists (taken by another account)', async () => {
     const s3 = makeS3({ head: [{ status: 404 }], create: [{ name: 'BucketAlreadyExists' }] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/taken by another account/);
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/taken by another account/);
   });
 
   it('rethrows unexpected HEAD errors (e.g. 500)', async () => {
     const s3 = makeS3({ head: [{ status: 500 }] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/head error/);
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/head error/);
   });
 
   it('idempotency: a second call with HEAD 200 still returns "exists"', async () => {
     const s3 = makeS3({ head: [{ status: 404 }, true], create: [true] });
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
-    await expect(ensureStateBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
+    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
   });
 });
 

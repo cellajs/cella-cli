@@ -135,6 +135,17 @@ async function adoptKept(ctx: InstallContext): Promise<void> {
   console.info(`  ${checkMark} Adopted: the \`up\` updates them in place.`);
 }
 
+/**
+ * Make the boot-diag bucket, bare, when it is missing. The stack lease lives in it, and a first install takes the lease before the `up`
+ * that configures the bucket: `adoptKept` hands the bare bucket to that `up`.
+ */
+async function ensureLeaseBucket(ctx: InstallContext): Promise<void> {
+  const { ensureBucket } = await import('../../tasks/ensure-state-bucket');
+  const bucket = deriveInfra(ctx.appConfig).naming.bootDiagBucket;
+  const s3 = await makeS3Client(ctx.appConfig.s3.region, ctx.stateKey.accessKey, ctx.stateKey.secretKey);
+  if ((await ensureBucket(s3, bucket)) === 'created') console.info(`  ${checkMark} Made the bucket ${bucket}, which holds the stack lease.`);
+}
+
 /** The engine image of this checkout, published on the operator key; undefined while the registry does not exist or when the build failed. */
 async function publishEngineOrWarn(ctx: InstallContext): Promise<PublishedEngine | undefined> {
   return publishEngine({ appConfig: ctx.appConfig, projectId: ctx.projectId, secretKey: ctx.secretKey }).catch((error) => {
@@ -160,6 +171,7 @@ async function provisionBaseInfra(ctx: InstallContext, operatorSecrets: Operator
   }
   if (ctx.context.state !== 'fresh') await endOnOpenDbEndpoint(ctx.context, ctx.secretKey);
 
+  await ensureLeaseBucket(ctx);
   // Lock provisioning against concurrent operators and deploys; every exit path releases it, and abandoned locks expire or clear with `unlock`.
   const stackLock = await acquireStackLockOrEnd({
     appConfig: ctx.appConfig,

@@ -12,10 +12,11 @@ import { isAccessDenied, makeS3Client, projectAccessKey } from '../lib/scaleway/
 export type EnsureResult = 'exists' | 'created';
 
 /**
+ * Make the bucket, bare, when it is missing.
  * 'exists' when the bucket is already present, including an ambiguous HEAD 403 whose CreateBucket reports BucketAlreadyOwnedByYou; 'created' on a fresh creation.
  * Throws on every other error, including the fatal "name taken by another account".
  */
-export async function ensureStateBucket(s3: S3Client, bucketName: string): Promise<EnsureResult> {
+export async function ensureBucket(s3: S3Client, bucketName: string): Promise<EnsureResult> {
   let headWasAmbiguous403 = false;
   const headResult = await s3
     .send(new HeadBucketCommand({ Bucket: bucketName }))
@@ -157,7 +158,7 @@ export async function main(): Promise<void> {
   if (!expectedProjectId) console.warn("⚠ SCW_DEFAULT_PROJECT_ID not set: the state bucket follows the key's preferred project.");
 
   const s3 = await makeS3Client(region, expectedProjectId ? projectAccessKey(accessKey, expectedProjectId) : accessKey, secretKey);
-  const result = await ensureStateBucket(s3, bucketName);
+  const result = await ensureBucket(s3, bucketName);
   if (expectedProjectId) await assertBucketProject(s3, bucketName, expectedProjectId);
   await hardenStateBucket(s3, bucketName);
   if (result === 'exists') console.info(`Pulumi state bucket already exists: s3://${bucketName} (${region})`);
