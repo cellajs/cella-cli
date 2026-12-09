@@ -21,8 +21,12 @@ export interface StoreSecretContribution extends Pick<RuntimeSecretConfig, 'secr
   database?: { role: DatabaseRole };
 }
 
-/** A database role whose password the operator task keeps: `admin` owns the tables and replicates, `runtime` serves requests under RLS. */
-export type DatabaseRole = 'admin' | 'runtime';
+/**
+ * The database roles whose passwords the operator task keeps: `admin` owns the tables and replicates, `runtime` serves requests under RLS,
+ * and `yjs` is the Yjs relay's, under RLS on the relay's tables.
+ */
+export const databaseRoles = ['admin', 'runtime', 'yjs'] as const;
+export type DatabaseRole = (typeof databaseRoles)[number];
 
 /** Engine facilities injected into `provision()`. Stores take the Pulumi toolchain as arguments and keep module scope free of Pulumi imports, so CLI tasks can import the store registry without building a resource graph. */
 export interface ProvisionContext {

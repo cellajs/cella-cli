@@ -4,11 +4,12 @@ import { dirname } from 'node:path';
 import type { RuntimeEnvEntry, RuntimeSecretDefinition } from '../lib/runtime-secrets';
 import type { EnsureSecretsClient } from '../tasks/ensure-secrets';
 
-/** The host's own values in `values.env`: the database's three passwords, which no runtime secret names. */
+/** The host's own values in `values.env`: the database's four passwords, which no runtime secret names. */
 export const hostValueNames = {
   superuserPassword: 'HOST_DB_SUPERUSER_PASSWORD',
   runtimePassword: 'HOST_DB_RUNTIME_PASSWORD',
   adminPassword: 'HOST_DB_ADMIN_PASSWORD',
+  yjsPassword: 'HOST_DB_YJS_PASSWORD',
 } as const;
 
 /**
@@ -97,7 +98,7 @@ export function valuesBySecretName(values: ReadonlyMap<string, string>, entries:
   return bySecretName;
 }
 
-/** Give each of the database's three passwords a fresh value when `values` holds none, and return the ones it made. */
+/** Give each of the database's four passwords a fresh value when `values` holds none, and return the ones it made. */
 export function ensureHostPasswords(values: Map<string, string>): Map<string, string> {
   const made = new Map<string, string>();
   for (const name of Object.values(hostValueNames)) {

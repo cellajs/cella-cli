@@ -240,6 +240,14 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
     } else if (result.errors.length === 0) {
       console.info(`${checkMark} Database privileges verified.`);
     }
+    for (const notice of result.notices) {
+      console.warn(`${warningMark} ${notice}`);
+      console.warn(
+        pc.dim(
+          '  A PostgreSQL minor version arrives only through a maintenance: Scaleway console → Databases → the instance → Apply maintenance now.',
+        ),
+      );
+    }
   }
   if (completed && opts.afterUp) {
     await opts.afterUp(env).catch((error) => console.warn(`${warningMark} ${errorMessage(error)}`));

@@ -260,6 +260,7 @@ stores:
       runtime: [ backend, yjs, mcp, oauth, jobs ]
       admin: [ backend, jobs ]
       cdc: [ cdc ]
+      yjs: [ yjs ]
       ca: [ backend, yjs, mcp, cdc, oauth, jobs ]
 
 managedKeys:

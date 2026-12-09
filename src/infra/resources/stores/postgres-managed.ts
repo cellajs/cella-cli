@@ -10,13 +10,13 @@ export const databaseSslCaSecretName = 'database-ssl-ca';
 /** Configuration for a managed Scaleway PostgreSQL store. */
 export interface PostgresManagedConfig {
   /** Services consuming each role's DSN and the instance CA. The store owns these secret declarations; an empty list declares none. */
-  secretConsumers: { runtime: readonly string[]; admin: readonly string[]; cdc: readonly string[]; ca: readonly string[] };
+  secretConsumers: { runtime: readonly string[]; admin: readonly string[]; cdc: readonly string[]; yjs: readonly string[]; ca: readonly string[] };
 }
 
 /**
- * Managed Scaleway PostgreSQL store: an RDB instance with logical replication on, binding the runtime/admin/cdc DSNs and the instance CA to
- * their runtime secrets. Its three roles are fixed: `admin` has REPLICATION and owns the RLS tables (Scaleway grants no BYPASSRLS),
- * `runtime` is RLS-subject, and `cdc` connects as the admin role for the replication slot. Pure at import time.
+ * Managed Scaleway PostgreSQL store: an RDB instance with logical replication on, binding the runtime/admin/cdc/yjs DSNs and the instance CA
+ * to their runtime secrets. Its roles are fixed: `admin` has REPLICATION and owns the RLS tables (Scaleway grants no BYPASSRLS), `runtime`
+ * and `yjs` are RLS-subject, and `cdc` connects as the admin role for the replication slot. Pure at import time.
  */
 export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner {
   const consumers = config.secretConsumers;
@@ -58,6 +58,16 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           database: { role: 'admin' },
         },
         {
+          id: 'databaseUrlYjs',
+          secretName: 'database-url-yjs',
+          envVar: 'DATABASE_YJS_URL',
+          description: 'PostgreSQL yjs_role connection string (the Yjs relay, subject to RLS)',
+          required: true,
+          valueSource: 'engine',
+          services: consumers.yjs,
+          database: { role: 'yjs' },
+        },
+        {
           id: 'databaseSslCa',
           secretName: databaseSslCaSecretName,
           envVar: 'DATABASE_SSL_CA',
@@ -68,7 +78,7 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           services: consumers.ca,
         },
       ];
-      // A secret no service reads fails validateRuntimeSecrets, so an app without a cdc service passes `cdc: []`.
+      // A secret no service reads fails validateRuntimeSecrets, so an app without a cdc or yjs service passes `cdc: []` or `yjs: []`.
       return contributions.filter((contribution) => contribution.services.length > 0);
     },
 

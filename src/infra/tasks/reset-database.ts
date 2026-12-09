@@ -1,4 +1,4 @@
-import { postgresRoleNames } from '../lib/scaleway/db-privileges';
+import { expectedDbPrivileges } from '../lib/scaleway/db-privileges';
 import type { RdbBackup, RdbDatabase, RdbInstance, RdbPermission } from '../lib/scaleway/scaleway-rdb';
 import { checkMark, crossMark, pc, warningMark } from '../lib/utils/cli-output';
 import { errorMessage } from '../lib/utils/errors';
@@ -19,9 +19,8 @@ export interface ResetTarget {
 export interface ResetDatabasePlan {
   instanceName: string;
   databaseName: string;
-  /** Roles re-granted after the recreate. Both must succeed or the app stays down. */
-  roles: readonly string[];
-  permission: RdbPermission;
+  /** Each role's level, granted again after the recreate. All must succeed or the app stays down. */
+  grants: readonly { user: string; level: RdbPermission }[];
   backupName: string;
   backupExpiresAt?: string;
 
@@ -125,15 +124,15 @@ export async function sequenceDatabaseReset(plan: ResetDatabasePlan): Promise<Re
   }
 }
 
-/** Make the empty database and grant each role on it: the delete dropped its privileges, and the app stays unreachable until both hold. */
+/** Make the empty database and grant each role its level on it: the delete dropped the privileges, and the app stays unreachable until all hold. */
 async function recreate(plan: ResetDatabasePlan, instanceId: string): Promise<string[]> {
   await plan.createDatabase(instanceId, plan.databaseName);
   plan.log(`${checkMark} Created empty database ${plan.databaseName}`);
   const granted: string[] = [];
-  for (const role of plan.roles) {
-    await plan.setPrivilege(instanceId, plan.databaseName, role, plan.permission);
-    granted.push(role);
-    plan.log(`${checkMark} Granted ${plan.permission} on ${plan.databaseName} to ${role}`);
+  for (const { user, level } of plan.grants) {
+    await plan.setPrivilege(instanceId, plan.databaseName, user, level);
+    granted.push(user);
+    plan.log(`${checkMark} Granted ${level} on ${plan.databaseName} to ${user}`);
   }
   return granted;
 }
@@ -166,10 +165,10 @@ export function restoreHint(error: ResetIrrecoverableError, region: string): str
     `  scw rdb backup restore ${error.backupId} instance-id=${error.instanceId} \\`,
     `    database-name=${error.databaseName} region=${region}`,
     '',
-    `  ${pc.dim('Then re-grant both roles, a restore does not bring privileges back:')}`,
-    `  scw rdb privilege set instance-id=${error.instanceId} region=${region} \\`,
-    `    database-name=${error.databaseName} user-name=${postgresRoleNames.admin} permission=all`,
-    `  scw rdb privilege set instance-id=${error.instanceId} region=${region} \\`,
-    `    database-name=${error.databaseName} user-name=${postgresRoleNames.runtime} permission=all`,
+    `  ${pc.dim('Then grant each role its level again, a restore does not bring privileges back:')}`,
+    ...expectedDbPrivileges(error.databaseName).flatMap(({ user, level }) => [
+      `  scw rdb privilege set instance-id=${error.instanceId} region=${region} \\`,
+      `    database-name=${error.databaseName} user-name=${user} permission=${level}`,
+    ]),
   ].join('\n');
 }

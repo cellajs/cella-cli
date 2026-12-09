@@ -26,7 +26,7 @@ const baseFile = (): File => ({
     PUBLIC_KEY: { description: 'Verifies tokens', services: ['bg-jobs'], derivedFrom: { secret: 'SIGNING_KEY', with: 'shared/key.ts#publicKey' } },
     MAIL_API_KEY: { description: 'Sends mail', services: ['api'], group: 'Mail' },
   },
-  stores: { primary: { kind: 'postgres-managed', secretConsumers: { runtime: ['api'], admin: ['api'], cdc: [], ca: ['api'] } } },
+  stores: { primary: { kind: 'postgres-managed', secretConsumers: { runtime: ['api'], admin: ['api'], cdc: [], yjs: [], ca: ['api'] } } },
   managedKeys: {
     ai: {
       suffix: 'ai',

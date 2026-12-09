@@ -136,6 +136,7 @@ async function resolveTestbed(repoRoot: string, data: TestbedData = 'seed', blan
       DATABASE_URL: databases.url(database, 'runtime_role'),
       DATABASE_ADMIN_URL: databases.url(database, 'postgres'),
       DATABASE_CDC_URL: databases.url(database, 'admin_role'),
+      DATABASE_YJS_URL: databases.url(database, 'yjs_role'),
       DEV_PORT_OFFSET: String(portOffset),
       // The system pages need system admin access from this machine
       SYSTEM_ADMIN_IP_ALLOWLIST: '*',
