@@ -1,15 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dbInstanceResource } from '../resources/stores/postgres-managed';
-import type { RdbEndpoint, RdbInstance } from './scaleway/scaleway-rdb';
+import type { RdbAclRule, RdbEndpoint, RdbInstance } from './scaleway/scaleway-rdb';
 import { detectDbPublicEndpoint } from './stack/bootstrap-stack-state';
 import { infraDir } from './utils/paths';
 import { pollUntil } from './utils/retry';
-
-/** URN of the managed PostgreSQL instance, for a refresh targeted at it alone. Accepts `organization/infra/<stack>` or a bare stack name. */
-export function dbInstanceUrn(stack: string): string {
-  return `urn:pulumi:${stack.split('/').pop()}::infra::scaleway:databases/instance:Instance::${dbInstanceResource}`;
-}
 
 /**
  * Gitignored per-environment stack config overlay carrying the DB-exposure keys, applied with `pulumi up --config-file`.
@@ -41,6 +35,61 @@ export function closureVerdict(instance: RdbInstance): { closed: boolean; remain
   return { closed: instance.status === 'ready' && remaining.length === 0, remaining };
 }
 
+/** Re-reads of the instance until a condition holds; `last` is the newest read, for the error that names its status. */
+function instancePoller(
+  fx: { getInstance(): Promise<RdbInstance>; sleep?: (ms: number) => Promise<void> },
+  opts: { attempts?: number; intervalMs?: number },
+) {
+  const poll = { attempts: opts.attempts ?? 60, intervalMs: opts.intervalMs ?? 5_000, sleep: fx.sleep };
+  let last: RdbInstance | undefined;
+  return {
+    last: () => last,
+    waitFor: (done: (instance: RdbInstance) => boolean) =>
+      pollUntil(async () => {
+        last = await fx.getInstance();
+        return done(last) ? last : undefined;
+      }, poll),
+  };
+}
+
+/** An endpoint a client can dial: its address and port are set, which Scaleway does once the load balancer runs. */
+const dialable = (endpoint: RdbEndpoint) => Boolean((endpoint.hostname || endpoint.ip) && endpoint.port);
+
+/** The RDB calls the open makes, injected so the order and the refusal are testable without Scaleway. */
+export interface OpenEndpointEffects {
+  getInstance(): Promise<RdbInstance>;
+  listAclRules(): Promise<RdbAclRule[]>;
+  createEndpoint(): Promise<void>;
+  sleep?: (ms: number) => Promise<void>;
+  log(line: string): void;
+}
+
+/**
+ * Make a public endpoint unless the instance has one, then re-read it until it is `ready` with the endpoint dialable; throws when it never gets
+ * there.
+ * @throws when the instance has no ACL rule: Scaleway would open the endpoint to every address.
+ */
+export async function openPublicEndpoint(
+  fx: OpenEndpointEffects,
+  opts: { attempts?: number; intervalMs?: number } = {},
+): Promise<{ endpoint: RdbEndpoint; created: boolean }> {
+  const { waitFor, last } = instancePoller(fx, opts);
+  const first = await waitFor((instance) => instance.status === 'ready');
+  if (!first) throw new Error(`the database instance stays '${last()?.status}', so no endpoint was made`);
+  const created = publicEndpoints(first).length === 0;
+  if (created) {
+    if ((await fx.listAclRules()).length === 0) {
+      throw new Error('the database instance has no ACL rule, so no endpoint was made: Scaleway would open it to every address');
+    }
+    fx.log('making a public endpoint');
+    await fx.createEndpoint();
+  }
+  const open = await waitFor((instance) => instance.status === 'ready' && publicEndpoints(instance).some(dialable));
+  const endpoint = open && publicEndpoints(open).find(dialable);
+  if (!endpoint) throw new Error(`the database instance is '${last()?.status}' with no dialable public endpoint`);
+  return { endpoint, created };
+}
+
 /** The RDB calls the close makes, injected so the order and the verification are testable without Scaleway. */
 export interface CloseEndpointsEffects {
   getInstance(): Promise<RdbInstance>;
@@ -57,28 +106,22 @@ export async function closePublicEndpoints(
   fx: CloseEndpointsEffects,
   opts: { attempts?: number; intervalMs?: number } = {},
 ): Promise<{ deleted: string[] }> {
-  const poll = { attempts: opts.attempts ?? 60, intervalMs: opts.intervalMs ?? 5_000, sleep: fx.sleep };
-  let last: RdbInstance | undefined;
-  const waitFor = async (done: (instance: RdbInstance) => boolean): Promise<RdbInstance | undefined> =>
-    pollUntil(async () => {
-      last = await fx.getInstance();
-      return done(last) ? last : undefined;
-    }, poll);
-
+  const { waitFor, last } = instancePoller(fx, opts);
   const deleted: string[] = [];
   const first = await waitFor((instance) => instance.status === 'ready');
-  if (!first) throw new Error(`the database instance stays '${last?.status}', so no endpoint was deleted`);
+  if (!first) throw new Error(`the database instance stays '${last()?.status}', so no endpoint was deleted`);
   for (const endpoint of publicEndpoints(first)) {
     if (deleted.length > 0 && !(await waitFor((instance) => instance.status === 'ready'))) {
-      throw new Error(`the database instance stays '${last?.status}' after deleting ${deleted.join(', ')}`);
+      throw new Error(`the database instance stays '${last()?.status}' after deleting ${deleted.join(', ')}`);
     }
     fx.log(`deleting public endpoint ${endpointAddress(endpoint)} (${endpoint.id})`);
     await fx.deleteEndpoint(endpoint.id);
     deleted.push(endpointAddress(endpoint));
   }
   if (!(await waitFor((instance) => closureVerdict(instance).closed))) {
-    const remaining = last ? publicEndpoints(last).map(endpointAddress) : [];
-    throw new Error(`the database instance is '${last?.status}' with public endpoint(s) ${remaining.join(', ') || 'none'} left after the delete`);
+    const final = last();
+    const remaining = final ? publicEndpoints(final).map(endpointAddress) : [];
+    throw new Error(`the database instance is '${final?.status}' with public endpoint(s) ${remaining.join(', ') || 'none'} left after the delete`);
   }
   return { deleted };
 }

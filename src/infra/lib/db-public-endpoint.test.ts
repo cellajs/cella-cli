@@ -4,8 +4,9 @@ import {
   closePublicEndpoints,
   closureVerdict,
   dbExposureConfigured,
-  dbInstanceUrn,
   endpointAddress,
+  type OpenEndpointEffects,
+  openPublicEndpoint,
   publicEndpoints,
 } from './db-public-endpoint';
 import type { RdbEndpoint, RdbInstance } from './scaleway/scaleway-rdb';
@@ -23,12 +24,6 @@ const privateEndpoint: RdbEndpoint = {
 const lbEndpoint: RdbEndpoint = { id: 'ep-lb', ip: '51.158.210.62', port: 6317, hostname: null, private_network: null, load_balancer: {} };
 
 const instance = (status: string, endpoints: RdbEndpoint[]): RdbInstance => ({ id: 'i-1', name: 'cella-postgres', status, endpoints });
-
-describe('dbInstanceUrn', () => {
-  it('addresses the instance resource of the program for a targeted refresh', () => {
-    expect(dbInstanceUrn('organization/infra/production')).toBe('urn:pulumi:production::infra::scaleway:databases/instance:Instance::main-postgres');
-  });
-});
 
 describe('dbExposureConfigured', () => {
   it('reads the committed stack config when no exposure overlay exists', () => {
@@ -107,5 +102,48 @@ describe('closePublicEndpoints', () => {
     const { fx, steps } = effects([instance('backuping', [privateEndpoint, lbEndpoint])]);
     await expect(closePublicEndpoints(fx, { attempts: 2, intervalMs: 0 })).rejects.toThrow(/stays 'backuping', so no endpoint was deleted/);
     expect(steps.some((step) => step.startsWith('delete'))).toBe(false);
+  });
+});
+
+describe('openPublicEndpoint', () => {
+  /** Each `getInstance` answers the next read; the last one repeats. */
+  function effects(reads: RdbInstance[], aclRules: string[]) {
+    const steps: string[] = [];
+    const fx: OpenEndpointEffects = {
+      getInstance: async () => {
+        steps.push('read');
+        return reads.length > 1 ? (reads.shift() as RdbInstance) : (reads[0] as RdbInstance);
+      },
+      listAclRules: async () => {
+        steps.push('acl');
+        return aclRules.map((ip) => ({ ip }));
+      },
+      createEndpoint: async () => {
+        steps.push('create');
+      },
+      sleep: async () => {},
+      log: () => {},
+    };
+    return { fx, steps };
+  }
+
+  // db-open after a db-close: the instance has no endpoint, whatever the stack state still records.
+  it('makes the endpoint on an instance without one and answers it once it is dialable', async () => {
+    const { fx, steps } = effects(
+      [
+        instance('ready', [privateEndpoint]),
+        instance('configuring', [privateEndpoint, { ...lbEndpoint, ip: null, port: undefined }]),
+        instance('ready', [privateEndpoint, lbEndpoint]),
+      ],
+      ['178.226.241.107/32'],
+    );
+    await expect(openPublicEndpoint(fx, { intervalMs: 0 })).resolves.toEqual({ endpoint: lbEndpoint, created: true });
+    expect(steps).toEqual(['read', 'acl', 'create', 'read', 'read']);
+  });
+
+  it('makes no endpoint on an instance without an ACL rule, which Scaleway would open to every address', async () => {
+    const { fx, steps } = effects([instance('ready', [privateEndpoint])], []);
+    await expect(openPublicEndpoint(fx, { intervalMs: 0 })).rejects.toThrow(/no ACL rule, so no endpoint was made/);
+    expect(steps).not.toContain('create');
   });
 });

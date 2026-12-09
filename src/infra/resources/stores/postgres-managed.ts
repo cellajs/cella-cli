@@ -83,7 +83,8 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
       // Shared with the reset task via `naming`.
       const dbSlug = naming.dbName;
 
-      // Opt-in public endpoint for scoped operator tasks: `infra:dbPublicEndpoint` enables it, `infra:dbPublicAcl` limits client CIDRs, and unsetting both returns the database to private-only.
+      // Opt-in public access for scoped operator tasks: `infra:dbPublicEndpoint` turns on the ACL of `infra:dbPublicAcl`, and unsetting both removes
+      // it. The CLI makes and deletes the endpoint itself (`openEndpoint` in cli/actions/db-exposure.ts).
       const dbPublicEndpoint = infraConfig.getBoolean('dbPublicEndpoint') ?? false;
 
       // Checked here too, not only in the CLI prompt: a hand-set config reaches this resource directly, and without an ACL the endpoint opens on Scaleway's default rule 0.0.0.0/0. `infra:dbPublicAclAllowWide` admits prefixes wider than /24, never the whole internet.
@@ -114,9 +115,6 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           backupSameRegion: false,
           privateNetwork: { pnId: privateNetworkId, enableIpam: true },
           settings: replicationSettings,
-          // `loadBalancer` is also an always-present output, so leaving it out keeps an existing endpoint: closing deletes it over the RDB API
-          // (cli/actions/db-exposure.ts), and a refresh of this instance before an expose lets `{}` plan a new one.
-          loadBalancer: dbPublicEndpoint ? {} : undefined,
         },
         // A replace deletes the instance before its successor exists, and the data with it. Protected, a plan that replaces or deletes it
         // fails and names it; `pulumi state unprotect <urn>` before the apply is the deliberate way through, and a teardown lifts every
@@ -157,9 +155,6 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           // The private endpoint the operator task assembles the connection strings from.
           privateIp: ip,
           port: port.apply(String),
-          // The public endpoint while one is open, empty otherwise: an operator's break-glass connection string.
-          publicHost: instance.loadBalancer.apply((lb) => (dbPublicEndpoint ? lb?.hostname || lb?.ip || '' : '')),
-          publicPort: instance.loadBalancer.apply((lb) => (dbPublicEndpoint && lb?.port ? String(lb.port) : '')),
           // Instance CA certificate (PEM) for verifying the TLS connection, also base64-encoded into the CA runtime secret below. It is public.
           caCertificate: instance.certificate,
         },

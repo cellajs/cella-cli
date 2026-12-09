@@ -112,6 +112,11 @@ export function createRdbClient(opts: RdbClientOptions) {
       return scwFetch<RdbInstance>(auth, 'GET', instanceBase(instanceId));
     },
 
+    /** A public endpoint behind a Scaleway load balancer. It admits the addresses of the instance's ACL rules, and every address while it has none. */
+    async createLoadBalancerEndpoint(instanceId: string): Promise<void> {
+      await scwSend(auth, 'POST', `${instanceBase(instanceId)}/endpoints`, { endpoint_spec: { load_balancer: {} } });
+    },
+
     /** Endpoints live at the region root, not under their instance. Deleting the private-network one cuts every service off the database. */
     async deleteEndpoint(endpointId: string): Promise<void> {
       await scwSend(auth, 'DELETE', `${base}/endpoints/${encodeURIComponent(endpointId)}`);

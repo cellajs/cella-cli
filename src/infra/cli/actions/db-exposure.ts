@@ -1,10 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseAclInput } from '../../lib/db-exposure-acl';
-import { closePublicEndpoints, dbInstanceUrn, endpointAddress, exposureOverlayPath, publicEndpoints } from '../../lib/db-public-endpoint';
+import { closePublicEndpoints, endpointAddress, exposureOverlayPath, openPublicEndpoint, publicEndpoints } from '../../lib/db-public-endpoint';
 import { deriveInfra } from '../../lib/naming';
 import { formatPostgresUrl } from '../../lib/postgres-url';
 import { postgresRoleNames } from '../../lib/scaleway/db-privileges';
@@ -16,7 +15,6 @@ import { pulumiConfigRm, pulumiConfigSet } from '../../lib/stack/pulumi-up';
 import { readDatabaseOutputs } from '../../lib/stack/store-outputs';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
-import { infraDir } from '../../lib/utils/paths';
 import { hardenPublicDsn } from '../../lib/utils/public-dsn';
 import { within } from '../../lib/utils/retry';
 import { rolePasswordSecretName } from '../../tasks/ensure-database';
@@ -59,20 +57,22 @@ export async function detectPublicIp(): Promise<string | undefined> {
 }
 
 /**
- * The admin connection string over the public endpoint, empty while none is open: the endpoint from the store outputs, the admin role's
- * password from the engine folder, which the operator key of the converge reads. No password passes through the state.
+ * The admin connection string over a public endpoint, empty without a database output or a kept admin password: the admin role's password
+ * from the engine folder, which the operator key of the converge reads. No password passes through the state.
  */
 export async function readPublicDsn(
   env: NodeJS.ProcessEnv,
   stack: string,
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
+  endpoint: RdbEndpoint,
 ): Promise<string> {
-  const { publicHost: host, publicPort: port, databaseName } = readDatabaseOutputs(env, stack);
-  if (!host || !port || !databaseName) return '';
+  const { databaseName } = readDatabaseOutputs(env, stack);
+  const host = endpoint.hostname || endpoint.ip;
+  if (!host || !endpoint.port || !databaseName) return '';
   const secrets = createSecretManagerClient({ secretKey: convergeSecretKey(env), region: context.appConfig.s3.region, projectId: context.projectId });
   const kept = await secrets.getSecretByName(rolePasswordSecretName('admin'), engineFolder);
   if (!kept) return '';
-  return formatPostgresUrl(postgresRoleNames.admin, await secrets.accessLatestValue(kept.id), host, port, databaseName);
+  return formatPostgresUrl(postgresRoleNames.admin, await secrets.accessLatestValue(kept.id), host, String(endpoint.port), databaseName);
 }
 
 /** Read the database instance CA certificate store output (PEM; empty when unavailable). */
@@ -139,21 +139,9 @@ export async function liveDbEndpoints(context: InfraContext, budgetMs = 4_000): 
   return within(budgetMs, read);
 }
 
-/**
- * `pulumi refresh` of the database instance alone, so the state records the endpoints it has. The state keeps an endpoint deleted outside Pulumi,
- * and the program's `loadBalancer: {}` would then plan no new one.
- */
-function refreshDbInstance(env: NodeJS.ProcessEnv, stack: string): void {
-  const args = ['refresh', '--stack', stack, '--target', dbInstanceUrn(stack), '--yes', '--skip-preview', '--non-interactive'];
-  console.info(`\n→ Reading the database instance into the state\n  $ pulumi ${args.join(' ')}`);
-  const result = spawnSync('pulumi', args, { cwd: infraDir, env, stdio: 'inherit' });
-  if (result.status !== 0) throw new Error(`pulumi refresh of the database instance exited ${result.status}`);
-}
-
-/** The converge `prepare` of every expose: refresh the instance so the `up` creates the endpoint whatever the state held, then write the overlay. */
+/** The converge `prepare` of every expose: the overlay whose config makes the `up` apply the ACL. {@link openEndpoint} then makes the endpoint. */
 export function prepareExpose(context: InfraContext, acl: string): NonNullable<OperatorApplyOptions['prepare']> {
   return (env, stack) => {
-    refreshDbInstance(env, stack);
     const overlay = writeExposureOverlay(context.stackPath, context.environment);
     pulumiConfigSet(env, stack, dbEndpointKey, 'true', { configFile: overlay });
     // Encrypt the ACL: it records the operator's source IP and must not sit in plaintext in the overlay.
@@ -163,8 +151,8 @@ export function prepareExpose(context: InfraContext, acl: string): NonNullable<O
 }
 
 /**
- * The converge `prepare` of every close. Converging config without the exposure keys never removes the endpoint, so this deletes every public
- * endpoint over the RDB API, waits until a re-read of the instance shows none, and refreshes the instance so the state records none either.
+ * The converge `prepare` of every close: delete every public endpoint over the RDB API and wait until a re-read of the instance shows none. The
+ * `up` after it removes the ACL.
  */
 export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOptions['prepare']> {
   return async (env, stack) => {
@@ -180,9 +168,25 @@ export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOp
     console.info(
       deleted.length > 0 ? `${checkMark} Deleted public endpoint ${deleted.join(', ')}.` : pc.dim('  The instance has no public endpoint.'),
     );
-    refreshDbInstance(env, stack);
     return undefined;
   };
+}
+
+/**
+ * Make the public endpoint over the RDB API once the converge applied the ACL, and wait until it is dialable. The Pulumi program never declares
+ * it: the instance's `loadBalancer` is an always-present output, so the state keeps an endpoint `db-close` deleted, and a declared one is never
+ * made again.
+ */
+export async function openEndpoint(context: InfraContext, env: NodeJS.ProcessEnv): Promise<RdbEndpoint> {
+  const { client, instanceId } = await findDbInstance(context, convergeSecretKey(env));
+  const { endpoint, created } = await openPublicEndpoint({
+    getInstance: () => client.getInstance(instanceId),
+    listAclRules: () => client.listAclRules(instanceId),
+    createEndpoint: () => client.createLoadBalancerEndpoint(instanceId),
+    log: (line) => console.info(pc.dim(`  ${line}`)),
+  });
+  if (created) console.info(`${checkMark} Made public endpoint ${endpointAddress(endpoint)}.`);
+  return endpoint;
 }
 
 /** Converge with the exposure semantics: a throw or a declined retry loop is a hard stop. */
@@ -245,31 +249,22 @@ export async function runExposeDatabase(context: InfraContext): Promise<void> {
     },
   ]);
 
-  let live: { endpoints: RdbEndpoint[]; aclRules: string[] } | undefined;
-  const { env, stack } = await convergeOrEnd(context, 'expose-db', {
-    prepare: prepareExpose(context, acl),
-    afterUp: async (e) => {
-      live = await readDbExposure(context, convergeSecretKey(e));
-    },
+  const { env, stack } = await convergeOrEnd(context, 'expose-db', { prepare: prepareExpose(context, acl) });
+  const endpoint = await openEndpoint(context, env).catch((error: unknown) => {
+    console.error(`${crossMark} db-open stopped: ${errorMessage(error)}. Run ${pointTo('db-close')} to undo the ACL.`);
+    return endAction(1);
   });
-
-  if (live && live.endpoints.length === 0) {
-    console.warn(`${warningMark} The up completed, but the instance has no public endpoint. Re-run ${pointTo('db-open')}.`);
-  } else if (live?.aclRules.includes('0.0.0.0/0')) {
+  const { aclRules } = await readDbExposure(context, convergeSecretKey(env));
+  if (aclRules.includes('0.0.0.0/0')) {
     console.error(
-      `${crossMark} Public endpoint ${live.endpoints.map(endpointAddress).join(', ')} admits every address (ACL: ${live.aclRules.join(', ')}). Run ${pointTo('db-close')} now.`,
+      `${crossMark} Public endpoint ${endpointAddress(endpoint)} admits every address (ACL: ${aclRules.join(', ')}). Run ${pointTo('db-close')} now.`,
     );
     endAction(1);
-  } else if (live) {
-    console.info(
-      `${checkMark} Public endpoint ${live.endpoints.map(endpointAddress).join(', ')} is open to ${live.aclRules.join(', ') || 'no address'}.`,
-    );
   }
-  const dsn = await readPublicDsn(env, stack, context);
+  console.info(`${checkMark} Public endpoint ${endpointAddress(endpoint)} is open to ${aclRules.join(', ') || 'no address'}.`);
+  const dsn = await readPublicDsn(env, stack, context, endpoint);
   if (!dsn) {
-    console.warn(
-      `${warningMark} Endpoint applied but no public DSN output yet: Scaleway may still be provisioning the load balancer. Re-run to read it.`,
-    );
+    console.warn(`${warningMark} No admin connection string: the stack has no database output, or the engine folder no admin password.`);
   } else {
     // The printed DSN carries no password: another account on the machine reads a process's arguments, not its environment.
     const url = new URL(dsn);
