@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.4](https://github.com/cellajs/cella-cli/compare/cli-0.14.3...cli-0.14.4) (2026-12-09)
+
+
+### 🐞 Bug fixes
+
+* **infra:** a session takes an operator key with ten minutes left, and the howto asks for a one-hour key ([#163](https://github.com/cellajs/cella-cli/issues/163)) ([3210b9c](https://github.com/cellajs/cella-cli/commit/3210b9c85ade9d90191a77b1c032f5a154a072f7))
+* **infra:** the DNS zone check refreshes a zone Scaleway leaves pending after its domain was validated ([#166](https://github.com/cellajs/cella-cli/issues/166)) ([2bd4754](https://github.com/cellajs/cella-cli/commit/2bd4754a345741f41dae2b9ab81b5d777ef13bd0))
+* **infra:** the install's first-release row and deploy prompt name the repository's newest release ([#164](https://github.com/cellajs/cella-cli/issues/164)) ([ef25c19](https://github.com/cellajs/cella-cli/commit/ef25c196548efb7ba63179049e2ec65b97e5b586))
+
 ## [0.14.3](https://github.com/cellajs/cella-cli/compare/cli-0.14.2...cli-0.14.3) (2026-12-09)
 
 

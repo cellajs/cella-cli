@@ -1,6 +1,6 @@
 {
   "name": "@cellajs/cli",
-  "version": "0.14.3",
+  "version": "0.14.4",
   "private": false,
   "license": "MIT",
   "description": "CLI for apps built from the cella template.",
