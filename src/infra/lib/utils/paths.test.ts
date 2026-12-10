@@ -32,7 +32,7 @@ describe('the app root', () => {
       /cella\/infra\/cella\/infra\/description\.yml: /,
     ],
     ['refuses a root without a description', { 'package.json': '{}' }, '.', /has no cella\/infra\/description\.yml.*alignment infra-description/],
-    // An editor's vitest and `pnpm --filter cella-tools exec` start in the cella package
+    // An editor's vitest and `pnpm --filter ./cella exec` start in the cella package
     [
       'refuses the cella folder, naming the root one up',
       description,
