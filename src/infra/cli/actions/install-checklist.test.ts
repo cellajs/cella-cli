@@ -12,6 +12,7 @@ const ready: ChecklistFacts = {
   firstProvisioning: false,
   stackFile: 'pushed',
   releaseTag: '0.1.0',
+  repositoryAccess: 'public',
   adminEmailSet: true,
   mode: 'production',
 };
@@ -31,6 +32,10 @@ describe('checklistRows', () => {
     ['Connect', { stackFile: 'committed' }, false],
     ['Connect', { stackFile: 'untracked' }, false],
     ['Connect', { stackFile: 'missing' }, false],
+    ['Read key', { repositoryAccess: 'stored' }, true],
+    ['Read key', { repositoryAccess: 'missing' }, false],
+    ['Read key', { repositoryAccess: 'missing', stackState: 'partial' }, undefined],
+    ['Read key', { repositoryAccess: undefined }, undefined],
     ['First release', { releaseTag: null }, false],
     ['First release', { releaseTag: undefined }, undefined],
     ['First release', { mode: 'staging' }, false],

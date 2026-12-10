@@ -18,6 +18,7 @@ import { repoRoot } from '../../lib/utils/paths';
 import { confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
 import { bootDiagOn, deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveCommit, liveDeploy } from './deploy-follow';
 import { acquireOperatorKey } from './operator-unlock';
+import { settleRepositoryKey } from './repository-key';
 
 /**
  * Start one run of the environment's main job by hand, on the operator key, for the environment's target as the environments file of this
@@ -40,6 +41,7 @@ export async function runStartDeploy(context: InfraContext, opts: { asked?: bool
   if (!opts.asked && !(await confirmOrDefault({ id: 'deploy.confirm', message: `Deploy ${name} to ${environment}?`, default: true }))) return;
 
   const operator = await acquireOperatorKey(context);
+  if (!(await settleRepositoryKey(context, operator))) return endAction(1, { fix: 'repository-key' });
   if (!observer && (await followIfLive(context, operator)) === 'deployed') return;
   const definitionId = await findMainJob(context, operator);
   if (!definitionId) {

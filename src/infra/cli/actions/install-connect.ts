@@ -1,11 +1,20 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { machineEnvEntries } from '../../lib/deploy/machine-env';
 import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
-import { changeMark, checkMark, pc, warningMark } from '../../lib/utils/cli-output';
+import { runtimeSecrets } from '../../lib/runtime-secrets';
+import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
+import { runtimeFolder } from '../../lib/scaleway/secret-paths';
+import { changeMark, checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
-import { ActionEnded, confirmOrDefault, type InfraContext, pointTo } from '../shared';
+import { requiredWithoutValue } from '../../tasks/compose-env';
+import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
+import { input } from '../prompts/back';
+import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
 import { defaultBranch, environmentsTarget, gitFileState, newestReleaseTag, printLaunchChecklist } from './install-checklist';
+import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { settleRepositoryKey } from './repository-key';
 import { runStartDeploy } from './start-deploy';
 
 /** Give an environment that deploys a branch its line in the environments file, unless it has one or the file does not parse. */
@@ -42,15 +51,60 @@ export function printConnectStep(environment: string): void {
   console.info(pc.dim(`  The scheduled runs and every other checkout read ${environment} from ${base}.`));
 }
 
+/** The admin email, required at a first install so the first deploy cannot end blocked on it; `--defaults` takes INFRA_ADMIN_EMAIL. */
+export async function askAdminEmail(): Promise<string> {
+  const message = 'Admin email (the first account, signs in with a magic link)';
+  const fromEnv = process.env.INFRA_ADMIN_EMAIL?.trim();
+  if (autoAcceptDefaults()) {
+    if (!fromEnv?.includes('@')) {
+      console.error(`${crossMark} Under --defaults the admin email comes from INFRA_ADMIN_EMAIL, which holds no email address: set it there.`);
+      return endAction(1);
+    }
+    console.info(pc.dim(`  [defaults] ${message} -> ${fromEnv}`));
+    return fromEnv;
+  }
+  const email = await input({ message, default: fromEnv, validate: (value) => value.includes('@') || 'An email address, with an @.' });
+  return email.trim();
+}
+
 /**
- * The end of an install of an environment that never deployed. Production deploys releases: without one it waits for the first. With one,
- * or for an environment that deploys a branch, the install offers the first deploy and follows it. The checklist closes it.
+ * Before a first deploy, ask the admin email while it is not stored, and name every other required runtime value without one, as a deploy
+ * waits for each.
+ * @returns false while a required value is unset
+ */
+async function settleRequiredValues(context: InfraContext, operator: OperatorKey): Promise<boolean> {
+  const { appConfig, projectId } = context;
+  const region = appConfig.s3.region;
+  const secrets = createSecretManagerClient({ secretKey: operator.secretKey, region, projectId });
+  const unset = async () => requiredWithoutValue(machineEnvEntries(appConfig), await secrets.listSecretsUnder(runtimeFolder));
+  let missing = await unset();
+  const admin = runtimeSecrets.find((secret) => secret.id === 'adminEmail');
+  if (admin && asksPerson() && missing.some((entry) => entry.secretName === admin.secretName)) {
+    await seedOperatorSecrets({ secretKey: operator.secretKey, projectId, region, values: { adminEmail: await askAdminEmail() }, log: () => {} });
+    console.info(`${checkMark} Stored ${admin.envVar}.`);
+    missing = await unset();
+  }
+  if (missing.length === 0) return true;
+  const names = missing.map((entry) => entry.envVar).join(', ');
+  console.info(`\n${warningMark} A deploy of ${context.environment} waits for ${names}: ${pointTo('env')} stores them.`);
+  return false;
+}
+
+/**
+ * The end of an install of an environment that never deployed. It first settles what a deploy needs and the install can see before one
+ * starts: the repository read key of a private repository, and the required runtime values. Production deploys releases: without one it
+ * waits for the first. With one, or for an environment that deploys a branch, the install offers the first deploy and follows it. The
+ * checklist closes it.
  */
 export async function offerFirstDeploy(context: InfraContext): Promise<void> {
   const { environment } = context;
+  const operator = await acquireOperatorKey(context);
+  const ready = (await settleRepositoryKey(context, operator)) && (await settleRequiredValues(context, operator));
   const releases = defaultRule(environment)?.kind === 'releases';
   const target = releases ? await newestReleaseTag() : environmentsTarget(environment)?.replace(/^branch:/, '');
-  if (releases && target === null) {
+  if (!ready) {
+    console.info(pc.dim(`  The first deploy waits until then: ${pointTo('deploy-now')} starts it.`));
+  } else if (releases && target === null) {
     console.info(
       `\n${checkMark} ${environment} is installed. Publish your first release: merge the release PR; the first scheduled run deploys it within a minute, and ${pc.cyan('pnpm cella infra')} shows how it went.`,
     );
