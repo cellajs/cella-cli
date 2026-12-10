@@ -30,14 +30,23 @@ export const templateExceptions: StyleExceptions = {
     'consequence-tail': ['cella/alignments/', 'backend/drizzle/'],
     // Alignments address an upgrade's maintainer once, skills address an agent
     'long-paragraph': ['cella/alignments/', 'cella/skills/'],
-    // Palette grays that carry meaning the theme steps do not
-    'text-color': [
+    // Palette colors that carry meaning the theme does not
+    'raw-color': [
       // Syntax, HTTP method and status colors
       'frontend/src/modules/docs/',
       // Syntax colors of the JSON viewer
       'frontend/src/modules/common/json-viewer/theme.ts',
       // Syntax colors of the code on the hero phone, an editor that stays dark in both modes
       'frontend/src/modules/marketing/about/hero-stack.tsx',
+      // Device bezels and buttons take hardware colors, in the mockups and on the thumbnail page
+      'frontend/src/modules/marketing/device-mockup-frame.tsx',
+      'frontend/src/modules/common/thumbnail-page.tsx',
+      // The hero's gradient when the app sets no theme color
+      'frontend/src/modules/marketing/about/hero.tsx',
+      // The fallback beside appConfig.placeholderColors, a palette by design
+      'frontend/src/utils/placeholder-color-class.ts',
+      // Status and category hues of the sync devtools, which only a build with __DEV_TOOLS__ shows
+      'frontend/src/modules/common/devtools/',
     ],
     // Class constants a primitive's or component's contract shares across files
     'class-constant': [
