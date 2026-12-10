@@ -126,7 +126,8 @@ async function adoptKept(ctx: InstallContext): Promise<void> {
     return undefined;
   });
   if (!live) return;
-  const { LocalWorkspace } = await import('@pulumi/pulumi/automation');
+  // @pulumi/pulumi declares no exports, and Node refuses to import a folder
+  const { LocalWorkspace } = await import('@pulumi/pulumi/automation/index.js');
   const stack = await LocalWorkspace.createOrSelectStack({ stackName: ctx.stackName, workDir: infraDir }, { envVars: ctx.childEnv });
   const plan = importPlan(keptResources(ctx.appConfig), { buckets: live[0], secrets: live[1] }, await stack.exportStack(), region);
   if (plan.length === 0) return;
