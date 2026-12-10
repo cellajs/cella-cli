@@ -22,6 +22,11 @@ const stopTimeoutMs = 10_000;
 /** The database's name in `shared/src/local-database.ts` and its service in `backend/compose.yaml`. */
 const database = 'testbed';
 const databaseService = 'db_testbed';
+/**
+ * What the servers of a measured testbed get: the template's API then leaves out the checks development runs on every
+ * answer, as production does. A template that does not read the name checks as before.
+ */
+const measuredEnv = { SKIP_AUTHORING_CHECKS: 'true' };
 
 /** The part of the app's development config a testbed reads. */
 export const appConfigSchema = withFormerKey(
@@ -89,6 +94,8 @@ interface Testbed extends TestbedHandle {
   /** Every port its servers listen on. */
   ports: number[];
   yjs: boolean;
+  /** Whether the servers get `measuredEnv`, asked for or already in this process's own env. */
+  measured: boolean;
   /** `<git common dir>/cella-testbed/`: the lock and the servers' log. One per repository, as the database is. */
   stateDir: string;
 }
@@ -99,6 +106,8 @@ interface Lock {
   repoRoot: string;
   frontendUrl: string;
   data: TestbedData;
+  /** Absent in a lock an older CLI wrote, which counts as not measured. */
+  measured?: boolean;
 }
 
 const shiftPort = (url: string) => {
@@ -107,7 +116,7 @@ const shiftPort = (url: string) => {
   return next.toString().replace(/\/$/, '');
 };
 
-async function resolveTestbed(repoRoot: string, data: TestbedData = 'seed', blankEnv: string[] = []): Promise<Testbed> {
+async function resolveTestbed(repoRoot: string, data: TestbedData = 'seed', blankEnv: string[] = [], measured = false): Promise<Testbed> {
   const [facts, databases] = await Promise.all([loadAppConfig(repoRoot, appConfigSchema), loadLocalDatabases(repoRoot)]);
   const databasePort = databases.port(database);
   if (!Number.isInteger(databasePort)) {
@@ -132,6 +141,7 @@ async function resolveTestbed(repoRoot: string, data: TestbedData = 'seed', blan
       ...composeEnv,
       // An empty string wins over the value in .env
       ...Object.fromEntries(blankEnv.map((name) => [name, ''])),
+      ...(measured ? measuredEnv : {}),
       NODE_ENV: 'development',
       DATABASE_URL: databases.url(database, 'runtime_role'),
       DATABASE_ADMIN_URL: databases.url(database, 'postgres'),
@@ -141,6 +151,7 @@ async function resolveTestbed(repoRoot: string, data: TestbedData = 'seed', blan
       // The system pages need system admin access from this machine
       SYSTEM_ADMIN_IP_ALLOWLIST: '*',
     },
+    measured: measured || Object.entries(measuredEnv).every(([name, value]) => process.env[name] === value),
     ports: Object.values(facts.services).flatMap(({ port, internalPort }) =>
       (internalPort === undefined ? [port] : [port, internalPort]).map((value) => value + portShift),
     ),
@@ -263,6 +274,7 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
       repoRoot: testbed.repoRoot,
       frontendUrl: testbed.frontendUrl,
       data: testbed.data,
+      measured: testbed.measured,
     } satisfies Lock),
     { mode: 0o600 },
   );
@@ -398,15 +410,16 @@ function ownLock(testbed: Testbed): Lock | undefined {
 /**
  * Runs `use` against a testbed: the one this checkout holds, once it answers, else one started for it and stopped after,
  * ctrl-c included. A `destructive` command writes and deletes rows, so it gets a testbed of its own on a new database,
- * removed after the run. `blankEnv` names the env the servers get as an empty string.
- * @throws for a destructive command while any testbed runs
+ * removed after the run. `blankEnv` names the env the servers get as an empty string. A `measured` command gets servers
+ * with `measuredEnv`.
+ * @throws for a destructive command while any testbed runs, and for a measured one while a testbed without that env runs
  */
 export async function withTestbed<T>(
   repoRoot: string,
   use: (testbed: TestbedHandle) => Promise<T>,
-  { fresh = false, destructive = false, data = 'seed' as TestbedData, blankEnv = [] as string[] } = {},
+  { fresh = false, destructive = false, data = 'seed' as TestbedData, blankEnv = [] as string[], measured = false } = {},
 ): Promise<T> {
-  const testbed = await resolveTestbed(repoRoot, data, blankEnv);
+  const testbed = await resolveTestbed(repoRoot, data, blankEnv, measured);
   const lock = ownLock(testbed);
   if (lock && destructive) {
     throw new Error(`a testbed runs at ${lock.frontendUrl}: this command needs one of its own, so stop that one first (\`pnpm testbed stop\`)`);
@@ -414,6 +427,11 @@ export async function withTestbed<T>(
   if (lock && lock.data !== data) {
     throw new Error(
       `a testbed with ${describeData(lock.data)} runs at ${lock.frontendUrl}: this command needs ${describeData(data)}, so stop that one first (\`pnpm testbed stop\`)`,
+    );
+  }
+  if (lock && measured && !lock.measured) {
+    throw new Error(
+      `the testbed at ${lock.frontendUrl} checks every answer as development does: this command measures the app without those checks, so stop that one first (\`pnpm testbed stop\`)`,
     );
   }
   if (lock) {
