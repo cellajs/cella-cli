@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.15.5](https://github.com/cellajs/cella-cli/compare/cli-0.15.4...cli-0.15.5) (2026-12-10)
+
+
+### 🎉 New features
+
+* **infra:** an app declares buckets and database logins ([#185](https://github.com/cellajs/cella-cli/issues/185)) ([fbf79b8](https://github.com/cellajs/cella-cli/commit/fbf79b8a4d25399b155e5b0d5505736cf5a43471))
+* **infra:** env shows a value that is no secret as it is typed, and names the way back ([#183](https://github.com/cellajs/cella-cli/issues/183)) ([3bd0a66](https://github.com/cellajs/cella-cli/commit/3bd0a667528a4ada418d9e0877a37d1a623c7b65))
+
+
+### 🐞 Bug fixes
+
+* **infra:** the install asks for what a deploy needs, and a refused repository read says why ([#184](https://github.com/cellajs/cella-cli/issues/184)) ([7d1b550](https://github.com/cellajs/cella-cli/commit/7d1b55057b3c3086708d91e0d5854fb09b7480fd))
+* **infra:** the install names the stack file to commit and runs no git command ([#181](https://github.com/cellajs/cella-cli/issues/181)) ([f6098cd](https://github.com/cellajs/cella-cli/commit/f6098cd00815ba10170aa574929fa74aa06d75d4))
+
 ## [0.15.4](https://github.com/cellajs/cella-cli/compare/cli-0.15.3...cli-0.15.4) (2026-12-10)
 
 
