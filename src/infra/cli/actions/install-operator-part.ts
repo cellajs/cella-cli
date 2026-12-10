@@ -37,7 +37,7 @@ import {
 } from '../shared';
 import { endOnOpenDbEndpoint } from './apply';
 import { printLaunchChecklist } from './install-checklist';
-import { connectRepository, offerFirstDeploy } from './install-connect';
+import { offerFirstDeploy, printConnectStep } from './install-connect';
 import type { OwnerMomentResult } from './install-owner-moment';
 import { endOnShutOutOfBuckets } from './operator-apply';
 import type { OperatorKey } from './operator-unlock';
@@ -283,7 +283,7 @@ async function provisionBaseInfra(ctx: InstallContext, operatorSecrets: Operator
 
 /**
  * The operator part of an install, on the operator key: the state bucket and the stack, the first `pulumi up`
- * and the operator's secret values. It writes no IAM. It ends by connecting the repository while the stack file is not pushed, and at the
+ * and the operator's secret values. It writes no IAM. It ends by naming the files to commit while the stack file is not pushed, and at the
  * first deploy while the environment never deployed.
  */
 export async function runOperatorPart(context: InfraContext, operatorKey: OperatorKey, moment: OwnerMomentResult | undefined): Promise<void> {
@@ -333,7 +333,7 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   // Stack config only needs a non-secret install marker: identity ids come from the IAM API.
   const ciKey = moment?.ciKey;
   await copyDeployKeyForMainJob(context, operatorKey, projectId, ciKey);
-  // Set once: a new value on each resume would change the committed stack file and offer a commit every time.
+  // Set once: a new value on each resume would change the committed stack file and ask for a commit every time.
   if (!context.hasCiKey && ciKey?.accessKey) {
     await mustRun(
       'Mark the install complete',
@@ -349,16 +349,14 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
     default: firstInstall,
   });
   if (!runNow) {
-    console.info(
-      `  ${pc.dim(`${pointTo('resume')} creates it later; the stack file is connected now, so every checkout sees ${environment} installed.`)}`,
-    );
-    await connectRepository(environment);
+    console.info(`  ${pc.dim(`${pointTo('resume')} creates it later.`)}`);
+    printConnectStep(environment);
     return;
   }
   await provisionBaseInfra(ctx, operatorSecrets);
   const installed = { ...context, projectId };
   if (firstInstall) await printLaunchChecklist(installed);
-  await connectRepository(environment);
+  printConnectStep(environment);
   if (firstInstall || (await awaitsFirstDeploy(installed, operatorKey))) await offerFirstDeploy(installed);
 }
 
