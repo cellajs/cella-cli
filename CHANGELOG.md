@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.4](https://github.com/cellajs/cella-cli/compare/cli-0.15.3...cli-0.15.4) (2026-12-10)
+
+
+### 🐞 Bug fixes
+
+* **infra:** an install loads Pulumi's automation API under plain Node ([#179](https://github.com/cellajs/cella-cli/issues/179)) ([56af620](https://github.com/cellajs/cella-cli/commit/56af620d627aaf359ac05f2b2157e866966d8565))
+
 ## [0.15.3](https://github.com/cellajs/cella-cli/compare/cli-0.15.2...cli-0.15.3) (2026-12-10)
 
 
