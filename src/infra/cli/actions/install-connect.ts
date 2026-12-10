@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
@@ -6,75 +5,41 @@ import { changeMark, checkMark, pc, warningMark } from '../../lib/utils/cli-outp
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
 import { ActionEnded, confirmOrDefault, type InfraContext, pointTo } from '../shared';
-import { defaultBranch, environmentsTarget, gitFileState, gitOutput, newestReleaseTag, printLaunchChecklist } from './install-checklist';
+import { defaultBranch, environmentsTarget, gitFileState, newestReleaseTag, printLaunchChecklist } from './install-checklist';
 import { runStartDeploy } from './start-deploy';
 
-/** Run one git command in the repository, printed dim first; git's output goes to the terminal. */
-function runGit(args: string[]): boolean {
-  console.info(pc.dim(`  git ${args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ')}`));
-  return spawnSync('git', args, { cwd: repoRoot, stdio: 'inherit' }).status === 0;
-}
-
-/** Give an environment that deploys a branch its line in the environments file; false when it has one, or the file does not parse. */
-function addEnvironmentsLine(environment: string, branch: string): boolean {
-  if (defaultRule(environment)) return false;
+/** Give an environment that deploys a branch its line in the environments file, unless it has one or the file does not parse. */
+function addEnvironmentsLine(environment: string, branch: string): void {
+  if (defaultRule(environment)) return;
   const path = join(repoRoot, environmentsFile);
   const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
   try {
-    if (parseEnvironmentsFile(text).has(environment)) return false;
+    if (parseEnvironmentsFile(text).has(environment)) return;
   } catch (error) {
     console.warn(`${warningMark} ${errorMessage(error)}: ${environment} gets no line there.`);
-    return false;
+    return;
   }
   const line = `${environment} branch:${branch}`;
   writeFileSync(path, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${line}\n`);
   console.info(`  ${changeMark} ${environmentsFile}: ${line}`);
-  return true;
 }
 
 /**
- * Offer to commit the stack file, with the environments line of an environment that deploys a branch, and push it: every checkout and the
- * scheduled runs, which read the default branch, then see the environment installed. A stack file an earlier run committed is pushed as it is.
- * Off the default branch the commit reaches it through a pull request, so nothing is pushed.
+ * Name the files the operator commits to the default branch while the stack file is not pushed: the stack file, and the environments line
+ * of an environment that deploys a branch. Every checkout and the scheduled runs read the environment from there. The CLI runs no git command
+ * here, as a protected default branch refuses a push and a commit belongs to the operator's branch and checks.
  */
-export async function connectRepository(environment: string): Promise<void> {
+export function printConnectStep(environment: string): void {
   const stackFile = `cella/infra/Pulumi.${environment}.yaml`;
   const state = gitFileState(stackFile);
   if (state === 'pushed' || state === 'missing') return;
   const base = defaultBranch();
-  const pullRequest = `The scheduled runs read ${base}: open a pull request, so this commit reaches it.`;
-  const onBase = gitOutput(['branch', '--show-current']) === base;
-  if (state === 'committed') {
-    if (!onBase) console.info(`  ${pullRequest}`);
-    else if (await confirmOrDefault({ message: `Push the commit of ${stackFile}?`, default: true })) pushToBase(base, pullRequest);
-    return;
-  }
-  if (!(await confirmOrDefault({ message: `Commit and push ${stackFile}?`, default: true }))) return;
-  const files = addEnvironmentsLine(environment, base) ? [stackFile, environmentsFile] : [stackFile];
-  // The pathspec commits these files only, whatever else is staged.
-  if (!runGit(['add', ...files]) || !runGit(['commit', '-m', `chore(infra): connect ${environment}`, '--', ...files])) {
-    console.warn(`${warningMark} Not committed: commit ${files.join(' and ')} yourself.`);
-    return;
-  }
-  if (onBase) pushToBase(base, pullRequest);
-  else console.info(`  ${pullRequest}`);
-}
-
-/** Push the default branch, and say in a line when the remote refuses it. */
-function pushToBase(base: string, pullRequest: string): void {
-  console.info(pc.dim('  git push'));
-  const push = spawnSync('git', ['push'], { cwd: repoRoot, encoding: 'utf8', stdio: ['inherit', 'pipe', 'pipe'] });
-  if (push.status === 0) {
-    console.info(`  ${checkMark} Pushed to ${base}.`);
-    return;
-  }
-  const lastLine =
-    `${push.stderr ?? ''}`
-      .split('\n')
-      .filter((line) => line.trim() && !line.startsWith('hint:'))
-      .at(-1) ?? '';
-  console.warn(`${warningMark} git push was refused: ${lastLine}`);
-  console.info(`  ${pullRequest}`);
+  addEnvironmentsLine(environment, base);
+  const files = [stackFile, ...(defaultRule(environment) ? [] : [environmentsFile])].filter(
+    (file) => !['pushed', 'missing'].includes(gitFileState(file)),
+  );
+  console.info(`\n${changeMark} Connect: commit ${files.join(' and ')} to ${base}, through a pull request where ${base} is protected.`);
+  console.info(pc.dim(`  The scheduled runs and every other checkout read ${environment} from ${base}.`));
 }
 
 /**
