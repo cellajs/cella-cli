@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.15.2](https://github.com/cellajs/cella-cli/compare/cli-0.15.1...cli-0.15.2) (2026-12-10)
+
+
+### 🎉 New features
+
+* **bench:** an app's bench seeds and stack sampler run from the CLI ([#176](https://github.com/cellajs/cella-cli/issues/176)) ([b588e22](https://github.com/cellajs/cella-cli/commit/b588e221fbfad4f502d46eb33213a336471cfad4))
+* **stats:** an app column shows the share of lines the template lacked at the last upgrade ([#173](https://github.com/cellajs/cella-cli/issues/173)) ([adcc5f1](https://github.com/cellajs/cella-cli/commit/adcc5f16a0b74c886b49f4d3f78eab9c4ba89ed7))
+* **style:** raw-color and import-extension rules, and bench measures a testbed without development checks ([#175](https://github.com/cellajs/cella-cli/issues/175)) ([c3ee076](https://github.com/cellajs/cella-cli/commit/c3ee076ec20b4d6e7cd06cae262654ddecc05df5))
+
 ## [0.15.1](https://github.com/cellajs/cella-cli/compare/cli-0.15.0...cli-0.15.1) (2026-12-09)
 
 
