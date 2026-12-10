@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.3](https://github.com/cellajs/cella-cli/compare/cli-0.15.2...cli-0.15.3) (2026-12-10)
+
+
+### 🐞 Bug fixes
+
+* **infra:** the engine pins the Node 26.15.0 images ([#177](https://github.com/cellajs/cella-cli/issues/177)) ([36fdd2f](https://github.com/cellajs/cella-cli/commit/36fdd2f136f082c0ab69fc0d842069eeb852cd43))
+
 ## [0.15.2](https://github.com/cellajs/cella-cli/compare/cli-0.15.1...cli-0.15.2) (2026-12-10)
 
 
