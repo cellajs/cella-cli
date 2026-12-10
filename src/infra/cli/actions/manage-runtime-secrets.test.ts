@@ -11,6 +11,7 @@ const definition = (overrides: Partial<RuntimeSecretDefinition>): RuntimeSecretD
   required: false,
   valueSource: 'operator',
   generation: 'manual',
+  secret: true,
   services: ['backend'],
   ...overrides,
 });

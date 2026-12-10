@@ -143,9 +143,10 @@ describe('secretsMenu', () => {
     expect(logged.at(-1)).toMatch(/^◇ Made by infra \(\d+\)$/);
   });
 
-  it('asks each value of a group in turn, and leaves a value whose answer is empty as it is', async () => {
+  it('asks each value of a group in turn, a value marked as no secret in plain sight, and leaves an empty answer as it is', async () => {
     prompts.select.mockResolvedValueOnce('GitHub sign-in').mockResolvedValueOnce('set-all').mockResolvedValueOnce(escaped);
-    prompts.password.mockResolvedValueOnce('  ').mockResolvedValueOnce('gh-secret');
+    prompts.input.mockResolvedValueOnce('  ');
+    prompts.password.mockResolvedValueOnce('gh-secret');
 
     await expect(secretsMenu(baseOptions)).resolves.toEqual({ changed: true, rotated: false });
 

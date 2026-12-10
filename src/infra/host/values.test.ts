@@ -8,7 +8,7 @@ import { appendValues, readValues, valuesSecretClient } from './values';
 
 /** A runtime secret of the backend, named by its id. */
 function secret(fields: Pick<RuntimeSecretDefinition, 'id' | 'envVar' | 'valueSource'> & Partial<RuntimeSecretDefinition>): RuntimeSecretDefinition {
-  return { secretName: fields.id, description: fields.id, required: true, generation: 'manual', services: ['backend'], ...fields };
+  return { secretName: fields.id, description: fields.id, required: true, generation: 'manual', secret: true, services: ['backend'], ...fields };
 }
 
 const definitions = [

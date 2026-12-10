@@ -224,7 +224,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
   const secrets: Record<string, RuntimeSecretConfig> = {};
   for (const [variable, entry] of Object.entries(file.runtimeSecrets)) {
     const path = `runtimeSecrets.${variable}`;
-    const { secretName = kebabOf(variable), required, generation, rotatable, derivedFrom, group, description, services } = entry;
+    const { secretName = kebabOf(variable), required, generation, rotatable, derivedFrom, group, description, services, secret } = entry;
     services.forEach((slug, index) => {
       if (!Object.hasOwn(file.services, slug)) refuse(`${path}.services.${index}`, `names no service '${slug}'`);
     });
@@ -234,6 +234,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
     if (rotatable !== undefined && generation !== 'random') refuse(`${path}.rotatable`, 'takes generation: random');
     if (generation && derivedFrom) refuse(`${path}.derivedFrom`, 'a derived secret takes no generation');
     if (required !== undefined && (generation || derivedFrom)) refuse(`${path}.required`, 'a generated or derived secret is always required');
+    if (secret !== undefined && (generation || derivedFrom)) refuse(`${path}.secret`, 'takes a value the operator sets: the engine makes this one');
     if (entry.secretName === undefined && !strictKebab.test(secretName)) {
       refuse(`${path}.secretName`, `the default stored name '${secretName}' is no kebab-case name: state secretName`);
     }
@@ -246,7 +247,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
 
     const base = { secretName, description, envVar: variable, services, ...(group !== undefined && { group }) };
     if (generation === 'random') {
-      secrets[id] = { ...base, required: true, valueSource: 'engine', generation, ...(rotatable !== undefined && { rotatable }) };
+      secrets[id] = { ...base, required: true, valueSource: 'engine', generation, secret: true, ...(rotatable !== undefined && { rotatable }) };
     } else if (derivedFrom) {
       if (!Object.hasOwn(file.runtimeSecrets, derivedFrom.secret))
         refuse(`${path}.derivedFrom.secret`, `names no runtime secret '${derivedFrom.secret}'`);
@@ -265,10 +266,11 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
         required: true,
         valueSource: 'engine',
         generation: 'manual',
+        secret: true,
         derivedFrom: { secretId: idOf(derivedFrom.secret), reference, derive },
       };
     } else {
-      secrets[id] = { ...base, required: required ?? false, valueSource: 'operator', generation: 'manual' };
+      secrets[id] = { ...base, required: required ?? false, valueSource: 'operator', generation: 'manual', secret: secret ?? true };
     }
   }
   return secrets;

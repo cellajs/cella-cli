@@ -21,6 +21,8 @@ export interface RuntimeSecretConfig {
   services: readonly ServiceName[];
   /** The row of `env` an operator value is listed in, with every value that names the same one. Unset, the value is its own row. */
   group?: string;
+  /** False for an operator value that is no secret, which `env` shows as it is typed. A value the engine makes counts as secret. */
+  secret: boolean;
   /** A pulumi-owned value computed from another pulumi-owned secret's value (a public key from its private key), so the two change together. */
   derivedFrom?: RuntimeSecretDerivation;
   /**

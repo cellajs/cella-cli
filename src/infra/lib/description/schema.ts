@@ -74,6 +74,8 @@ export const runtimeSecretSchema = z.strictObject({
   rotatable: z.boolean().optional(),
   group: z.string().optional(),
   derivedFrom: z.strictObject({ secret: variable, with: referenceSchema }).optional(),
+  /** False for a value the operator sets that is no secret, such as an email address or a public client id: `env` shows it as it is typed. */
+  secret: z.boolean().optional(),
 });
 
 /** An entry of `stores`: a database and the services that read each of its secrets. */

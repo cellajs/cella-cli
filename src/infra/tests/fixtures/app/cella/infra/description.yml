@@ -176,6 +176,7 @@ runtimeSecrets:
     required: true
     services: [ backend ]
     group: Admin email
+    secret: false
   BREVO_API_KEY:
     description: Brevo transactional email API key
     services: [ backend, mcp, jobs ]
@@ -192,6 +193,7 @@ runtimeSecrets:
     description: GitHub OAuth client ID
     services: [ backend, mcp ]
     group: GitHub sign-in
+    secret: false
   GITHUB_CLIENT_SECRET:
     description: GitHub OAuth client secret
     services: [ backend, mcp ]
@@ -200,6 +202,7 @@ runtimeSecrets:
     description: Google OAuth client ID
     services: [ backend ]
     group: Google sign-in
+    secret: false
   GOOGLE_CLIENT_SECRET:
     description: Google OAuth client secret
     services: [ backend ]
@@ -208,10 +211,12 @@ runtimeSecrets:
     description: "Microsoft Entra tenant the sign-in narrows to: organizations, consumers or a tenant GUID, never its domain name. None means every tenant"
     services: [ backend ]
     group: Microsoft sign-in
+    secret: false
   MICROSOFT_CLIENT_ID:
     description: Microsoft OAuth client ID
     services: [ backend ]
     group: Microsoft sign-in
+    secret: false
   MICROSOFT_CLIENT_SECRET:
     description: Microsoft OAuth client secret
     services: [ backend ]
@@ -220,6 +225,7 @@ runtimeSecrets:
     description: SURFconext federation client ID
     services: [ backend ]
     group: SURFconext sign-in
+    secret: false
   SSO_SURFCONEXT_CLIENT_SECRET:
     description: SURFconext federation client secret
     services: [ backend ]
@@ -228,6 +234,7 @@ runtimeSecrets:
     description: Web Push VAPID public key
     services: [ backend ]
     group: Web push
+    secret: false
   VAPID_PRIVATE_KEY:
     description: Web Push VAPID private key
     services: [ backend ]
@@ -236,6 +243,7 @@ runtimeSecrets:
     description: "Web Push VAPID subject: a mailto: or https: URL"
     services: [ backend ]
     group: Web push
+    secret: false
   MATRIX_ACCESS_TOKEN:
     description: Matrix bot access token for the system room
     services: [ backend, jobs ]
@@ -244,6 +252,7 @@ runtimeSecrets:
     description: Transloadit auth key that signed upload assemblies carry
     services: [ backend ]
     group: Transloadit uploads
+    secret: false
   TRANSLOADIT_SECRET:
     description: Transloadit auth secret that signs upload assembly params
     services: [ backend ]
@@ -252,6 +261,7 @@ runtimeSecrets:
     description: "System admin IP allowlist ('off' to disable, '*' for any IP, or comma-separated IPv4 addresses)"
     services: [ backend, mcp ]
     group: Admin IP allowlist
+    secret: false
 
 stores:
   primary:
