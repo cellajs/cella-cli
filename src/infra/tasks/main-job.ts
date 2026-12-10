@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type EngineStamp, readEngineStamp } from '../lib/deploy/applied-engine';
 import { mainJobExit } from '../lib/deploy/main-job';
+import { RepositoryReadRefused, repositoryReadError } from '../lib/deploy/repository-key';
 import { RunRecorder } from '../lib/deploy/run-record';
 import { type ScheduledEffects, scheduledVerdict } from '../lib/deploy/scheduled-run';
 import { defaultRule, fullCommitPattern, type RemoteRef, releaseRefusal } from '../lib/deploy/target';
@@ -145,8 +146,8 @@ async function deployTarget(env: NodeJS.ProcessEnv, fx: MainJobEffects, opts: De
   }
   console.info(`[main-job] ${mode}: ${sha} (retry ${retry})`);
   if (defaultRule(mode)?.kind === 'releases') {
-    const refusal = await targetRefusal(fx, opts).catch(
-      (error: unknown) => `the release check could not read the repository: ${errorMessage(error)}`,
+    const refusal = await targetRefusal(fx, opts).catch((error: unknown) =>
+      error instanceof RepositoryReadRefused ? error.message : `the release check could not read the repository: ${errorMessage(error)}`,
     );
     if (refusal) {
       console.error(`[main-job] ${refusal}`);
@@ -190,15 +191,21 @@ export function liveEffects(): MainJobEffects {
     const readKey = await readRepositoryKey(createSecretManagerClient({ secretKey: key.secretKey, region, projectId }));
     return { repository: repositoryUrl(), readKey, ...gitRemote };
   };
+  const refusedRead =
+    (mode: string, readKey: string | undefined) =>
+    (error: unknown): never => {
+      throw repositoryReadError(mode, readKey, error);
+    };
   return {
     stamp: () => readEngineStamp(),
     releaseRefs: async (opts) => {
       const { repository, readKey, listRemoteRefs } = await repositoryReads(opts);
-      return listRemoteRefs(repository, readKey)(['refs/tags/*']);
+      return listRemoteRefs(repository, readKey)(['refs/tags/*']).catch(refusedRead(opts.mode, readKey));
     },
     onDefaultBranch: async ({ sha, ...opts }) => {
       const { repository, readKey, defaultBranchContains } = await repositoryReads(opts);
-      return defaultBranchContains({ repository, key: readKey, dir: await mkdtemp(join(tmpdir(), 'default-branch-')), sha });
+      const dir = await mkdtemp(join(tmpdir(), 'default-branch-'));
+      return defaultBranchContains({ repository, key: readKey, dir, sha }).catch(refusedRead(opts.mode, readKey));
     },
     scheduledEffects: async ({ mode, key, projectId }) => {
       process.env.APP_MODE = mode;
@@ -244,9 +251,15 @@ export function liveEffects(): MainJobEffects {
         },
         handOverLease: (from, to, operation) => handOverLock(control, bucket, lockKey(mode), { from, to, operation, ttlMs }),
         releaseLease: (owner) => releaseLock(control, bucket, lockKey(mode), { owner }),
-        environmentsFile: async () =>
-          readEnvironmentsFile({ repository, key: await repositoryKey(), dir: await mkdtemp(join(tmpdir(), 'environments-')) }),
-        listRemote: async (patterns) => listRemoteRefs(repository, await repositoryKey())(patterns),
+        environmentsFile: async () => {
+          const readKey = await repositoryKey();
+          const dir = await mkdtemp(join(tmpdir(), 'environments-'));
+          return readEnvironmentsFile({ repository, key: readKey, dir }).catch(refusedRead(mode, readKey));
+        },
+        listRemote: async (patterns) => {
+          const readKey = await repositoryKey();
+          return listRemoteRefs(repository, readKey)(patterns).catch(refusedRead(mode, readKey));
+        },
         records: (sha) => commitRecords(bucketRunStore(s3, bucket), sha),
         writeRecord: (record) => putRunRecord(s3, bucket, record),
       };
