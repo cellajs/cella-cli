@@ -20,7 +20,7 @@ interface BenchOptions {
   short: boolean;
   skipSeed: boolean;
   rttMs: number;
-  /** Run on a testbed: this checkout's running one, else one started for the run and stopped after. */
+  /** Run on a measured testbed: this checkout's running one, else one started for the run and stopped after. */
   isolated: boolean;
 }
 
@@ -49,7 +49,7 @@ async function launchBench(repoRoot: string, options: BenchOptions): Promise<num
     dataDir: toolDir(repoRoot, 'bench', 'repository'),
   };
   const run = (env: NodeJS.ProcessEnv) => runCommand(join(repoRoot, 'backend'), { ...env, [benchRequestEnv]: JSON.stringify(request) }, entryCommand);
-  return options.isolated ? withTestbed(repoRoot, (testbed) => run(testbed.env)) : run({ ...process.env });
+  return options.isolated ? withTestbed(repoRoot, (testbed) => run(testbed.env), { measured: true }) : run({ ...process.env });
 }
 
 export const benchCommand: Command<BenchOptions> = {

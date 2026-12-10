@@ -12,11 +12,12 @@ import { detachedCommentRule } from './comment-rules';
 import { docRules } from './doc-rules';
 import { templateExceptions } from './exceptions';
 import { frontendRules, frontendStores } from './frontend-rules';
+import { importExtensionRule } from './import-rules';
 import { type Finding, formatFinding, isUnder, type Rule, type StyleRun } from './rule';
 import { childSpacingRule, motionTimingRule } from './spacing-motion-rules';
 import { stampRules } from './stamp-rules';
 import { tailwindClassRule, tailwindContext } from './tailwind-class-rules';
-import { textColorRule } from './text-color-rules';
+import { rawColorRule, textColorRule } from './text-color-rules';
 import { tokenContrastRule } from './token-contrast-rules';
 import { productNameRule, sourceControlTermRule } from './vocabulary-rules';
 import { wordingRules } from './wording-rules';
@@ -37,8 +38,10 @@ export const styleRules: Rule[] = [
   detachedCommentRule,
   ...frontendRules,
   ...stampRules,
+  importExtensionRule,
   tailwindClassRule,
   textColorRule,
+  rawColorRule,
   childSpacingRule,
   motionTimingRule,
   tokenContrastRule,
