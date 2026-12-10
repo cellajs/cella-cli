@@ -11,6 +11,7 @@ const appSecrets: Record<string, Omit<RuntimeSecretDefinition, 'id'>> = {
     required: true,
     valueSource: 'operator',
     generation: 'manual',
+    secret: true,
     services: ['api'],
   },
 };
@@ -51,6 +52,7 @@ describe('derived runtime secrets', () => {
     required: true,
     valueSource: 'engine',
     generation: 'random',
+    secret: true,
     services: ['api'],
   };
   const derive = (value: string) => `public:${value}`;
@@ -61,6 +63,7 @@ describe('derived runtime secrets', () => {
     required: true,
     valueSource: 'engine',
     generation: 'manual',
+    secret: true,
     services: ['worker'],
     derivedFrom: { secretId: 'signingKey', reference: 'shared/key.ts#publicKey', derive },
     ...overrides,
