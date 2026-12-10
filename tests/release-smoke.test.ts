@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import { ts } from 'ts-morph';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
@@ -62,7 +63,11 @@ describe('release package', () => {
     const tarball = readdirSync(tempRoot).find((file) => file.endsWith('.tgz'));
     mkdirSync(appDir);
     writeFileSync(join(appDir, 'package.json'), '{"type":"module"}\n');
-    execFileSync('pnpm', ['add', join(tempRoot, tarball!)], { cwd: appDir, stdio: 'pipe' });
+    // An app that deploys installs the optional peers the infra code imports, and denies the build script they bring
+    writeFileSync(join(appDir, 'pnpm-workspace.yaml'), 'allowBuilds:\n  protobufjs: false\n');
+    const { peerDependencies } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+    const peers = Object.entries(peerDependencies).map(([name, range]) => `${name}@${range}`);
+    execFileSync('pnpm', ['add', join(tempRoot, tarball!), ...peers], { cwd: appDir, stdio: 'pipe' });
     // The contract reads the app's description when it loads
     mkdirSync(join(appDir, 'cella/infra'), { recursive: true });
     copyFileSync(join(repoRoot, 'src/infra/tests/fixtures/app/cella/infra/description.yml'), join(appDir, 'cella/infra/description.yml'));
@@ -98,6 +103,23 @@ describe('release package', () => {
     const validate = new Ajv2020({ allErrors: true }).compile(schema);
     const description = parse(readFileSync(join(repoRoot, 'src/infra/tests/fixtures/app/cella/infra/description.yml'), 'utf8'));
     expect(validate(description), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  // Plain Node refuses some specifiers vitest and tsx resolve, such as a folder, and a dynamic import loads only when its step runs
+  it('loads every package the built files import by name', () => {
+    const dist = join(packageDir, 'dist');
+    const specifiers = new Set<string>();
+    for (const file of readdirSync(dist).filter((name) => name.endsWith('.js'))) {
+      for (const { fileName } of ts.preProcessFile(readFileSync(join(dist, file), 'utf8'), true, true).importedFiles) {
+        if (!fileName.startsWith('.') && !fileName.startsWith('node:')) specifiers.add(fileName);
+      }
+    }
+    const script = `const failed = [];
+      for (const specifier of ${JSON.stringify([...specifiers])}) await import(specifier).catch((error) => failed.push(specifier + ': ' + (error.code ?? error.message)));
+      console.log(JSON.stringify(failed));`;
+    // Run from the package's own folder, where its dependencies and peers resolve
+    const failed = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: realpathSync(packageDir), encoding: 'utf8' });
+    expect(JSON.parse(failed)).toEqual([]);
   });
 
   // The Pulumi program runs only under Pulumi
