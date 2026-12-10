@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commitRefs } from '../../lib/deploy/git-remote';
-import { repositoryUrl } from '../../lib/deploy/repository-key';
+import { answersTo, commitRefs } from '../../lib/deploy/git-remote';
+import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
 import { defaultRule, environmentsFile, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
@@ -33,6 +33,11 @@ export interface ChecklistFacts {
   releaseTag?: string | null;
   /** The target the environments file gives this environment, such as `branch:main`; undefined without a line. */
   environmentsTarget?: string;
+  /**
+   * Whether a deploy can read the repository: anyone may, a read key is stored, or none is. Undefined when not known: the read failed for
+   * another reason than a key, or no key reads the runtime folder.
+   */
+  repositoryAccess?: 'public' | 'stored' | 'missing';
   /** Undefined when not read: no operator key in the session, or Secret Manager did not answer. */
   adminEmailSet?: boolean;
   mode: string;
@@ -72,6 +77,15 @@ function firstReleaseRow(facts: ChecklistFacts): ChecklistRow {
   };
 }
 
+/** A private repository's read key, which the project holds once it exists: until then the row waits. */
+function readKeyRow(access: ChecklistFacts['repositoryAccess'], created: boolean): ChecklistRow {
+  const title = 'Read key';
+  if (access === 'public') return { title, done: true, detail: 'public repository: none needed' };
+  if (access === 'stored') return { title, done: true, detail: 'stored for the private repository' };
+  if (access === 'missing') return { title, done: created ? false : undefined, detail: `private repository: ${pointTo('repository-key')}` };
+  return { title, done: undefined, detail: 'a read-only token, for a private repository' };
+}
+
 function firstAdminDetail(done: boolean | undefined): string {
   if (done) return 'admin email set: request a magic link with it';
   if (done === false) return `set the admin email in ${pointTo('env')}`;
@@ -97,6 +111,7 @@ export function checklistRows(facts: ChecklistFacts): ChecklistRow[] {
       done: facts.stackFile === 'pushed',
       detail: facts.stackFile === 'pushed' ? `cella/infra/Pulumi.${facts.mode}.yaml pushed` : 'commit and push the stack file',
     },
+    readKeyRow(facts.repositoryAccess, created),
     firstReleaseRow(facts),
     { title: 'First admin', done: adminDone, detail: firstAdminDetail(adminDone) },
   ];
@@ -177,6 +192,25 @@ async function readAdminEmailSet(context: InfraContext, stackState: StackState):
   );
 }
 
+/** Read whether a deploy can read the repository: as a run on Scaleway does, then the runtime folder for a key. */
+async function readRepositoryAccess(
+  context: InfraContext,
+  stackState: StackState,
+  repository: string | undefined,
+): Promise<ChecklistFacts['repositoryAccess']> {
+  if (!repository) return undefined;
+  const anyone = await answersTo(repository, undefined);
+  if (anyone !== false) return anyone ? 'public' : undefined;
+  if (stackState === 'fresh' || !context.projectId) return 'missing';
+  const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
+  if (!key) return undefined;
+  const client = createSecretManagerClient({ secretKey: key.secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
+  return client.getSecretByName(repositoryKeyName, runtimeFolder).then(
+    (secret) => ((secret?.version_count ?? 0) > 0 ? 'stored' : 'missing'),
+    () => undefined,
+  );
+}
+
 /** Read the checklist's facts. The stack file is read again, as an install earlier in this run changes it. */
 async function collectChecklistFacts(context: InfraContext): Promise<ChecklistFacts> {
   const mode = context.environment;
@@ -199,6 +233,7 @@ async function collectChecklistFacts(context: InfraContext): Promise<ChecklistFa
     stackFile: gitFileState(`cella/infra/Pulumi.${mode}.yaml`),
     releaseTag: await newestReleaseTag(),
     environmentsTarget: environmentsTarget(mode),
+    repositoryAccess: await readRepositoryAccess(context, stackState, repository),
     adminEmailSet: await readAdminEmailSet(context, stackState),
     mode,
   };

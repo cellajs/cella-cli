@@ -35,6 +35,7 @@ export function buildRuntimeSecrets(
       required: contribution.required,
       valueSource: contribution.valueSource,
       generation: 'manual' as const,
+      secret: true,
       services: contribution.services,
       ...(contribution.database ? { database: contribution.database } : {}),
     })),

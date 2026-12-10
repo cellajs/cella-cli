@@ -36,12 +36,13 @@ export function blocked(owed: string[]): ExitCodeError {
 export function requiredWithoutValue(
   machines: ReadonlyArray<{ entries: readonly RuntimeEnvEntry[] }>,
   listed: ReadonlyArray<{ name: string; version_count?: number }>,
-): string[] {
+): RuntimeEnvEntry[] {
   const stored = new Set(listed.filter((secret) => (secret.version_count ?? 0) > 0).map((secret) => secret.name));
-  const missing = machines.flatMap(({ entries }) =>
-    entries.filter((entry) => entry.required && !stored.has(entry.secretName)).map((entry) => `${entry.envVar} [${entry.secretName}]`),
-  );
-  return [...new Set(missing)];
+  const missing = new Map<string, RuntimeEnvEntry>();
+  for (const { entries } of machines) {
+    for (const entry of entries) if (entry.required && !stored.has(entry.secretName)) missing.set(`${entry.envVar} [${entry.secretName}]`, entry);
+  }
+  return [...missing.values()];
 }
 
 /** A boot account's key, the time it is named at in the form the readers sort by (lib/deploy/boot-accounts.ts). */
@@ -69,7 +70,7 @@ export async function main(step: ComposeEnvStep): Promise<void> {
   const secrets = createSecretManagerClient({ secretKey, region, projectId });
   const listed = await secrets.listSecretsUnder(runtimeFolder);
   if (step.check) {
-    const missing = requiredWithoutValue(machines, listed);
+    const missing = requiredWithoutValue(machines, listed).map((entry) => `${entry.envVar} [${entry.secretName}]`);
     if (missing.length > 0) throw blocked([`required runtime values are not set: ${missing.join(', ')}`]);
     console.info('[compose-env] every required runtime value is stored');
     return;

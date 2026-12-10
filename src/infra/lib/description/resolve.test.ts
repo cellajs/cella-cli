@@ -117,6 +117,11 @@ describe('the description refuses', () => {
       (f) => Object.assign(f.runtimeSecrets.MAIL_API_KEY, { rotatable: true }),
     ],
     [
+      'secret on a value the engine makes',
+      'runtimeSecrets.SIGNING_KEY.secret',
+      (f) => Object.assign(f.runtimeSecrets.SIGNING_KEY, { secret: false }),
+    ],
+    [
       'derivedFrom naming an unknown variable',
       'runtimeSecrets.PUBLIC_KEY.derivedFrom.secret',
       (f) => Object.assign(f.runtimeSecrets.PUBLIC_KEY, { derivedFrom: { secret: 'MISSING_KEY', with: 'shared/key.ts#publicKey' } }),

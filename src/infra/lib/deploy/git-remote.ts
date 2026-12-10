@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { devNull, tmpdir } from 'node:os';
 import { promisify } from 'node:util';
-import { repositoryUrl } from './repository-key';
+import { errorMessage } from '../utils/errors';
+import { refusedForKey, repositoryUrl } from './repository-key';
 import { parseLsRemote, type RemoteRef } from './target';
 
 const execFileAsync = promisify(execFile);
@@ -45,6 +47,26 @@ export async function git(key: string | undefined, args: string[], opts: { timeo
  */
 export function listRemoteRefs(repository: string, key: string | undefined, opts: { timeoutMs?: number } = {}) {
   return async (patterns: string[]): Promise<RemoteRef[]> => parseLsRemote(await git(key, ['ls-remote', repository, ...patterns], opts));
+}
+
+/**
+ * Whether the repository answers to a read key, or to none, as a run on Scaleway reads it: git without this machine's settings, credential
+ * helpers, askpass programs or prompts, which would read a private repository with the operator's own login.
+ * @returns undefined when the read failed for another reason than its key, such as no network
+ */
+export async function answersTo(repository: string, key: string | undefined): Promise<boolean | undefined> {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && !name.endsWith('ASKPASS')));
+  try {
+    await execFileAsync('git', ['ls-remote', repository, 'HEAD'], {
+      cwd: tmpdir(),
+      timeout: 20_000,
+      env: { ...env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...gitKeyEnv(key) },
+    });
+    return true;
+  } catch (error) {
+    // The message of a failed execFile ends with git's error output.
+    return refusedForKey(errorMessage(error)) ? false : undefined;
+  }
 }
 
 /**

@@ -63,7 +63,7 @@ The load refuses an id or access name that makes no valid bucket, application or
 
 An editor validates the file against the JSON Schema with a first line such as `# yaml-language-server: $schema=../node_modules/@cellajs/cli/dist/infra-description.schema.json`. The schema holds the structure, the key patterns and the enums. The app's file takes `infra-description-app.schema.json` in that line: the same schema with no field required.
 
-The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required` and `derivedFrom` go together, a generated secret's `secretName`, the services and secrets an entry names, a login's name and variable, a bucket's names and accesses, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
+The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required`, `derivedFrom` and `secret` go together, a generated secret's `secretName`, the services and secrets an entry names, a login's name and variable, a bucket's names and accesses, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
 
 ## File map
 

@@ -203,6 +203,7 @@ describe('ensureDatabase', () => {
       required: true,
       valueSource: 'engine',
       generation: 'manual',
+      secret: true,
       services: ['ingest'],
       database: { login: telemetry.name },
     } satisfies RuntimeSecretDefinition;

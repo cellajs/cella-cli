@@ -20,24 +20,14 @@ import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
 import { type PublishedEngine, pruneEngines, publishEngine, recordAppliedEngine } from '../../tasks/publish-engine';
 import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
-import { confirm, input } from '../prompts/back';
+import { confirm } from '../prompts/back';
 import { maskedSecret } from '../prompts/masked-secret';
 import type { InfraContext } from '../shared';
-import {
-  acquireStackLockOrEnd,
-  autoAcceptDefaults,
-  confirmOrDefault,
-  endAction,
-  endActionWithHint,
-  endsAction,
-  pointTo,
-  pulumiLoginUrl,
-  stackNameFor,
-} from '../shared';
+import { acquireStackLockOrEnd, confirmOrDefault, endAction, endActionWithHint, endsAction, pointTo, pulumiLoginUrl, stackNameFor } from '../shared';
 import { adoptKept } from './adopt-kept';
 import { endOnOpenDbEndpoint } from './apply';
 import { printLaunchChecklist } from './install-checklist';
-import { offerFirstDeploy, printConnectStep } from './install-connect';
+import { askAdminEmail, offerFirstDeploy, printConnectStep } from './install-connect';
 import type { OwnerMomentResult } from './install-owner-moment';
 import { endOnShutOutOfBuckets } from './operator-apply';
 import type { OperatorKey } from './operator-unlock';
@@ -91,22 +81,6 @@ interface InstallContext {
 interface OperatorSecretValues {
   adminEmail: string;
   brevoApiKey: string;
-}
-
-/** The admin email, required at a first install so the first deploy cannot end blocked on it; `--defaults` takes INFRA_ADMIN_EMAIL. */
-async function askAdminEmail(): Promise<string> {
-  const message = 'Admin email (the first account, signs in with a magic link)';
-  const fromEnv = process.env.INFRA_ADMIN_EMAIL?.trim();
-  if (autoAcceptDefaults()) {
-    if (!fromEnv?.includes('@')) {
-      console.error(`${crossMark} Under --defaults the admin email comes from INFRA_ADMIN_EMAIL, which holds no email address: set it there.`);
-      return endAction(1);
-    }
-    console.info(pc.dim(`  [defaults] ${message} -> ${fromEnv}`));
-    return fromEnv;
-  }
-  const email = await input({ message, default: fromEnv, validate: (value) => value.includes('@') || 'An email address, with an @.' });
-  return email.trim();
 }
 
 /**

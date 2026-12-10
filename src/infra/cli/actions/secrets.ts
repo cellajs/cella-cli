@@ -13,7 +13,7 @@ import { isEnvFileDeliverable } from '../../lib/utils/compose-env-value';
 import { errorMessage } from '../../lib/utils/errors';
 import { provisionManagedKey } from '../../tasks/provision-managed-key';
 import { backChoice } from '../menu';
-import { confirm, PromptBack } from '../prompts/back';
+import { confirm, input, PromptBack } from '../prompts/back';
 import { maskedSecret } from '../prompts/masked-secret';
 import { leaveRow } from '../prompts/what-now';
 import { acquireStackLockOrEnd, asksPerson, confirmOrDefault, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
@@ -35,8 +35,16 @@ import { redeployAfterRotation, startBlockedTarget } from './start-deploy';
 /** The prompts of the pick: Esc in a select steps back and resolves to {@link escaped}. */
 export interface SecretsPrompts {
   select<T extends string>(options: MenuSelectOptions<T>): Promise<T | typeof escaped>;
-  password(options: { message: string; validate?: (value: string) => true | string }): Promise<string>;
+  password(options: ValuePromptOptions): Promise<string>;
+  /** The line a value that is no secret is typed on, in plain sight. */
+  input(options: ValuePromptOptions): Promise<string>;
   confirm(options: { message: string; default?: boolean }): Promise<boolean>;
+}
+
+/** Esc at either value prompt rejects with `PromptBack`, which steps back to the list the value was opened from. */
+interface ValuePromptOptions {
+  message: string;
+  validate?: (value: string) => true | string;
 }
 
 export interface SecretsMenuOptions {
@@ -121,14 +129,23 @@ async function handleDelete(ctx: MenuContext, secret: RuntimeSecretDefinition, c
   ctx.log(`${checkMark} Deleted ${secret.envVar}`);
 }
 
+/** Ask one value, masked unless the description marks it as no secret; trimmed, so whitespace a paste brings is never stored. */
+async function askValue(ctx: MenuContext, secret: RuntimeSecretDefinition, options: ValuePromptOptions): Promise<string> {
+  const ask = secret.secret ? ctx.prompts.password : ctx.prompts.input;
+  return (await ask(options)).trim();
+}
+
 async function handleSet(ctx: MenuContext, secret: RuntimeSecretDefinition, container: SecretManagerSecret | undefined): Promise<void> {
   if (!container) return applyFirst(ctx.log, secret, 'set it here');
-  // Trimmed, so whitespace a paste brings never becomes part of the stored value.
-  const value = (await ctx.prompts.password({ message: `New value for ${secret.envVar}`, validate: checkValue })).trim();
+  const value = await askValue(ctx, secret, {
+    message: `New value for ${secret.envVar} ${pc.dim('(empty or Esc goes back)')}`,
+    validate: (typed) => typed.trim() === '' || checkValue(typed),
+  });
+  if (!value) return ctx.log(`${tildeMark} ${secret.envVar} unchanged.`);
   await write(ctx, secret, container, value);
 }
 
-/** Ask each value in turn and set the ones answered: an empty answer leaves its value as it is. */
+/** Ask each value in turn and set the ones answered: an empty answer leaves its value as it is, and Esc ends the walk with the values set so far. */
 async function handleSetAll(ctx: MenuContext, definitions: readonly RuntimeSecretDefinition[], containers: ReadonlyMap<string, RuntimeContainer>) {
   for (const [index, secret] of definitions.entries()) {
     const container = containers.get(secret.secretName);
@@ -136,12 +153,10 @@ async function handleSetAll(ctx: MenuContext, definitions: readonly RuntimeSecre
       applyFirst(ctx.log, secret, 'set it here');
       continue;
     }
-    const value = (
-      await ctx.prompts.password({
-        message: `New value for ${secret.envVar} (${index + 1} of ${definitions.length}, empty skips)`,
-        validate: (input) => input.trim() === '' || checkValue(input),
-      })
-    ).trim();
+    const value = await askValue(ctx, secret, {
+      message: `New value for ${secret.envVar} ${pc.dim(`(${index + 1} of ${definitions.length}: empty skips, Esc stops)`)}`,
+      validate: (typed) => typed.trim() === '' || checkValue(typed),
+    });
     if (value) await write(ctx, secret, container, value);
   }
 }
@@ -414,7 +429,7 @@ export async function runSecrets(context: InfraContext): Promise<void> {
     notice,
     rotation: lastSecretsRotation(context, reader),
     rotate: () => runRotateSecrets(context),
-    prompts: { select: menuSelect, password: maskedSecret, confirm },
+    prompts: { select: menuSelect, password: maskedSecret, input, confirm },
   });
   // A rotation ends on a redeploy of every machine, which carries the values set before it.
   if (outcome.rotated) return;
