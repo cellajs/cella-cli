@@ -1,5 +1,14 @@
 import { parseAclInput } from '../../lib/db-exposure-acl';
-import type { ProvisionContext, ProvisionedStore, StoreProvisioner, StoreSecretContribution } from '../../lib/stores';
+import { secretIdOf, storedNameOf } from '../../lib/runtime-secrets-config';
+import {
+  type DatabaseLogin,
+  type LoginLevel,
+  type ProvisionContext,
+  type ProvisionedStore,
+  postgresRoleNames,
+  type StoreProvisioner,
+  type StoreSecretContribution,
+} from '../../lib/stores';
 
 /** Pulumi resource name of the managed PostgreSQL instance, which the database exposure actions address by URN. */
 export const dbInstanceResource = 'main-postgres';
@@ -7,16 +16,26 @@ export const dbInstanceResource = 'main-postgres';
 /** The secret that carries the database's CA certificate, base64 of its PEM text. */
 export const databaseSslCaSecretName = 'database-ssl-ca';
 
+/** A login of the app's own: the runtime secret its connection string fills under `variable`, its stored name the variable in kebab-case. */
+export interface PostgresLoginConfig {
+  level: LoginLevel;
+  variable: string;
+  services: readonly string[];
+}
+
 /** Configuration for a managed Scaleway PostgreSQL store. */
 export interface PostgresManagedConfig {
   /** Services consuming each role's DSN and the instance CA. The store owns these secret declarations; an empty list declares none. */
   secretConsumers: { runtime: readonly string[]; admin: readonly string[]; cdc: readonly string[]; yjs: readonly string[]; ca: readonly string[] };
+  /** The app's own logins by SQL role name. Absent when the description declares none, which keeps the applied description as it was. */
+  logins?: Readonly<Record<string, PostgresLoginConfig>>;
 }
 
 /**
  * Managed Scaleway PostgreSQL store: an RDB instance with logical replication on, binding the runtime/admin/cdc/yjs DSNs and the instance CA
  * to their runtime secrets. Its roles are fixed: `admin` has REPLICATION and owns the RLS tables (Scaleway grants no BYPASSRLS), `runtime`
- * and `yjs` are RLS-subject, and `cdc` connects as the admin role for the replication slot. Pure at import time.
+ * and `yjs` are RLS-subject, and `cdc` connects as the admin role for the replication slot. Each of the app's `logins` adds a connection
+ * string. Pure at import time.
  */
 export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner {
   const consumers = config.secretConsumers;
@@ -35,7 +54,7 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           required: true,
           valueSource: 'engine',
           services: consumers.runtime,
-          database: { role: 'runtime' },
+          database: { login: postgresRoleNames.runtime },
         },
         {
           id: 'databaseUrlAdmin',
@@ -45,7 +64,7 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           required: true,
           valueSource: 'engine',
           services: consumers.admin,
-          database: { role: 'admin' },
+          database: { login: postgresRoleNames.admin },
         },
         {
           id: 'databaseUrlCdc',
@@ -55,7 +74,7 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           required: true,
           valueSource: 'engine',
           services: consumers.cdc,
-          database: { role: 'admin' },
+          database: { login: postgresRoleNames.admin },
         },
         {
           id: 'databaseUrlYjs',
@@ -65,7 +84,7 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           required: true,
           valueSource: 'engine',
           services: consumers.yjs,
-          database: { role: 'yjs' },
+          database: { login: postgresRoleNames.yjs },
         },
         {
           id: 'databaseSslCa',
@@ -77,9 +96,23 @@ export function postgresManaged(config: PostgresManagedConfig): StoreProvisioner
           valueSource: 'engine',
           services: consumers.ca,
         },
+        ...Object.entries(config.logins ?? {}).map(([name, login]) => ({
+          id: secretIdOf(login.variable),
+          secretName: storedNameOf(login.variable),
+          envVar: login.variable,
+          description: `PostgreSQL ${name} connection string (a login of the app's own, level ${login.level})`,
+          required: true,
+          valueSource: 'engine' as const,
+          services: login.services,
+          database: { login: name },
+        })),
       ];
       // A secret no service reads fails validateRuntimeSecrets, so an app without a cdc or yjs service passes `cdc: []` or `yjs: []`.
       return contributions.filter((contribution) => contribution.services.length > 0);
+    },
+
+    logins(): DatabaseLogin[] {
+      return Object.entries(config.logins ?? {}).map(([name, { level }]) => ({ name, level, key: name.replaceAll('_', '-'), isAdmin: false }));
     },
 
     provision(ctx: ProvisionContext): ProvisionedStore {

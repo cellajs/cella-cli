@@ -31,6 +31,12 @@ export interface RuntimeSecretConfig {
   rotatable?: boolean;
 }
 
+/** `COOKIE_SECRET` gives `cookieSecret`: the id code addresses a runtime secret by. */
+export const secretIdOf = (variable: string): string => variable.toLowerCase().replace(/_([a-z0-9])/g, (_match, char: string) => char.toUpperCase());
+
+/** The stored name a runtime secret takes when it states none: the variable in kebab-case. */
+export const storedNameOf = (variable: string): string => variable.toLowerCase().replaceAll('_', '-');
+
 /** How a derived secret's value follows its source: the source secret's id and a pure function of the source value. */
 export interface RuntimeSecretDerivation {
   secretId: string;

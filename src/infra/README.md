@@ -31,11 +31,23 @@ A service's `dockerfile` is `engine:proxy`, the engine's frontend proxy, or a pa
 
 A generated secret states its `secretName`, the container that keeps its value: another name would make a new container with a new value. The applied description holds what each derivation answers for a fixed probe input: a change to the function, or to what it calls, owes an apply. A derivation is a pure function of any string. One that throws on the probe stops every task, and one that answers otherwise on each call owes an apply every time.
 
+### Database logins
+
+A store's `logins` declares the app's own logins on its database, each under its SQL role name: a `level`, the `variable` its connection string fills and the `services` that read it. The connection string is a runtime secret whose stored name is the variable in kebab-case. The apply makes each login after the engine's three roles and keeps its password in the engine folder, as for `runtime_role`. A rotation gives it a fresh one.
+
+The `level` is the provider's: `readonly`, `readwrite`, or `all`, which also creates schemas and tables. A managed database refuses a grant of `CONNECT`, so a login connects through its level. The apply sets it once, when the login holds no privilege on the database, and it covers the tables that exist then.
+
+Those table rights hold from the apply until the app's next release takes them back. The app's own migrations revoke what the login must not hold, such as the table rights and `TEMPORARY`, and grant it its own, as the template's do for `runtime_role`. The engine does no more.
+
+On a host, the deploy makes each login with `CONNECT` on the database, and `CREATE` at level `all`. Its password is the values file's `HOST_DB_LOGIN_<NAME>_PASSWORD`.
+
+The load refuses a name an engine role or PostgreSQL keeps, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is refused: the login's connection string is its value.
+
 ### In an editor
 
 An editor validates the file against the JSON Schema with a first line such as `# yaml-language-server: $schema=../node_modules/@cellajs/cli/dist/infra-description.schema.json`. The schema holds the structure, the key patterns and the enums. The app's file takes `infra-description-app.schema.json` in that line: the same schema with no field required.
 
-The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required` and `derivedFrom` go together, a generated secret's `secretName`, the services and secrets an entry names, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
+The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required` and `derivedFrom` go together, a generated secret's `secretName`, the services and secrets an entry names, a login's name and variable, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
 
 ## File map
 

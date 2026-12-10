@@ -4,14 +4,15 @@ import { validateServices } from '../../compose/infrastructure';
 import { agentProfile, agentService, validateAgentPorts } from '../../compose/machine';
 import type { AppServiceConfig } from '../../compose/types';
 import { postgresManaged } from '../../resources/stores/catalog';
+import type { PostgresLoginConfig } from '../../resources/stores/postgres-managed';
 import { frontendProxyDockerfile } from '../builder/builder-machine';
 import { repositoryKeyName } from '../deploy/repository-key';
 import { engineVariableSetter, proxyEnvNames } from '../env-suppliers';
 import { type GeneralConfig, validateGeneral } from '../general-config';
 import type { ManagedKeyConfig, MintedKeyField } from '../managed-keys-config';
-import { type RuntimeSecretConfig, uploadsKeySecrets } from '../runtime-secrets-config';
+import { type RuntimeSecretConfig, secretIdOf, storedNameOf, uploadsKeySecrets } from '../runtime-secrets-config';
 import { principalSuffixes } from '../scaleway/principals';
-import type { StoreProvisioner } from '../stores';
+import { databaseRoles, postgresRoleNames, type StoreProvisioner } from '../stores';
 import { errorMessage } from '../utils/errors';
 import { descriptionFiles, keyPath, prototypeKeys } from './merge';
 import {
@@ -118,11 +119,6 @@ export const imageTagVariable = (slug: string): string => `${slug.toUpperCase().
 /** Whether a resolved service runs the engine's frontend proxy: every check of the proxy asks this. */
 const isProxy = (service: Pick<AppServiceConfig, 'dockerfile'>): boolean => service.dockerfile === frontendProxyDockerfile;
 
-/** `COOKIE_SECRET` gives `cookieSecret`: the id code addresses a runtime secret by. */
-const idOf = (variable: string): string => variable.toLowerCase().replace(/_([a-z0-9])/g, (_match, char: string) => char.toUpperCase());
-
-const kebabOf = (variable: string): string => variable.toLowerCase().replaceAll('_', '-');
-
 /** Checks a reference's form: its file stays under `shared/` or `cella/infra/`, the folders the engine image holds. */
 function referenceOf(reference: string, path: string): { file: string; exportName: string } {
   const [file, exportName] = reference.split('#');
@@ -224,7 +220,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
   const secrets: Record<string, RuntimeSecretConfig> = {};
   for (const [variable, entry] of Object.entries(file.runtimeSecrets)) {
     const path = `runtimeSecrets.${variable}`;
-    const { secretName = kebabOf(variable), required, generation, rotatable, derivedFrom, group, description, services } = entry;
+    const { secretName = storedNameOf(variable), required, generation, rotatable, derivedFrom, group, description, services } = entry;
     services.forEach((slug, index) => {
       if (!Object.hasOwn(file.services, slug)) refuse(`${path}.services.${index}`, `names no service '${slug}'`);
     });
@@ -240,7 +236,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
     const owner = storedNames.get(secretName);
     if (owner) refuse(`${path}.secretName`, `'${secretName}' is also the stored name of ${owner}`);
     storedNames.set(secretName, `runtimeSecrets.${variable}`);
-    const id = idOf(variable);
+    const id = secretIdOf(variable);
     if (id in Object.prototype) refuse(path, `gives the id '${id}', a member every JavaScript object has`);
     if (Object.hasOwn(secrets, id)) refuse(path, `gives the id '${id}' of another variable`);
 
@@ -265,7 +261,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
         required: true,
         valueSource: 'engine',
         generation: 'manual',
-        derivedFrom: { secretId: idOf(derivedFrom.secret), reference, derive },
+        derivedFrom: { secretId: secretIdOf(derivedFrom.secret), reference, derive },
       };
     } else {
       secrets[id] = { ...base, required: required ?? false, valueSource: 'operator', generation: 'manual' };
@@ -286,11 +282,47 @@ function resolveManagedKeys(file: DescriptionFile): Record<string, ManagedKeyCon
       const variable = entry.assign[field];
       if (variable === undefined) continue;
       if (!Object.hasOwn(file.runtimeSecrets, variable)) refuse(`managedKeys.${id}.assign.${field}`, `names no runtime secret '${variable}'`);
-      assign[field] = idOf(variable);
+      assign[field] = secretIdOf(variable);
     }
     keys[id] = { ...entry, assign };
   }
   return keys;
+}
+
+/** The names a login of the app's may not take: an engine role's SQL name or password key, and the superuser of a host's database. */
+const engineLoginNames = new Set<string>([...databaseRoles, ...Object.values(postgresRoleNames), 'postgres']);
+
+/**
+ * Checks one store's logins: a name no engine role takes, services the description declares, and a variable whose stored name and
+ * variable no other secret holds. Each login's stored name and variable are then taken.
+ */
+function validateLogins(
+  file: DescriptionFile,
+  storeId: string,
+  logins: Readonly<Record<string, PostgresLoginConfig>>,
+  storedNames: Map<string, string>,
+  secretVariables: Set<string>,
+): void {
+  for (const [name, { variable, services }] of Object.entries(logins)) {
+    const path = `stores.${storeId}.logins.${name}`;
+    if (engineLoginNames.has(name) || name.startsWith('pg_')) refuse(path, `'${name}' is a role the engine or PostgreSQL keeps`);
+    services.forEach((slug, index) => {
+      if (!Object.hasOwn(file.services, slug)) refuse(`${path}.services.${index}`, `names no service '${slug}'`);
+    });
+    if (Object.hasOwn(file.runtimeSecrets, variable)) {
+      refuse(
+        `${path}.variable`,
+        `'${variable}' is also declared in runtimeSecrets: remove that entry, as the login's connection string is its value`,
+      );
+    }
+    if (secretVariables.has(variable)) refuse(`${path}.variable`, `'${variable}' is the variable of another secret`);
+    const secretName = storedNameOf(variable);
+    if (!strictKebab.test(secretName)) refuse(`${path}.variable`, `gives the stored name '${secretName}', which is no kebab-case name`);
+    const owner = storedNames.get(secretName);
+    if (owner) refuse(`${path}.variable`, `gives the stored name '${secretName}', which is also the stored name of ${owner}`);
+    storedNames.set(secretName, path);
+    secretVariables.add(variable);
+  }
 }
 
 /**
@@ -302,19 +334,20 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
   refusePrototypeKeys(file);
   const description = parse(descriptionSchema, file, fileName);
 
-  const appStores: Record<string, StoreProvisioner> = {};
-  for (const [id, { secretConsumers }] of Object.entries(description.stores)) appStores[id] = postgresManaged({ secretConsumers });
   // The runtime folder's containers and the env file's variables beside the description's own: the engine's and the stores'
   const storedNames = new Map<string, string>([
     [repositoryKeyName, 'the repository read key'],
     ...uploadsKeySecrets.map(({ secretName }) => [secretName, 'the uploads key'] as const),
   ]);
   const secretVariables = new Set<string>([...Object.keys(description.runtimeSecrets), ...uploadsKeySecrets.map(({ envVar }) => envVar)]);
-  for (const [id, store] of Object.entries(appStores)) {
-    for (const secret of store.secrets?.() ?? []) {
+  const appStores: Record<string, StoreProvisioner> = {};
+  for (const [id, { secretConsumers, logins }] of Object.entries(description.stores)) {
+    for (const secret of postgresManaged({ secretConsumers }).secrets?.() ?? []) {
       storedNames.set(secret.secretName, `store '${id}'`);
       secretVariables.add(secret.envVar);
     }
+    if (logins !== undefined) validateLogins(description, id, logins, storedNames, secretVariables);
+    appStores[id] = postgresManaged({ secretConsumers, ...(logins !== undefined && { logins }) });
   }
 
   try {

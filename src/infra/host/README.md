@@ -38,7 +38,7 @@ A deploy runs on the host, from a checkout of the app at the commit it deploys. 
 
 1. It reads the values file and generates each value the engine makes: the random secrets, the values derived from them and the database passwords. What it generated it appends to the file, once.
 2. It writes the Compose file, each role's static env and the ingress configuration into the state folder.
-3. It starts the database, makes its certificate on the first run, and creates the three roles and the database when they are absent.
+3. It starts the database, makes its certificate on the first run, and creates the engine's three roles, the app's logins and the database when they are absent.
 4. It composes each role's env file. A required value the operator has not written ends the run blocked, before anything is built.
 5. It builds the images and the frontend with the host's Docker, then uploads the frontend's hashed files.
 6. It starts the roles one after another, the primary first: its release companion migrates the database before another role starts the release.

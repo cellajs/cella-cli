@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { withFormerKey } from '../../../utils/app';
 import { environments } from '../stack/environment';
+import { loginLevels } from '../stores';
 
 /** A value fixed for every mode, or one per mode. */
 const perMode = <T extends z.ZodType>(value: T) => z.union([value, z.partialRecord(z.enum(environments), value)]);
@@ -76,10 +77,25 @@ export const runtimeSecretSchema = z.strictObject({
   derivedFrom: z.strictObject({ secret: variable, with: referenceSchema }).optional(),
 });
 
-/** An entry of `stores`: a database and the services that read each of its secrets. */
+/** A login's SQL role name, which no SQL text quotes. */
+const loginName = z
+  .string()
+  .max(63)
+  .regex(/^[a-z][a-z0-9_]*$/, 'takes a lowercase SQL name of letters, digits and underscores');
+
+/** An entry of a store's `logins`, keyed by its SQL role name: a login of the app's own and the runtime secret its connection string fills. */
+const loginSchema = z.strictObject({
+  /** The provider's level on the app database, which the apply sets once; the app's migrations take back the table rights it gives. */
+  level: z.enum(loginLevels),
+  variable,
+  services: z.array(kebab).min(1),
+});
+
+/** An entry of `stores`: a database, the services that read each of its secrets and the app's own logins on it. */
 export const storeSchema = z.strictObject({
   kind: z.enum(['postgres-managed']),
   secretConsumers: z.strictObject({ runtime: z.array(kebab), admin: z.array(kebab), cdc: z.array(kebab), yjs: z.array(kebab), ca: z.array(kebab) }),
+  logins: z.record(loginName, loginSchema).optional(),
 });
 
 /** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */

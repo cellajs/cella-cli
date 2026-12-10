@@ -2,7 +2,7 @@ import type { ServiceName } from '../compose/compose';
 import { appStores, runtimeSecretsConfig } from './description';
 import { type RuntimeSecretConfig, uploadsKeySecrets } from './runtime-secrets-config';
 import { type ServiceDefinition, serviceNames } from './services';
-import type { DatabaseRole, StoreProvisioner } from './stores';
+import type { StoreProvisioner } from './stores';
 
 export const runtimeSecretConsumers = serviceNames;
 
@@ -14,8 +14,8 @@ export interface RuntimeSecretDefinition extends Omit<RuntimeSecretConfig, 'serv
   id: RuntimeSecretId;
   /** Consuming services; store contributions are runtime-validated against the registry. */
   services: readonly string[];
-  /** A database connection string the operator task ensure-database assembles for this role. */
-  database?: { role: DatabaseRole };
+  /** A database connection string the operator task ensure-database assembles for the login of this SQL role name. */
+  database?: { login: string };
 }
 
 /** Pure merge of a store registry's secret contributions with the `runtimeSecrets` of `cella/infra/description.yml`. Store-owned declarations come first, in store-registry order. */

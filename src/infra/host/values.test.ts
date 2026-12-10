@@ -20,7 +20,7 @@ const definitions = [
     derivedFrom: { secretId: 'signing-key', reference: 'derive.ts#publicKey', derive: (source) => `public-of:${source}` },
   }),
   secret({ id: 'smtp-password', envVar: 'SMTP_PASSWORD', valueSource: 'operator' }),
-  secret({ id: 'database-url', envVar: 'DATABASE_URL', valueSource: 'engine', database: { role: 'runtime' } }),
+  secret({ id: 'database-url', envVar: 'DATABASE_URL', valueSource: 'engine', database: { login: 'runtime_role' } }),
 ];
 
 describe('valuesSecretClient', () => {

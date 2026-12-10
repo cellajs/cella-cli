@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { formatPostgresUrl } from '../lib/postgres-url';
 import type { RuntimeSecretDefinition } from '../lib/runtime-secrets';
-import { postgresRoleNames } from '../lib/scaleway/db-privileges';
+import { engineLogins } from '../lib/scaleway/db-privileges';
 import type { RdbPrivilege } from '../lib/scaleway/scaleway-rdb';
 import type { SecretManagerSecret } from '../lib/scaleway/scaleway-secret-manager';
 import { engineFolder } from '../lib/scaleway/secret-paths';
+import { type DatabaseLogin, postgresRoleNames } from '../lib/stores';
 import { type EnsureDatabaseRdb, type EnsureDatabaseSecrets, ensureDatabase, generateRolePassword } from './ensure-database';
 
 /** Where ensure-database keeps each role's password. */
@@ -14,10 +15,10 @@ const yjsKept = `${engineFolder}db-password-yjs`;
 const everyRole = Object.values(postgresRoleNames);
 const endpoint = { instanceId: 'inst', privateIp: '10.0.0.9', port: '5432', databaseName: 'app' };
 const definitions = [
-  { id: 'databaseUrlRuntime', secretName: 'database-url-runtime', services: ['backend'], database: { role: 'runtime' } },
-  { id: 'databaseUrlAdmin', secretName: 'database-url-admin', services: ['backend'], database: { role: 'admin' } },
-  { id: 'databaseUrlCdc', secretName: 'database-url-cdc', services: ['cdc'], database: { role: 'admin' } },
-  { id: 'databaseUrlYjs', secretName: 'database-url-yjs', services: ['yjs'], database: { role: 'yjs' } },
+  { id: 'databaseUrlRuntime', secretName: 'database-url-runtime', services: ['backend'], database: { login: postgresRoleNames.runtime } },
+  { id: 'databaseUrlAdmin', secretName: 'database-url-admin', services: ['backend'], database: { login: postgresRoleNames.admin } },
+  { id: 'databaseUrlCdc', secretName: 'database-url-cdc', services: ['cdc'], database: { login: postgresRoleNames.admin } },
+  { id: 'databaseUrlYjs', secretName: 'database-url-yjs', services: ['yjs'], database: { login: postgresRoleNames.yjs } },
 ] as unknown as RuntimeSecretDefinition[];
 const dsn = (role: keyof typeof postgresRoleNames, password: string, ip = endpoint.privateIp) =>
   formatPostgresUrl(postgresRoleNames[role], password, ip, 5432, 'app');
@@ -190,6 +191,36 @@ describe('ensureDatabase', () => {
       log: () => {},
     });
     expect(instances).toEqual(['inst-uuid']);
+  });
+
+  it("makes an app's login as the engine's own: no Scaleway admin, its level, its password kept by its key and its connection string", async () => {
+    const telemetry: DatabaseLogin = { name: 'telemetry_writer', level: 'readwrite', key: 'telemetry-writer', isAdmin: false };
+    const telemetryUrl = {
+      id: 'databaseUrlTelemetry',
+      secretName: 'database-url-telemetry',
+      description: 'telemetry writer',
+      envVar: 'DATABASE_URL_TELEMETRY',
+      required: true,
+      valueSource: 'engine',
+      generation: 'manual',
+      services: ['ingest'],
+      database: { login: telemetry.name },
+    } satisfies RuntimeSecretDefinition;
+    const { secrets, writes } = fakeSecrets({ '/runtime/database-url-telemetry': undefined });
+    const { rdb, calls } = fakeRdb([]);
+    await ensureDatabase({
+      rdb,
+      secrets,
+      endpoint,
+      definitions: [...definitions, telemetryUrl],
+      logins: [...engineLogins, telemetry],
+      generate: () => 'fresh',
+      log: () => {},
+    });
+    expect(calls).toContain('create telemetry_writer admin=false');
+    expect(calls).toContain('privilege telemetry_writer app readwrite');
+    expect(writes[`${engineFolder}db-password-telemetry-writer`]).toBe('fresh');
+    expect(writes['/runtime/database-url-telemetry']).toBe(formatPostgresUrl('telemetry_writer', 'fresh', endpoint.privateIp, 5432, 'app'));
   });
 
   it('makes passwords the database API accepts: every required class, and URL-safe', () => {

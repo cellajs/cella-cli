@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineConfig } from '../lib/engine-config';
-import { expectedDbPrivileges, postgresRoleNames } from '../lib/scaleway/db-privileges';
+import { expectedDbPrivileges } from '../lib/scaleway/db-privileges';
+import { postgresRoleNames } from '../lib/stores';
 import type { FetchLike } from '../lib/utils/fetch-like';
 import { verifyAfterApply } from './verify-after-apply';
 

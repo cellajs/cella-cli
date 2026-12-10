@@ -98,10 +98,16 @@ export function valuesBySecretName(values: ReadonlyMap<string, string>, entries:
   return bySecretName;
 }
 
-/** Give each of the database's four passwords a fresh value when `values` holds none, and return the ones it made. */
-export function ensureHostPasswords(values: Map<string, string>): Map<string, string> {
+/** The values-file name of the password of the app's login `login`, beside the four of `hostValueNames`. */
+export const loginPasswordName = (login: string): string => `HOST_DB_LOGIN_${login.toUpperCase()}_PASSWORD`;
+
+/**
+ * Give each of the database's passwords a fresh value when `values` holds none, and return the ones it made: the engine's four and one per
+ * app login named in `logins`.
+ */
+export function ensureHostPasswords(values: Map<string, string>, logins: readonly string[]): Map<string, string> {
   const made = new Map<string, string>();
-  for (const name of Object.values(hostValueNames)) {
+  for (const name of [...Object.values(hostValueNames), ...logins.map(loginPasswordName)]) {
     if (values.get(name)) continue;
     const password = randomBytes(24).toString('base64url');
     values.set(name, password);

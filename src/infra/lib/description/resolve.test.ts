@@ -73,6 +73,12 @@ const appExports: Record<string, Record<string, unknown>> = {
 };
 const importExport: ImportExport = async (path, exportName) => appExports[path]?.[exportName];
 
+/** Declares one login of the app's on the primary store, its fields changed by `fields`. */
+const withLogin =
+  (name: string, fields: object = {}) =>
+  (f: File) =>
+    Object.assign(f.stores.primary, { logins: { [name]: { level: 'readwrite', variable: 'DATABASE_URL_TELEMETRY', services: ['api'], ...fields } } });
+
 /** Both stages, the file's then the app's, for the production `APP_MODE` unless one is given. */
 const resolveWith = async (edit: (file: File, appConfig: AppConfig) => void = () => {}, mode = 'production') => {
   const file = baseFile();
@@ -121,6 +127,19 @@ describe('the description refuses', () => {
     ],
     ['the proxy without headers', 'services.web.headers', (f) => delete f.services.web.headers],
     ['an unknown store kind', 'stores.primary.kind', (f) => Object.assign(f.stores.primary, { kind: 'redis' })],
+    ["a login named as an engine role's SQL role", 'stores.primary.logins.runtime_role', withLogin('runtime_role')],
+    ["a login named as an engine role's password key", 'stores.primary.logins.admin', withLogin('admin')],
+    ['a login for an unknown service', 'stores.primary.logins.telemetry_writer.services.0', withLogin('telemetry_writer', { services: ['ingest'] })],
+    [
+      'a login on a variable runtimeSecrets declares',
+      'stores.primary.logins.telemetry_writer.variable',
+      withLogin('telemetry_writer', { variable: 'MAIL_API_KEY' }),
+    ],
+    [
+      "a login on an engine connection string's variable",
+      'stores.primary.logins.telemetry_writer.variable',
+      withLogin('telemetry_writer', { variable: 'DATABASE_URL' }),
+    ],
     [
       'assign naming an unknown variable',
       'managedKeys.ai.assign.secretKey',

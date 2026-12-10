@@ -17,6 +17,7 @@ import { type MachineRole, machineRoles, roleOf, startServicesOf } from '../lib/
 import { deriveInfra } from '../lib/naming';
 import { runtimeSecrets } from '../lib/runtime-secrets';
 import { uploadsKeySecrets } from '../lib/runtime-secrets-config';
+import { appLogins } from '../lib/scaleway/db-privileges';
 import { serviceEndpoints } from '../lib/services';
 import type { Environment } from '../lib/stack/environment';
 import { ExitCodeError, errorMessage } from '../lib/utils/errors';
@@ -29,7 +30,7 @@ import { dbService, type HostImages, hostCompose, ingressService } from './compo
 import { databaseSetupSql, databaseValues, dbTlsScript, postgresImage, sqlLiteralSafe } from './database';
 import { ingressCaddyfile, ingressRoutes } from './ingress';
 import { type HostPaths, hostPaths, withHostLock, writeRunRecord } from './state';
-import { appendValues, ensureHostPasswords, hostValueNames, readValues, valuesBySecretName, valuesSecretClient } from './values';
+import { appendValues, ensureHostPasswords, hostValueNames, loginPasswordName, readValues, valuesBySecretName, valuesSecretClient } from './values';
 
 /** The images the host adds beside the app; the Caddy one is the frontend proxy's base, so a Caddy bump has one place. */
 export function hostImages(): HostImages {
@@ -115,7 +116,10 @@ async function ensureValues(paths: HostPaths): Promise<Map<string, string>> {
   // The operator's secrets are in the file, under whatever mode it was made with.
   if (existsSync(paths.values)) chmodSync(paths.values, 0o600);
   const values = readValues(paths.values);
-  const passwords = ensureHostPasswords(values);
+  const passwords = ensureHostPasswords(
+    values,
+    appLogins().map(({ name }) => name),
+  );
   const client = valuesSecretClient(values, runtimeSecrets);
   // The database's connection strings come from its container, a later step.
   await ensureSecrets({ client, secrets: runtimeSecrets.filter((definition) => !definition.database) });
@@ -232,6 +236,7 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
         runtimePassword: requiredValue(values, hostValueNames.runtimePassword),
         adminPassword: requiredValue(values, hostValueNames.adminPassword),
         yjsPassword: requiredValue(values, hostValueNames.yjsPassword),
+        logins: appLogins().map(({ name, level }) => ({ name, level, password: requiredValue(values, loginPasswordName(name)) })),
       };
       const certificate = await step('Database', () => startDatabase(compose, setup));
       const frontend = await step('Env files', async () => writeRuntimeEnvs(paths, values, { ...setup, certificate }, env));
