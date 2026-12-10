@@ -25,6 +25,11 @@ const nodeImageDigests: Record<string, Record<NodeImageVariant, string>> = {
     bookworm: 'sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d',
     'bookworm-slim': 'sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c',
   },
+  '26.15.0': {
+    alpine: 'sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e',
+    bookworm: 'sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255',
+    'bookworm-slim': 'sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f',
+  },
 };
 
 /**
