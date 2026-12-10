@@ -1,14 +1,30 @@
-import { type DatabaseRole, databaseRoles } from '../stores';
+import { appStores } from '../description';
+import { type DatabaseLogin, type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
 import type { RdbPermission } from './scaleway-rdb';
-
-/** The PostgreSQL roles the engine provisions; the names are also the SQL role names the migrations reference. */
-export const postgresRoleNames = { admin: 'admin_role', runtime: 'runtime_role', yjs: 'yjs_role' } as const satisfies Record<DatabaseRole, string>;
 
 /**
  * The level each role takes on the app database. Scaleway's `all` lets a role create schemas and tables, which only the migrating role
  * does. `readonly` is the least level a role connects with: the migrations take its table rights back and grant each role its own.
  */
-export const databaseRoleLevels = { admin: 'all', runtime: 'readonly', yjs: 'readonly' } as const satisfies Record<DatabaseRole, RdbPermission>;
+const databaseRoleLevels = { admin: 'all', runtime: 'readonly', yjs: 'readonly' } as const satisfies Record<DatabaseRole, RdbPermission>;
+
+/** The engine's three logins, the admin first. */
+export const engineLogins: readonly DatabaseLogin[] = databaseRoles.map((role) => ({
+  name: postgresRoleNames[role],
+  level: databaseRoleLevels[role],
+  key: role,
+  isAdmin: role === 'admin',
+}));
+
+/** The logins the app's stores declare. */
+export function appLogins(): DatabaseLogin[] {
+  return Object.values(appStores).flatMap((store) => store.logins?.() ?? []);
+}
+
+/** Every login ensure-database makes: the engine's, then the app's. */
+export function databaseLogins(): DatabaseLogin[] {
+  return [...engineLogins, ...appLogins()];
+}
 
 export interface ExpectedDbPrivilege {
   user: string;
@@ -23,11 +39,6 @@ export interface ExpectedDbPrivilege {
 }
 
 /** The database privileges the operator task ensure-database grants (tasks/ensure-database.ts), in a form a live check can compare against. */
-export function expectedDbPrivileges(dbName: string): ExpectedDbPrivilege[] {
-  return databaseRoles.map((role) => ({
-    user: postgresRoleNames[role],
-    database: dbName,
-    level: databaseRoleLevels[role],
-    acceptable: [databaseRoleLevels[role], 'custom'],
-  }));
+export function expectedDbPrivileges(dbName: string, logins: readonly DatabaseLogin[] = databaseLogins()): ExpectedDbPrivilege[] {
+  return logins.map((login) => ({ user: login.name, database: dbName, level: login.level, acceptable: [login.level, 'custom'] }));
 }

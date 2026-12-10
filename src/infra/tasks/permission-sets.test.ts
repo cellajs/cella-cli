@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { uploadsPolicy } from '../lib/scaleway/declared-identities';
+import { bucketAccessSets } from '../lib/app-buckets';
+import { keyedApplications } from '../lib/scaleway/declared-identities';
 import { deployRules } from '../lib/scaleway/deploy-policy';
 import { transloaditPolicy } from './transloadit-key';
 
@@ -68,10 +69,18 @@ describe('deploy key rights', () => {
 
 describe('uploads key rights', () => {
   it('must not do more than object reads, writes and deletes in its own project: no bucket setting, no secret, no machine', () => {
-    const { rules: uploads } = uploadsPolicy({ slug: 'app', mode: 'production', projectId: 'proj' });
+    const uploads = keyedApplications({ slug: 'app', mode: 'production', projectId: 'proj' }).find(({ suffix }) => suffix === 'uploads')?.policy
+      .rules;
     expect(uploads).toEqual([
       { permission_set_names: ['ObjectStorageObjectsRead', 'ObjectStorageObjectsWrite', 'ObjectStorageObjectsDelete'], project_ids: ['proj'] },
     ]);
+  });
+});
+
+describe('bucket key rights', () => {
+  it('must not write or delete with a read access: object reads alone, each further right its own set', () => {
+    expect(bucketAccessSets(['read'])).toEqual(['ObjectStorageObjectsRead']);
+    expect(bucketAccessSets(['write', 'read'])).toEqual(['ObjectStorageObjectsRead', 'ObjectStorageObjectsWrite']);
   });
 });
 

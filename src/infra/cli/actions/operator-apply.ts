@@ -6,6 +6,7 @@ import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { makeControlClient, readObjectEtag, stateBucket } from '../../lib/stack/control-store';
+import { appBucketResources } from '../../lib/stack/kept-resources';
 import { checkpointKey } from '../../lib/stack/pending-operations';
 import { parseOrphanedDeletes, pruneOrphanedDeletes, runPulumiUpWithHint } from '../../lib/stack/pulumi-up';
 import { exitCodeOf } from '../../lib/utils/child-exit';
@@ -20,6 +21,7 @@ import { verifyAfterApply } from '../../tasks/verify-after-apply';
 import { confirm } from '../prompts/back';
 import { forgetOperatorKey } from '../session';
 import { acquireStackLockOrEnd, endAction, type InfraContext, openStack, pointTo } from '../shared';
+import { adoptKept } from './adopt-kept';
 import { endOnIdentityChanges } from './identity';
 import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
 import { askToApply, type ReviewedPlan, showPlan } from './plan';
@@ -121,6 +123,23 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
       await releaseLock();
       console.error(`${warningMark} repair-certs failed (exit ${repair.status}). Nothing applied.`);
       endAction(repair.status ?? 1);
+    }
+
+    // An app bucket made by hand under its declared name joins the stack here, where the `up` would fail to make it again.
+    try {
+      await adoptKept({
+        appConfig,
+        projectId,
+        secretKey: operator.secretKey,
+        stateKey,
+        stackName: stack,
+        childEnv: env,
+        kept: appBucketResources(appConfig),
+      });
+    } catch (error) {
+      await releaseLock();
+      console.error(`${warningMark} Could not adopt the app's buckets (${errorMessage(error)}). Nothing applied.`);
+      endAction(1);
     }
 
     const configFile = await opts.prepare?.(env, stack);

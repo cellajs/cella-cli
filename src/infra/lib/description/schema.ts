@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { withFormerKey } from '../../../utils/app';
+import { bucketRights } from '../app-buckets';
 import { environments } from '../stack/environment';
+import { loginLevels } from '../stores';
 
 /** A value fixed for every mode, or one per mode. */
 const perMode = <T extends z.ZodType>(value: T) => z.union([value, z.partialRecord(z.enum(environments), value)]);
@@ -78,10 +80,41 @@ export const runtimeSecretSchema = z.strictObject({
   secret: z.boolean().optional(),
 });
 
-/** An entry of `stores`: a database and the services that read each of its secrets. */
+/** A login's SQL role name, which no SQL text quotes. */
+const loginName = z
+  .string()
+  .max(63)
+  .regex(/^[a-z][a-z0-9_]*$/, 'takes a lowercase SQL name of letters, digits and underscores');
+
+/** An entry of a store's `logins`, keyed by its SQL role name: a login of the app's own and the runtime secret its connection string fills. */
+const loginSchema = z.strictObject({
+  /** The provider's level on the app database, which the apply sets once; the app's migrations take back the table rights it gives. */
+  level: z.enum(loginLevels),
+  variable,
+  services: z.array(kebab).min(1),
+});
+
+/** An entry of `stores`: a database, the services that read each of its secrets and the app's own logins on it. */
 export const storeSchema = z.strictObject({
   kind: z.enum(['postgres-managed']),
   secretConsumers: z.strictObject({ runtime: z.array(kebab), admin: z.array(kebab), cdc: z.array(kebab), yjs: z.array(kebab), ca: z.array(kebab) }),
+  logins: z.record(loginName, loginSchema).optional(),
+});
+
+/** An access of an app bucket, keyed by its name: an application of its own with the rights of its key, and the variables its halves fill. */
+const bucketAccessSchema = z.strictObject({
+  rights: z.array(z.enum(bucketRights)).min(1),
+  services: z.array(kebab).min(1),
+  variables: z.strictObject({ accessKey: variable, secretKey: variable }),
+});
+
+/** An entry of `buckets`, keyed by its id: a private bucket of the app's and a key per access. */
+export const bucketSchema = z.strictObject({
+  /** Keeps each object's earlier versions, as long as the database's backups: a bucket of irreplaceable files opts in. Defaults to false. */
+  versioned: z.boolean().optional(),
+  /** The runtime secret that holds the bucket as an `s3://` path, and the services that read it. */
+  path: z.strictObject({ variable, services: z.array(kebab).min(1) }).optional(),
+  access: z.record(kebab, bucketAccessSchema),
 });
 
 /** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */
@@ -111,6 +144,7 @@ export const descriptionSchema = z.strictObject({
   runtimeSecrets: z.record(variable, runtimeSecretSchema),
   stores: z.record(z.string(), storeSchema),
   managedKeys: z.record(z.string(), managedKeySchema),
+  buckets: z.record(kebab, bucketSchema).optional(),
 });
 
 export type DescriptionFile = z.infer<typeof descriptionSchema>;

@@ -75,7 +75,7 @@ describe('runInstall', () => {
 
   it('records no rotation when the uploads key was not replaced: the lost deploy key read the old one', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    runOwnerMoment.mockResolvedValue({ projectId: 'project-staging', ciKey, uploadsKeyKept: true });
+    runOwnerMoment.mockResolvedValue({ projectId: 'project-staging', ciKey, keysKept: true });
     await expect(runInstall(context, 'rotate-keys')).rejects.toThrow(/exit code 1/);
     expect(recordKeyRotation).not.toHaveBeenCalled();
   });

@@ -1,4 +1,6 @@
 import type { ImportResource } from '@pulumi/pulumi/automation';
+import { appBucketName } from '../app-buckets';
+import { appBuckets } from '../description';
 import type { EngineConfig } from '../engine-config';
 import { deriveInfra } from '../naming';
 import { protectsStoredData, runtimeSecrets } from '../runtime-secrets';
@@ -21,25 +23,32 @@ export interface KeptResource {
 
 type ListedSecret = Pick<SecretManagerSecret, 'id' | 'name' | 'path'>;
 
+const keptBucket = (name: string, live: string, policy: string): KeptResource[] => [
+  { type: bucketType, name, adopt: { bucket: live } },
+  { type: bucketPolicyType, name: policy },
+];
+
+/** The app's buckets with their policies, which an apply also adopts: a bucket made by hand under its declared name joins the stack. */
+export function appBucketResources(appConfig: Pick<EngineConfig, 'slug'>): KeptResource[] {
+  return Object.keys(appBuckets).flatMap((id) => keptBucket(`bucket-${id}`, appBucketName(appConfig.slug, id), `bucket-${id}-policy`));
+}
+
 /**
- * What a teardown keeps and an install adopts: the upload buckets and the boot-diag bucket with their policies, the state bucket's policy, and
- * the containers of the values that protect stored data, which the final dump in the boot-diag bucket needs. The program declares each
- * with `retainOnDelete`; the state bucket itself is no resource of the program.
+ * What a teardown keeps and an install adopts: the upload buckets, the boot-diag bucket and the app's buckets with their policies, the state
+ * bucket's policy, and the containers of the values that protect stored data, which the final dump in the boot-diag bucket needs. The
+ * program declares each with `retainOnDelete`; the state bucket itself is no resource of the program.
  */
 export function keptResources(appConfig: EngineConfig): KeptResource[] {
   const { naming } = deriveInfra(appConfig);
-  const bucket = (name: string, live: string, policy: string): KeptResource[] => [
-    { type: bucketType, name, adopt: { bucket: live } },
-    { type: bucketPolicyType, name: policy },
-  ];
   return [
     ...(appStorageNeeds(services).uploadBuckets
       ? [
-          ...bucket('public-uploads-bucket', naming.publicBucket, 'public-uploads-policy'),
-          ...bucket('private-uploads-bucket', naming.privateBucket, 'private-uploads-policy'),
+          ...keptBucket('public-uploads-bucket', naming.publicBucket, 'public-uploads-policy'),
+          ...keptBucket('private-uploads-bucket', naming.privateBucket, 'private-uploads-policy'),
         ]
       : []),
-    ...bucket('boot-diag-bucket', naming.bootDiagBucket, 'boot-diag-policy'),
+    ...keptBucket('boot-diag-bucket', naming.bootDiagBucket, 'boot-diag-policy'),
+    ...appBucketResources(appConfig),
     { type: bucketPolicyType, name: 'state-bucket-policy' },
     ...runtimeSecrets
       .filter(protectsStoredData)

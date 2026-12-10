@@ -31,7 +31,7 @@ export async function runInstall(context: InfraContext, mode: InstallMode): Prom
     if (!moment?.ciKey.accessKey) endOnMissingDeployKey();
     if (!(await copyDeployKeyForMainJob(context, operatorKey, moment?.projectId ?? context.projectId, moment?.ciKey))) endAction(1);
     if (moment?.ciKey.purgeSkipped) endOnKeptDeployKeys(context, moment.ciKey.accessKey);
-    if (moment?.uploadsKeyKept) endOnKeptUploadsKey();
+    if (moment?.keysKept) endOnKeptKeys();
     await recordKeyRotation(context, operatorKey);
     await redeployAfterRotation(context, operatorKey).catch((error) => {
       if (endsAction(error)) throw error;
@@ -62,9 +62,9 @@ function endOnMissingDeployKey(): never {
   return endAction(1);
 }
 
-/** End a rotation whose uploads key step failed: the deploy key reads that key, the old one still works, and no rotation is recorded. */
-function endOnKeptUploadsKey(): never {
-  console.error(`${crossMark} The uploads key was not replaced: the one a lost deploy key could read still works.`);
+/** End a rotation whose uploads or bucket key step failed: the deploy key reads that key, the old one still works, and no rotation is recorded. */
+function endOnKeptKeys(): never {
+  console.error(`${crossMark} A key the deploy key reads was not replaced: the one a lost deploy key could read still works.`);
   console.error(`  No rotation is recorded and no machine is replaced. Clear the warning above, then run ${pointTo('rotate-keys')} again.`);
   return endAction(1);
 }

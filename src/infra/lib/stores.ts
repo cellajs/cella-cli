@@ -17,8 +17,8 @@ export interface StoreSecretContribution extends Pick<RuntimeSecretConfig, 'secr
   id: string;
   /** Services that receive the secret in their machine's `.env.runtime`. */
   services: readonly string[];
-  /** A database connection string the operator task ensure-database assembles for this role, never the program. */
-  database?: { role: DatabaseRole };
+  /** A connection string the operator task ensure-database assembles for the login of this SQL role name, never the program. */
+  database?: { login: string };
 }
 
 /**
@@ -27,6 +27,24 @@ export interface StoreSecretContribution extends Pick<RuntimeSecretConfig, 'secr
  */
 export const databaseRoles = ['admin', 'runtime', 'yjs'] as const;
 export type DatabaseRole = (typeof databaseRoles)[number];
+
+/** The PostgreSQL roles the engine provisions; the names are also the SQL role names the migrations reference. */
+export const postgresRoleNames = { admin: 'admin_role', runtime: 'runtime_role', yjs: 'yjs_role' } as const satisfies Record<DatabaseRole, string>;
+
+/** The provider's levels a login takes on the app database. Scaleway also reads back `custom` and `none`, which no login is given. */
+export const loginLevels = ['readonly', 'readwrite', 'all'] as const;
+export type LoginLevel = (typeof loginLevels)[number];
+
+/** A login the operator task ensure-database makes on the app database: the engine's three, then each one a store declares for the app. */
+export interface DatabaseLogin {
+  /** The SQL role name, which its connection string names. */
+  name: string;
+  level: LoginLevel;
+  /** The engine folder keeps its password as `db-password-<key>`. */
+  key: string;
+  /** A Scaleway admin creates databases and users: the migrating login alone. */
+  isAdmin: boolean;
+}
 
 /** Engine facilities injected into `provision()`. Stores take the Pulumi toolchain as arguments and keep module scope free of Pulumi imports, so CLI tasks can import the store registry without building a resource graph. */
 export interface ProvisionContext {
@@ -59,4 +77,6 @@ export interface StoreProvisioner {
   provision(ctx: ProvisionContext): ProvisionedStore;
   /** Runtime-secret declarations this store owns, merged ahead of the description's `runtimeSecrets`. Must be pure with no Pulumi access: it runs in CLI tasks too. */
   secrets?(): StoreSecretContribution[];
+  /** The app's own logins on this store's database, which ensure-database makes after the engine's. Pure, as `secrets()` is. */
+  logins?(): DatabaseLogin[];
 }

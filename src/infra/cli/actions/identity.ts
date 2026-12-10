@@ -1,28 +1,22 @@
 import type { DeclaredPolicy } from '../../lib/scaleway/declared-identities';
-import { declaredIdentities } from '../../lib/scaleway/declared-identities';
+import { declaredIdentities, keyedApplications } from '../../lib/scaleway/declared-identities';
 import { iamBase } from '../../lib/scaleway/iam-client';
 import { organizationIdOfKey, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
-import { type AppPrincipalNames, appPrincipalNames, principalNames, principalSuffixes } from '../../lib/scaleway/principals';
+import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { type ScwAuth, scwSend } from '../../lib/scaleway/scw-fetch';
 import { changeMark, checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
+import { writeApplicationKey } from '../../tasks/application-keys';
 import { planDeclaredPolicies, writeDeclaredPolicies } from '../../tasks/declared-policies';
 import { type IdentityChanges, identityChangeLines, planIdentityChanges } from '../../tasks/identity-plan';
 import { declaredObserverPolicy } from '../../tasks/setup-observer-app';
 import { planTransloadit, type TransloaditStep, writeTransloadit } from '../../tasks/transloadit-key';
-import { writeUploadsKey } from '../../tasks/uploads-key';
 import { confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
 import { ensureObserverForEnvironment, type ObserverStep, observerStep } from './observer-key';
 import { acquireIdentityKey } from './operator-unlock';
 import { printRevokeReminder } from './owner-key';
-
-/** The uploads application, as the install and an identity update make it. */
-export const uploadsApplication = {
-  suffix: principalSuffixes.uploads,
-  description: "The uploads key: signs the backend's uploads and presigned URLs",
-};
 
 /**
  * What an identity update would change: the identity plan with the policies of the app's observer and Transloadit application among its
@@ -39,7 +33,7 @@ export function identityPlanIsEmpty(plan: IdentityPlan): boolean {
   return (
     plan.missingApplications.length === 0 &&
     plan.policies.every((step) => step.change === 'none') &&
-    (plan.uploadsKey?.change ?? 'none') === 'none' &&
+    plan.keys.every((step) => step.change === 'none') &&
     plan.extraPolicies.length === 0 &&
     plan.observer === 'none' &&
     (plan.transloadit ?? 'none') === 'none'
@@ -164,7 +158,7 @@ async function ensureTransloaditForEnvironment(context: InfraContext, auth: ScwA
 }
 
 /**
- * `identities`: make the applications the code declares, write their policies and the observer's, make the uploads key and, where
+ * `identities`: make the applications the code declares, write their policies and the observer's, make the uploads and bucket keys and, where
  * the environment stores a Transloadit auth key, the app's Transloadit application with its key, at an Owner moment. They are IAM, which
  * neither the operator key nor the deploy key writes. An Owner API key is asked for only when something has to change: the plan is read
  * first with the observer key when this machine holds it.
@@ -202,22 +196,17 @@ export async function runIdentity(context: InfraContext): Promise<void> {
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them?', default: false }))) return;
   }
-  // The install makes the deploy and uploads applications with their keys; an update makes a missing uploads one as the install does.
-  const { uploads } = principalNames(appConfig.slug, context.environment);
-  if (plan.missingApplications.includes(uploads)) {
-    await ensureApplication(
-      { ...registry, callerSecretKey: ownerKey.secretKey, projectId, organizationId: ownerKey.organizationId },
-      uploadsApplication,
-    );
+  // The install makes the deploy application with its key; an update makes a missing keyed one as the install does.
+  for (const keyed of keyedApplications({ ...registry, projectId })) {
+    if (!plan.missingApplications.includes(keyed.key.application)) continue;
+    await ensureApplication({ ...registry, callerSecretKey: ownerKey.secretKey, projectId, organizationId: ownerKey.organizationId }, keyed);
   }
   await writeDeclaredPolicies(auth, ownerKey.organizationId, [
     ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies,
     ...(await observerPolicies(auth, ownerKey.organizationId, context)),
   ]);
-  if (plan.uploadsKey) {
-    const secrets = secretsFor(context, ownerKey.secretKey);
-    await writeUploadsKey({ auth, secrets, organizationId: ownerKey.organizationId, projectId, step: plan.uploadsKey });
-  }
+  const secrets = secretsFor(context, ownerKey.secretKey);
+  for (const step of plan.keys) await writeApplicationKey({ auth, secrets, organizationId: ownerKey.organizationId, projectId, step });
   for (const policy of plan.extraPolicies) {
     await scwSend(auth, 'DELETE', `${iamBase}/policies/${policy.id}`);
     console.info(`  ${changeMark} Deleted ${policy.name} from ${policy.application}.`);

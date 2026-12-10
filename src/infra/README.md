@@ -19,7 +19,7 @@ An app keeps its own deployment lines in `cella/infra/description.app.yml`: a se
 
 The engine merges the app's file into `description.yml` before the file stage. Two maps merge key by key, the template's keys first. Two lists join: the template's members, then each of the app's it lacks. Any other value of the app's replaces the template's. A per-mode value is replaced whole: the app's file states every mode. The stages check the merged description, and the applied description's hash is taken of it.
 
-The load refuses a `null`, a prototype key or a list member that is no plain value in the app's file, and any other `description*.y*ml` in the folder. An entry of `services`, `runtimeSecrets`, `stores` or `managedKeys` that `description.yml` declares takes only the fields it changes in the app's file: a complete entry there is refused as a second declaration. A refusal of a line the app's file wrote names that file.
+The load refuses a `null`, a prototype key or a list member that is no plain value in the app's file, and any other `description*.y*ml` in the folder. An entry of `services`, `runtimeSecrets`, `stores`, `managedKeys` or `buckets` that `description.yml` declares takes only the fields it changes in the app's file: a complete entry there is refused as a second declaration. A refusal of a line the app's file wrote names that file.
 
 `pnpm cella infra description` lists each replaced value with both values on stderr. A plan counts them on one line before it starts. The list stays out of the hash.
 
@@ -31,11 +31,39 @@ A service's `dockerfile` is `engine:proxy`, the engine's frontend proxy, or a pa
 
 A generated secret states its `secretName`, the container that keeps its value: another name would make a new container with a new value. The applied description holds what each derivation answers for a fixed probe input: a change to the function, or to what it calls, owes an apply. A derivation is a pure function of any string. One that throws on the probe stops every task, and one that answers otherwise on each call owes an apply every time.
 
+### Database logins
+
+A store's `logins` declares the app's own logins on its database, each under its SQL role name: a `level`, the `variable` its connection string fills and the `services` that read it. The connection string is a runtime secret whose stored name is the variable in kebab-case. The apply makes each login after the engine's three roles and keeps its password in the engine folder, as for `runtime_role`. A rotation gives it a fresh one.
+
+The `level` is the provider's: `readonly`, `readwrite`, or `all`, which also creates schemas and tables. A managed database refuses a grant of `CONNECT`, so a login connects through its level. The apply sets it once, when the login holds no privilege on the database, and it covers the tables that exist then.
+
+Those table rights hold from the apply until the app's next release takes them back. The app's own migrations revoke what the login must not hold, such as the table rights and `TEMPORARY`, and grant it its own, as the template's do for `runtime_role`. The engine does no more.
+
+On a host, the deploy makes each login with `CONNECT` on the database, and `CREATE` at level `all`. Its password is the values file's `HOST_DB_LOGIN_<NAME>_PASSWORD`.
+
+The load refuses a name an engine role or PostgreSQL keeps, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is refused: the login's connection string is its value.
+
+### App buckets
+
+`buckets` declares the app's private buckets, each under an id. The apply makes the bucket `<slug>-<id>` with a policy that refuses every principal it does not name. A teardown keeps it with its files.
+
+Each entry of `access` is an application of its own: its `rights` (`read`, `write`, `delete`), the `services` that read its key, and the two `variables` the key's halves fill. `identities` makes the application, its policy and its key, and writes the halves into the runtime folder, as it does the uploads key. `rotate-keys` makes them anew.
+
+- **The bucket policy limits a key to its bucket.** A right is an object permission set on the whole project. It reaches every bucket of the project that has no policy of its own.
+- **Ten statements at most.** A bucket policy holds the operators' statement and one per access. A bucket takes nine accesses at most.
+- **A `read` access lists and reads.** It gets no write or delete set and no write or delete action.
+- **`versioned`** keeps each object's earlier versions as long as the database's backups. It defaults to false: a bucket of irreplaceable files opts in.
+- **`path`** names the variable that holds the bucket as `s3://<name>/`, which the apply writes.
+
+The apply adopts a bucket that already lives in the project under its declared name. Its `up` then replaces that bucket's policy, so a key made by hand loses its access. It sets versioning only when `versioned` is true, and enabling it cannot be undone. A name another account holds stops the `up`, which names the bucket.
+
+The load refuses an id or access name that makes no valid bucket, application or policy name, an id of the engine's own buckets, a tenth access, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is refused: the engine fills it. A managed key's suffix that starts with `bucket-` is refused too.
+
 ### In an editor
 
 An editor validates the file against the JSON Schema with a first line such as `# yaml-language-server: $schema=../node_modules/@cellajs/cli/dist/infra-description.schema.json`. The schema holds the structure, the key patterns and the enums. The app's file takes `infra-description-app.schema.json` in that line: the same schema with no field required.
 
-The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required`, `derivedFrom` and `secret` go together, a generated secret's `secretName`, the services and secrets an entry names, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
+The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required`, `derivedFrom` and `secret` go together, a generated secret's `secretName`, the services and secrets an entry names, a login's name and variable, a bucket's names and accesses, unique ids and stored names, reserved names, the schedule, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
 
 ## File map
 

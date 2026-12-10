@@ -1,8 +1,9 @@
 import type * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
+import { appBucketName } from '../lib/app-buckets';
 import { protectsStoredData, type RuntimeSecretDefinition, runtimeSecrets } from '../lib/runtime-secrets';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
-import { region, tags } from '../pulumi-context';
+import { naming, region, tags } from '../pulumi-context';
 import { derivedRuntimeSecretData } from './stores';
 
 /**
@@ -15,6 +16,7 @@ function storeSuppliedData(definition: RuntimeSecretDefinition): pulumi.Input<st
   if (definition.valueSource !== 'engine') return undefined;
   const supplied = derivedRuntimeSecretData[definition.id];
   if (supplied !== undefined) return supplied;
+  if (definition.bucket) return `s3://${appBucketName(naming.slug, definition.bucket.id)}/`;
   if (definition.generation === 'random' || definition.derivedFrom || definition.database) return undefined;
   throw new Error(
     `secrets: pulumi-owned secret '${definition.id}' has generation 'manual' but no derived value: add it to derivedRuntimeSecretData.`,
@@ -38,4 +40,5 @@ function secretContainer(definition: RuntimeSecretDefinition): void {
   }
 }
 
-for (const definition of runtimeSecrets) secretContainer(definition);
+// The containers of a bucket key's halves are `identities`' own, as the uploads key's are.
+for (const definition of runtimeSecrets) if (!definition.bucket?.key) secretContainer(definition);

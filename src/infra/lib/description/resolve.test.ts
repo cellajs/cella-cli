@@ -73,6 +73,23 @@ const appExports: Record<string, Record<string, unknown>> = {
 };
 const importExport: ImportExport = async (path, exportName) => appExports[path]?.[exportName];
 
+/** One bucket access for the api, its variables named after `key`. */
+const bucketAccess = (key: string, fields: object = {}) => ({
+  rights: ['read', 'write'],
+  services: ['api'],
+  variables: { accessKey: `${key}_KEY_ID`, secretKey: `${key}_KEY_SECRET` },
+  ...fields,
+});
+
+/** Declares the app's buckets, replacing any. */
+const withBuckets = (buckets: object) => (f: File) => Object.assign(f, { buckets });
+
+/** Declares one login of the app's on the primary store, its fields changed by `fields`. */
+const withLogin =
+  (name: string, fields: object = {}) =>
+  (f: File) =>
+    Object.assign(f.stores.primary, { logins: { [name]: { level: 'readwrite', variable: 'DATABASE_URL_TELEMETRY', services: ['api'], ...fields } } });
+
 /** Both stages, the file's then the app's, for the production `APP_MODE` unless one is given. */
 const resolveWith = async (edit: (file: File, appConfig: AppConfig) => void = () => {}, mode = 'production') => {
   const file = baseFile();
@@ -126,6 +143,19 @@ describe('the description refuses', () => {
     ],
     ['the proxy without headers', 'services.web.headers', (f) => delete f.services.web.headers],
     ['an unknown store kind', 'stores.primary.kind', (f) => Object.assign(f.stores.primary, { kind: 'redis' })],
+    ["a login named as an engine role's SQL role", 'stores.primary.logins.runtime_role', withLogin('runtime_role')],
+    ["a login named as an engine role's password key", 'stores.primary.logins.admin', withLogin('admin')],
+    ['a login for an unknown service', 'stores.primary.logins.telemetry_writer.services.0', withLogin('telemetry_writer', { services: ['ingest'] })],
+    [
+      'a login on a variable runtimeSecrets declares',
+      'stores.primary.logins.telemetry_writer.variable',
+      withLogin('telemetry_writer', { variable: 'MAIL_API_KEY' }),
+    ],
+    [
+      "a login on an engine connection string's variable",
+      'stores.primary.logins.telemetry_writer.variable',
+      withLogin('telemetry_writer', { variable: 'DATABASE_URL' }),
+    ],
     [
       'assign naming an unknown variable',
       'managedKeys.ai.assign.secretKey',
@@ -260,6 +290,47 @@ describe('the description refuses', () => {
       'a service appConfig serves under a path, without lbRoute: path',
       'services.bg-jobs.lbRoute',
       (_f, c) => Object.assign(c.services, { 'bg-jobs': { port: 4006, publicUrl: 'https://www.example.com/jobs' } }),
+    ],
+    [
+      'a managed key suffix an app bucket access takes',
+      'managedKeys.ai.suffix',
+      (f) => Object.assign(f.managedKeys.ai, { suffix: 'bucket-ingest-jobs' }),
+    ],
+    ['a bucket id a bucket name cannot end in', 'buckets.ingest-', withBuckets({ 'ingest-': { access: {} } })],
+    ["a bucket id of one of the engine's buckets", 'buckets.boot-diag', withBuckets({ 'boot-diag': { access: {} } })],
+    [
+      'more accesses than a bucket policy has statements for',
+      'buckets.ingest.access',
+      withBuckets({ ingest: { access: Object.fromEntries([...'abcdefghij'].map((name) => [name, bucketAccess(name.toUpperCase())])) } }),
+    ],
+    [
+      'an access for an unknown service',
+      'buckets.ingest.access.jobs.services.0',
+      withBuckets({ ingest: { access: { jobs: bucketAccess('JOBS', { services: ['ingest'] }) } } }),
+    ],
+    [
+      'an access key on a variable runtimeSecrets declares',
+      'buckets.ingest.access.jobs.variables.accessKey',
+      withBuckets({ ingest: { access: { jobs: bucketAccess('JOBS', { variables: { accessKey: 'MAIL_API_KEY', secretKey: 'K' } }) } } }),
+    ],
+    [
+      "a bucket path on a login's variable",
+      'buckets.ingest.path.variable',
+      (f) => {
+        withLogin('telemetry_writer')(f);
+        withBuckets({ ingest: { path: { variable: 'DATABASE_URL_TELEMETRY', services: ['api'] }, access: {} } })(f);
+      },
+    ],
+    [
+      'two accesses whose names make one application',
+      'buckets.a.access.b-c',
+      withBuckets({ 'a-b': { access: { c: bucketAccess('ONE') } }, a: { access: { 'b-c': bucketAccess('TWO') } } }),
+    ],
+    ['a bucket name over 63 characters', `buckets.${'x'.repeat(60)}`, withBuckets({ ['x'.repeat(60)]: { access: {} } })],
+    [
+      'an access whose IAM policy name passes 64 characters',
+      `buckets.ingest.access.${'a'.repeat(40)}`,
+      withBuckets({ ingest: { access: { ['a'.repeat(40)]: bucketAccess('LONG') } } }),
     ],
   ];
 

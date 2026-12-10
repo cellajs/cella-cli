@@ -1,4 +1,6 @@
 import { GetBucketPolicyCommand } from '@aws-sdk/client-s3';
+import { appBucketName } from '../app-buckets';
+import { appBuckets } from '../description';
 import type { EngineConfig } from '../engine-config';
 import { deriveInfra } from '../naming';
 import type { KeyPair } from './operator-identity';
@@ -14,7 +16,8 @@ export function policyAdmits(policyText: string | undefined, principal: string):
 /** Every bucket whose policy the program writes. */
 function policedBuckets(appConfig: EngineConfig): string[] {
   const { naming } = deriveInfra(appConfig);
-  return [naming.pulumiStateBucket, naming.frontendBucket, naming.publicBucket, naming.privateBucket, naming.bootDiagBucket];
+  const app = Object.keys(appBuckets).map((id) => appBucketName(appConfig.slug, id));
+  return [naming.pulumiStateBucket, naming.frontendBucket, naming.publicBucket, naming.privateBucket, naming.bootDiagBucket, ...app];
 }
 
 /**
