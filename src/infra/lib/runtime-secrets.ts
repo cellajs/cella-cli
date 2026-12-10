@@ -1,5 +1,6 @@
 import type { ServiceName } from '../compose/compose';
-import { appStores, runtimeSecretsConfig } from './description';
+import { bucketRuntimeSecrets } from './app-buckets';
+import { appBuckets, appStores, runtimeSecretsConfig } from './description';
 import { type RuntimeSecretConfig, uploadsKeySecrets } from './runtime-secrets-config';
 import { type ServiceDefinition, serviceNames } from './services';
 import type { StoreProvisioner } from './stores';
@@ -16,6 +17,8 @@ export interface RuntimeSecretDefinition extends Omit<RuntimeSecretConfig, 'serv
   services: readonly string[];
   /** A database connection string the operator task ensure-database assembles for the login of this SQL role name. */
   database?: { login: string };
+  /** A value of an app bucket: its path, which the program writes, or with `key` a half of an access's key, which `identities` writes. */
+  bucket?: { id: string; key?: { access: string; half: 'accessKey' | 'secretKey' } };
 }
 
 /** Pure merge of a store registry's secret contributions with the `runtimeSecrets` of `cella/infra/description.yml`. Store-owned declarations come first, in store-registry order. */
@@ -78,8 +81,14 @@ export function validateRuntimeSecrets(secrets: readonly RuntimeSecretDefinition
   }
 }
 
-/** Flattened runtime secret definitions for this app: store contributions then the description's `runtimeSecrets`, validated at load time. */
-export const runtimeSecrets: RuntimeSecretDefinition[] = buildRuntimeSecrets(appStores, runtimeSecretsConfig);
+/**
+ * Flattened runtime secret definitions for this app: store contributions, the description's `runtimeSecrets`, then the app buckets' values,
+ * validated at load time.
+ */
+export const runtimeSecrets: RuntimeSecretDefinition[] = [
+  ...buildRuntimeSecrets(appStores, runtimeSecretsConfig),
+  ...bucketRuntimeSecrets(appBuckets),
+];
 validateRuntimeSecrets(runtimeSecrets, new Set<string>(serviceNames));
 
 /**

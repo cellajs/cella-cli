@@ -24,7 +24,7 @@ export interface MachineEnv {
 /** The blocked end that names every value owed and what stores each kind. */
 export function blocked(owed: string[]): ExitCodeError {
   return new ExitCodeError(
-    `Blocked: ${owed.join('; ')}. Store an operator value with \`${actionCommand('env')}\`, which starts this target again; a generated or database value is made by \`${actionCommand('apply')}\`, the uploads key by \`${actionCommand('identities')}\`.`,
+    `Blocked: ${owed.join('; ')}. Store an operator value with \`${actionCommand('env')}\`, which starts this target again; a generated or database value is made by \`${actionCommand('apply')}\`, the uploads and bucket keys by \`${actionCommand('identities')}\`.`,
     mainJobExit.blocked,
   );
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { withFormerKey } from '../../../utils/app';
+import { bucketRights } from '../app-buckets';
 import { environments } from '../stack/environment';
 import { loginLevels } from '../stores';
 
@@ -98,6 +99,22 @@ export const storeSchema = z.strictObject({
   logins: z.record(loginName, loginSchema).optional(),
 });
 
+/** An access of an app bucket, keyed by its name: an application of its own with the rights of its key, and the variables its halves fill. */
+const bucketAccessSchema = z.strictObject({
+  rights: z.array(z.enum(bucketRights)).min(1),
+  services: z.array(kebab).min(1),
+  variables: z.strictObject({ accessKey: variable, secretKey: variable }),
+});
+
+/** An entry of `buckets`, keyed by its id: a private bucket of the app's and a key per access. */
+export const bucketSchema = z.strictObject({
+  /** Keeps each object's earlier versions, as long as the database's backups: a bucket of irreplaceable files opts in. Defaults to false. */
+  versioned: z.boolean().optional(),
+  /** The runtime secret that holds the bucket as an `s3://` path, and the services that read it. */
+  path: z.strictObject({ variable, services: z.array(kebab).min(1) }).optional(),
+  access: z.record(kebab, bucketAccessSchema),
+});
+
 /** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */
 export const managedKeySchema = z.strictObject({
   suffix: z.string(),
@@ -125,6 +142,7 @@ export const descriptionSchema = z.strictObject({
   runtimeSecrets: z.record(variable, runtimeSecretSchema),
   stores: z.record(z.string(), storeSchema),
   managedKeys: z.record(z.string(), managedKeySchema),
+  buckets: z.record(kebab, bucketSchema).optional(),
 });
 
 export type DescriptionFile = z.infer<typeof descriptionSchema>;

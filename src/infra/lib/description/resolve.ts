@@ -5,6 +5,14 @@ import { agentProfile, agentService, validateAgentPorts } from '../../compose/ma
 import type { AppServiceConfig } from '../../compose/types';
 import { postgresManaged } from '../../resources/stores/catalog';
 import type { PostgresLoginConfig } from '../../resources/stores/postgres-managed';
+import {
+  type AppBucketConfig,
+  appBucketName,
+  bucketAccessApplication,
+  bucketAccessSuffix,
+  bucketKeySecretNames,
+  maxBucketAccesses,
+} from '../app-buckets';
 import { frontendProxyDockerfile } from '../builder/builder-machine';
 import { repositoryKeyName } from '../deploy/repository-key';
 import { engineVariableSetter, proxyEnvNames } from '../env-suppliers';
@@ -39,6 +47,7 @@ export interface FileRegistries {
   runtimeSecretsConfig: Readonly<Record<string, RuntimeSecretConfig>>;
   managedKeysConfig: Readonly<Record<string, ManagedKeyConfig>>;
   appStores: Readonly<Record<string, StoreProvisioner>>;
+  appBuckets: Readonly<Record<string, AppBucketConfig>>;
   /** The engine proxy's `headers` reference, which the app stage reads; undefined when no service runs the engine's proxy. */
   proxyHeadersReference: string | undefined;
 }
@@ -274,7 +283,7 @@ function resolveManagedKeys(file: DescriptionFile): Record<string, ManagedKeyCon
   const keys: Record<string, ManagedKeyConfig> = {};
   const engineSuffixes = new Set<string>(Object.values(principalSuffixes));
   for (const [id, entry] of Object.entries(file.managedKeys)) {
-    if (engineSuffixes.has(entry.suffix)) {
+    if (engineSuffixes.has(entry.suffix) || entry.suffix.startsWith('bucket-')) {
       refuse(`managedKeys.${id}.suffix`, `'${entry.suffix}' names an engine principal, whose application and keys a mint would take over`);
     }
     const assign: Partial<Record<MintedKeyField, string>> = {};
@@ -292,6 +301,36 @@ function resolveManagedKeys(file: DescriptionFile): Record<string, ManagedKeyCon
 /** The names a login of the app's may not take: an engine role's SQL name or password key, and the superuser of a host's database. */
 const engineLoginNames = new Set<string>([...databaseRoles, ...Object.values(postgresRoleNames), 'postgres']);
 
+/** Refuses a service list's entry the description declares no service for. */
+function refuseUnknownServices(file: DescriptionFile, path: string, services: readonly string[]): void {
+  services.forEach((slug, index) => {
+    if (!Object.hasOwn(file.services, slug)) refuse(`${path}.${index}`, `names no service '${slug}'`);
+  });
+}
+
+/**
+ * Takes the variable and stored name of a value the engine fills. Refused when `runtimeSecrets` declares the variable too, another
+ * secret holds it, or the stored name is no kebab-case name or another's.
+ */
+function takeVariable(
+  file: DescriptionFile,
+  path: string,
+  names: { variable: string; secretName: string },
+  storedNames: Map<string, string>,
+  secretVariables: Set<string>,
+): void {
+  const { variable, secretName } = names;
+  if (Object.hasOwn(file.runtimeSecrets, variable)) {
+    refuse(path, `'${variable}' is also declared in runtimeSecrets: remove that entry, as the engine fills this variable`);
+  }
+  if (secretVariables.has(variable)) refuse(path, `'${variable}' is the variable of another secret`);
+  if (!strictKebab.test(secretName)) refuse(path, `gives the stored name '${secretName}', which is no kebab-case name`);
+  const owner = storedNames.get(secretName);
+  if (owner) refuse(path, `gives the stored name '${secretName}', which is also the stored name of ${owner}`);
+  storedNames.set(secretName, path);
+  secretVariables.add(variable);
+}
+
 /**
  * Checks one store's logins: a name no engine role takes, services the description declares, and a variable whose stored name and
  * variable no other secret holds. Each login's stored name and variable are then taken.
@@ -306,23 +345,50 @@ function validateLogins(
   for (const [name, { variable, services }] of Object.entries(logins)) {
     const path = `stores.${storeId}.logins.${name}`;
     if (engineLoginNames.has(name) || name.startsWith('pg_')) refuse(path, `'${name}' is a role the engine or PostgreSQL keeps`);
-    services.forEach((slug, index) => {
-      if (!Object.hasOwn(file.services, slug)) refuse(`${path}.services.${index}`, `names no service '${slug}'`);
-    });
-    if (Object.hasOwn(file.runtimeSecrets, variable)) {
-      refuse(
-        `${path}.variable`,
-        `'${variable}' is also declared in runtimeSecrets: remove that entry, as the login's connection string is its value`,
-      );
-    }
-    if (secretVariables.has(variable)) refuse(`${path}.variable`, `'${variable}' is the variable of another secret`);
-    const secretName = storedNameOf(variable);
-    if (!strictKebab.test(secretName)) refuse(`${path}.variable`, `gives the stored name '${secretName}', which is no kebab-case name`);
-    const owner = storedNames.get(secretName);
-    if (owner) refuse(`${path}.variable`, `gives the stored name '${secretName}', which is also the stored name of ${owner}`);
-    storedNames.set(secretName, path);
-    secretVariables.add(variable);
+    refuseUnknownServices(file, `${path}.services`, services);
+    takeVariable(file, `${path}.variable`, { variable, secretName: storedNameOf(variable) }, storedNames, secretVariables);
   }
+}
+
+/** The ids the engine's own buckets take after the slug (lib/naming.ts and the state bucket's name). */
+const engineBucketIds = new Set(['frontend', 'boot-diag', 'pulumi-state']);
+
+/**
+ * Checks the app's buckets: an id and access names that make valid names, at most one access per statement a bucket policy has left,
+ * services the description declares, one application per access, and variables no other secret holds, which are then taken.
+ */
+function resolveBuckets(file: DescriptionFile, storedNames: Map<string, string>, secretVariables: Set<string>): Record<string, AppBucketConfig> {
+  const buckets: Record<string, AppBucketConfig> = {};
+  // Two accesses whose names join alike would share one application and its key
+  const applications = new Map<string, string>();
+  for (const [id, { versioned = false, path, access }] of Object.entries(file.buckets ?? {})) {
+    const at = `buckets.${id}`;
+    if (!strictKebab.test(id)) refuse(at, 'takes a kebab-case id with no hyphen at its end or doubled: a bucket name ends in it');
+    if (engineBucketIds.has(id)) refuse(at, `'${id}' gives the name of one of the engine's buckets`);
+    if (Object.keys(access).length > maxBucketAccesses) {
+      refuse(`${at}.access`, `takes at most ${maxBucketAccesses} accesses: a bucket policy holds ten statements, one of them the operators'`);
+    }
+    if (path) {
+      refuseUnknownServices(file, `${at}.path.services`, path.services);
+      takeVariable(file, `${at}.path.variable`, { variable: path.variable, secretName: storedNameOf(path.variable) }, storedNames, secretVariables);
+    }
+    for (const [name, entry] of Object.entries(access)) {
+      const accessPath = `${at}.access.${name}`;
+      if (!strictKebab.test(name)) refuse(accessPath, 'takes a kebab-case name with no hyphen at its end or doubled');
+      const application = bucketAccessSuffix(id, name);
+      const other = applications.get(application);
+      if (other) refuse(accessPath, `gives the application name of ${other}`);
+      applications.set(application, accessPath);
+      refuseUnknownServices(file, `${accessPath}.services`, entry.services);
+      const secretNames = bucketKeySecretNames(id, name);
+      for (const half of ['accessKey', 'secretKey'] as const) {
+        const names = { variable: entry.variables[half], secretName: secretNames[half] };
+        takeVariable(file, `${accessPath}.variables.${half}`, names, storedNames, secretVariables);
+      }
+    }
+    buckets[id] = { versioned, ...(path && { path }), access };
+  }
+  return buckets;
 }
 
 /**
@@ -349,6 +415,7 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
     if (logins !== undefined) validateLogins(description, id, logins, storedNames, secretVariables);
     appStores[id] = postgresManaged({ secretConsumers, ...(logins !== undefined && { logins }) });
   }
+  const appBuckets = resolveBuckets(description, storedNames, secretVariables);
 
   try {
     validateGeneral(description.general);
@@ -364,8 +431,31 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
     runtimeSecretsConfig: resolveSecrets(description, storedNames, importExport),
     managedKeysConfig: resolveManagedKeys(description),
     appStores,
+    appBuckets,
     proxyHeadersReference,
   };
+}
+
+/** Scaleway's longest bucket name. */
+const maxBucketName = 63;
+/** IAM's longest application or policy name. */
+const maxIamName = 64;
+
+/** Refuses an app bucket whose name, or an access whose policy's name, the mode's slug makes too long, and a bucket named as an upload bucket. */
+function checkBucketNames(buckets: FileRegistries['appBuckets'], config: DescribedEngineConfig): void {
+  for (const [id, bucket] of Object.entries(buckets)) {
+    const name = appBucketName(config.slug, id);
+    if (name.length > maxBucketName) refuse(`buckets.${id}`, `makes the bucket name '${name}', over the ${maxBucketName} characters one takes`);
+    if (name === config.s3.publicBucketName || name === config.s3.privateBucketName) {
+      refuse(`buckets.${id}`, `makes the bucket name '${name}', which an upload bucket has`);
+    }
+    for (const access of Object.keys(bucket.access)) {
+      const policy = `${bucketAccessApplication(config.slug, config.mode, id, access)}-policy`;
+      if (policy.length > maxIamName) {
+        refuse(`buckets.${id}.access.${access}`, `makes the IAM policy name '${policy}', over the ${maxIamName} characters one takes`);
+      }
+    }
+  }
 }
 
 const shown = (value: unknown): string => (value === undefined ? 'none' : JSON.stringify(value));
@@ -403,7 +493,7 @@ function checkEndpoints(services: FileRegistries['appServices'], config: Describ
  * file, no export or the wrong kind of value
  */
 export async function resolveApp(
-  files: Pick<FileRegistries, 'appServices' | 'runtimeSecretsConfig' | 'proxyHeadersReference'>,
+  files: Pick<FileRegistries, 'appServices' | 'runtimeSecretsConfig' | 'proxyHeadersReference' | 'appBuckets'>,
   appConfig: unknown,
   mode: string | undefined,
   importExport: ImportExport,
@@ -415,6 +505,7 @@ export async function resolveApp(
     );
   }
   checkEndpoints(files.appServices, engineConfig);
+  checkBucketNames(files.appBuckets, engineConfig);
 
   let proxyHeaders: ProxyHeaders | undefined;
   const { proxyHeadersReference: headers } = files;

@@ -1,4 +1,5 @@
 import * as storage from './storage';
+import './app-buckets';
 import './dns';
 import * as network from './network';
 import * as registry from './registry';

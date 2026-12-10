@@ -118,3 +118,8 @@ export const uploadsApplicationId: pulumi.Output<string | undefined> = declaresU
 export const transloaditApplicationId: pulumi.Output<string | undefined> = declaresUploads()
   ? findApplicationId(names.transloadit)
   : pulumi.output(undefined);
+
+/** An app bucket access's application id, for its bucket's policy: required, and planned on a preview before `identities` makes it. */
+export function bucketAccessApplicationId(name: string): pulumi.Output<string> {
+  return requirePrincipalId(findApplicationId(name), `bucket access ('${name}')`, { pendingOnPreview: true });
+}

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { appServices, appWrittenPaths, importAppExport, proxyHeadersReference, runtimeSecretsConfig } from './index';
+import { appBuckets, appServices, appWrittenPaths, importAppExport, proxyHeadersReference, runtimeSecretsConfig } from './index';
 import { attributed } from './merge';
 import { resolveApp } from './resolve';
 
@@ -8,7 +8,7 @@ import { resolveApp } from './resolve';
  * references name. Only the Pulumi program's context imports it statically; every other module imports it once `APP_MODE` is set.
  */
 export const { engineConfig, proxyHeaders, derivationProbes } = await resolveApp(
-  { appServices, runtimeSecretsConfig, proxyHeadersReference },
+  { appServices, runtimeSecretsConfig, proxyHeadersReference, appBuckets },
   await importAppExport(join('shared', 'index.ts'), 'appConfig'),
   process.env.APP_MODE,
   importAppExport,

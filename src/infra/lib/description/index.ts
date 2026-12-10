@@ -58,5 +58,13 @@ function resolveDescription(): FileRegistries {
  * the app: any module may load them before the entry point sets `APP_MODE`. The engine config and the proxy's header values are the app
  * stage's (`./app`).
  */
-export const { appServices, processIdentityEnv, generalConfig, runtimeSecretsConfig, managedKeysConfig, appStores, proxyHeadersReference } =
-  resolveDescription();
+export const {
+  appServices,
+  processIdentityEnv,
+  generalConfig,
+  runtimeSecretsConfig,
+  managedKeysConfig,
+  appStores,
+  appBuckets,
+  proxyHeadersReference,
+} = resolveDescription();

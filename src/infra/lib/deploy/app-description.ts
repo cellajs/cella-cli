@@ -1,9 +1,13 @@
 import { rootPackage } from '../../../utils/app';
 import { supportedImageContract, supportedSchemaVersion } from '../../agent/src/plan';
 import type { EngineConfig } from '../engine-config';
+import { type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
 import { repoRoot } from '../utils/paths';
 import { descriptionHash } from './applied-engine';
 import { supplierContext } from './static-env';
+
+/** An engine login's connection string under its marker before app logins named one by its SQL role: the rename alone changes no app's hash. */
+const engineRoles = new Map<string, { role: DatabaseRole }>(databaseRoles.map((role) => [postgresRoleNames[role], { role }]));
 
 /** The fields of the engine config the engine reads, and no other field of the app's config: a change to one of them owes an apply. */
 function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { backendUrl: string } {
@@ -40,7 +44,7 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
  */
 export async function appDescription(root = repoRoot): Promise<Record<string, unknown>> {
   const [
-    { appStores, appServices, processIdentityEnv, generalConfig },
+    { appStores, appBuckets, appServices, processIdentityEnv, generalConfig },
     { engineConfig: config, proxyHeaders, derivationProbes },
     { runtimeSecrets },
     { managedKeys },
@@ -66,16 +70,17 @@ export async function appDescription(root = repoRoot): Promise<Record<string, un
     general: generalConfig,
     health: healthContract,
     // A change to a derivation, or to what it calls, owes an apply: its answer for the probe stands where the wrapper that imports it would
-    runtimeSecrets: runtimeSecrets.map(({ derivedFrom, ...secret }) =>
-      derivedFrom
-        ? {
-            ...secret,
-            derivedFrom: { secretId: derivedFrom.secretId, reference: derivedFrom.reference, probe: derivationProbes[derivedFrom.reference] },
-          }
-        : secret,
-    ),
+    runtimeSecrets: runtimeSecrets.map(({ derivedFrom, database, ...secret }) => ({
+      ...secret,
+      ...(database && { database: engineRoles.get(database.login) ?? database }),
+      ...(derivedFrom && {
+        derivedFrom: { secretId: derivedFrom.secretId, reference: derivedFrom.reference, probe: derivationProbes[derivedFrom.reference] },
+      }),
+    })),
     stores: Object.fromEntries(Object.entries(appStores).map(([id, store]) => [id, { kind: store.kind, settings: store.settings }])),
     managedKeys,
+    // Absent without app buckets, which leaves the hash of an app that declares none as it was
+    ...(Object.keys(appBuckets).length > 0 && { buckets: appBuckets }),
     env: Object.fromEntries(Object.entries(proxyEnvSuppliers(proxyHeaders)).map(([name, supply]) => [name, supply(context)])),
   };
 }

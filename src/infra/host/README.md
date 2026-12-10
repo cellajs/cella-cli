@@ -62,7 +62,7 @@ A run's record is the deploy's own, opened once it holds the host. What fails be
 
 `~/.config/<slug>/host` holds what the host keeps between deploys: the values file, the rendered files, the run records, the lock and the timer's worktree. The slug is the mode's. Docker volumes hold the database, its certificate and the ingress's certificates.
 
-The values file is the one file an operator writes. It takes a `NAME=value` line per runtime value the description lists for the operator, and the uploads key the app signs with. A value is the rest of its line as written, without quotes. The engine appends to it and never rewrites a line.
+The values file is the one file an operator writes. It takes a `NAME=value` line per runtime value the description lists for the operator, the uploads key the app signs with, and each app bucket's path and keys. A value is the rest of its line as written, without quotes. The engine appends to it and never rewrites a line.
 
 The file is the host's only copy of the keys the engine made. A key whose line is removed is made anew, and what the old one protected can no longer be read: keep a copy of the file.
 

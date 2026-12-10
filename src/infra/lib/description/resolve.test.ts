@@ -73,6 +73,17 @@ const appExports: Record<string, Record<string, unknown>> = {
 };
 const importExport: ImportExport = async (path, exportName) => appExports[path]?.[exportName];
 
+/** One bucket access for the api, its variables named after `key`. */
+const bucketAccess = (key: string, fields: object = {}) => ({
+  rights: ['read', 'write'],
+  services: ['api'],
+  variables: { accessKey: `${key}_KEY_ID`, secretKey: `${key}_KEY_SECRET` },
+  ...fields,
+});
+
+/** Declares the app's buckets, replacing any. */
+const withBuckets = (buckets: object) => (f: File) => Object.assign(f, { buckets });
+
 /** Declares one login of the app's on the primary store, its fields changed by `fields`. */
 const withLogin =
   (name: string, fields: object = {}) =>
@@ -274,6 +285,47 @@ describe('the description refuses', () => {
       'a service appConfig serves under a path, without lbRoute: path',
       'services.bg-jobs.lbRoute',
       (_f, c) => Object.assign(c.services, { 'bg-jobs': { port: 4006, publicUrl: 'https://www.example.com/jobs' } }),
+    ],
+    [
+      'a managed key suffix an app bucket access takes',
+      'managedKeys.ai.suffix',
+      (f) => Object.assign(f.managedKeys.ai, { suffix: 'bucket-ingest-jobs' }),
+    ],
+    ['a bucket id a bucket name cannot end in', 'buckets.ingest-', withBuckets({ 'ingest-': { access: {} } })],
+    ["a bucket id of one of the engine's buckets", 'buckets.boot-diag', withBuckets({ 'boot-diag': { access: {} } })],
+    [
+      'more accesses than a bucket policy has statements for',
+      'buckets.ingest.access',
+      withBuckets({ ingest: { access: Object.fromEntries([...'abcdefghij'].map((name) => [name, bucketAccess(name.toUpperCase())])) } }),
+    ],
+    [
+      'an access for an unknown service',
+      'buckets.ingest.access.jobs.services.0',
+      withBuckets({ ingest: { access: { jobs: bucketAccess('JOBS', { services: ['ingest'] }) } } }),
+    ],
+    [
+      'an access key on a variable runtimeSecrets declares',
+      'buckets.ingest.access.jobs.variables.accessKey',
+      withBuckets({ ingest: { access: { jobs: bucketAccess('JOBS', { variables: { accessKey: 'MAIL_API_KEY', secretKey: 'K' } }) } } }),
+    ],
+    [
+      "a bucket path on a login's variable",
+      'buckets.ingest.path.variable',
+      (f) => {
+        withLogin('telemetry_writer')(f);
+        withBuckets({ ingest: { path: { variable: 'DATABASE_URL_TELEMETRY', services: ['api'] }, access: {} } })(f);
+      },
+    ],
+    [
+      'two accesses whose names make one application',
+      'buckets.a.access.b-c',
+      withBuckets({ 'a-b': { access: { c: bucketAccess('ONE') } }, a: { access: { 'b-c': bucketAccess('TWO') } } }),
+    ],
+    ['a bucket name over 63 characters', `buckets.${'x'.repeat(60)}`, withBuckets({ ['x'.repeat(60)]: { access: {} } })],
+    [
+      'an access whose IAM policy name passes 64 characters',
+      `buckets.ingest.access.${'a'.repeat(40)}`,
+      withBuckets({ ingest: { access: { ['a'.repeat(40)]: bucketAccess('LONG') } } }),
     ],
   ];
 

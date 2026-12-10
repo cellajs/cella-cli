@@ -1,8 +1,8 @@
-import { type DeclaredPolicy, declaredIdentities, declaresUploads } from '../lib/scaleway/declared-identities';
+import { type DeclaredPolicy, declaredIdentities, keyedApplications } from '../lib/scaleway/declared-identities';
 import { listOrganizationPolicies, resolveApplicationIdByName } from '../lib/scaleway/iam-client';
 import type { ScwAuth } from '../lib/scaleway/scw-fetch';
+import { type ApplicationKeySecrets, type ApplicationKeyStep, planApplicationKey } from './application-keys';
 import { type DeclaredPolicyStep, planDeclaredPolicies } from './declared-policies';
-import { planUploadsKey, type UploadsKeySecrets, type UploadsKeyStep } from './uploads-key';
 
 /** A policy on one of the environment's identities beside the declared one, which no step of the engine writes. */
 export interface ExtraPolicy {
@@ -15,8 +15,8 @@ export interface ExtraPolicy {
 export interface IdentityChanges {
   missingApplications: string[];
   policies: DeclaredPolicyStep[];
-  /** The uploads key's step; absent where the registry declares no uploads application. */
-  uploadsKey?: UploadsKeyStep;
+  /** The step of each key the engine keeps: the uploads key, then each bucket access's. */
+  keys: ApplicationKeyStep[];
   extraPolicies: ExtraPolicy[];
 }
 
@@ -35,8 +35,8 @@ async function extraPolicies(auth: ScwAuth, organizationId: string, declared: re
 }
 
 /**
- * The identity plan: where the deploy key and the uploads application differ from what the environment's code declares, in their
- * applications, policies and the uploads key. Read with any key that reads IAM and secret metadata; nothing is written. The apply reads it at its start, and `identities` writes what it names.
+ * The identity plan: where the deploy key and the keyed applications differ from what the environment's code declares, in their
+ * applications, policies and keys. Read with any key that reads IAM and secret metadata; nothing is written. The apply reads it at its start, and `identities` writes what it names.
  */
 export async function planIdentityChanges(opts: {
   auth: ScwAuth;
@@ -44,16 +44,20 @@ export async function planIdentityChanges(opts: {
   projectId: string;
   slug: string;
   mode: string;
-  secrets: Pick<UploadsKeySecrets, 'getSecretByName'>;
+  secrets: Pick<ApplicationKeySecrets, 'getSecretByName'>;
 }): Promise<IdentityChanges> {
   const { auth, organizationId, slug, mode } = opts;
   const declared = declaredIdentities({ slug, mode }, { projectId: opts.projectId, organizationId });
   const missingApplications: string[] = [];
   for (const name of declared.applications) if (!(await resolveApplicationIdByName(auth, organizationId, name))) missingApplications.push(name);
+  const keys: ApplicationKeyStep[] = [];
+  for (const { key } of keyedApplications({ slug, mode, projectId: opts.projectId })) {
+    keys.push(await planApplicationKey({ auth, secrets: opts.secrets, organizationId, key }));
+  }
   return {
     missingApplications,
     policies: await planDeclaredPolicies(auth, organizationId, declared.policies),
-    ...(declaresUploads() ? { uploadsKey: await planUploadsKey({ auth, secrets: opts.secrets, organizationId, slug, mode }) } : {}),
+    keys,
     extraPolicies: await extraPolicies(auth, organizationId, declared.policies),
   };
 }
@@ -66,15 +70,14 @@ export function identityChangeLines(changes: IdentityChanges): string[] {
     update: 'rules to replace',
     'missing-application': 'to create once its application exists',
   };
-  const key = changes.uploadsKey;
   return [
     ...changes.missingApplications.map((name) => `application ${name}: to create`),
     ...changes.policies.filter((step) => step.change !== 'none').map((step) => `policy ${step.policy}: ${words[step.change]}`),
-    ...(key?.change === 'make'
-      ? [`uploads key of ${key.application}: to make${key.extra.length > 0 ? `, its ${key.extra.length} other key(s) deleted` : ''}`]
-      : key?.change === 'prune'
-        ? [`uploads key of ${key.application}: ${key.extra.length} key(s) beside it to delete`]
-        : []),
+    ...changes.keys.flatMap(({ key, change, extra }) => {
+      const named = `${key.label.toLowerCase()} of ${key.application}`;
+      if (change === 'make') return [`${named}: to make${extra.length > 0 ? `, its ${extra.length} other key(s) deleted` : ''}`];
+      return change === 'prune' ? [`${named}: ${extra.length} key(s) beside it to delete`] : [];
+    }),
     ...changes.extraPolicies.map((policy) => `policy ${policy.name} on ${policy.application}: beside the declared one, to delete`),
   ];
 }

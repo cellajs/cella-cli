@@ -1,5 +1,5 @@
 import type { OperatorActionId } from '../../lib/operator-actions';
-import { declaresUploads, uploadsPolicy } from '../../lib/scaleway/declared-identities';
+import { keyedApplications } from '../../lib/scaleway/declared-identities';
 import { createApiKey, deleteApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
@@ -10,14 +10,13 @@ import type { Environment } from '../../lib/stack/environment';
 import { projectChoices, projectsOfOtherModes } from '../../lib/stack/project-per-mode';
 import { changeMark, checkMark, pc, warningMark, withSpinner } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
+import { planApplicationKey, writeApplicationKey } from '../../tasks/application-keys';
 import { writeDeclaredPolicies } from '../../tasks/declared-policies';
 import { setupCiKey } from '../../tasks/setup-ci-key';
-import { planUploadsKey, writeUploadsKey } from '../../tasks/uploads-key';
 import { confirm, select } from '../prompts/back';
 import { forgetOwnerKey, rememberOperatorKey } from '../session';
 import type { InfraContext } from '../shared';
 import { autoAcceptDefaults, confirmOrDefault, inputOrDefault, pointTo } from '../shared';
-import { uploadsApplication } from './identity';
 import { ensureObserverForEnvironment } from './observer-key';
 import { ensureOperatorForEnvironment } from './operators';
 import { acquireOwnerKey } from './owner-key';
@@ -36,8 +35,8 @@ export interface CiKeyResult {
 export interface OwnerMomentResult {
   projectId: string;
   ciKey: CiKeyResult;
-  /** Set when the uploads key step failed: the key made before, which the deploy key reads, still works. */
-  uploadsKeyKept?: true;
+  /** Set when the step of the uploads key or a bucket key failed: the key made before, which the deploy key reads, still works. */
+  keysKept?: true;
 }
 
 /** Mint (or rotate) the deploy key, retrying on operator confirm. */
@@ -151,14 +150,14 @@ async function ensureProjectId(opts: { slug: string; mode: Environment; secretKe
  * action checks one, and nothing else runs on it (no Pulumi, no state, no value of the app's). The uploads application with its policy and
  * key (in the runtime folder), the deploy key (its copy for the main job), and the app's operators and observer: created when the app has
  * none, else given this environment's project in place; the observer's key goes to this machine's env files. An install also mints the
- * one-day operator key its operator part runs on. A rotation replaces the deploy key and the uploads key. Undefined when declined.
+ * one-day operator key its operator part runs on. A rotation replaces the deploy key, the uploads key and the bucket keys. Undefined when declined.
  */
 export async function runOwnerMoment(context: InfraContext, mode: InstallMode): Promise<OwnerMomentResult | undefined> {
   const { appConfig } = context;
   const environment = context.environment;
   console.info(
     pc.dim(
-      `\n→ Account owner sign-in: ${mode === 'rotate-keys' ? 'replaces the deploy and uploads keys' : 'creates the project and the deploy keys'}.`,
+      `\n→ Account owner sign-in: ${mode === 'rotate-keys' ? 'replaces the deploy, uploads and bucket keys' : 'creates the project and the deploy keys'}.`,
     ),
   );
   const ownerKey = await acquireOwnerKey({
@@ -173,22 +172,22 @@ export async function runOwnerMoment(context: InfraContext, mode: InstallMode): 
     context.projectId || (await ensureProjectId({ slug: appConfig.slug, mode: environment, secretKey: pair.secretKey, organizationId }));
   if (mode === 'rotate-keys' && !(await confirmOrDefault({ message: `Rotate the keys of ${environment}?`, default: true }))) return undefined;
 
-  // The uploads key goes to the runtime folder, where the deploy composes it into the backend's env file; a rotation makes it anew.
-  let uploadsKeyKept = false;
-  if (declaresUploads()) {
-    console.info('\n→ Uploads key');
+  // The uploads and bucket keys go to the runtime folder, where the deploy composes them into the env files; a rotation makes them anew.
+  let keysKept = false;
+  const registry = { slug: appConfig.slug, mode: environment };
+  for (const keyed of keyedApplications({ ...registry, projectId })) {
+    console.info(`\n→ ${keyed.key.label}`);
     try {
-      const registry = { slug: appConfig.slug, mode: environment };
       const auth = { secretKey: pair.secretKey };
-      await ensureApplication({ ...registry, callerSecretKey: pair.secretKey, projectId, organizationId }, uploadsApplication);
-      await writeDeclaredPolicies(auth, organizationId, [uploadsPolicy({ ...registry, projectId })]);
+      await ensureApplication({ ...registry, callerSecretKey: pair.secretKey, projectId, organizationId }, keyed);
+      await writeDeclaredPolicies(auth, organizationId, [keyed.policy]);
       const secrets = createSecretManagerClient({ secretKey: pair.secretKey, region: appConfig.s3.region, projectId });
-      const planned = await planUploadsKey({ auth, secrets, organizationId, ...registry });
+      const planned = await planApplicationKey({ auth, secrets, organizationId, key: keyed.key });
       const step = mode === 'rotate-keys' ? { ...planned, change: 'make' as const } : planned;
-      await writeUploadsKey({ auth, secrets, organizationId, projectId, step });
+      await writeApplicationKey({ auth, secrets, organizationId, projectId, step });
     } catch (error) {
-      uploadsKeyKept = true;
-      console.warn(`${warningMark} Uploads key incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`);
+      keysKept = true;
+      console.warn(`${warningMark} ${keyed.key.label} incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`);
     }
   }
 
@@ -204,8 +203,8 @@ export async function runOwnerMoment(context: InfraContext, mode: InstallMode): 
     console.warn(`${warningMark} Observer incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`),
   );
 
-  printSummary({ rotated: mode === 'rotate-keys', ciAccessKey: ciKey.accessKey, keptKeys: uploadsKeyKept || Boolean(ciKey.purgeSkipped) });
+  printSummary({ rotated: mode === 'rotate-keys', ciAccessKey: ciKey.accessKey, keptKeys: keysKept || Boolean(ciKey.purgeSkipped) });
   // Revoking is the moment's last call: a key may delete itself, and nothing after this needs it.
   await offerOwnerKeyRevoke(pair);
-  return { projectId, ciKey, ...(uploadsKeyKept ? { uploadsKeyKept: true as const } : {}) };
+  return { projectId, ciKey, ...(keysKept ? { keysKept: true as const } : {}) };
 }
