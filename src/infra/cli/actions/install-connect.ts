@@ -1,14 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { machineEnvEntries } from '../../lib/deploy/machine-env';
+import { machineEnvEntries, requiredWithoutValue } from '../../lib/deploy/machine-env';
 import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
-import { runtimeSecrets } from '../../lib/runtime-secrets';
+import { byMaker, runtimeSecrets } from '../../lib/runtime-secrets';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { changeMark, checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
-import { requiredWithoutValue } from '../../tasks/compose-env';
 import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
 import { input } from '../prompts/back';
 import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
@@ -85,8 +84,8 @@ async function settleRequiredValues(context: InfraContext, operator: OperatorKey
     missing = await unset();
   }
   if (missing.length === 0) return true;
-  const names = missing.map((entry) => entry.envVar).join(', ');
-  console.info(`\n${warningMark} A deploy of ${context.environment} waits for ${names}: ${pointTo('env')} stores them.`);
+  console.info(`\n${warningMark} A deploy of ${context.environment} waits for required values:`);
+  for (const { maker, envVars } of byMaker(missing.map((entry) => entry.envVar))) console.info(`  ${pointTo(maker)} stores ${envVars.join(', ')}`);
   return false;
 }
 

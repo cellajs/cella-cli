@@ -21,9 +21,9 @@ export interface CliArgs {
 /** Flags that take the next word as their value, so that word is never read as the action. */
 const valueFlags = new Set(['--mode', '--sha']);
 /** Every flag the engine and its actions read. */
-const knownFlags = new Set([...valueFlags, '--once', '--help', '-h', '--defaults', '--debug-provider', '--machines']);
-/** The flags one action alone reads: on another action they would pass unread. The menu takes them for the action it starts. */
-const flagOwner: Record<string, OperatorActionId> = { '--sha': 'logs', '--machines': 'logs', '--debug-provider': 'apply' };
+const knownFlags = new Set([...valueFlags, '--once', '--help', '-h', '--defaults', '--debug-provider', '--machines', '--json']);
+/** The flags one action alone reads: on another action they would pass unread. The menu takes them for the action it starts, but `--json`. */
+const flagOwner: Record<string, OperatorActionId> = { '--sha': 'logs', '--machines': 'logs', '--debug-provider': 'apply', '--json': 'status' };
 
 /** The command line with each `--flag=value` of a flag that takes a value split into `--flag value`. */
 export function splitFlagValues(argv: readonly string[]): string[] {
@@ -35,7 +35,7 @@ export function splitFlagValues(argv: readonly string[]): string[] {
 
 /**
  * Read the command line (everything after the script). The first word that is no flag and no flag value names the action. Flags the
- * actions read on their own (`--defaults`, `--debug-provider`, `--sha`, `--machines`) pass through untouched.
+ * actions read on their own (`--defaults`, `--debug-provider`, `--sha`, `--machines`, `--json`) pass through untouched.
  */
 export function parseCliArgs(argv: readonly string[]): CliArgs {
   const args: CliArgs = { once: false, help: false };
@@ -64,7 +64,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
   const [word, extra] = words;
   const command = word === undefined ? 'infra' : `infra ${word}`;
-  const misplaced = word === undefined ? undefined : flags.find((flag) => flagOwner[flag] !== undefined && flagOwner[flag] !== word);
+  const misplaced = flags.find((flag) => flagOwner[flag] !== undefined && flagOwner[flag] !== word && (word !== undefined || flag === '--json'));
   if (unknown) args.refusal = `unknown option '${unknown}' for ${command}`;
   else if (valueless) args.refusal = `option '${valueless}' needs a value`;
   else if (twice) args.refusal = `option '${twice}' is given twice`;

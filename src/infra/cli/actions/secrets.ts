@@ -3,7 +3,7 @@ import { escaped, type MenuChoice, type MenuSelectOptions, menuSelect, rule } fr
 import { blockedValues } from '../../lib/deploy/failure-class';
 import { type ManagedKeyDefinition, managedKeys } from '../../lib/managed-keys';
 import { deriveInfra } from '../../lib/naming';
-import { type RuntimeSecretDefinition, runtimeSecrets } from '../../lib/runtime-secrets';
+import { byMaker, type RuntimeSecretDefinition, runtimeSecrets } from '../../lib/runtime-secrets';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient, type SecretManagerClient, type SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
@@ -342,6 +342,18 @@ async function blockedOnValues(context: InfraContext, observer: KeyPair): Promis
   return record && values.length > 0 ? { target: record.target, values } : undefined;
 }
 
+/** The line above the table: every value a blocked deploy waits for, which of them are set here, and the actions that store the others. */
+function blockedNotice({ target, values }: { target: string; values: readonly string[] }): string {
+  const groups = byMaker(values);
+  const here = groups.find((group) => group.maker === 'env')?.envVars;
+  const others = groups.filter((group) => group.maker !== 'env').map((group) => pointTo(group.maker));
+  return [
+    `A deploy of ${target.slice(0, 10)} waits for ${values.join(', ')}.`,
+    ...(here ? [`Setting ${here.join(', ')} here starts it again.`] : []),
+    ...(others.length > 0 ? [`${here ? 'The others are' : 'They are'} made by ${others.join(', then ')}.`] : []),
+  ].join(' ');
+}
+
 /**
  * Record a change of operator values as a rotation, under the lease. A machine keeps the env file of its first boot, and a deploy replaces
  * only machines booted under another commit, retry counter or rotation: the raised counter makes the next one replace them all.
@@ -407,7 +419,7 @@ export async function runSecrets(context: InfraContext): Promise<void> {
   // The notice is a courtesy: a bucket that admits no version read by the observer yet leaves it out.
   const notice = observer
     ? blockedOnValues(context, observer).then(
-        (blocked) => blocked && `A deploy of ${blocked.target.slice(0, 10)} waits for ${blocked.values.join(', ')}: setting them starts it again.`,
+        (blocked) => blocked && blockedNotice(blocked),
         () => undefined,
       )
     : undefined;

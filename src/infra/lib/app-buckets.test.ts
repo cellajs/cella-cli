@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appBucketStatements, bucketRuntimeSecrets } from './app-buckets';
+import { makerOf } from './runtime-secrets';
 
 const bucket = 'app-telemetry';
 const operators = ['application_id:op', 'user_id:person'];
@@ -47,7 +48,7 @@ describe('an app bucket policy', () => {
 });
 
 describe("an app bucket's runtime secrets", () => {
-  it('come in declaration order, the path first, each key half in a container of its access', () => {
+  it('come in declaration order, the path an apply makes first, each key half identities writes in a container of its access', () => {
     const secrets = bucketRuntimeSecrets({
       ingest: {
         versioned: false,
@@ -55,10 +56,10 @@ describe("an app bucket's runtime secrets", () => {
         access: { jobs: { rights: ['read'], services: ['jobs'], variables: { accessKey: 'JOBS_KEY_ID', secretKey: 'JOBS_KEY_SECRET' } } },
       },
     });
-    expect(secrets.map(({ envVar, secretName }) => `${envVar}=${secretName}`)).toEqual([
-      'INGEST_PATH=ingest-path',
-      'JOBS_KEY_ID=bucket-ingest-jobs-access-key',
-      'JOBS_KEY_SECRET=bucket-ingest-jobs-secret-key',
+    expect(secrets.map((secret) => `${secret.envVar}=${secret.secretName} by ${makerOf(secret)}`)).toEqual([
+      'INGEST_PATH=ingest-path by apply',
+      'JOBS_KEY_ID=bucket-ingest-jobs-access-key by identities',
+      'JOBS_KEY_SECRET=bucket-ingest-jobs-secret-key by identities',
     ]);
   });
 });

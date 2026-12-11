@@ -138,6 +138,28 @@ function unionRuntimeSecrets(consumers: readonly ServiceName[]): RuntimeSecretDe
     });
 }
 
+/** The actions that store a required value, in the order to run them: an apply stops while an identity is owed. */
+const valueMakers = ['identities', 'apply', 'env'] as const;
+export type ValueMaker = (typeof valueMakers)[number];
+
+/** The action that stores a runtime secret's value: `env` what an operator sets, `identities` a key's halves, `apply` all else. */
+export function makerOf({ valueSource, bucket }: Pick<RuntimeSecretDefinition, 'valueSource' | 'bucket'>): ValueMaker {
+  if (valueSource === 'operator') return 'env';
+  return bucket?.key ? 'identities' : 'apply';
+}
+
+const makers = new Map<string, ValueMaker>([
+  ...runtimeSecrets.map((secret) => [secret.envVar, makerOf(secret)] as const),
+  ...uploadsKeySecrets.map(({ envVar }) => [envVar, 'identities'] as const),
+]);
+
+/** The env vars by the action that stores their value, in the order to run the actions. One this checkout does not declare is left out. */
+export function byMaker(envVars: readonly string[]): { maker: ValueMaker; envVars: string[] }[] {
+  return valueMakers
+    .map((maker) => ({ maker, envVars: envVars.filter((envVar) => makers.get(envVar) === maker) }))
+    .filter((group) => group.envVars.length > 0);
+}
+
 /** One name a machine's env file carries: its env var, the runtime-folder container it is read from, and whether a missing value stops a deploy. */
 export interface RuntimeEnvEntry {
   envVar: string;

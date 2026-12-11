@@ -1,5 +1,5 @@
 import { accountExcerpt, bootAccountsPrefix } from '../../lib/deploy/boot-accounts';
-import { classifyRun } from '../../lib/deploy/failure-class';
+import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { readLiveRecord } from '../../lib/deploy/live-record';
 import { mainJobOutcome } from '../../lib/deploy/main-job';
@@ -9,6 +9,7 @@ import { commitName } from '../../lib/deploy/target';
 import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
 import type { OperatorActionId } from '../../lib/operator-actions';
+import { byMaker } from '../../lib/runtime-secrets';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
 import { type JobRun, readJobRun, runEnded, startJobRun } from '../../lib/scaleway/serverless-jobs';
@@ -36,10 +37,26 @@ const bootExcerptLines = 20;
 /** How a followed deploy ended, for the caller: as the main job reports it. */
 export type FollowOutcome = ReturnType<typeof mainJobOutcome>;
 
-/** The actions that help after a deploy that did not deploy: its log and the env vars for a failure, the env vars or an apply for a block. */
+/** The actions that help after a deploy that did not deploy: its log and the env vars for a failure, what stores a value for a block. */
 export function deployFixes(outcome: FollowOutcome): OperatorActionId[] {
   if (outcome === 'failed') return ['logs', 'env'];
-  return outcome === 'blocked' ? ['env', 'apply'] : [];
+  return outcome === 'blocked' ? ['identities', 'apply', 'env'] : [];
+}
+
+/**
+ * What to run for a blocked deploy, as one line: the actions that store the values its record names. An apply and `env` start the target
+ * again at their end, `identities` does not.
+ */
+function blockedLine(record: RunRecord | undefined): string {
+  if (record?.outcome === 'apply needed') return `${pointTo('apply')} from a checkout at this commit applies it and deploys the commit again.`;
+  const names = blockedValues(record?.error);
+  const groups = byMaker(names);
+  // A malformed value, or one this checkout does not declare
+  if (names.length === 0 || groups.flatMap((group) => group.envVars).length < names.length)
+    return `${pointTo('logs')} names what is owed and what stores it.`;
+  const steps: OperatorActionId[] = groups.map((group) => group.maker);
+  if (steps.at(-1) === 'identities') steps.push('deploy-now');
+  return `Run ${steps.map((step) => pointTo(step)).join(', then ')}: the commit deploys again at the end.`;
 }
 
 /** The environment's boot-diagnostics bucket on one key: its runs, and its other objects through the control client. */
@@ -147,18 +164,8 @@ async function reportEnd(
     return undefined;
   }
   if (outcome === 'blocked') {
-    if (!verdict) {
-      console.warn(
-        `${warningMark} Blocked: ${pointTo('logs')} names what is owed. A runtime value: ${pointTo('env')} stores it, or ${pointTo('apply')} for one it makes. "apply needed": ${pointTo('apply')} from a checkout at this commit. Either deploys this commit again.`,
-      );
-      return undefined;
-    }
-    console.warn(`${warningMark} ${verdict.sentence}`);
-    console.warn(
-      record?.outcome === 'apply needed'
-        ? `  ${pointTo('apply')} from a checkout at this commit applies it and deploys the commit again.`
-        : `  ${pointTo('env')} stores it and deploys the commit again.`,
-    );
+    console.warn(`${warningMark} ${verdict?.sentence ?? 'Blocked: a value or an apply is owed.'}`);
+    console.warn(`  ${blockedLine(record)}`);
     return undefined;
   }
   console.error(`${crossMark} ${verdict?.sentence ?? fallback}`);

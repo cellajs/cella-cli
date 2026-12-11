@@ -1,12 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
-import { composeMachineEnvs, machineEnvEntries } from '../lib/deploy/machine-env';
+import { composeMachineEnvs, machineEnvEntries, requiredWithoutValue } from '../lib/deploy/machine-env';
 import { mainJobExit } from '../lib/deploy/main-job';
 import { envObjectKey, releaseMachine } from '../lib/deploy/release-archives';
 import { runStamp } from '../lib/deploy/run-record';
 import { deriveInfra } from '../lib/naming';
 import { actionCommand } from '../lib/operator-actions';
-import type { RuntimeEnvEntry } from '../lib/runtime-secrets';
 import { deployS3Key, makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
@@ -27,22 +26,6 @@ export function blocked(owed: string[]): ExitCodeError {
     `Blocked: ${owed.join('; ')}. Store an operator value with \`${actionCommand('env')}\`, which starts this target again; a generated or database value is made by \`${actionCommand('apply')}\`, the uploads and bucket keys by \`${actionCommand('identities')}\`.`,
     mainJobExit.blocked,
   );
-}
-
-/**
- * The required names no container of the runtime folder holds a version of, from the folder's listing alone: the deploy's check before the
- * build, which reads no value. A version whose value is empty, spans lines or holds `'` still ends the run blocked at the composition.
- */
-export function requiredWithoutValue(
-  machines: ReadonlyArray<{ entries: readonly RuntimeEnvEntry[] }>,
-  listed: ReadonlyArray<{ name: string; version_count?: number }>,
-): RuntimeEnvEntry[] {
-  const stored = new Set(listed.filter((secret) => (secret.version_count ?? 0) > 0).map((secret) => secret.name));
-  const missing = new Map<string, RuntimeEnvEntry>();
-  for (const { entries } of machines) {
-    for (const entry of entries) if (entry.required && !stored.has(entry.secretName)) missing.set(`${entry.envVar} [${entry.secretName}]`, entry);
-  }
-  return [...missing.values()];
 }
 
 /** A boot account's key, the time it is named at in the form the readers sort by (lib/deploy/boot-accounts.ts). */

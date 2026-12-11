@@ -41,8 +41,8 @@ export function classifyRun(record: RunRecord): FailureClass {
   const theRun = 'logs › the run';
   if (outcome === 'blocked') {
     const names = blockedValues(error);
-    const what = names.length > 0 ? `Waiting for ${names.join(', ')}` : 'A value is missing: the record names it';
-    return { side: 'settings', sentence: `${what}: "env" stores it and deploys again.`, retryLikely: false };
+    const sentence = names.length > 0 ? `Waiting for ${names.join(', ')}.` : 'A value is owed: the record names it.';
+    return { side: 'settings', sentence, retryLikely: false };
   }
   if (outcome === 'apply needed') {
     return {

@@ -1,4 +1,4 @@
-import { commandTitle } from '../../utils/display';
+import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
@@ -104,6 +104,9 @@ export function formatReport(report: StatusReport, refs?: readonly RemoteRef[]):
   return lines.join('\n');
 }
 
+/** True when `status` was asked for its report as JSON, which stdout then holds alone. */
+export const jsonAsked = (): boolean => process.argv.includes('--json');
+
 /** Menu entry: report status for an already-loaded CLI context. */
 export async function runStatus(context: {
   environment: string;
@@ -126,6 +129,7 @@ export async function runStatus(context: {
         operatorKey: context.operatorKey,
       }),
     ));
+  if (jsonAsked()) return writeStdout(JSON.stringify(report, null, 2));
   console.info(formatReport(report, await commitRefs()));
 }
 

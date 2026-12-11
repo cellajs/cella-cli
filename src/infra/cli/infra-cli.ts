@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { commandTitle } from '../../utils/display';
+import { commandTitle, setJsonMode } from '../../utils/display';
 import { escaped, menuSelect } from '../../utils/menu';
 import { dbExposureConfigured } from '../lib/db-public-endpoint';
 import { type MenuRowId, menuRow, type OperatorActionId, pulumiActions } from '../lib/operator-actions';
@@ -23,6 +23,7 @@ import { leaveChoice } from './prompts/what-now';
 import { forgetSession, rememberEnvironment, startMenuSession } from './session';
 import type { InfraContext } from './shared';
 import { autoAcceptDefaults, pointTo } from './shared';
+import { jsonAsked } from './status';
 
 /**
  * The target mode. `--mode` or INFRA_MODE selects it explicitly, including a fresh stack with no Pulumi.<mode>.yaml yet;
@@ -36,6 +37,8 @@ async function resolveMode(flag: string | undefined): Promise<Environment> {
     if (!isEnvironment(raw)) throw new Error(`INFRA_MODE must be 'production' or 'staging' (got '${raw}')`);
     return raw;
   }
+  // A script reads the report: it is asked nothing
+  if (jsonAsked()) return pickStackShort((name) => existsSync(stackFilePath(name)));
   const anyStackExists = environments.some((name) => existsSync(stackFilePath(name)));
   if (!anyStackExists && !autoAcceptDefaults()) {
     return select<Environment>({
@@ -216,6 +219,7 @@ function readAhead(environment: Environment): { startedAt: number; context: Prom
 export async function runInfraCli(args: CliArgs): Promise<void> {
   // The actions read their flags on process.argv, where `--sha=<sha>` must read as `--sha <sha>` too.
   process.argv = splitFlagValues(process.argv);
+  if (jsonAsked()) setJsonMode(true);
 
   // A stack file left in infra/ would read as an environment not installed yet. The warnings for old copies print with the stack's notices.
   refuseFilesLeftBehind();
