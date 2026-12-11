@@ -5,7 +5,8 @@ import { writeMarks } from './write-marks';
 /** Reports a run's outcome and, when every line reads, rewrites the README's count. */
 async function finish(repoRoot: string, outcome: Awaited<ReturnType<typeof writeMarks>>, forCommit: boolean): Promise<number> {
   const { added, stamped, kept, errors } = outcome;
-  if (added || stamped) console.info(`[review] ${added} lines added, ${stamped} lines stamped, ${kept} kept`);
+  const lines = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`;
+  if (added || stamped) console.info(`[review] ${lines(added)} added, ${lines(stamped)} stamped, ${kept} kept`);
   if (errors.length) {
     console.error(errors.join('\n'));
     return 1;
@@ -25,8 +26,8 @@ export async function runReviewHook(repoRoot: string, paths: string[]): Promise<
 }
 
 /**
- * `pnpm check`: writes the review line of every tracked and new file and the README's count in the working copy. An
- * agent's check passes over a status a person set and has yet to commit: it stamps no review.
+ * `pnpm check`: writes the review line of every tracked and new file and the README's count in the working copy. It
+ * passes over a status a person set and has yet to commit: the commit stamps the review.
  * @returns the exit code: 1 when a line is unreadable
  */
 export async function runReviewCheck(repoRoot: string): Promise<number> {

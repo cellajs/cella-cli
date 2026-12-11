@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
+
+type CommentStyle = readonly [open: string, close: string];
 
 /** Comment opener and closer per file extension; a file of any other kind carries no review line. */
-const commentStyles: Record<string, readonly [open: string, close: string]> = {
+const commentStyles: Partial<Record<string, CommentStyle>> = {
   '.ts': ['//', ''],
   '.tsx': ['//', ''],
   '.js': ['//', ''],
@@ -17,6 +19,24 @@ const commentStyles: Record<string, readonly [open: string, close: string]> = {
   '.yaml': ['#', ''],
   '.sh': ['#', ''],
 };
+
+/** Comment opener and closer of a kind known by its file name, with no extension `commentStyles` holds. */
+const namedStyles = new Map<string, CommentStyle>([
+  ['Dockerfile', ['#', '']],
+  ['.env.example', ['#', '']],
+]);
+
+// BuildKit reads a parser directive only above a Dockerfile's first comment.
+const dockerDirective = /^#\s*(syntax|escape|check)\s*=/i;
+
+const styleOf = (file: string) => namedStyles.get(basename(file)) ?? commentStyles[extname(file)];
+
+/** A reviewable file's comment opener and closer. */
+function commentStyle(file: string): CommentStyle {
+  const style = styleOf(file);
+  if (!style) throw new Error(`${file} takes no review line`);
+  return style;
+}
 
 // Biome's import organizer sets a blank line under a leading comment: the line is written that way at once.
 const blankLineAfter = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
@@ -49,18 +69,20 @@ export interface ReviewMark {
 }
 
 /** Whether a file takes a review line: a kind that holds comments, and no file a generator rewrites. */
-export const isReviewable = (file: string) => extname(file) in commentStyles && !generated.some((pattern) => pattern.test(file));
+export const isReviewable = (file: string) => styleOf(file) !== undefined && !generated.some((pattern) => pattern.test(file));
 
-/** The index of the line the review line takes: after a shebang, or after Markdown front matter. */
+/** The index of the line the review line takes: after a shebang, Markdown front matter or a Dockerfile's parser directives. */
 export function markLineIndex(lines: string[], file: string): number {
   if (lines[0].startsWith('#!')) return 1;
   if (extname(file).startsWith('.md') && lines[0] === '---') return lines.indexOf('---', 1) + 1;
-  return 0;
+  let index = 0;
+  if (basename(file) === 'Dockerfile') while (index < lines.length && dockerDirective.test(lines[index])) index += 1;
+  return index;
 }
 
 /** Reads a review line; undefined when the line is none. */
 export function readMark(line: string, file: string): ReviewMark | undefined {
-  const [open, close] = commentStyles[extname(file)];
+  const [open, close] = commentStyle(file);
   if (!line.startsWith(`${open} review`) || !line.endsWith(close)) return undefined;
   const groups = markPattern.exec(line.slice(open.length + 1, close ? -close.length : undefined))?.groups;
   if (!groups) return undefined;
@@ -70,12 +92,12 @@ export function readMark(line: string, file: string): ReviewMark | undefined {
 
 /** Whether a line opens a review line, readable or not. */
 export function startsMark(line: string, file: string): boolean {
-  return line.startsWith(`${commentStyles[extname(file)][0]} review`);
+  return line.startsWith(`${commentStyle(file)[0]} review`);
 }
 
 /** Writes a review line in the file's comment syntax. */
 export function formatMark(mark: ReviewMark, file: string): string {
-  const [open, close] = commentStyles[extname(file)];
+  const [open, close] = commentStyle(file);
   const who = mark.reviewers.length ? `:${mark.reviewers.join(',')}` : '';
   const stamp = mark.stamp ? ` (${mark.stamp.date}, ${mark.stamp.fingerprint})` : '';
   return `${open} review${who} status:${mark.status}${stamp}${close}`;

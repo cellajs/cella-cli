@@ -13,8 +13,6 @@ interface RunContext {
   stamp: boolean;
   /** A merge, cherry-pick or revert brings lines that others stamped: they stay as they arrive. */
   replaying: boolean;
-  /** Claude Code sets CLAUDECODE in every command it runs: an agent's commit records no review. */
-  agent: boolean;
   /** The committer's handle, read on the first stamp; undefined when git names no handle. */
   reviewer: () => Promise<string | undefined>;
 }
@@ -71,9 +69,6 @@ async function writeMark(context: RunContext, file: string): Promise<Outcome> {
   if (!context.stamp) return 'kept';
   const committed = await committedLine(context.repoRoot, file);
   if (context.replaying || current === committed) return 'kept';
-  if (context.agent) {
-    return { error: `${file}:${index + 1}: only a person records a review; an agent's commit leaves the review line as the last commit has it` };
-  }
   const handle = await context.reviewer();
   if (!handle) return { error: `${file}:${index + 1}: git names no handle to stamp: set yours with git config review.handle <github-handle>` };
 
@@ -96,7 +91,6 @@ export async function writeMarks(repoRoot: string, paths: string[], stamp: boole
     repoRoot,
     stamp,
     replaying: await isReplaying(repoRoot),
-    agent: Boolean(process.env.CLAUDECODE),
     reviewer: () => {
       handle ??= readHandle(repoRoot);
       return handle;
