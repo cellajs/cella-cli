@@ -1,15 +1,12 @@
 import { commitName, type RemoteRef } from '../deploy/target';
 import { actionCommand, menuPath } from '../operator-actions';
+import type { ValueMaker } from '../runtime-secrets';
 import type { Check, CheckStatus, KeyTier, NextAction } from './types';
 
 /** The local install and manage entrypoint. */
 export const installAction: NextAction = {
   description: 'Run the infra CLI (install on a fresh stack, operator menu otherwise)',
   command: 'pnpm cella infra',
-};
-export const secretsAction: NextAction = {
-  description: `Set the missing runtime secret(s) via "${menuPath('env')}"`,
-  command: actionCommand('env'),
 };
 export const unlockAction: NextAction = {
   description: `Clear the stale lease via "${menuPath('unlock')}" (only when no run is in progress)`,
@@ -19,6 +16,17 @@ export const dbCloseAction: NextAction = {
   description: `Close the public DB endpoint via "${menuPath('db-close')}"`,
   command: actionCommand('db-close'),
 };
+
+const valueWords: Record<ValueMaker, string> = {
+  identities: 'Make the missing keys',
+  apply: 'Make the missing values',
+  env: 'Set the missing values',
+};
+
+/** Store the required values `maker` stores. */
+export function valuesAction(maker: ValueMaker): NextAction {
+  return { description: `${valueWords[maker]} via "${menuPath(maker)}"`, command: actionCommand(maker) };
+}
 
 /** Deploy the environment's target: a scheduled run does once its target moves, this starts a run now. */
 export function deployAction(mode: string): NextAction {

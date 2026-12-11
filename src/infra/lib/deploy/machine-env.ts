@@ -12,6 +12,22 @@ export function machineEnvEntries(appConfig: Pick<EngineConfig, 'services' | 'si
 }
 
 /**
+ * The required names no container of the runtime folder holds a version of, from the folder's listing alone: the deploy's check before the
+ * build, which reads no value. A version whose value is empty, spans lines or holds `'` still ends the run blocked at the composition.
+ */
+export function requiredWithoutValue(
+  machines: ReadonlyArray<{ entries: readonly RuntimeEnvEntry[] }>,
+  listed: ReadonlyArray<{ name: string; version_count?: number }>,
+): RuntimeEnvEntry[] {
+  const stored = new Set(listed.filter((secret) => (secret.version_count ?? 0) > 0).map((secret) => secret.name));
+  const missing = new Map<string, RuntimeEnvEntry>();
+  for (const { entries } of machines) {
+    for (const entry of entries) if (entry.required && !stored.has(entry.secretName)) missing.set(`${entry.envVar} [${entry.secretName}]`, entry);
+  }
+  return [...missing.values()];
+}
+
+/**
  * Compose each machine's env file from the runtime values, one `NAME='value'` line per name it carries, which Compose reads literally. A
  * required name without a value, or a value that is not one line or holds `'`, is owed: the operator stores it. A caller decides what an
  * owed value ends.

@@ -11,6 +11,7 @@ const runOptions: Item[] = [
 ];
 
 const actionOptions: Item[] = [
+  ['--json', 'status: the report as JSON on stdout, everything else on stderr'],
   ['--sha <sha>', "logs: every boot account of that release, with the builder's report"],
   ['--machines', 'logs: the newest boot account of each service'],
   ['--debug-provider', 'apply: keep the engine and provider log under cella/infra/.debug/'],

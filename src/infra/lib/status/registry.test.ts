@@ -178,10 +178,15 @@ describe('nextAction priority (lifecycle order)', () => {
     expect(find(report.checks, 'config.stackState')?.status).toBe('missing');
   });
 
-  it('an unset required secret outranks the live checks', () => {
-    const report = reportFor(base({ secrets: ['admin-email'] }));
+  // It named `env` for every value, which sets none the engine makes; an apply stops while a key is owed, so `identities` comes first
+  it.each([
+    ['a value an operator sets', ['ADMIN_EMAIL'], 'env'],
+    ['a value an apply makes', ['ADMIN_EMAIL', 'DATABASE_URL'], 'apply'],
+    ['a key', ['ADMIN_EMAIL', 'DATABASE_URL', 'S3_ACCESS_KEY_ID'], 'identities'],
+  ])('%s that is not set outranks the live checks and names the action that stores it', (_, secrets, action) => {
+    const report = reportFor(base({ secrets }));
     expect(find(report.checks, 'secrets.required')?.status).toBe('missing');
-    expect(report.nextAction?.description).toContain('runtime secret');
+    expect(report.nextAction?.command).toBe(`pnpm cella infra ${action}`);
   });
 });
 

@@ -58,4 +58,9 @@ describe('parseCliArgs', () => {
     expect(parseCliArgs(['deploy-now', '--sha', 'abc1234']).refusal).toBe("option '--sha' belongs to infra logs, not to infra deploy-now");
     expect(parseCliArgs(['--sha', 'abc1234']).refusal).toBeUndefined();
   });
+
+  it('takes --json on status alone: the menu prints no report', () => {
+    expect(parseCliArgs(['status', '--json'])).toEqual({ once: false, help: false, action: 'status' });
+    expect(parseCliArgs(['--json']).refusal).toBe("option '--json' belongs to infra status, not to infra");
+  });
 });
