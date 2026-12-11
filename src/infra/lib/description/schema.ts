@@ -45,7 +45,6 @@ export const serviceSchema = z.strictObject({
   lbRoute: z.enum(['default', 'path']).optional(),
   lbWebsockets: z.boolean().optional(),
   internalPort: z.int().optional(),
-  pathPrefix: z.templateLiteral(['/', z.string()]).optional(),
   reusesImageOf: kebab.optional(),
   /** A path, or `engine:proxy` for the engine's frontend proxy. */
   dockerfile: z.string().optional(),

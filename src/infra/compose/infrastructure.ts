@@ -2,36 +2,12 @@ import { healthContract } from '../lib/health-contract';
 import type { AppServiceConfig, AppServices, ComposeFile, ComposeService, HealthCheck, ServiceMeta } from './types';
 
 /**
- * Checks a service registry's ports and path prefixes, which the description loader runs on the services it resolved.
- * @throws for an internal port another service holds, or a path prefix that is malformed, unrouted or taken
+ * Checks a service registry's internal ports, which the description loader runs on the services it resolved. An internal listener must be
+ * a port of its own: sharing one with a public listener would let the public LB pool reach the server-to-server routes, and a singleVM
+ * host publishes every service's ports side by side.
+ * @throws for an internal port that is no port or that another service holds
  */
 export function validateServices(services: AppServices): void {
-  validateInternalPorts(services);
-  const seenPrefixes = new Map<string, string>();
-  for (const [slug, cfg] of Object.entries(services)) {
-    const prefix = cfg.pathPrefix;
-    if (prefix === undefined) {
-      if (cfg.lbRoute === 'path') throw new Error(`'${slug}' has lbRoute 'path' but no pathPrefix: nothing would route to it.`);
-      continue;
-    }
-    // The LB matches the raw path-begin string, so a malformed prefix routes wrong traffic: validate at synth time.
-    if (!cfg.lbRoute) throw new Error(`'${slug}' declares pathPrefix without lbRoute: an internal-only service has no LB backend to route to.`);
-    if (!/^\/[a-z0-9-]+$/.test(prefix)) {
-      throw new Error(
-        `'${slug}' pathPrefix '${prefix}' must be a single lowercase path segment starting with '/' and no trailing slash (e.g. '/api').`,
-      );
-    }
-    const owner = seenPrefixes.get(prefix);
-    if (owner) throw new Error(`pathPrefix '${prefix}' declared by both '${owner}' and '${slug}': path prefixes must be unique.`);
-    seenPrefixes.set(prefix, slug);
-  }
-}
-
-/**
- * An internal listener must be a port of its own: sharing one with a public listener would let the public LB pool
- * reach the server-to-server routes, and a singleVM host publishes every service's ports side by side.
- */
-function validateInternalPorts(services: AppServices): void {
   const owners = new Map<number, string>();
   for (const [slug, cfg] of Object.entries(services)) owners.set(cfg.port, slug);
   for (const [slug, cfg] of Object.entries(services)) {
@@ -74,7 +50,6 @@ function metaFrom(slug: string, cfg: AppServiceConfig): ServiceMeta {
   if (cfg.primaryRollout) meta.primaryRollout = true;
   if (cfg.drainPolicy) meta.drainPolicy = cfg.drainPolicy;
   if (cfg.lbRoute) meta.lbRoute = cfg.lbRoute;
-  if (cfg.pathPrefix) meta.pathPrefix = cfg.pathPrefix;
   if (cfg.lbWebsockets) meta.lbWebsockets = true;
   if (cfg.internalPort !== undefined) meta.internalPort = cfg.internalPort;
   if (cfg.reusesImageOf) meta.reusesImageOf = cfg.reusesImageOf;

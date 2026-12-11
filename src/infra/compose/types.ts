@@ -13,9 +13,6 @@ export type DrainPolicy = 'requests' | 'reconnect';
 /** Public load-balancer route on the app origin: the fallback backend, or a path prefix. Absent keeps the service internal. */
 export type LbRoute = 'default' | 'path';
 
-/** Shared-host path prefix matched without stripping: leading slash, no trailing slash, and the service must serve under it. */
-export type PathPrefix = `/${string}`;
-
 /** Where a service's container runs: a machine of its own, or collocated on the singleVM host. */
 export type ServicePlacement = 'vm' | 'host';
 
@@ -50,8 +47,6 @@ export interface ServiceMeta {
   drainSeconds: number;
   /** Public LB exposure; absent = internal-only. */
   lbRoute?: LbRoute;
-  /** Path-prefix route on the shared HTTPS frontend; see PathPrefix. */
-  pathPrefix?: PathPrefix;
   /** Long-lived LB timeouts (1h server/tunnel) for WebSocket services. */
   lbWebsockets?: boolean;
   /** Port of the service's internal listener, reached only through the private ACL-guarded LB frontend (a stable address that follows every switch). */
@@ -144,10 +139,11 @@ export interface AppServiceConfig {
   drainPolicy?: DrainPolicy;
   /** Drain window (seconds) a draining machine keeps its connections after its check turned red; defaults to 0. */
   drainSeconds?: number;
-  /** How the LB exposes this service publicly: `'default'` = fallback backend, `'path'` = its `pathPrefix` on the app origin. Omit for internal-only. */
+  /**
+   * How the LB exposes this service publicly: `'default'` = fallback backend, `'path'` = the path of its `appConfig` URL on the app origin,
+   * matched without stripping. Omit for internal-only.
+   */
   lbRoute?: LbRoute;
-  /** Additionally route `<prefix>` path-begins on the shared HTTPS frontend to this service. Only meaningful with `lbRoute`; see PathPrefix. */
-  pathPrefix?: PathPrefix;
   /** Keep LB connections long-lived (1h server/tunnel timeouts) for services speaking WebSockets through the LB. Only meaningful with `lbRoute`. */
   lbWebsockets?: boolean;
   /**

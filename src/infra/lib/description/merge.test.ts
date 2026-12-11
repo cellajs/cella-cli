@@ -127,11 +127,7 @@ describe('a refusal of the merged description names', () => {
       { services: { jobs: { replacementStrategy: 'last-first' } } },
       'cella/infra/description.app.yml: services.jobs.replacementStrategy: ',
     ],
-    [
-      'both files for a path that holds lines of both',
-      { services: { reports: { ...reports, lbRoute: 'path', pathPrefix: '/api' } } },
-      `${both}: services: `,
-    ],
+    ['both files for a path that holds lines of both', { services: { reports: { ...reports, internalPort: 4000 } } }, `${both}: services: `],
     [
       "the template's file for a line the app's file did not write",
       { services: { reports } },

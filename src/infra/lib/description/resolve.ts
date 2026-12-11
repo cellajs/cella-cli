@@ -55,6 +55,8 @@ export interface FileRegistries {
 /** What the mode's `appConfig` adds to the file registries, once checked against them. */
 export interface AppRegistries {
   engineConfig: DescribedEngineConfig;
+  /** The path of each `lbRoute: path` service's `appConfig` URL, by its slug: the load balancer and the host's ingress route it there. */
+  pathPrefixes: ReadonlyMap<string, string>;
   /** Undefined when no service runs the engine's proxy. */
   proxyHeaders: ProxyHeaders | undefined;
   /** What each derived secret's function answers for `derivationProbe`, by its reference: a change to the function or what it calls moves it. */
@@ -462,37 +464,58 @@ function checkBucketNames(buckets: FileRegistries['appBuckets'], config: Describ
 
 const shown = (value: unknown): string => (value === undefined ? 'none' : JSON.stringify(value));
 
+/** A path the load balancer routes: it matches the raw start of a request's path, where a nested or uppercase one takes other traffic. */
+const routedPath = /^\/[a-z0-9-]+$/;
+
 /**
- * Refuses a port, internal port or path the file states where the mode's `appConfig.services.<slug>` gives another, and a service without
- * `lbRoute: path` that an enabled `appConfig` URL serves under a path of the app's host: the load balancer would send that path to the proxy.
+ * Reads the path of each `lbRoute: path` service from its `appConfig` URL, and refuses a port or internal port the file states where the
+ * mode's `appConfig.services.<slug>` gives another. A routed service without a URL, with a path of more than one lowercase segment or with
+ * the path of another service is refused. So is a service without `lbRoute: path` that an enabled `appConfig` URL serves under a path of
+ * the app's host: the load balancer would send that path to the proxy.
+ * @returns the path of each `lbRoute: path` service, by its slug
  */
-function checkEndpoints(services: FileRegistries['appServices'], config: DescribedEngineConfig): void {
+function resolveEndpoints(services: FileRegistries['appServices'], config: DescribedEngineConfig): Map<string, string> {
   const appHost = URL.parse(config.frontendUrl)?.host;
+  const pathPrefixes = new Map<string, string>();
   for (const [slug, service] of Object.entries(services)) {
     const endpoint = Object.hasOwn(config.services, slug) ? config.services[slug] : undefined;
+    const url = endpoint?.publicUrl === undefined ? undefined : URL.parse(endpoint.publicUrl);
+    if (service.lbRoute === 'path') {
+      const source = `appConfig.services.${slug}.publicUrl`;
+      const path = url?.pathname;
+      if (path === undefined) refuse(`services.${slug}.lbRoute`, `is 'path' where ${source} gives no path to route`);
+      if (!routedPath.test(path)) {
+        refuse(
+          `services.${slug}.lbRoute`,
+          `is 'path' where ${source} serves it under '${path}': a path route takes one lowercase segment, as '/api'`,
+        );
+      }
+      const owner = [...pathPrefixes].find(([, taken]) => taken === path)?.[0];
+      if (owner !== undefined) refuse(`services.${slug}.lbRoute`, `is 'path' where ${source} gives '${path}', the path of '${owner}'`);
+      pathPrefixes.set(slug, path);
+    }
     if (!endpoint) continue;
-    const compare = (field: string, stated: unknown, configured: unknown, source = field) => {
+    const compare = (field: string, stated: unknown, configured: unknown) => {
       if (stated !== configured) {
-        refuse(`services.${slug}.${field}`, `states ${shown(stated)} where appConfig.services.${slug}.${source} gives ${shown(configured)}`);
+        refuse(`services.${slug}.${field}`, `states ${shown(stated)} where appConfig.services.${slug}.${field} gives ${shown(configured)}`);
       }
     };
     // The proxy listens on a port of its own: appConfig's frontend port is the dev server's.
     if (!isProxy(service)) compare('port', service.port, endpoint.port);
     compare('internalPort', service.internalPort, endpoint.internalPort);
-    const url = endpoint.publicUrl === undefined ? undefined : URL.parse(endpoint.publicUrl);
-    if (service.lbRoute === 'path') {
-      compare('pathPrefix', service.pathPrefix, url?.pathname, 'publicUrl');
-    } else if (!isProxy(service) && endpoint.enabled !== false && url && url.host === appHost && url.pathname !== '/') {
+    if (service.lbRoute !== 'path' && !isProxy(service) && endpoint.enabled !== false && url && url.host === appHost && url.pathname !== '/') {
       refuse(`services.${slug}.lbRoute`, `takes 'path', as appConfig.services.${slug}.publicUrl serves it under '${url.pathname}' of the app's host`);
     }
   }
+  return pathPrefixes;
 }
 
 /**
- * The app stage: checks the mode's `appConfig` against the file registries and reads the app's references.
+ * The app stage: checks the mode's `appConfig` against the file registries, reads each routed service's path from it and reads the app's
+ * references.
  * @param mode the `APP_MODE` the entry point set
- * @throws for an `appConfig` of another mode, a port, internal port or path that differs from the file's, or a reference that names no
- * file, no export or the wrong kind of value
+ * @throws for an `appConfig` of another mode, a port or internal port that differs from the file's, a routed service without a path of
+ * its own, or a reference that names no file, no export or the wrong kind of value
  */
 export async function resolveApp(
   files: Pick<FileRegistries, 'appServices' | 'runtimeSecretsConfig' | 'proxyHeadersReference' | 'appBuckets'>,
@@ -506,7 +529,7 @@ export async function resolveApp(
       `appConfig: mode '${engineConfig.mode}' loaded where APP_MODE is ${mode === undefined ? 'unset' : `'${mode}'`}: the entry point sets APP_MODE before the app stage loads.`,
     );
   }
-  checkEndpoints(files.appServices, engineConfig);
+  const pathPrefixes = resolveEndpoints(files.appServices, engineConfig);
   checkBucketNames(files.appBuckets, engineConfig);
 
   let proxyHeaders: ProxyHeaders | undefined;
@@ -534,5 +557,5 @@ export async function resolveApp(
     derivationProbes[reference] = probed;
   }
 
-  return { engineConfig, proxyHeaders, derivationProbes };
+  return { engineConfig, pathPrefixes, proxyHeaders, derivationProbes };
 }

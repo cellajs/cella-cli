@@ -23,7 +23,7 @@ The load refuses a `null`, a prototype key or a list member that is no plain val
 
 `pnpm cella infra description` lists each replaced value with both values on stderr. A plan counts them on one line before it starts. The list stays out of the hash.
 
-The engine reads the description in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The CLI's menus and several engine modules read the services and the secrets before the mode is known. The file stage serves them: it reads the file and imports nothing of the app. The app stage loads once the mode is set, imports `appConfig` and refuses a port or path the file states otherwise.
+The engine reads the description in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The CLI's menus and several engine modules read the services and the secrets before the mode is known. The file stage serves them: it reads the file and imports nothing of the app. The app stage loads once the mode is set, imports `appConfig` and refuses a port the file states otherwise. A routed service's path is stated in `appConfig` alone: the app stage reads it from the service's URL.
 
 A **reference** names an export of an app file as `'<path from the app root>#<export>'`, the path under `shared/` or `cella/infra/`: the engine image holds those two folders alone. A derived secret's `with` names the function that turns its source's value into its own, and the proxy service's `headers` names its CSP, embed CSP and Permissions-Policy. The app stage refuses a missing file or export and a value of the wrong kind.
 

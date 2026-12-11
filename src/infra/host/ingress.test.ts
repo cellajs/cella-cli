@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { machineRoles } from '../lib/machine-roles';
-import { fakeConfig } from '../tests/helpers/fake-config';
+import { fakeConfig, fakePathPrefixes } from '../tests/helpers/fake-config';
 import { type IngressRoute, ingressCaddyfile, ingressRoutes } from './ingress';
 
 describe('ingressRoutes', () => {
@@ -9,7 +9,7 @@ describe('ingressRoutes', () => {
     [true, ['(default) frontend:80', '/api backend:4000', '/mcp backend:4003', '/oauth backend:4004', '/yjs backend:4002']],
     [false, ['(default) frontend:80', '/api backend:4000', '/mcp mcp:4003', '/oauth oauth:4004', '/yjs yjs:4002']],
   ])('with singleVM %s sends each prefix to its service', (singleVM, expected) => {
-    const routes = ingressRoutes(machineRoles(fakeConfig({ singleVM, services: {} })));
+    const routes = ingressRoutes(machineRoles(fakeConfig({ singleVM, services: {} })), fakePathPrefixes);
     expect(routes.map((route) => `${route.prefix ?? '(default)'} ${route.upstream}`).sort()).toEqual(expected);
   });
 });

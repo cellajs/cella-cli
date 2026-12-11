@@ -9,7 +9,7 @@ import { mainJobExit } from '../lib/deploy/main-job';
 import { RunRecorder, runId } from '../lib/deploy/run-record';
 import { staticEnv, supplierContext } from '../lib/deploy/static-env';
 import { generalConfig } from '../lib/description';
-import { engineConfig, proxyHeaders } from '../lib/description/app';
+import { engineConfig, pathPrefixes, proxyHeaders } from '../lib/description/app';
 import type { EngineConfig } from '../lib/engine-config';
 import { proxyEnvSuppliers } from '../lib/env-suppliers';
 import { resolvePerMode } from '../lib/general-config';
@@ -53,7 +53,7 @@ export function renderedCompose(): string {
 
 /** The ingress's Caddyfile of the app's config. */
 export function renderedCaddyfile(): string {
-  return ingressCaddyfile(ingressHosts(engineConfig), ingressRoutes(machineRoles(engineConfig)));
+  return ingressCaddyfile(ingressHosts(engineConfig), ingressRoutes(machineRoles(engineConfig), pathPrefixes));
 }
 
 /** Run Compose on the host's project: for a role with its static env, for the database and the ingress with none. */

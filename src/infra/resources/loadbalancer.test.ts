@@ -19,9 +19,9 @@ vi.mock('./dns-cert-gates', async () => {
 
 // Split mode with the path-routed WebSocket relay enabled, so a pool with WebSocket timeouts and an internal-listener consumer both render.
 vi.mock('../lib/description/app', async () => {
-  const { fakeConfig } = await import('../tests/helpers/fake-config');
+  const { fakeConfig, fakePathPrefixes } = await import('../tests/helpers/fake-config');
   const { services } = fakeConfig();
-  return { engineConfig: fakeConfig({ services: { ...services, yjs: { ...services.yjs, enabled: true } } }) };
+  return { engineConfig: fakeConfig({ services: { ...services, yjs: { ...services.yjs, enabled: true } } }), pathPrefixes: fakePathPrefixes };
 });
 
 let h: MockHarness;
