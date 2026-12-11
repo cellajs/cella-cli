@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.7](https://github.com/cellajs/cella-cli/compare/cli-0.15.6...cli-0.15.7) (2026-12-11)
+
+
+### 🎉 New features
+
+* **pentest:** zizmor audits the GitHub Actions workflows, and the workflows pin the latest actions ([#189](https://github.com/cellajs/cella-cli/issues/189)) ([20260b1](https://github.com/cellajs/cella-cli/commit/20260b114f9c9a027d71dfadbbca8f2f31730840))
+
 ## [0.15.6](https://github.com/cellajs/cella-cli/compare/cli-0.15.5...cli-0.15.6) (2026-12-11)
 
 
