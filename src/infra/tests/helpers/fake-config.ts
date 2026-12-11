@@ -31,7 +31,15 @@ export function fakeConfig(overrides: Partial<EngineConfig> = {}): EngineConfig 
   };
 }
 
-/** A minimal valid service registry entry to hang port and path variations on. */
+/** The app stage's path prefixes of `fakeConfig`: the path of each routed service's URL. */
+export const fakePathPrefixes: ReadonlyMap<string, string> = new Map([
+  ['backend', '/api'],
+  ['yjs', '/yjs'],
+  ['mcp', '/mcp'],
+  ['oauth', '/oauth'],
+]);
+
+/** A minimal valid service registry entry to hang port variations on. */
 export const fakeService = {
   image: 'r/x:latest',
   port: 4000,

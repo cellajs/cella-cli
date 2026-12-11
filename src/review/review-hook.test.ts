@@ -138,7 +138,7 @@ describe('runReviewHook', () => {
     expect(await runReviewHook(repo, ['a.ts'])).toBe(0);
 
     const staged = exec('git show :README.md');
-    expect(staged).toContain('<summary>Reviewed so far: 1 file wholly and 0 partly out of about 2 (50%)</summary>');
+    expect(staged).toContain('<summary>Reviewed so far: 1 file fully and 0 partly out of about 2 (50%)</summary>');
     expect(staged).toContain('| (root) | 2 | 1 | 0 | 50% |');
     expect(staged).not.toContain('A line not yet staged.');
     expect(read('README.md')).toContain('A line not yet staged.');

@@ -11,8 +11,9 @@ export interface IngressRoute {
 /**
  * The ingress routes of the roles' public pools. A pool's service the role carries in its own process under singleVM is reached through
  * the role's container.
+ * @param pathPrefixes the app stage's: the path of each `lbRoute: path` service, by its slug
  */
-export function ingressRoutes(roles: readonly MachineRole[]): IngressRoute[] {
+export function ingressRoutes(roles: readonly MachineRole[], pathPrefixes: ReadonlyMap<string, string>): IngressRoute[] {
   return roles.flatMap((role) => {
     const started = startServicesOf(role);
     return role.pools.flatMap((pool): IngressRoute[] => {
@@ -20,7 +21,7 @@ export function ingressRoutes(roles: readonly MachineRole[]): IngressRoute[] {
       const service = role.services.find((candidate) => candidate.slug === pool.service);
       if (!service?.lbRoute) return [];
       const upstream = `${started.includes(pool.service) ? pool.service : role.role}:${pool.port}`;
-      return [service.lbRoute === 'default' ? { upstream } : { prefix: service.pathPrefix, upstream }];
+      return [service.lbRoute === 'default' ? { upstream } : { prefix: pathPrefixes.get(service.slug), upstream }];
     });
   });
 }

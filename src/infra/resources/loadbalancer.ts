@@ -1,7 +1,7 @@
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
 import type { ServiceName } from '../compose/compose';
-import { engineConfig as appConfig } from '../lib/description/app';
+import { engineConfig as appConfig, pathPrefixes } from '../lib/description/app';
 import { createdBaseNames } from '../lib/description/resolve';
 import { agentHealthPath, agentPort, internalLbPort } from '../lib/machine-roles';
 import { apexHostIssue, redirectedApexOrigin, routedHostIssue } from '../lib/naming';
@@ -201,13 +201,14 @@ function httpsListener(
     },
   );
 
-  // Same-origin path routes keep their prefix and otherwise fall through to the app backend. A Scaleway route matches one criterion, so prefixes are registry-declared and validated.
+  // Same-origin path routes keep their prefix and otherwise fall through to the app backend. A Scaleway route matches one criterion: the app stage read each prefix from appConfig and checked it.
   for (const service of lbServices) {
-    if (!service.pathPrefix) continue;
+    const pathPrefix = pathPrefixes.get(service.slug);
+    if (pathPrefix === undefined) continue;
     new scaleway.loadbalancers.Route(`${baseName(service.slug)}-path-route`, {
       frontendId: httpsFrontend.id,
       backendId: backends.get(service.slug)!.id,
-      matchPathBegin: service.pathPrefix,
+      matchPathBegin: pathPrefix,
     });
   }
 

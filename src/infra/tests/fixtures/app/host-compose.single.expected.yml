@@ -43,7 +43,6 @@ services:
       primaryRollout: true
       drainPolicy: requests
       lbRoute: path
-      pathPrefix: /api
       internalPort: 4005
       dockerfile: Dockerfile
       target: backend

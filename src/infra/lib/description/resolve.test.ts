@@ -17,7 +17,7 @@ const baseFile = (): File => ({
   },
   processIdentityEnv: ['SERVICE'],
   services: {
-    api: { ...service, port: 4000, dockerfile: 'Dockerfile', lbRoute: 'path', pathPrefix: '/api', env: { APP_ORIGIN: '@{web.url}' } },
+    api: { ...service, port: 4000, dockerfile: 'Dockerfile', lbRoute: 'path', env: { APP_ORIGIN: '@{web.url}' } },
     'bg-jobs': { ...service, port: 4006, reusesImageOf: 'api' },
     web: { ...service, dockerfile: 'engine:proxy', port: 80, lbRoute: 'default', headers: 'shared/csp.ts#headers' },
   },
@@ -105,12 +105,22 @@ describe('the description refuses', () => {
     ['a service without a port', 'services.bg-jobs.port', (f) => Object.assign(f.services['bg-jobs'], { port: undefined })],
     ['a port appConfig gives another', 'services.api.port', (_f, c) => Object.assign(c.services.api, { port: 4100 })],
     ['an internal port appConfig gives another', 'services.api.internalPort', (_f, c) => Object.assign(c.services.api, { internalPort: 4105 })],
+    ['a path the file states', 'services.api.pathPrefix', (f) => Object.assign(f.services.api, { pathPrefix: '/api' })],
+    ['a path route without a public URL', 'services.api.lbRoute', (_f, c) => delete c.services.api.publicUrl],
+    // The load balancer matches the raw start of a request's path
     [
-      'a path appConfig gives another',
-      'services.api.pathPrefix',
-      (_f, c) => Object.assign(c.services.api, { publicUrl: 'https://www.example.com/v2' }),
+      'a path route appConfig serves under two segments',
+      'services.api.lbRoute',
+      (_f, c) => Object.assign(c.services.api, { publicUrl: 'https://www.example.com/api/v1' }),
     ],
-    ['a path route without a public URL', 'services.api.pathPrefix', (_f, c) => delete c.services.api.publicUrl],
+    [
+      'a path route under the path of another',
+      'services.bg-jobs.lbRoute',
+      (f, c) => {
+        Object.assign(f.services['bg-jobs'], { lbRoute: 'path' });
+        Object.assign(c.services, { 'bg-jobs': { port: 4006, publicUrl: 'https://www.example.com/api' } });
+      },
+    ],
     [
       'rotatable without generation: random',
       'runtimeSecrets.MAIL_API_KEY.rotatable',
@@ -358,6 +368,11 @@ describe('the app stage reads appConfig', () => {
       importExport,
     );
     expect(engineConfig.apiUrl).toBe(apiUrl);
+  });
+
+  it("each path route's path from its URL, and none for the default route", async () => {
+    const { pathPrefixes } = await resolveWith();
+    expect([...pathPrefixes]).toEqual([['api', '/api']]);
   });
 });
 

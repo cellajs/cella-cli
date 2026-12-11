@@ -51,7 +51,6 @@ services:
       primaryRollout: true
       drainPolicy: requests
       lbRoute: path
-      pathPrefix: /api
       internalPort: 4005
       dockerfile: Dockerfile
       target: backend
@@ -155,7 +154,6 @@ services:
       instanceType: DEV1-S
       drainPolicy: reconnect
       lbRoute: path
-      pathPrefix: /yjs
       lbWebsockets: true
       dockerfile: Dockerfile
       target: yjs
@@ -200,7 +198,6 @@ services:
       instanceType: DEV1-S
       drainPolicy: requests
       lbRoute: path
-      pathPrefix: /mcp
       reusesImageOf: backend
       coHosted: true
       bindings:
@@ -242,7 +239,6 @@ services:
       instanceType: DEV1-S
       drainPolicy: requests
       lbRoute: path
-      pathPrefix: /oauth
       reusesImageOf: backend
       coHosted: true
       bindings:
