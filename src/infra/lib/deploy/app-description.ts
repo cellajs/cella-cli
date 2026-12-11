@@ -45,7 +45,7 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
 export async function appDescription(root = repoRoot): Promise<Record<string, unknown>> {
   const [
     { appStores, appBuckets, appServices, processIdentityEnv, generalConfig },
-    { engineConfig: config, proxyHeaders, derivationProbes },
+    { engineConfig: config, pathPrefixes, proxyHeaders, derivationProbes },
     { runtimeSecrets },
     { managedKeys },
     { healthContract },
@@ -65,7 +65,8 @@ export async function appDescription(root = repoRoot): Promise<Record<string, un
     toolchain: { node: pkg.engines?.node, packageManager: pkg.packageManager, repository: pkg.repository },
     // The agent is the release's and its boot plan the engine's: the contract they share must match.
     bootPlan: { schemaVersion: supportedSchemaVersion, imageContract: supportedImageContract },
-    services: appServices,
+    // The path stands where `description.yml` stated it as `pathPrefix`: reading it from the app's config alone changes no app's hash
+    services: Object.fromEntries(Object.entries(appServices).map(([slug, service]) => [slug, { ...service, pathPrefix: pathPrefixes.get(slug) }])),
     processIdentityEnv,
     general: generalConfig,
     health: healthContract,
