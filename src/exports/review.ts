@@ -1,2 +1,2 @@
-/** Public exports of `@cellajs/cli/review`: the commit hook that writes each file's review line and the README's count. */
-export { runReviewHook } from '../review/review-hook';
+/** Public exports of `@cellajs/cli/review`: the commit hook and the `pnpm check` step that write each file's review line and the README's count. */
+export { runReviewCheck, runReviewHook } from '../review/review-hook';
