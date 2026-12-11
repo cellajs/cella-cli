@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.6](https://github.com/cellajs/cella-cli/compare/cli-0.15.5...cli-0.15.6) (2026-12-11)
+
+
+### 🎉 New features
+
+* **review:** a review line in every file, stamped by the commit hook and counted by stats ([#186](https://github.com/cellajs/cella-cli/issues/186)) ([7a3b18e](https://github.com/cellajs/cella-cli/commit/7a3b18ed684336b051e7bc2566d42919bc201d99))
+* **review:** runReviewCheck for pnpm check, which adds lines and stamps no review ([#188](https://github.com/cellajs/cella-cli/issues/188)) ([440029f](https://github.com/cellajs/cella-cli/commit/440029ff7334736924c8fd9cb022615cdb31cf5a))
+
 ## [0.15.5](https://github.com/cellajs/cella-cli/compare/cli-0.15.4...cli-0.15.5) (2026-12-10)
 
 
