@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runReviewHook } from './review-hook';
+import { runReviewCheck, runReviewHook } from './review-hook';
 
 let repo: string;
 const agentVariable = process.env.CLAUDECODE;
@@ -96,6 +96,17 @@ describe('runReviewHook', () => {
     setStatus('a.ts', 'partly');
     expect(await runReviewHook(repo, ['a.ts'])).toBe(1);
     expect(firstLine('a.ts')).toBe('// review status:partly');
+  });
+
+  it("adds lines to new files in pnpm check and stamps no review, in an agent's run too", async () => {
+    write('a.ts', '// review status:unreviewed\n\nexport const a = 1;\n');
+    commit();
+    process.env.CLAUDECODE = '1';
+    setStatus('a.ts', 'reviewed');
+    write('b.ts', 'export const b = 1;\n');
+    expect(await runReviewCheck(repo)).toBe(0);
+    expect(firstLine('a.ts')).toBe('// review status:reviewed');
+    expect(firstLine('b.ts')).toBe('// review status:unreviewed');
   });
 
   it('keeps the review lines a merge brings', async () => {

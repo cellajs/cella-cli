@@ -9,6 +9,8 @@ type Outcome = 'added' | 'stamped' | 'kept' | { error: string };
 /** What every file of one hook run shares. */
 interface RunContext {
   repoRoot: string;
+  /** False in `pnpm check`: a review is stamped against the commit that records it. */
+  stamp: boolean;
   /** A merge, cherry-pick or revert brings lines that others stamped: they stay as they arrive. */
   replaying: boolean;
   /** Claude Code sets CLAUDECODE in every command it runs: an agent's commit records no review. */
@@ -66,6 +68,7 @@ async function writeMark(context: RunContext, file: string): Promise<Outcome> {
     return 'stamped';
   }
 
+  if (!context.stamp) return 'kept';
   const committed = await committedLine(context.repoRoot, file);
   if (context.replaying || current === committed) return 'kept';
   if (context.agent) {
@@ -83,15 +86,15 @@ async function writeMark(context: RunContext, file: string): Promise<Outcome> {
 }
 
 /**
- * Writes the review lines of the given files, or of every tracked file when none are given.
+ * Writes the review lines of the given files that take one, and with `stamp` the reviews a person raised.
  * @returns the count of each outcome, and an error per file whose line is unreadable or whose review may not be stamped
  */
-export async function writeMarks(repoRoot: string, paths: string[]) {
-  const listed = paths.length ? paths : (await git(['ls-files'], repoRoot)).split('\n');
-  const files = listed.filter((file) => file && isReviewable(file) && existsSync(join(repoRoot, file)));
+export async function writeMarks(repoRoot: string, paths: string[], stamp: boolean) {
+  const files = paths.filter((file) => file && isReviewable(file) && existsSync(join(repoRoot, file)));
   let handle: Promise<string | undefined> | undefined;
   const context: RunContext = {
     repoRoot,
+    stamp,
     replaying: await isReplaying(repoRoot),
     agent: Boolean(process.env.CLAUDECODE),
     reviewer: () => {
