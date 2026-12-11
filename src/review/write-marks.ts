@@ -1,0 +1,111 @@
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { git } from '../utils/git';
+import { fingerprintOf, formatMark, isReviewable, markLineIndex, newMarkLines, readMark, reviewStatuses, startsMark } from './review-line';
+
+type Outcome = 'added' | 'stamped' | 'kept' | { error: string };
+
+/** What every file of one hook run shares. */
+interface RunContext {
+  repoRoot: string;
+  /** A merge, cherry-pick or revert brings lines that others stamped: they stay as they arrive. */
+  replaying: boolean;
+  /** Claude Code sets CLAUDECODE in every command it runs: an agent's commit records no review. */
+  agent: boolean;
+  /** The committer's handle, read on the first stamp; undefined when git names no handle. */
+  reviewer: () => Promise<string | undefined>;
+}
+
+async function isReplaying(repoRoot: string): Promise<boolean> {
+  const refs = await Promise.all(
+    ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].map((ref) => git(['rev-parse', '-q', '--verify', ref], repoRoot, { ignoreErrors: true })),
+  );
+  return refs.some(Boolean);
+}
+
+/** `git config review.handle`, else `user.name`, when it reads as a GitHub handle. */
+async function readHandle(repoRoot: string): Promise<string | undefined> {
+  const handle =
+    (await git(['config', 'review.handle'], repoRoot, { ignoreErrors: true })) ||
+    (await git(['config', 'user.name'], repoRoot, { ignoreErrors: true }));
+  return /^[\w-]+$/.test(handle) ? handle : undefined;
+}
+
+/** The review line of the file as the last commit holds it; undefined for a file that commit lacks. */
+async function committedLine(repoRoot: string, file: string): Promise<string | undefined> {
+  const text = await git(['show', `HEAD:${file}`], repoRoot, { ignoreErrors: true });
+  if (!text) return undefined;
+  const lines = text.split('\n');
+  return lines[markLineIndex(lines, file)];
+}
+
+/**
+ * Adds a missing review line, and stamps a raised or rewritten status with the committer, the date and the fingerprint.
+ * A new reviewer of an unchanged file joins the reviewers; a review of a changed file replaces them.
+ */
+async function writeMark(context: RunContext, file: string): Promise<Outcome> {
+  const path = join(context.repoRoot, file);
+  const lines = (await readFile(path, 'utf8')).split('\n');
+  const index = markLineIndex(lines, file);
+  if (index === 0 && lines[0] === '---' && /\.mdx?$/.test(file)) return { error: `${file}: front matter has no closing ---` };
+  const current = lines[index] ?? '';
+  const replace = (line: string) => writeFile(path, lines.toSpliced(index, 1, line).join('\n'));
+
+  if (!startsMark(current, file)) {
+    await writeFile(path, lines.toSpliced(index, 0, ...newMarkLines(lines, index, file)).join('\n'));
+    return 'added';
+  }
+
+  const mark = readMark(current, file);
+  if (!mark) return { error: `${file}:${index + 1}: unreadable review line: ${current}` };
+  if (!reviewStatuses.includes(mark.status)) return { error: `${file}:${index + 1}: status must be one of ${reviewStatuses.join(', ')}` };
+  if (mark.status === 'unreviewed') {
+    if (!mark.reviewers.length && !mark.stamp) return 'kept';
+    await replace(formatMark({ status: 'unreviewed', reviewers: [] }, file));
+    return 'stamped';
+  }
+
+  const committed = await committedLine(context.repoRoot, file);
+  if (context.replaying || current === committed) return 'kept';
+  if (context.agent) {
+    return { error: `${file}:${index + 1}: only a person records a review; an agent's commit leaves the review line as the last commit has it` };
+  }
+  const handle = await context.reviewer();
+  if (!handle) return { error: `${file}:${index + 1}: git names no handle to stamp: set yours with git config review.handle <github-handle>` };
+
+  const before = committed === undefined ? undefined : readMark(committed, file);
+  const fingerprint = fingerprintOf(lines, index);
+  const sameVersion = before?.status === mark.status && before.stamp?.fingerprint === fingerprint;
+  const reviewers = [...new Set([...(sameVersion ? before.reviewers : []), handle])];
+  await replace(formatMark({ status: mark.status, reviewers, stamp: { date: new Date().toISOString().slice(0, 10), fingerprint } }, file));
+  return 'stamped';
+}
+
+/**
+ * Writes the review lines of the given files, or of every tracked file when none are given.
+ * @returns the count of each outcome, and an error per file whose line is unreadable or whose review may not be stamped
+ */
+export async function writeMarks(repoRoot: string, paths: string[]) {
+  const listed = paths.length ? paths : (await git(['ls-files'], repoRoot)).split('\n');
+  const files = listed.filter((file) => file && isReviewable(file) && existsSync(join(repoRoot, file)));
+  let handle: Promise<string | undefined> | undefined;
+  const context: RunContext = {
+    repoRoot,
+    replaying: await isReplaying(repoRoot),
+    agent: Boolean(process.env.CLAUDECODE),
+    reviewer: () => {
+      handle ??= readHandle(repoRoot);
+      return handle;
+    },
+  };
+
+  const counts = { added: 0, stamped: 0, kept: 0 };
+  const errors: string[] = [];
+  for (const file of files) {
+    const outcome = await writeMark(context, file);
+    if (typeof outcome === 'string') counts[outcome] += 1;
+    else errors.push(outcome.error);
+  }
+  return { ...counts, errors };
+}

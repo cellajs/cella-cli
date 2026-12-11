@@ -1,0 +1,102 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { getWorkspacePackages, matchPackage } from '../stats/file-kinds';
+import { git } from '../utils/git';
+import { countMarkers, isReviewable, markLineIndex, readMark } from './review-line';
+
+/** Files that take a review line, and how many of them a person reviewed in part or whole. */
+interface Tally {
+  files: number;
+  partly: number;
+  reviewed: number;
+}
+
+export interface PackageReviews extends Tally {
+  name: string;
+}
+
+export interface ReviewCount extends Tally {
+  /** Files that carry a review line, readable or not; the rest wait for the commit hook. */
+  marked: number;
+  /** Largest first. */
+  packages: PackageReviews[];
+}
+
+/** Counts the review line of every tracked file, in total and by workspace package. */
+export async function countReviews(repoRoot: string): Promise<ReviewCount> {
+  const [listed, workspace] = await Promise.all([git(['ls-files'], repoRoot), getWorkspacePackages(repoRoot)]);
+  const total = { files: 0, partly: 0, reviewed: 0, marked: 0 };
+  const packages = new Map<string, PackageReviews>();
+
+  for (const file of listed.split('\n')) {
+    if (!file || !isReviewable(file) || !existsSync(join(repoRoot, file))) continue;
+    const lines = (await readFile(join(repoRoot, file), 'utf8')).split('\n');
+    // A file of front matter alone has no line at the index the review line takes.
+    const status = readMark(lines[markLineIndex(lines, file)] ?? '', file)?.status;
+    const name = matchPackage(file, workspace);
+    const entry = packages.get(name) ?? { name, files: 0, partly: 0, reviewed: 0 };
+    packages.set(name, entry);
+    for (const tally of [total, entry]) {
+      tally.files += 1;
+      if (status === 'partly') tally.partly += 1;
+      if (status === 'reviewed') tally.reviewed += 1;
+    }
+    if (status) total.marked += 1;
+  }
+  return { ...total, packages: [...packages.values()].sort((a, b) => b.files - a.files) };
+}
+
+// A new file seldom changes the README: counts of a hundred or more round to tens.
+const about = (count: number) => (count < 100 ? count : Math.round(count / 10) * 10).toLocaleString('en-US');
+
+const share = ({ files, partly, reviewed }: Tally) => `${files ? Math.round(((partly + reviewed) / files) * 100) : 0}%`;
+
+/** The README's count block: one line that unfolds a table by package. */
+export function formatReviewMarkdown(count: ReviewCount): string[] {
+  const wholly = `${count.reviewed} ${count.reviewed === 1 ? 'file' : 'files'} wholly`;
+  return [
+    countMarkers.start,
+    '<details>',
+    `<summary>Reviewed so far: ${wholly} and ${count.partly} partly out of about ${about(count.files)} (${share(count)})</summary>`,
+    '',
+    '| Package | Files | Wholly | Partly | Share |',
+    '| :-- | --: | --: | --: | --: |',
+    ...count.packages.map((row) => `| ${row.name} | ${about(row.files)} | ${row.reviewed} | ${row.partly} | ${share(row)} |`),
+    `| **total** | **${about(count.files)}** | **${count.reviewed}** | **${count.partly}** | **${share(count)}** |`,
+    '',
+    '</details>',
+    countMarkers.end,
+  ];
+}
+
+/** Replaces the count block between its markers; a text without both markers stays as it is. */
+function replaceBlock(text: string, block: string[]): string {
+  const lines = text.split('\n');
+  const start = lines.indexOf(countMarkers.start);
+  const end = start === -1 ? -1 : lines.indexOf(countMarkers.end, start);
+  return end === -1 ? text : lines.toSpliced(start, end - start + 1, ...block).join('\n');
+}
+
+/**
+ * Rewrites the count block of README.md. For a commit it also rewrites the staged copy on its own: other unstaged
+ * README edits stay out of the commit. A README without the markers is left alone and nothing is counted.
+ */
+export async function writeReviewCount(repoRoot: string, forCommit: boolean): Promise<void> {
+  const readme = join(repoRoot, 'README.md');
+  const working = existsSync(readme) ? await readFile(readme, 'utf8') : '';
+  if (!working.split('\n').includes(countMarkers.start)) return;
+
+  const block = formatReviewMarkdown(await countReviews(repoRoot));
+  const next = replaceBlock(working, block);
+  if (next !== working) await writeFile(readme, next);
+  if (!forCommit) return;
+
+  // The git helper trims its output, which would drop the README's last newline.
+  const staged = execFileSync('git', ['show', ':README.md'], { cwd: repoRoot, encoding: 'utf8' });
+  const updated = replaceBlock(staged, block);
+  if (updated === staged) return;
+  const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: repoRoot, input: updated, encoding: 'utf8' }).trim();
+  await git(['update-index', '--cacheinfo', `100644,${blob},README.md`], repoRoot);
+}

@@ -47,6 +47,10 @@
       "types": "./dist/pentest.d.ts",
       "import": "./dist/pentest.js"
     },
+    "./review": {
+      "types": "./dist/review.d.ts",
+      "import": "./dist/review.js"
+    },
     "./infra/program": {
       "types": "./dist/infra-program.d.ts",
       "import": "./dist/infra-program.js"

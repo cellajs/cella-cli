@@ -1,3 +1,4 @@
+import { countReviews, type ReviewCount } from '../review/review-count';
 import { readUpgradePoint } from '../upstream/upgrade-point';
 import pc from '../utils/colors';
 import { createSpinner, divider, spinnerSuccess } from '../utils/display';
@@ -178,12 +179,33 @@ function printStats(stats: StatsResult, verbose: boolean): void {
   console.info();
 }
 
+/** The review part: every file that takes a review line, by workspace package. A repository without lines prints none. */
+function printReviews(reviews: ReviewCount): void {
+  if (!reviews.marked) return;
+  console.info(divider);
+  console.info();
+  const summary = `${reviews.reviewed} wholly, ${reviews.partly} partly, of ${reviews.files} files`;
+  console.info(
+    `  ${pc.bold('reviewed'.padEnd(13))}  ${pc.cyan(fmtPct(reviews.partly + reviews.reviewed, reviews.files).trim())}  ${pc.dim(summary)}`,
+  );
+  const unmarked = reviews.files - reviews.marked;
+  if (unmarked) console.info(pc.yellow(`  ${unmarked} files lack a review line: the commit hook adds it`));
+  console.info();
+  console.info(pc.dim(`  ${'review by package'.padEnd(26)} ${'wholly'.padStart(8)} ${'partly'.padStart(8)} ${'share'.padStart(6)}`));
+  for (const row of reviews.packages) {
+    const shareCell = pc.dim(fmtPct(row.partly + row.reviewed, row.files));
+    console.info(`  ${pad(row.files)}  ${row.name.padEnd(18)} ${pad(row.reviewed, 8)} ${pad(row.partly, 8)} ${shareCell}`);
+  }
+  console.info();
+}
+
 export async function runStats(repoRoot: string, verbose: boolean): Promise<void> {
   createSpinner('counting files...');
-  const stats = await collectStats(repoRoot);
+  const [stats, reviews] = await Promise.all([collectStats(repoRoot), countReviews(repoRoot)]);
   spinnerSuccess('counted raw lines of code');
 
   printStats(stats, verbose);
+  printReviews(reviews);
   console.info();
   printCoverageSummary(repoRoot);
 }
