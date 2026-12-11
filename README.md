@@ -124,3 +124,5 @@ stays. More info: [src/audit](src/audit/README.md).
 ## Stats
 
 `pnpm cella stats --since origin/main --md` prints what the branch committed by kind of file. A single `pnpm cella stats` counts the whole repository (include `-V` to list every file). In an app, an `app` column shows the share of each kind's and package's lines in files the template lacked at the last upgrade.
+
+Each file that takes a comment opens with a review line: `review status:unreviewed`, or the reviewers, status, date and fingerprint once a person reviewed it. `pnpm cella stats` counts those lines by package. The template's commit hook writes them through `@cellajs/cli/review`: it adds a missing line, stamps a person's review, refuses a review in an agent's commit, and rewrites the README's count block.
