@@ -5,20 +5,21 @@ import { type AppliedEngine, applyNeeded, descriptionHash, readAppliedEngine } f
 import { describeChanges } from '../../lib/deploy/description-diff';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { findMainJob } from '../../lib/deploy/main-job';
-import { parseReleaseManifest, type ReleaseManifest, releaseManifestKey } from '../../lib/deploy/release-archives';
+import type { ReleaseManifest } from '../../lib/deploy/release-archives';
 import { type RunRecord, runOutcomeText } from '../../lib/deploy/run-record';
 import type { RunStore } from '../../lib/deploy/run-store';
 import { commitName, environmentsFile, type RemoteRef, sortedReleases } from '../../lib/deploy/target';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { isAccessDenied } from '../../lib/scaleway/s3-client';
-import { readObjectText, readRotations, storedBeforeKeyRotation } from '../../lib/stack/control-store';
+import { readRotations, storedBeforeKeyRotation } from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { repoRoot } from '../../lib/utils/paths';
 import { backChoice } from '../menu';
 import { PromptBack } from '../prompts/back';
 import { asksPerson, confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
-import { type BootDiag, bootDiagOn, deployAndFollow, deployFixes, liveCommit } from './deploy-follow';
+import { bootDiagOn, deployAndFollow, deployFixes, liveCommit } from './deploy-follow';
 import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { checkoutIsPast, readManifest, reusedManifest } from './release-fit';
 import { environmentTarget } from './start-deploy';
 
 const listedReleases = 10;
@@ -69,15 +70,6 @@ function deployText(row: ReleaseRow): string {
   const text = `${runOutcomeText(row.newest)}${row.runs > 1 ? ` · ${row.runs} runs` : ''}`;
   if (row.newest.outcome === 'failed') return pc.red(text);
   return row.newest.outcome === 'blocked' || row.newest.outcome === applyNeeded ? pc.yellow(text) : text;
-}
-
-/**
- * A release's manifest with the time Object Storage stored it, which the deploy reuses with its archives; undefined once the bucket let it
- * expire, or before its first build.
- */
-async function readManifest(diag: BootDiag, sha: string): Promise<{ manifest: ReleaseManifest; modified?: Date } | undefined> {
-  const { body, modified } = await readObjectText(diag.control, diag.bucket, releaseManifestKey(sha));
-  return body ? { manifest: parseReleaseManifest(body, sha), modified } : undefined;
 }
 
 /**
@@ -198,19 +190,14 @@ async function waitingRelease(
   const [run] = await diag.store.listRuns(1);
   const record = run ? await diag.store.currentRecord(run) : undefined;
   if (record?.outcome !== applyNeeded) return undefined;
-  const [stored, { rotations }] = await Promise.all([
-    readManifest(diag, record.target),
-    readRotations(diag.control, diag.bucket, stackNameFor(context)),
-  ]);
-  // The deploy's age rule, as in runReleases: a lost deploy key could have written the description.
-  const manifest = stored && !storedBeforeKeyRotation(stored.modified, rotations.keys?.at) ? stored.manifest : undefined;
+  const manifest = await reusedManifest(context, diag, record.target);
   return manifest?.description && manifest.describes ? { sha: record.target, hash: manifest.description, describes: manifest.describes } : undefined;
 }
 
 /**
  * Before an apply builds its engine: when the newest run ended apply needed and its target's manifest holds the description, say whether
- * this checkout describes the app as the target does, and end the action when it does not, as that apply would publish a description the
- * target lacks and the target would wait again. Nothing is said when any of it cannot be read.
+ * this checkout describes the app as the target does. When it does not, the target would wait again: a checkout past the target goes on, as
+ * its apply serves a later release, and any other ends the action. Nothing is said when any of it cannot be read.
  */
 export async function checkWaitingRelease(context: InfraContext, key: KeyPair): Promise<void> {
   const waiting = await waitingRelease(context, key).catch(() => undefined);
@@ -233,6 +220,11 @@ export async function checkWaitingRelease(context: InfraContext, key: KeyPair): 
     return;
   }
   const ref = sortedReleases(refs ?? []).find((release) => release.sha === waiting.sha)?.tag ?? waiting.sha;
+  if (await checkoutIsPast(waiting.sha)) {
+    console.info(`This checkout is past ${name}, which waits for an apply: this one serves the next release, and ${name} stays waiting.`);
+    console.info(pc.dim(`  To deploy ${name} itself, apply from it: git switch --detach ${ref}`));
+    return;
+  }
   console.error(`${crossMark} ${name} waits for an apply, and this checkout describes the app otherwise than it does:`);
   console.error(`    ${describeChanges(here, waiting.describes).join(', ')}`);
   console.error(`  Check out ${ref} first: git switch --detach ${ref}, then apply from there.`);
