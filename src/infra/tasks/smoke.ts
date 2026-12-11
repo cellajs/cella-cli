@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../lib/health-components';
 import { healthContract } from '../lib/health-contract';
 import { createFetchGet, type HttpGet, isHealthy } from '../lib/health-probes';
@@ -50,8 +49,6 @@ export interface SmokeOptions {
   defaultRouteUrl?: string;
   /** Origin of the zone apex the load balancer redirects to the default route's host; absent when that host is no `www.<zone>`. */
   apexUrl?: string;
-  /** Path of the worker script the built bundle ships, which the apex must answer itself; absent when the build ships none. */
-  workerScriptPath?: string;
   /** Public URL of the primary service, which serves the aggregate /health?depth=full and /openapi.json. */
   primaryUrl: string;
   expectedSha: string;
@@ -163,8 +160,6 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
       return verdict(missing.length === 0, `missing: ${missing.join(', ')}`);
     });
 
-  // A visitor on the apex is served by the redirect, or by a worker kept from a deploy that served the apex, which only
-  // the apex's own answer to the worker script replaces (frontend/src/lib/sw.ts).
   if (defaultRouteUrl && opts.apexUrl) {
     const apexUrl = opts.apexUrl;
     await check('apex redirects to the app host', async () => {
@@ -174,12 +169,6 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
       const redirected = res.status >= 300 && res.status < 400 && location === `${defaultRouteUrl}${path}`;
       return verdict(redirected, `status=${res.status} location=${location ?? '<missing>'}`);
     });
-    if (opts.workerScriptPath)
-      await check('apex answers the worker script', async () => {
-        const res = await get(`${apexUrl}${opts.workerScriptPath}`, { redirect: 'manual' });
-        const type = res.headers.get('content-type') ?? '';
-        return verdict(res.ok && /javascript/.test(type), `status=${res.status} content-type=${type || '<missing>'}`);
-      });
   }
 
   // Retry aggregate health across one worker reconnect interval after the switches: the first clean read passes and the
@@ -256,18 +245,12 @@ export function resolveExpectedAsset(dist: string | undefined): string | undefin
   return expectedAsset;
 }
 
-/** The worker script the freshly built bundle ships beside `dist`, as its public path; undefined when the build ships none. */
-export function resolveWorkerScriptPath(dist: string | undefined): string | undefined {
-  return dist && existsSync(join(dirname(dist), 'sw.js')) ? '/sw.js' : undefined;
-}
-
 export async function main(step: SmokeStep): Promise<void> {
   const { defaultRouteUrl, primaryUrl } = smokeTargets(step);
   const expectedAsset = resolveExpectedAsset(step.dist);
   const results = await runSmoke({
     defaultRouteUrl,
     apexUrl: step.apex || undefined,
-    workerScriptPath: resolveWorkerScriptPath(step.dist),
     primaryUrl,
     expectedSha: step.sha,
     services: step.services,

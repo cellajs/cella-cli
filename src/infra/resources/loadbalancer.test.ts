@@ -65,7 +65,7 @@ describe('load balancer', () => {
     });
   });
 
-  it('redirects the zone apex to the app host, except the worker script, which the app answers so a worker kept on the apex is replaced', () => {
+  it('redirects the zone apex to the app host', () => {
     const https = named('https-frontend');
     const acls = h
       .byType('scaleway:loadbalancers/acl:Acl')
@@ -73,7 +73,6 @@ describe('load balancer', () => {
       .sort((a, b) => Number(a.inputs.index) - Number(b.inputs.index))
       .map((acl) => [acl.inputs.action, acl.inputs.match]);
     expect(acls).toEqual([
-      [{ type: 'allow' }, { httpFilter: 'path_begin', httpFilterValues: ['/sw.js'] }],
       [
         { type: 'redirect', redirects: [{ type: 'location', target: 'https://www.cellajs.com/{{path}}?{{query}}', code: 301 }] },
         { httpFilter: 'http_header_match', httpFilterOption: 'host', httpFilterValues: ['cellajs.com'] },

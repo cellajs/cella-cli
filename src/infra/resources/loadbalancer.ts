@@ -213,7 +213,7 @@ function httpsListener(
   }
 
   if (managesApex) {
-    const apexRedirect = new scaleway.loadbalancers.Acl('apex-redirect-https', {
+    new scaleway.loadbalancers.Acl('apex-redirect-https', {
       frontendId: httpsFrontend.id,
       name: naming.resource('apex-redirect'),
       index: 1,
@@ -230,22 +230,6 @@ function httpsListener(
       },
       match: { httpFilter: 'http_header_match', httpFilterOption: 'host', httpFilterValues: [dnsZone] },
     });
-    // The worker script passes to the app ahead of the redirect (ACLs run by index, a matching `allow` ends the chain): a
-    // worker a visitor keeps from a deploy that served the apex answers their visits from its cache, and a browser refuses
-    // a redirected worker script, so only a script the apex answers replaces it. This build's worker then leaves the host
-    // (frontend/src/lib/sw.ts). The path is the build's `swDest` (frontend/vite.config.ts).
-    new scaleway.loadbalancers.Acl(
-      'apex-sw-allow',
-      {
-        frontendId: httpsFrontend.id,
-        name: naming.resource('apex-sw-allow'),
-        index: 0,
-        action: { type: 'allow' },
-        match: { httpFilter: 'path_begin', httpFilterValues: ['/sw.js'] },
-      },
-      // Made once the redirect holds index 1, so the frontend never carries two ACLs on one index.
-      { dependsOn: [apexRedirect] },
-    );
   }
 }
 
