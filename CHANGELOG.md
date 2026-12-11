@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/cellajs/cella-cli/compare/cli-0.16.0...cli-0.16.1) (2026-12-11)
+
+
+### 🐞 Bug fixes
+
+* **infra:** a missing value names the action that makes it, and status takes --json ([#197](https://github.com/cellajs/cella-cli/issues/197)) ([dd37a36](https://github.com/cellajs/cella-cli/commit/dd37a36f90bdb8615e7a9ccbb4eb74d4aa3bd658))
+
 ## [0.16.0](https://github.com/cellajs/cella-cli/compare/cli-0.15.9...cli-0.16.0) (2026-12-11)
 
 
