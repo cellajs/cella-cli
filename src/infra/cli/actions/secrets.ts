@@ -17,7 +17,7 @@ import { confirm, input, PromptBack } from '../prompts/back';
 import { maskedSecret } from '../prompts/masked-secret';
 import { leaveRow } from '../prompts/what-now';
 import { acquireStackLockOrEnd, asksPerson, confirmOrDefault, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
-import { bootDiagOn } from './deploy-follow';
+import { bootDiagOn, liveCommit } from './deploy-follow';
 import {
   formatSecretsTable,
   type RuntimeContainer,
@@ -374,7 +374,7 @@ async function recordValuesChange(context: InfraContext, operator: OperatorKey):
 
 /** Run a deploy that ended blocked, on a missing secret among others, once more: true when it started. */
 async function restartBlocked(context: InfraContext, operator: OperatorKey): Promise<boolean> {
-  return startBlockedTarget(context, operator).catch((error) => {
+  return startBlockedTarget(context, operator, 'env').catch((error) => {
     console.warn(`${warningMark} Could not start the blocked deploy again (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
     return false;
   });
@@ -393,6 +393,13 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
   const key = operator ?? (await acquireOperatorKey(context));
   await recordValuesChange(context, key);
   if (await restartBlocked(context, key)) return;
+  const live = await bootDiagOn(context, key)
+    .then((diag) => liveCommit(context, diag))
+    .catch(() => 'unread');
+  if (!live) {
+    console.info(`No release serves yet: the next deploy boots with the new values, and ${pointTo('deploy-now')} starts one.`);
+    return;
+  }
   console.info('The running machines keep the values they booted with until a deploy replaces them.');
   if (!(await confirmOrDefault({ message: 'Deploy the live release again, so the machines get the new values?', default: false }))) return;
   await redeployAfterRotation(context, key).catch((error) => {

@@ -18,6 +18,7 @@ import { repoRoot } from '../../lib/utils/paths';
 import { confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
 import { bootDiagOn, deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveCommit, liveDeploy } from './deploy-follow';
 import { acquireOperatorKey } from './operator-unlock';
+import { releaseFit } from './release-fit';
 import { settleRepositoryKey } from './repository-key';
 
 /**
@@ -197,14 +198,19 @@ async function targetHasRun(context: InfraContext, key: KeyPair, live: string, t
  * deploy holds the lease, or when the last deploy ended otherwise; a target that moved on since is the schedule's. The lease decides, not
  * the run list: a scheduled run looks for seconds every cadence and deploys nothing. A start by hand still queued holds no lease, so the
  * target can deploy twice, and the second deploy ends unchanged.
+ *
+ * Only a target that deploys on the last apply is started, as any other would end apply needed. Where no build says so, `env` starts one
+ * that waited for a value, and an apply, which ran at another commit, starts none.
+ * @param after the action that calls it at its end.
  * @returns Whether it started a run.
  */
-export async function startBlockedTarget(context: InfraContext, key: KeyPair): Promise<boolean> {
+export async function startBlockedTarget(context: InfraContext, key: KeyPair, after: 'apply' | 'env'): Promise<boolean> {
   const auth = { secretKey: key.secretKey };
   const { region } = deriveInfra(context.appConfig);
   const definitionId = await findMainJob(context, key);
   if (!definitionId) return false;
-  const { store, control, bucket } = await bootDiagOn(context, key);
+  const diag = await bootDiagOn(context, key);
+  const { store, control, bucket } = diag;
   const held = await peekLock(control, bucket, lockKey(context.environment));
   if (held && leaseLive(held) && leaseDeploys(held)) return false;
   const [newest] = await store.listRuns(1);
@@ -218,7 +224,21 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair): P
       ? { target: record.target, retry: String(record.retry ?? 0), outcome: record.outcome }
       : undefined;
   if (!last) return false;
+  const name = commitName(await commitRefs(), last.target);
+  const fit = await releaseFit(context, diag, last.target);
+  if (fit === 'differs') {
+    console.info(
+      `${pc.dim('○')} ${name} is not started again: it describes the app otherwise than the last apply. A newer release deploys by itself.`,
+    );
+    return false;
+  }
+  if (fit === 'unknown' && (after === 'apply' || last.outcome !== 'blocked')) {
+    console.info(
+      `${pc.dim('○')} ${name} is not started again: it has no build to say whether it deploys on the last apply. ${pointTo('deploy-now')} tries it.`,
+    );
+    return false;
+  }
   await startJobRun(auth, { region, definitionId, values: { TARGET_SHA: last.target, RETRY: last.retry } });
-  console.info(`${checkMark} The last deploy was ${last.outcome}: deploying ${commitName(await commitRefs(), last.target)} again.`);
+  console.info(`${checkMark} The last deploy was ${last.outcome}: deploying ${name} again.`);
   return true;
 }

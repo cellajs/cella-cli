@@ -130,6 +130,6 @@ describe('runApply', () => {
     runOperatorApply.mockResolvedValue({ completed: true, verified: false });
 
     await expect(runApply(context)).rejects.toMatchObject({ name: 'ActionEnded', exitCode: 1 });
-    expect(startBlockedTarget).toHaveBeenCalledWith(context, operator);
+    expect(startBlockedTarget).toHaveBeenCalledWith(context, operator, 'apply');
   });
 });

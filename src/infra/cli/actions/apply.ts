@@ -92,7 +92,7 @@ export async function runApply(context: InfraContext): Promise<void> {
   if (!completed) endAction(1);
   // The `up` ran on the committed config: no ACL is left for an overlay to describe.
   removeExposureOverlay(context.environment);
-  await startBlockedTarget(context, operator).catch((error) =>
+  await startBlockedTarget(context, operator, 'apply').catch((error) =>
     console.warn(`${warningMark} Could not start the blocked target again (${errorMessage(error)}): ${pointTo('deploy-now')} does.`),
   );
   // A verified difference is reported, not a failure of the apply: the target still starts, and the exit code says to look.
