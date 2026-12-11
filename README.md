@@ -18,7 +18,7 @@ The CLI runs on macOS and Linux with Node 26 or later. It assumes it can call `g
 | | `i18n` | Translation status, unused keys and renames |
 | | `stats` | Count files and LOC in repo or in specific branch |
 | Security | `audit` | A pnpm audit with a better dx |
-| | `pentest` | Scan a throwaway testbed using an access probe, Nuclei and ZAP |
+| | `pentest` | Scan a throwaway testbed using an access probe, Nuclei and ZAP, and the workflows with zizmor |
 | Operate | `infra` | Install, apply and deploy the app's environments on Scaleway: [src/infra](src/infra/README.md) |
 | Upstream | `analyze` | A dry run of the next upgrade |
 | | `upgrade` | Merge upstream onto a fresh branch and open a squash-merge PR |
@@ -62,9 +62,9 @@ changes and commit what it writes.
 ### Pentest
 
 `pnpm cella pentest` scans a throwaway testbed of your app before a release: a probe that calls every scoped read route
-signed out, as an outsider and as the least role. Then it uses Nuclei and ZAP. `cella/pentest.ts` describes the app and the
-findings it accepts. `pnpm cella pentest report` prints the last run. `--pdf` writes it for a customer. Checks and
-results: [src/pentest](src/pentest/README.md).
+signed out, as an outsider and as the least role. Then it uses Nuclei and ZAP, and zizmor reads the GitHub Actions
+workflows. `cella/pentest.ts` describes the app and the findings it accepts. `pnpm cella pentest report` prints the last
+run. `--pdf` writes it for a customer. Checks and results: [src/pentest](src/pentest/README.md).
 
 ### Translations
 
