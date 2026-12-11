@@ -27,6 +27,7 @@ const subpathExports: Record<string, string[]> = {
   './a11y': ['auditContrast', 'defineA11yApp', 'defineA11yBase', 'openState', 'settle'],
   './screenshots': ['defineScreenshotsApp', 'defineScreenshotsBase'],
   './pentest': ['definePentestApp', 'definePentestBase'],
+  './review': ['runReviewHook'],
   // An app's infra workspace runs these: the Pulumi program, and the engine its own tests check files against
   './infra/program': [],
   './infra/contract': [
