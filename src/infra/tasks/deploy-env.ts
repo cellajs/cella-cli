@@ -65,7 +65,7 @@ export function buildDeployEnv(appConfig: EngineConfig): DeployEnv {
     enabled_services: enabledServiceRows,
     build_images: buildImages,
     primary_role: machineRoles(appConfig).find((role) => role.primary)?.role ?? '',
-    // The zone apex the load balancer redirects to the app host, for smoke's apex checks; empty when that host is no `www.<zone>`.
+    // The zone apex the load balancer redirects to the app host, for smoke's apex check; empty when that host is no `www.<zone>`.
     apex_url: defaultRouteUrl ? (redirectedApexOrigin(new URL(defaultRouteUrl).hostname, dnsZone) ?? '') : '',
   };
 }

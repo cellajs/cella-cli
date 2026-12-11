@@ -199,39 +199,21 @@ describe('runSmoke', () => {
     expect(sec?.detail).toContain('X-Frame-Options');
   });
 
-  it('requires the apex to redirect every path to the app host and to answer the worker script itself', async () => {
-    const redirectTo = (url: string) =>
-      res({ status: 301, ok: false, headers: new Headers({ location: url.replace('https://apex/', 'https://app/') }) });
+  it('requires the apex to redirect every path to the app host', async () => {
     const apexGet = (url: string, init?: { redirect: 'manual' }) => {
       if (!url.startsWith('https://apex/')) return healthyGet(url);
       expect(init).toEqual({ redirect: 'manual' });
-      if (url === 'https://apex/sw.js') return Promise.resolve(res({ headers: new Headers({ 'content-type': 'text/javascript; charset=utf-8' }) }));
-      return Promise.resolve(redirectTo(url));
+      return Promise.resolve(res({ status: 301, ok: false, headers: new Headers({ location: url.replace('https://apex/', 'https://app/') }) }));
     };
-    const apexOptions = {
+    const pass = await runSmoke({
       defaultRouteUrl: 'https://app',
       apexUrl: 'https://apex',
-      workerScriptPath: '/sw.js',
       primaryUrl: 'https://api',
       expectedSha: testSha,
-    };
-    const pass = await runSmoke({ ...apexOptions, get: apexGet });
-    expect(pass).toHaveLength(9);
-    expect(pass.every((r) => r.status === 'ok')).toBe(true);
-
-    // A build that ships no worker asks nothing of the apex's script answer.
-    const noWorker = await runSmoke({ ...apexOptions, workerScriptPath: undefined, get: apexGet });
-    expect(noWorker.map((r) => r.name)).not.toContain('apex answers the worker script');
-    expect(noWorker).toHaveLength(8);
-
-    // An apex that redirects the worker script as well fails the second check: a browser refuses a redirected worker script.
-    const redirectingAll = (url: string) => (url.startsWith('https://apex/') ? Promise.resolve(redirectTo(url)) : healthyGet(url));
-    const fail = await runSmoke({ ...apexOptions, get: redirectingAll });
-    expect(fail.find((r) => r.name === 'apex redirects to the app host')?.status).toBe('ok');
-    expect(fail.find((r) => r.name === 'apex answers the worker script')).toMatchObject({
-      status: 'fail',
-      detail: 'status=301 content-type=<missing>',
+      get: apexGet,
     });
+    expect(pass).toHaveLength(8);
+    expect(pass.every((r) => r.status === 'ok')).toBe(true);
   });
 
   it('captures a thrown fetch error as a failed check', async () => {
