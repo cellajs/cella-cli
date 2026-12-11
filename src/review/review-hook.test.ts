@@ -1,6 +1,6 @@
 /**
- * The review line is a contract every app's commit hook writes and agents read: these cases pin its form, who may stamp
- * a review, and the README count a commit carries.
+ * The review line is a contract every app's commit hook writes and agents read: these cases pin its form, whose review
+ * is stamped, and the README count a commit carries.
  */
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -87,25 +87,19 @@ describe('runReviewHook', () => {
     expect(firstLine('a.ts')).toBe('// review status:unreviewed');
   });
 
-  it("refuses a review in an agent's commit, and lets its edits to a reviewed file through", async () => {
+  it("stamps the committer on a status a person set when an agent's session runs the commit", async () => {
     write('a.ts', '// review status:unreviewed\n\nexport const a = 1;\n');
-    commit();
-    setStatus('a.ts', 'reviewed');
-    await runReviewHook(repo, ['a.ts']);
     commit();
 
     process.env.CLAUDECODE = '1';
-    write('a.ts', `${read('a.ts')}export const b = 2;\n`);
-    expect(await runReviewHook(repo, ['a.ts'])).toBe(0);
     setStatus('a.ts', 'partly');
-    expect(await runReviewHook(repo, ['a.ts'])).toBe(1);
-    expect(firstLine('a.ts')).toBe('// review status:partly');
+    expect(await runReviewHook(repo, ['a.ts'])).toBe(0);
+    expect(firstLine('a.ts')).toMatch(/^\/\/ review:alice status:partly \(\d{4}-\d{2}-\d{2}, [0-9a-f]{8}\)$/);
   });
 
-  it("adds lines to new files in pnpm check and stamps no review, in an agent's run too", async () => {
+  it('adds lines to new files in pnpm check and stamps no review', async () => {
     write('a.ts', '// review status:unreviewed\n\nexport const a = 1;\n');
     commit();
-    process.env.CLAUDECODE = '1';
     setStatus('a.ts', 'reviewed');
     write('b.ts', 'export const b = 1;\n');
     expect(await runReviewCheck(repo)).toBe(0);

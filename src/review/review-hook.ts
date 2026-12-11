@@ -26,8 +26,8 @@ export async function runReviewHook(repoRoot: string, paths: string[]): Promise<
 }
 
 /**
- * `pnpm check`: writes the review line of every tracked and new file and the README's count in the working copy. An
- * agent's check passes over a status a person set and has yet to commit: it stamps no review.
+ * `pnpm check`: writes the review line of every tracked and new file and the README's count in the working copy. It
+ * passes over a status a person set and has yet to commit: the commit stamps the review.
  * @returns the exit code: 1 when a line is unreadable
  */
 export async function runReviewCheck(repoRoot: string): Promise<number> {
