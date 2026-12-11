@@ -40,12 +40,14 @@ afterEach(() => {
 });
 
 describe('runReviewHook', () => {
-  it('adds an unreviewed line in each comment syntax, after a shebang or front matter', async () => {
+  it('adds an unreviewed line in each comment syntax, after a shebang, front matter or Docker parser directives', async () => {
     write('a.ts', "import x from 'x';\n");
     write('b.css', 'a {}\n');
     write('c.md', '---\ntitle: C\n---\n# C\n');
     write('d.sh', '#!/bin/sh\necho d\n');
     write('e.json', '{}\n');
+    write('Dockerfile', '# syntax=docker/dockerfile:1\n# check=skip=InvalidDefaultArgInFrom\nFROM node\n');
+    write('app/.env.example', 'A=1\n');
     exec('git add -A');
     expect(await runReviewHook(repo, [])).toBe(0);
 
@@ -54,6 +56,8 @@ describe('runReviewHook', () => {
     expect(read('c.md').split('\n')[3]).toBe('<!-- review status:unreviewed -->');
     expect(read('d.sh').split('\n')[1]).toBe('# review status:unreviewed');
     expect(read('e.json')).toBe('{}\n');
+    expect(read('Dockerfile').split('\n')[2]).toBe('# review status:unreviewed');
+    expect(firstLine('app/.env.example')).toBe('# review status:unreviewed');
   });
 
   it('stamps a review, adds a reviewer of the same version, and replaces them after a change', async () => {
