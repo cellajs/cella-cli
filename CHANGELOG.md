@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.16.0](https://github.com/cellajs/cella-cli/compare/cli-0.15.9...cli-0.16.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infra:** a routed service's path comes from appConfig, and the description takes no pathPrefix ([#195](https://github.com/cellajs/cella-cli/issues/195))
+
+### 🎉 New features
+
+* **infra:** a routed service's path comes from appConfig, and the description takes no pathPrefix ([#195](https://github.com/cellajs/cella-cli/issues/195)) ([804ff96](https://github.com/cellajs/cella-cli/commit/804ff96925e71e4c8e60ea4978fb32a660723579))
+
 ## [0.15.9](https://github.com/cellajs/cella-cli/compare/cli-0.15.8...cli-0.15.9) (2026-12-11)
 
 
