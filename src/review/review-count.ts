@@ -18,7 +18,7 @@ export interface PackageReviews extends Tally {
 }
 
 export interface ReviewCount extends Tally {
-  /** Files that carry a review line, readable or not; the rest wait for the commit hook. */
+  /** Files that carry a review line, readable or not; `pnpm check` or the commit hook adds the rest. */
   marked: number;
   /** Largest first. */
   packages: PackageReviews[];
@@ -55,13 +55,13 @@ const share = ({ files, partly, reviewed }: Tally) => `${files ? Math.round(((pa
 
 /** The README's count block: one line that unfolds a table by package. */
 export function formatReviewMarkdown(count: ReviewCount): string[] {
-  const wholly = `${count.reviewed} ${count.reviewed === 1 ? 'file' : 'files'} wholly`;
+  const wholly = `${count.reviewed} ${count.reviewed === 1 ? 'file' : 'files'} fully`;
   return [
     countMarkers.start,
     '<details>',
     `<summary>Reviewed so far: ${wholly} and ${count.partly} partly out of about ${about(count.files)} (${share(count)})</summary>`,
     '',
-    '| Package | Files | Wholly | Partly | Share |',
+    '| Package | Files | Reviewed | Partly | Share |',
     '| :-- | --: | --: | --: | --: |',
     ...count.packages.map((row) => `| ${row.name} | ${about(row.files)} | ${row.reviewed} | ${row.partly} | ${share(row)} |`),
     `| **total** | **${about(count.files)}** | **${count.reviewed}** | **${count.partly}** | **${share(count)}** |`,

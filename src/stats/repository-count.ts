@@ -189,7 +189,8 @@ function printReviews(reviews: ReviewCount): void {
     `  ${pc.bold('reviewed'.padEnd(13))}  ${pc.cyan(fmtPct(reviews.partly + reviews.reviewed, reviews.files).trim())}  ${pc.dim(summary)}`,
   );
   const unmarked = reviews.files - reviews.marked;
-  if (unmarked) console.info(pc.yellow(`  ${unmarked} files lack a review line: the commit hook adds it`));
+  if (unmarked === 1) console.info(pc.yellow('  1 file lacks a review line: pnpm check adds it'));
+  if (unmarked > 1) console.info(pc.yellow(`  ${unmarked} files lack a review line: pnpm check adds them`));
   console.info();
   console.info(pc.dim(`  ${'review by package'.padEnd(26)} ${'wholly'.padStart(8)} ${'partly'.padStart(8)} ${'share'.padStart(6)}`));
   for (const row of reviews.packages) {
