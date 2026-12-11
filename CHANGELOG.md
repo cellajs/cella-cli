@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.8](https://github.com/cellajs/cella-cli/compare/cli-0.15.7...cli-0.15.8) (2026-12-11)
+
+
+### 🐞 Bug fixes
+
+* **review:** an agent's commit stamps the review a person set, and a Dockerfile and .env.example take a review line ([#191](https://github.com/cellajs/cella-cli/issues/191)) ([3b0c641](https://github.com/cellajs/cella-cli/commit/3b0c641b0e53551653ea4b5d03e239c4f3f5416a))
+
 ## [0.15.7](https://github.com/cellajs/cella-cli/compare/cli-0.15.6...cli-0.15.7) (2026-12-11)
 
 
