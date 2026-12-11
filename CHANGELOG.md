@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.2](https://github.com/cellajs/cella-cli/compare/cli-0.16.1...cli-0.16.2) (2026-12-11)
+
+
+### 🐞 Bug fixes
+
+* **infra:** an apply starts a blocked release again only when it fits what was applied ([#199](https://github.com/cellajs/cella-cli/issues/199)) ([3b88ca9](https://github.com/cellajs/cella-cli/commit/3b88ca9b966ef6ff87e04bfa51ec3cac5e943d33))
+* **infra:** the apex redirects every path, its worker script included ([#201](https://github.com/cellajs/cella-cli/issues/201)) ([1c98637](https://github.com/cellajs/cella-cli/commit/1c9863794f18ab9bae6c7d01cf3731fa4859611d))
+
 ## [0.16.1](https://github.com/cellajs/cella-cli/compare/cli-0.16.0...cli-0.16.1) (2026-12-11)
 
 
