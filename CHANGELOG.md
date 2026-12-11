@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.9](https://github.com/cellajs/cella-cli/compare/cli-0.15.8...cli-0.15.9) (2026-12-11)
+
+
+### 🎉 New features
+
+* **infra:** a share link typed in capitals reaches the API ([#193](https://github.com/cellajs/cella-cli/issues/193)) ([5b6d8ec](https://github.com/cellajs/cella-cli/commit/5b6d8ecd583b87c19b6c57913986c7603cb582db))
+
 ## [0.15.8](https://github.com/cellajs/cella-cli/compare/cli-0.15.7...cli-0.15.8) (2026-12-11)
 
 
