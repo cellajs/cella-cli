@@ -14,6 +14,8 @@ function group(
 ) {
   return new scaleway.instance.SecurityGroup(logicalName, {
     name: displayName,
+    // A private NIC refuses a stateless group.
+    stateful: true,
     inboundDefaultPolicy: 'drop',
     outboundDefaultPolicy: 'accept',
     inboundRules,
@@ -28,8 +30,9 @@ group('compute-sg', naming.resource('compute-sg'), zone);
 for (const other of zones.filter((candidate) => candidate !== zone)) group(`compute-sg-${other}`, naming.resource('compute-sg'), other);
 
 /**
- * One group per role, which the deploy makes the role's machines in: it admits the load balancer's private address to each port a pool
- * forwards to and to the agent port its health check asks, and nothing else. A role no pool lists admits nothing.
+ * One group per role, which the deploy puts on both interfaces of the role's machines: it admits the load balancer's private address to each
+ * port a pool forwards to and to the agent port its health check asks, and nothing else. Those packets come in on the private NIC, and the
+ * public interface drops every one. A role no pool lists admits nothing.
  */
 for (const role of roles) {
   const ports = [...new Set(role.pools.flatMap((pool) => [pool.port, agentPort(pool.service)]))].sort((a, b) => a - b);

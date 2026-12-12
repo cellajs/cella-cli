@@ -12,6 +12,10 @@ export interface ScwServer {
 
 const instanceApi = (zone: string) => `https://api.scaleway.com/instance/v1/zones/${zone}`;
 
+/** A private NIC in the one Instance API version that sets its security group, where a v1 NIC keeps its id. */
+const privateInterfaceUrl = (zone: string, nicId: string) =>
+  `https://api.scaleway.com/instance/v2alpha1/zones/${zone}/private-network-interfaces/${nicId}`;
+
 /** What a deploy makes a machine of. */
 export interface MachineSpec {
   name: string;
@@ -20,6 +24,7 @@ export interface MachineSpec {
   /** A marketplace label, such as `docker`, or an image id. */
   image: string;
   projectId: string;
+  /** The group of both interfaces, the public one and the private NIC. */
   securityGroupId: string;
   tags: readonly string[];
   /** Size of a Block Storage root volume; without it the image's own root volume. */
@@ -40,10 +45,25 @@ export function getUserData(auth: ScwAuth, zone: string, serverId: string, key: 
   return scwText(auth, 'GET', `${instanceApi(zone)}/servers/${serverId}/user_data/${key}`);
 }
 
+/** Wait until a new private NIC is available, as Scaleway's own Terraform provider does before it changes one. */
+async function waitForPrivateNic(auth: ScwAuth, zone: string, serverId: string, nicId: string): Promise<void> {
+  for (let tries = 0; tries < 30; tries++) {
+    const { private_nic: nic } = await scwFetch<{ private_nic: { state: string } }>(
+      auth,
+      'GET',
+      `${instanceApi(zone)}/servers/${serverId}/private_nics/${nicId}`,
+    );
+    if (nic.state === 'available') return;
+    if (nic.state === 'syncing_error') throw new Error(`the private NIC ${nicId} of ${serverId} ended in syncing_error`);
+    await sleep(2_000);
+  }
+  throw new Error(`the private NIC ${nicId} of ${serverId} was not available within 60 s`);
+}
+
 /**
- * Make a machine and power it on: the server with a public address for egress (its security group drops every inbound packet but what it
- * admits), its user data, then its private NIC, at a reserved address when one is given, all before the first boot. A failure after the
- * server exists deletes it before it is thrown, so no half-made machine keeps an address.
+ * Make a machine and power it on: the server with a public address for egress, its user data, then its private NIC, at a reserved address
+ * when one is given, all before the first boot. The security group on both interfaces drops every inbound packet but what it admits. A
+ * failure after the server exists deletes it before it is thrown, so no half-made machine keeps an address.
  */
 export async function createMachine(auth: ScwAuth, zone: string, spec: MachineSpec): Promise<ScwServer> {
   const { server } = await scwFetch<{ server: ScwServer }>(auth, 'POST', `${instanceApi(zone)}/servers`, {
@@ -59,10 +79,18 @@ export async function createMachine(auth: ScwAuth, zone: string, spec: MachineSp
   try {
     for (const [key, text] of Object.entries(spec.userData)) await setUserData(auth, zone, server.id, key, text);
     if (spec.privateNic) {
-      await scwSend(auth, 'POST', `${instanceApi(zone)}/servers/${server.id}/private_nics`, {
-        private_network_id: spec.privateNic.privateNetworkId,
-        ...(spec.privateNic.ipamIpId ? { ipam_ip_ids: [spec.privateNic.ipamIpId] } : {}),
-      });
+      const { private_nic: nic } = await scwFetch<{ private_nic: { id: string } }>(
+        auth,
+        'POST',
+        `${instanceApi(zone)}/servers/${server.id}/private_nics`,
+        {
+          private_network_id: spec.privateNic.privateNetworkId,
+          ...(spec.privateNic.ipamIpId ? { ipam_ip_ids: [spec.privateNic.ipamIpId] } : {}),
+        },
+      );
+      // A NIC without a group of its own passes every packet of the private network to every port.
+      await waitForPrivateNic(auth, zone, server.id, nic.id);
+      await scwSend(auth, 'PATCH', privateInterfaceUrl(zone, nic.id), { security_group_id: spec.securityGroupId });
     }
     await scwSend(auth, 'POST', `${instanceApi(zone)}/servers/${server.id}/action`, { action: 'poweron' });
   } catch (error) {
