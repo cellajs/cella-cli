@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.3](https://github.com/cellajs/cella-cli/compare/cli-0.16.2...cli-0.16.3) (2026-12-13)
+
+
+### 🐞 Bug fixes
+
+* **infra:** a machine's private NIC carries its role's security group ([#202](https://github.com/cellajs/cella-cli/issues/202)) ([b6a70ac](https://github.com/cellajs/cella-cli/commit/b6a70ac31b65d8869d40d380a72076b42b6b181d))
+* **review:** the commit hook keeps a review stamp that came with the file ([#204](https://github.com/cellajs/cella-cli/issues/204)) ([2ae43d1](https://github.com/cellajs/cella-cli/commit/2ae43d1925101d6792c82902e8e4f33f895d9463))
+
 ## [0.16.2](https://github.com/cellajs/cella-cli/compare/cli-0.16.1...cli-0.16.2) (2026-12-11)
 
 
