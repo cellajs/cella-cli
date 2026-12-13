@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.4](https://github.com/cellajs/cella-cli/compare/cli-0.16.3...cli-0.16.4) (2026-12-13)
+
+
+### 🎉 New features
+
+* **bench:** a run compares with the median of five, warns on a busy machine and can lead with its peak rate ([#205](https://github.com/cellajs/cella-cli/issues/205)) ([235b489](https://github.com/cellajs/cella-cli/commit/235b489beda881d2bc6e8256fe44534dfe15c529))
+
 ## [0.16.3](https://github.com/cellajs/cella-cli/compare/cli-0.16.2...cli-0.16.3) (2026-12-13)
 
 
