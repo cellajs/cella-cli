@@ -123,7 +123,7 @@ async function runRequest<State>(bench: Bench<State>, request: BenchRequest): Pr
         return app.checks;
       },
     });
-    rows.push({ name, ok: result.ok, current: result.current, baseline: result.baseline, columns });
+    rows.push({ name, ok: result.ok, current: result.current, baseline: result.baseline, disturbed: result.disturbed, columns });
 
     if (cooldownS > 0 && index < scenarios.length - 1) {
       const spinner = createSpinner(`cooling down ${cooldownS} s`);

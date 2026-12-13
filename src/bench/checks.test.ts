@@ -42,7 +42,8 @@ describe('evaluateChecks', () => {
   });
 
   it('adds no response check to a run without responses', () => {
-    expect(evaluateChecks({}, { counters: { 'vusers.created': 1 }, distributions: {}, short: false })).toEqual([]);
+    const counters = { 'vusers.created': 1, 'vusers.completed': 1 };
+    expect(evaluateChecks({}, { counters, distributions: {}, short: false }).map(({ id }) => id)).toEqual(['errorShare']);
   });
 
   it('computes the VU error share as ensure did: created minus completed, over created', () => {

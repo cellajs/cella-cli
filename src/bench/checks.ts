@@ -10,6 +10,7 @@ interface CheckInput {
 }
 
 const defaultMaxRejectedShare = 1;
+const defaultMaxErrorShare = 1;
 
 const pct = (n: number) => `${n.toFixed(1)}%`;
 
@@ -45,15 +46,16 @@ export function evaluateChecks(checks: Checks<string, string>, { counters, distr
     });
   }
 
-  if (checks.maxErrorShare !== undefined) {
-    const created = counters['vusers.created'] ?? 0;
+  const created = counters['vusers.created'] ?? 0;
+  if (created > 0) {
     const completed = counters['vusers.completed'] ?? 0;
-    const share = created === 0 ? 0 : ((created - completed) / created) * 100;
-    const ok = share <= checks.maxErrorShare;
+    const maxErrorShare = checks.maxErrorShare ?? defaultMaxErrorShare;
+    const share = ((created - completed) / created) * 100;
+    const ok = share <= maxErrorShare;
     results.push({
       id: 'errorShare',
       ok,
-      text: `VU failures ${pct(share)} ${ok ? '≤' : '>'} ${checks.maxErrorShare}% (${count(created - completed)} of ${count(created)})`,
+      text: `VU failures ${pct(share)} ${ok ? '≤' : '>'} ${maxErrorShare}% (${count(created - completed)} of ${count(created)})`,
     });
   }
 

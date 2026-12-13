@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import process from 'node:process';
@@ -11,10 +12,22 @@ import { type Distribution, type EndpointSummary, Metrics } from './metrics';
 import { compactLine, LiveDisplay, liveLines, type Output, type SummaryView, summaryLines } from './report';
 import { play, roleSequencer, type ScheduleEvent, schedule } from './scheduler';
 import { readSse } from './sse';
-import { type CheckResult, type Phase, type RunOutcome, type Scenario, splitMetricKey, type Vu, type VuClient, type VuFn } from './types';
+import {
+  type CheckResult,
+  type Phase,
+  peakRateKey,
+  type RunOutcome,
+  type Scenario,
+  splitMetricKey,
+  type Vu,
+  type VuClient,
+  type VuFn,
+} from './types';
 
 const defaultIntervalMs = 5000;
 const lagWarnMs = 50;
+/** Share of all cores in use, in percent, above which other work slowed the stack. */
+const busyWarnPct = 85;
 /** The loop-delay sampler's period: it records whole periods, so an idle loop reads this much. */
 const lagResolutionMs = 10;
 const defaultDrainTimeoutSeconds = 300;
@@ -61,6 +74,8 @@ export interface RunSummary {
   errors: Record<string, { count: number; message: string }>;
   checks: CheckResult[];
   generatorLagP99MaxMs: number;
+  /** The most of all cores in use over one interval, in percent; 0 for a run shorter than an interval. */
+  machineBusyMaxPct: number;
   attachments: Record<string, unknown>;
 }
 
@@ -69,8 +84,10 @@ interface RunResult {
   summary: RunSummary;
   /** This run's numbers in baseline shape, also for a run that failed or was short. */
   current: BaselineEntry;
-  /** The entry this run was compared against; null when none of this runner epoch exists. */
+  /** What this run was compared against; null when no comparable run was saved. */
   baseline: BaselineEntry | null;
+  /** Other work on the machine slowed the stack: the run's numbers compare badly with any other. */
+  disturbed: boolean;
   logFile: string;
 }
 
@@ -121,11 +138,13 @@ function plan(scenario: AnyScenario, short: boolean): Plan {
 function logFileFor(dataDir: string, name: string, startedAt: Date): string {
   const dir = join(dataDir, 'logs');
   mkdirSync(dir, { recursive: true });
+  const logName = `${name}-${startedAt.toISOString().slice(0, 19).replaceAll(':', '-')}.jsonl`;
+  // The length tells `edit-propagation` from `edit-propagation-busy`: every start time takes as many characters.
   const old = readdirSync(dir)
-    .filter((file) => file.startsWith(`${name}-`) && file.endsWith('.jsonl'))
+    .filter((file) => file.startsWith(`${name}-`) && file.length === logName.length)
     .sort();
   for (const file of old.slice(0, Math.max(0, old.length - logsKept + 1))) rmSync(join(dir, file), { force: true });
-  return join(dir, `${name}-${startedAt.toISOString().slice(0, 19).replaceAll(':', '-')}.jsonl`);
+  return join(dir, logName);
 }
 
 function phaseText(phase: Phase): string {
@@ -201,9 +220,16 @@ function launch(state: RunState, fn: VuFn<string, string>, vu: Pick<Vu<string, s
     });
 }
 
+/** Milliseconds every core together spent busy, and in total, since boot. */
+function coreTimes(): { busy: number; total: number } {
+  const times = cpus().map((core) => core.times);
+  const total = times.reduce((sum, { user, nice, sys, idle, irq }) => sum + user + nice + sys + idle + irq, 0);
+  return { busy: total - times.reduce((sum, { idle }) => sum + idle, 0), total };
+}
+
 /**
  * A ticker for the live display: each tick logs the interval and renders its line, and warns once when the
- * generator's event loop lags. `finish` stops the sampler and returns the worst lag and the warning.
+ * generator's event loop lags. `finish` stops the sampler and returns the run's extremes and the warnings.
  */
 function liveTicker(
   state: RunState,
@@ -217,6 +243,9 @@ function liveTicker(
   lag.enable();
   let lagP99Max = 0;
   let lagWarning: string | null = null;
+  let peakRate = 0;
+  let busyMaxPct = 0;
+  let cores = coreTimes();
   const started = performance.now();
   let lastTick = started;
 
@@ -228,6 +257,14 @@ function liveTicker(
     const lagP99 = Math.max(0, lag.percentile(99) / 1e6 - lagResolutionMs);
     lag.reset();
     lagP99Max = Math.max(lagP99Max, lagP99);
+    const coresNow = coreTimes();
+    const busyPct = ((coresNow.busy - cores.busy) / Math.max(1, coresNow.total - cores.total)) * 100;
+    cores = coresNow;
+    // The last interval is cut short: a rate or a share over a moment says nothing.
+    if (intervalS * 1000 >= defaultIntervalMs * 0.9) {
+      peakRate = Math.max(peakRate, (counters['http.requests'] ?? 0) / intervalS);
+      busyMaxPct = Math.max(busyMaxPct, busyPct);
+    }
     const elapsedS = (now - started) / 1000;
     if (lagP99 > lagWarnMs && !lagWarning) {
       lagWarning = `generator event-loop lag p99 ${Math.round(lagP99)} ms (over ${lagWarnMs} ms): the load generator is saturated, latencies include its own queueing`;
@@ -249,6 +286,7 @@ function liveTicker(
       counters,
       histograms,
       lagP99Ms: lagP99,
+      busyPct: Math.round(busyPct),
     });
     display.render(
       liveLines({
@@ -273,7 +311,11 @@ function liveTicker(
       clearInterval(ticker);
       tick();
       lag.disable();
-      return { lagP99Max, lagWarning, durationS: (performance.now() - started) / 1000 };
+      const disturbed = busyMaxPct > busyWarnPct;
+      const busyWarning =
+        disturbed && `the machine was ${Math.round(busyMaxPct)}% busy for an interval: other work slowed the stack, run again to compare`;
+      const warnings = [lagWarning, busyWarning].filter((warning) => typeof warning === 'string');
+      return { lagP99Max, peakRate, busyMaxPct, disturbed, warnings, durationS: (performance.now() - started) / 1000 };
     },
   };
 }
@@ -302,12 +344,13 @@ async function drain(state: RunState, scenario: AnyScenario): Promise<void> {
 function baselineEntry(
   metrics: Metrics,
   distributions: Record<string, Distribution>,
-  run: { name: string; startedAt: Date; durationS: number; primaryKey: string; stack: BenchStack; rttMs: number },
+  run: { name: string; startedAt: Date; durationS: number; primaryKey: string; peakRate: number; stack: BenchStack; rttMs: number },
 ): BaselineEntry {
-  const { name, startedAt, durationS, primaryKey, stack, rttMs } = run;
+  const { name, startedAt, durationS, primaryKey, peakRate, stack, rttMs } = run;
   const requests = metrics.get('http.requests');
   const http = distributions['http.response_time'];
   const { name: primaryName, stat: primaryStat } = splitMetricKey(primaryKey);
+  const latency = primaryStat ? (distributions[primaryName]?.[primaryStat] ?? 0) : 0;
   return {
     runner: runnerEpoch,
     timestamp: startedAt.toISOString(),
@@ -323,7 +366,7 @@ function baselineEntry(
     errors: [...metrics.counters].reduce((sum, [counter, n]) => (counter.startsWith('errors.') ? sum + n : sum), 0),
     vusersCreated: metrics.get('vusers.created'),
     vusersFailed: metrics.get('vusers.failed'),
-    primary: { metric: primaryKey, value: primaryStat ? (distributions[primaryName]?.[primaryStat] ?? 0) : 0 },
+    primary: { metric: primaryKey, value: primaryKey === peakRateKey ? Math.round(peakRate) : latency },
     endpoints: Object.fromEntries(
       Object.entries(metrics.endpointSummaries()).map(([label, e]) => [
         label,
@@ -383,7 +426,7 @@ export async function runScenario(scenario: AnyScenario, options: RunOptions): P
     state.stop.signal,
   );
   await drain(state, scenario);
-  const { lagP99Max, lagWarning, durationS } = ticker.finish();
+  const { lagP99Max, peakRate, busyMaxPct, disturbed, warnings, durationS } = ticker.finish();
 
   const counters = Object.fromEntries(metrics.counters);
   const distributions = Object.fromEntries(
@@ -401,7 +444,7 @@ export async function runScenario(scenario: AnyScenario, options: RunOptions): P
   display.clear();
   const ok = checks.every((check) => check.ok);
 
-  const current = baselineEntry(metrics, distributions, { name, startedAt, durationS, primaryKey, stack, rttMs });
+  const current = baselineEntry(metrics, distributions, { name, startedAt, durationS, primaryKey, peakRate, stack, rttMs });
   const { baseline, older } = short ? { baseline: null, older: 0 } : loadBaseline(dataDir, current);
   const saved = !short && ok ? saveBaseline(dataDir, current) : null;
   const summary: RunSummary = {
@@ -426,6 +469,7 @@ export async function runScenario(scenario: AnyScenario, options: RunOptions): P
     ),
     checks,
     generatorLagP99MaxMs: lagP99Max,
+    machineBusyMaxPct: Math.round(busyMaxPct),
     attachments: state.attachments,
   };
   log(summary);
@@ -439,10 +483,10 @@ export async function runScenario(scenario: AnyScenario, options: RunOptions): P
     current,
     saved,
     logFile,
-    lagWarning,
+    warnings,
   };
   if (quiet) display.log(compactLine(view));
   else for (const line of ['', ...summaryLines(view), '']) display.log(line);
 
-  return { ok, summary, current, baseline: ok ? baseline : null, logFile };
+  return { ok, summary, current, baseline: ok ? baseline : null, disturbed, logFile };
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -177,6 +177,18 @@ describe('runScenario', () => {
     expect(seen.map(([what]) => what)).toEqual(['{"seq":1}', '{"seq":2}', 'resolved']);
     expect(seen[0][1]).toBeGreaterThanOrEqual(89);
     expect(result.summary.endpoints['SSE /stream'].ttfb.min).toBeGreaterThanOrEqual(59);
+  });
+
+  it('removes its own oldest logs and none of a scenario whose name starts with its own', async () => {
+    const logs = join(dataDir, 'logs');
+    mkdirSync(logs, { recursive: true });
+    for (let i = 10; i < 40; i++) for (const name of ['edit', 'edit-busy']) writeFileSync(join(logs, `${name}-2026-01-01T00-00-${i}.jsonl`), '');
+    const scenario = defineScenario({ description: 'one VU', phases: [{ name: 'one', duration: 1, arrivalRate: 1 }], vu: async () => {} });
+    await runScenario(scenario, { name: 'edit', target, dataDir, output });
+
+    const left = readdirSync(logs);
+    expect(left.filter((file) => file.startsWith('edit-busy-'))).toHaveLength(30);
+    expect(left).not.toContain('edit-2026-01-01T00-00-10.jsonl');
   });
 
   it('plays each role once in a short run, reads streams, and adds the app checks', async () => {
