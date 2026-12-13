@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { peakRateKey } from './types';
 
 /**
  * Marks the entries this runner wrote: an entry of another epoch (Artillery's has none) stays in the file and is never
@@ -36,9 +37,14 @@ export interface BaselineEntry {
   errors: number;
   vusersCreated: number;
   vusersFailed: number;
-  /** The latency the scenario chose to compare first, such as `yjs.peer_latency_ms.p95`. */
+  /** What the scenario chose to compare first: a latency such as `yjs.peer_latency_ms.p95`, or `peakRateKey`. */
   primary: { metric: string; value: number };
   endpoints: Record<string, EndpointBaseline>;
+}
+
+/** The medians of the last runs compared with, under the newest one's timestamp. */
+export interface Baseline extends BaselineEntry {
+  runs: number;
 }
 
 interface Delta {
@@ -49,6 +55,15 @@ interface Delta {
   pct: number | null;
   lowerIsBetter: boolean;
 }
+
+/** Runs a baseline is the median of: one run beside other work on the machine can be off by half. */
+const baselineRuns = 5;
+
+const median = (values: number[]): number => {
+  const sorted = values.toSorted((a, b) => a - b);
+  const half = sorted.length / 2;
+  return (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2;
+};
 
 const isComparable = (entry: unknown): entry is BaselineEntry => (entry as { runner?: unknown } | null)?.runner === runnerEpoch;
 
@@ -64,15 +79,23 @@ function readEntries(file: string): unknown[] {
 
 export const baselineFile = (dir: string, scenario: string) => join(dir, 'baselines', `${scenario}.json`);
 
-/** The newest entry of this runner epoch, stack and round trip, with the count of older-epoch entries kept beside it. */
+/** The baseline for a run of this epoch, stack, round trip and primary, with the count of older-epoch entries kept beside it. */
 export function loadBaseline(
   dir: string,
-  { scenario, stack, rttMs = 0 }: Pick<BaselineEntry, 'scenario' | 'stack' | 'rttMs'>,
-): { baseline: BaselineEntry | null; older: number } {
+  { scenario, stack, rttMs = 0, primary }: Pick<BaselineEntry, 'scenario' | 'stack' | 'rttMs' | 'primary'>,
+): { baseline: Baseline | null; older: number } {
   const entries = readEntries(baselineFile(dir, scenario));
   const comparable = entries.filter(isComparable);
-  const baseline = comparable.findLast((entry) => entry.stack === stack && (entry.rttMs ?? 0) === rttMs) ?? null;
-  return { baseline, older: entries.length - comparable.length };
+  const older = entries.length - comparable.length;
+  const recent = comparable
+    .filter((entry) => entry.stack === stack && (entry.rttMs ?? 0) === rttMs && entry.primary.metric === primary.metric)
+    .slice(-baselineRuns);
+  const newest = recent.at(-1);
+  if (!newest) return { baseline: null, older };
+  const of = (read: (entry: BaselineEntry) => number) => median(recent.map(read));
+  const medians = { p50: of((run) => run.p50), p95: of((run) => run.p95), p99: of((run) => run.p99), requestRate: of((run) => run.requestRate) };
+  const value = of((run) => run.primary.value);
+  return { baseline: { ...newest, ...medians, primary: { metric: primary.metric, value }, runs: recent.length }, older };
 }
 
 /**
@@ -88,7 +111,7 @@ export function saveBaseline(dir: string, entry: BaselineEntry): number {
   return entries.length;
 }
 
-/** The changes from `baseline` worth a glance: the primary latency first, then the HTTP percentiles and the rate. */
+/** The changes from `baseline` worth a glance: the primary first, then the HTTP percentiles and the rate. */
 export function compareBaseline(current: BaselineEntry, baseline: BaselineEntry): Delta[] {
   const delta = (label: string, now: number, before: number, lowerIsBetter = true): Delta => ({
     label,
@@ -97,8 +120,7 @@ export function compareBaseline(current: BaselineEntry, baseline: BaselineEntry)
     pct: before === 0 ? null : ((now - before) / before) * 100,
     lowerIsBetter,
   });
-  const deltas: Delta[] = [];
-  if (current.primary.metric === baseline.primary.metric) deltas.push(delta(current.primary.metric, current.primary.value, baseline.primary.value));
+  const deltas = [delta(current.primary.metric, current.primary.value, baseline.primary.value, current.primary.metric !== peakRateKey)];
   if (current.requests > 0) {
     if (current.primary.metric !== 'http.response_time.p50') deltas.push(delta('p50', current.p50, baseline.p50));
     if (current.primary.metric !== 'http.response_time.p95') deltas.push(delta('p95', current.p95, baseline.p95));

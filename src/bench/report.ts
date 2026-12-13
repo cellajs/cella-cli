@@ -2,7 +2,7 @@ import process from 'node:process';
 import { stripVTControlCharacters } from 'node:util';
 import pc from '../utils/colors';
 import { padVisible } from '../utils/layout';
-import { type BaselineEntry, compareBaseline, runnerEpoch } from './baseline';
+import { type Baseline, type BaselineEntry, compareBaseline, runnerEpoch } from './baseline';
 import type { Distribution } from './metrics';
 import type { RunSummary } from './run';
 
@@ -119,16 +119,17 @@ export function liveLines(state: LiveState): string[] {
 }
 
 /** The run's summary as the report prints it: the scenario's own counters, and the baseline it was compared with. */
-export interface SummaryView extends Omit<RunSummary, 'type' | 'runner' | 'startedAt' | 'counters' | 'generatorLagP99MaxMs' | 'attachments'> {
+export interface SummaryView
+  extends Omit<RunSummary, 'type' | 'runner' | 'startedAt' | 'counters' | 'generatorLagP99MaxMs' | 'machineBusyMaxPct' | 'attachments'> {
   counters: [string, number][];
   /** False for a short or failed run: neither is compared. */
   compared: boolean;
-  baseline: BaselineEntry | null;
+  baseline: Baseline | null;
   olderBaselines: number;
   current: BaselineEntry;
   saved: number | null;
   logFile: string;
-  lagWarning: string | null;
+  warnings: string[];
 }
 
 const pad = (text: string, width: number, left = false) => (left ? text.padEnd(width) : text.padStart(width));
@@ -184,14 +185,16 @@ export function summaryLines(view: SummaryView): string[] {
   for (const [code, { count: n, message }] of Object.entries(view.errors)) {
     lines.push(pc.red(`  errors.${code} ${count(n)}${message ? `: ${message}` : ''}`));
   }
-  if (view.lagWarning) lines.push(pc.yellow(`  ⚠ ${view.lagWarning}`));
+  for (const warning of view.warnings) lines.push(pc.yellow(`  ⚠ ${warning}`));
 
   for (const check of view.checks) lines.push(`  ${check.ok ? pc.green('✓') : pc.red('✗')} ${check.text}`);
 
   if (view.compared) {
     if (view.baseline) {
       const deltas = compareBaseline(view.current, view.baseline).map((d) => `${d.label} ${deltaText(d.pct, d.lowerIsBetter)}`);
-      lines.push(`  baseline ${view.baseline.timestamp.slice(0, 16).replace('T', ' ')} (${runnerEpoch}): ${deltas.join(', ')}`);
+      const { runs, timestamp } = view.baseline;
+      const span = runs === 1 ? '' : `median of ${runs} runs up to `;
+      lines.push(`  baseline ${span}${timestamp.slice(0, 16).replace('T', ' ')} (${runnerEpoch}): ${deltas.join(', ')}`);
     } else {
       const older = view.olderBaselines > 0 ? `, ${view.olderBaselines} older-runner entries kept` : '';
       const stack = view.current.stack === 'testbed' ? ' · testbed' : '';
@@ -219,11 +222,12 @@ export interface SuiteRow {
   ok: boolean;
   current: BaselineEntry;
   baseline: BaselineEntry | null;
+  disturbed: boolean;
   /** The app's own cells by column, such as how long the CDC worker needed after the run. */
   columns: Record<string, string>;
 }
 
-/** The closing table of `--all`: a row per scenario, the app's columns, and the primary latency's change. */
+/** The closing table of `--all`: a row per scenario, the app's columns, and the primary's change, with a `?` after a disturbed run. */
 export function suiteLines(rows: SuiteRow[]): string[] {
   const extra = [...new Set(rows.flatMap((row) => Object.keys(row.columns)))];
   const heads = ['Req/s', 'p50', 'p95', 'p99', 'Errors', ...extra];
@@ -233,9 +237,9 @@ export function suiteLines(rows: SuiteRow[]): string[] {
   lines.push(`  ${'─'.repeat(22 + heads.length * 9 + 11)}`);
   for (const row of rows) {
     const { current, baseline } = row;
-    const delta = baseline
-      ? deltaText(baseline.primary.value === 0 ? null : ((current.primary.value - baseline.primary.value) / baseline.primary.value) * 100, true)
-      : pc.dim(row.ok ? 'new' : '-');
+    const [primary] = baseline ? compareBaseline(current, baseline) : [];
+    const change = primary ? deltaText(primary.pct, primary.lowerIsBetter) : pc.dim(row.ok ? 'new' : '-');
+    const delta = `${change}${row.disturbed ? pc.yellow(' ?') : ''}`;
     const cells = [current.requestRate, current.p50, current.p95, current.p99].map(num);
     cells.push(String(current.errors), ...extra.map((column) => row.columns[column] ?? '-'));
     lines.push(

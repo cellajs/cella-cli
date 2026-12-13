@@ -16,6 +16,9 @@ export type BuiltinHistogram = 'http.response_time' | 'http.total_time' | 'sse.c
 /** A histogram statistic by name, such as `http.response_time.p95`. */
 export type MetricKey<H extends string> = `${BuiltinHistogram | H}.${Stat}`;
 
+/** The requests per second of a run's busiest full interval, as a primary. */
+export const peakRateKey = 'http.peak_rate';
+
 /** Splits a metric key at its last dot into the histogram name and the statistic; `stat` is null when the tail names none. */
 export function splitMetricKey(key: string): { name: string; stat: Stat | null } {
   const dot = key.lastIndexOf('.');
@@ -26,7 +29,7 @@ export function splitMetricKey(key: string): { name: string; stat: Stat | null }
 /** What a run must meet. Percentages are 0-100; latencies are milliseconds. */
 export interface Checks<C extends string, H extends string> {
   thresholds?: Partial<Record<MetricKey<H>, number>>;
-  /** Highest share of VUs that may fail, in percent: created minus completed, over created. */
+  /** Highest share of VUs that may fail, in percent: created minus completed, over created; 1 when unset. */
   maxErrorShare?: number;
   /** Highest share of responses that may be other than 2xx, in percent; 1 when unset. */
   maxRejectedShare?: number;
@@ -117,8 +120,11 @@ interface ScenarioBase<C extends string, H extends string> {
   /** Every histogram the scenario records, in milliseconds. */
   histograms?: readonly H[];
   checks?: Checks<NoInfer<C>, NoInfer<H>>;
-  /** The latency a baseline compares first; `http.response_time.p95` when unset. */
-  primary?: MetricKey<NoInfer<H>>;
+  /**
+   * What a baseline compares first; `http.response_time.p95` when unset. A scenario that offers more load than the stack
+   * takes names `http.peak_rate`: its latencies time its own queue.
+   */
+  primary?: MetricKey<NoInfer<H>> | typeof peakRateKey;
   /**
    * Seconds the run waits for VUs in flight after the last arrival before it aborts them; 300 when unset, and no limit
    * for a single-run scenario.
