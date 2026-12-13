@@ -127,6 +127,33 @@ describe('runReviewHook', () => {
     expect(firstLine('a.ts')).toBe(stamped);
   });
 
+  it('keeps a stamp that arrives without a merge in progress, and stamps a status raised on a stamped line', async () => {
+    write('a.ts', '// review status:unreviewed\n\nexport const a = 1;\n');
+    commit();
+    const main = exec('git branch --show-current');
+    exec('git switch -qc side');
+    const stamped = '// review:dave status:partly (2026-01-02, abcd1234)';
+    write('a.ts', `${stamped}\n\nexport const a = 1;\n`);
+    commit();
+
+    // An upgrade commits its merge as one parent, as a squash merge does: git names no merge to the hook.
+    exec(`git switch -q ${main}`);
+    exec('git merge -q --squash side');
+    as('erin');
+    await runReviewHook(repo, ['a.ts']);
+    expect(firstLine('a.ts')).toBe(stamped);
+    commit();
+
+    exec('git mv a.ts b.ts');
+    await runReviewHook(repo, ['b.ts']);
+    expect(firstLine('b.ts')).toBe(stamped);
+    commit();
+
+    write('b.ts', read('b.ts').replace('status:partly', 'status:reviewed'));
+    await runReviewHook(repo, ['b.ts']);
+    expect(firstLine('b.ts')).toMatch(/^\/\/ review:erin status:reviewed /);
+  });
+
   it('writes the README count into the commit and leaves other unstaged README edits out', async () => {
     write('README.md', '<!-- review status:unreviewed -->\n# App\n\n<!-- review-count -->\n<!-- /review-count -->\n');
     write('a.ts', '// review status:unreviewed\n\nexport const a = 1;\n');

@@ -2,7 +2,17 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { git } from '../utils/git';
-import { fingerprintOf, formatMark, isReviewable, markLineIndex, newMarkLines, readMark, reviewStatuses, startsMark } from './review-line';
+import {
+  fingerprintOf,
+  formatMark,
+  isReviewable,
+  markLineIndex,
+  newMarkLines,
+  type ReviewMark,
+  readMark,
+  reviewStatuses,
+  startsMark,
+} from './review-line';
 
 type Outcome = 'added' | 'stamped' | 'kept' | { error: string };
 
@@ -40,6 +50,9 @@ async function committedLine(repoRoot: string, file: string): Promise<string | u
   return lines[markLineIndex(lines, file)];
 }
 
+const sameStamp = (a: ReviewMark, b: ReviewMark | undefined) =>
+  a.reviewers.join() === b?.reviewers.join() && a.stamp?.date === b.stamp?.date && a.stamp?.fingerprint === b.stamp?.fingerprint;
+
 /**
  * Adds a missing review line, and stamps a raised or rewritten status with the committer, the date and the fingerprint.
  * A new reviewer of an unchanged file joins the reviewers; a review of a changed file replaces them.
@@ -69,10 +82,12 @@ async function writeMark(context: RunContext, file: string): Promise<Outcome> {
   if (!context.stamp) return 'kept';
   const committed = await committedLine(context.repoRoot, file);
   if (context.replaying || current === committed) return 'kept';
+  const before = committed === undefined ? undefined : readMark(committed, file);
+  // A person rewrites only the status: a stamp the last commit lacks came with the file, from an upgrade or a rename.
+  if (mark.stamp && !sameStamp(mark, before)) return 'kept';
+
   const handle = await context.reviewer();
   if (!handle) return { error: `${file}:${index + 1}: git names no handle to stamp: set yours with git config review.handle <github-handle>` };
-
-  const before = committed === undefined ? undefined : readMark(committed, file);
   const fingerprint = fingerprintOf(lines, index);
   const sameVersion = before?.status === mark.status && before.stamp?.fingerprint === fingerprint;
   const reviewers = [...new Set([...(sameVersion ? before.reviewers : []), handle])];
