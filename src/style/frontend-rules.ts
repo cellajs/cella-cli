@@ -237,7 +237,7 @@ function markCalls(sourceFile: ts.SourceFile) {
       const callee = node.expression;
       const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '';
       if (Object.hasOwn(markKeepers, name)) calls.push({ node, name });
-      registersRangeFetch ||= name === 'registerEntityQueryKeys' && node.arguments.length > 2;
+      registersRangeFetch ||= name === 'registerEntityQueryKeys' && node.arguments.length > 1;
     }
     node.forEachChild(visit);
   });

@@ -7,7 +7,7 @@ import { frontendRules } from './frontend-rules';
 
 // The attachment module's query.ts registers a range fetch, as a synced product's does
 const root = makeRepo({
-  'frontend/src/modules/attachment/query.ts': "registerEntityQueryKeys('attachment', keys, rangeFetch);\n",
+  'frontend/src/modules/attachment/query.ts': 'registerEntityQueryKeys(keys, rangeFetch);\n',
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -196,13 +196,13 @@ describe('product-cache-write', () => {
 
   it('reports a direct write or cancel in query code and in the module of a synced product, which registers a range fetch', () => {
     expect(found('frontend/src/query/sync/example.ts', write)).toEqual(['product-cache-write']);
-    expect(found('frontend/src/modules/task/query.ts', registration("'task', keys, rangeFetch"))).toEqual(['product-cache-write']);
+    expect(found('frontend/src/modules/task/query.ts', registration('keys, rangeFetch'))).toEqual(['product-cache-write']);
     expect(found('frontend/src/modules/attachment/query-mutations.ts', cancel)).toEqual(['product-cache-write']);
   });
 
   it('accepts the helpers themselves, and a channel module', () => {
     expect(found('frontend/src/query/lists/cache-mutations.ts', `${write}\n${cancel}`)).toEqual([]);
-    expect(found('frontend/src/modules/organization/query.ts', registration("'organization', keys"))).toEqual([]);
+    expect(found('frontend/src/modules/organization/query.ts', registration('keys'))).toEqual([]);
     expect(found('frontend/src/modules/organization/organization-page.tsx', cancel)).toEqual([]);
   });
 });
