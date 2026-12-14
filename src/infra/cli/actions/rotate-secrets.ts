@@ -37,27 +37,27 @@ export async function lastSecretsRotation(context: InfraContext, key: KeyPair): 
   }
 }
 
-/** `names` joined by commas, in lines of at most `width` characters. */
-function wrapNames(names: readonly string[], width = 60): string[] {
+/** `names` joined by commas, in lines of at most 60 characters. */
+function wrapNames(names: readonly string[]): string[] {
   const lines: string[][] = [];
   for (const name of names) {
     const line = lines.at(-1);
-    if (line && [...line, name].join(', ').length < width) line.push(name);
+    if (line && [...line, name].join(', ').length < 60) line.push(name);
     else lines.push([name]);
   }
   return lines.map((line, index) => `${line.join(', ')}${index < lines.length - 1 ? ',' : ''}`);
 }
 
 /** What a rotation changes and keeps, by env var, under dim headings. */
-function rotationPlan(definitions: readonly RuntimeSecretDefinition[] = runtimeSecrets): string[] {
-  const generated = generatedRuntimeSecrets(definitions);
+function rotationPlan(): string[] {
+  const generated = generatedRuntimeSecrets(runtimeSecrets);
   const rotated = generated.filter((definition) => !definition.derivedFrom && definition.rotatable === true);
   const follows = generated.filter((definition) => rotated.some((source) => source.id === definition.derivedFrom?.secretId));
   const sections: Array<[string, RuntimeSecretDefinition[]]> = [
-    ['Passwords', databaseRuntimeSecrets(definitions)],
+    ['Passwords', databaseRuntimeSecrets(runtimeSecrets)],
     ['Values', rotated],
     ['Follows', follows],
-    ['Kept', definitions.filter(protectsStoredData)],
+    ['Kept', runtimeSecrets.filter(protectsStoredData)],
   ];
   return sections
     .filter(([, members]) => members.length > 0)

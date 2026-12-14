@@ -1,19 +1,32 @@
 // review:unreviewed
 
 import { stripVTControlCharacters } from 'node:util';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endOnPromptAbort } from './abort';
+
+const isTerminal = process.stdin.isTTY;
+
+afterEach(() => {
+  process.stdin.isTTY = isTerminal;
+  vi.restoreAllMocks();
+});
 
 describe('endOnPromptAbort', () => {
   /** Run the abort with recorded effects; the returned list is what happened, in order. */
   function run(state: { isTerminal: boolean; leaseHeld: boolean }): string[] {
     const order: string[] = [];
-    endOnPromptAbort({
-      ...state,
-      log: vi.fn((line: string) => order.push(`log:${stripVTControlCharacters(line).trim().split('\n')[0]}`)),
-      interrupt: vi.fn(() => order.push('interrupt')),
-      exit: vi.fn((code: number) => order.push(`exit:${code}`)),
+    process.stdin.isTTY = state.isTerminal;
+    vi.spyOn(process, 'listenerCount').mockReturnValue(state.leaseHeld ? 1 : 0);
+    vi.spyOn(console, 'info').mockImplementation((line: string) => order.push(`log:${stripVTControlCharacters(line).trim().split('\n')[0]}`));
+    vi.spyOn(process, 'kill').mockImplementation(() => {
+      order.push('interrupt');
+      return true;
     });
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      order.push(`exit:${code}`);
+      return undefined as never;
+    });
+    endOnPromptAbort();
     return order;
   }
 

@@ -14,7 +14,25 @@ import { offerDeploy, secretsMenu } from './secrets';
 vi.stubEnv('APP_MODE', 'production');
 const { engineConfig: appConfig } = await import('../../lib/description/app');
 
-const prompts = { select: vi.fn(), password: vi.fn(), confirm: vi.fn(), input: vi.fn() };
+const menuSelect = vi.fn();
+const maskedSecret = vi.fn();
+const confirm = vi.fn();
+const input = vi.fn();
+
+vi.mock('../../../utils/menu', async (original) => ({
+  ...(await original<typeof import('../../../utils/menu')>()),
+  menuSelect: (...args: unknown[]) => menuSelect(...args),
+}));
+vi.mock('../prompts/masked-secret', () => ({ maskedSecret: (...args: unknown[]) => maskedSecret(...args) }));
+vi.mock('../prompts/back', async (original) => ({
+  ...(await original<typeof import('../prompts/back')>()),
+  confirm: (...args: unknown[]) => confirm(...args),
+  input: (...args: unknown[]) => input(...args),
+}));
+vi.mock('./rotate-secrets', async (original) => ({
+  ...(await original<typeof import('./rotate-secrets')>()),
+  lastSecretsRotation: async () => undefined,
+}));
 
 const listSecretsUnder = vi.fn();
 const getSecretByName = vi.fn();
@@ -23,8 +41,6 @@ const putSecretValue = vi.fn();
 const deleteSecret = vi.fn();
 const provisionManagedKey = vi.fn();
 const writeKey = vi.fn();
-const rotate = vi.fn();
-const log = vi.fn();
 
 vi.mock('../../lib/scaleway/scaleway-secret-manager', () => ({
   createSecretManagerClient: () => ({
@@ -69,26 +85,26 @@ const listed = [
   { id: 'c-gh', name: 'github-client-secret', path: '/runtime', version_count: 0 },
 ];
 
-const baseOptions = {
-  readKey: 'observer-secret',
-  writeKey,
-  identityKey: async () => ({ secretKey: 'caller-secret', organizationId: 'org-1' }),
-  projectId: 'proj-1',
-  region: 'nl-ams',
-  slug: 'demo',
-  mode: 'production',
-  pick: true,
-  rotate,
-  prompts,
-  log,
+const context = { appConfig, environment: 'production', projectId: 'proj-1', state: 'bootstrapped' } as InfraContext;
+const operator = { accessKey: 'SCWOPERATOR', secretKey: 'operator-secret', organizationId: 'org-1' };
+const keys = {
+  read: { accessKey: 'SCWOBSERVER', secretKey: 'observer-secret' },
+  write: writeKey,
+  identity: async () => ({ secretKey: 'caller-secret', organizationId: 'org-1' }),
 };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(console, 'info').mockImplementation(() => {});
   listSecretsUnder.mockResolvedValue(listed);
   putSecretValue.mockResolvedValue({ revision: 7 });
-  writeKey.mockResolvedValue('operator-secret');
+  writeKey.mockResolvedValue(operator);
 });
+
+/** What the action printed, without colors. */
+function logged(): string[] {
+  return vi.mocked(console.info).mock.calls.map(([line]) => stripVTControlCharacters(String(line)));
+}
 
 /** A `.env` file in a fresh folder, its path. */
 function envFile(text: string): string {
@@ -99,16 +115,16 @@ function envFile(text: string): string {
 
 describe('secretsMenu', () => {
   it('reads the table before any key is asked, and asks for the operator key once, at the first write', async () => {
-    prompts.select
+    menuSelect
       .mockResolvedValueOnce('Brevo email')
       .mockResolvedValueOnce('set')
       .mockResolvedValueOnce('GitHub sign-in')
       .mockResolvedValueOnce('githubClientSecret')
       .mockResolvedValueOnce('set')
       .mockResolvedValueOnce(escaped);
-    prompts.password.mockResolvedValueOnce('  new-api-key ').mockResolvedValueOnce('gh-secret');
+    maskedSecret.mockResolvedValueOnce('  new-api-key ').mockResolvedValueOnce('gh-secret');
 
-    await expect(secretsMenu(baseOptions)).resolves.toEqual({ changed: true, rotated: false });
+    await expect(secretsMenu(context, keys, true, undefined)).resolves.toEqual({ changed: true, rotated: false });
 
     expect(listSecretsUnder).toHaveBeenCalledWith('/runtime/');
     expect(listSecretsUnder.mock.invocationCallOrder[0]).toBeLessThan(writeKey.mock.invocationCallOrder[0] ?? 0);
@@ -120,74 +136,71 @@ describe('secretsMenu', () => {
 
   it('refuses to create a missing container, asks for no key and tells the operator to apply first', async () => {
     listSecretsUnder.mockResolvedValue([]);
-    prompts.select.mockResolvedValueOnce('Brevo email').mockResolvedValueOnce('set').mockResolvedValueOnce(escaped);
+    menuSelect.mockResolvedValueOnce('Brevo email').mockResolvedValueOnce('set').mockResolvedValueOnce(escaped);
 
-    await expect(secretsMenu(baseOptions)).resolves.toEqual({ changed: false, rotated: false });
+    await expect(secretsMenu(context, keys, true, undefined)).resolves.toEqual({ changed: false, rotated: false });
 
     // Creating the container out-of-band would make the next `pulumi up` 409.
     expect(ensureSecret).not.toHaveBeenCalled();
     expect(putSecretValue).not.toHaveBeenCalled();
-    expect(prompts.password).not.toHaveBeenCalled();
+    expect(maskedSecret).not.toHaveBeenCalled();
     expect(writeKey).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Apply first'));
+    expect(logged()).toContainEqual(expect.stringContaining('Apply first'));
   });
 
   it('prints the table without a pick under --defaults or without a TTY, below the notice', async () => {
     const notice = 'A deploy of aaaaaaaaaa waits for ADMIN_EMAIL: setting them starts it again.';
 
-    await expect(secretsMenu({ ...baseOptions, pick: false, notice: Promise.resolve(notice) })).resolves.toEqual({ changed: false, rotated: false });
+    await expect(secretsMenu(context, keys, false, Promise.resolve(notice))).resolves.toEqual({ changed: false, rotated: false });
 
-    const logged = log.mock.calls.map(([line]) => stripVTControlCharacters(String(line)));
-    expect(prompts.select).not.toHaveBeenCalled();
+    const lines = logged();
+    expect(menuSelect).not.toHaveBeenCalled();
     expect(writeKey).not.toHaveBeenCalled();
-    const table = logged.findIndex((line) => /Admin email.*missing · required/.test(line));
-    expect(logged.findIndex((line) => line.startsWith(notice))).toBeLessThan(table);
-    expect(logged.at(-1)).toMatch(/^◇ Made by infra \(\d+\)$/);
+    const table = lines.findIndex((line) => /Admin email.*missing · required/.test(line));
+    expect(lines.findIndex((line) => line.startsWith(notice))).toBeLessThan(table);
+    expect(lines.at(-1)).toMatch(/^◇ Made by infra \(\d+\)$/);
   });
 
   it('cancels deletion when confirmation is declined', async () => {
-    prompts.select
+    menuSelect
       .mockResolvedValueOnce('GitHub sign-in')
       .mockResolvedValueOnce('githubClientSecret')
       .mockResolvedValueOnce('delete')
       .mockResolvedValueOnce(escaped)
       .mockResolvedValueOnce(escaped);
-    prompts.confirm.mockResolvedValueOnce(false);
+    confirm.mockResolvedValueOnce(false);
 
-    await secretsMenu(baseOptions);
+    await secretsMenu(context, keys, true, undefined);
 
     expect(deleteSecret).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Deletion cancelled'));
+    expect(logged()).toContainEqual(expect.stringContaining('Deletion cancelled'));
   });
 
   it('mints a managed key after confirmation, passing the caller identity through', async () => {
-    prompts.select.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('mint').mockResolvedValueOnce(escaped);
-    prompts.confirm.mockResolvedValueOnce(true);
+    menuSelect.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('mint').mockResolvedValueOnce(escaped);
+    confirm.mockResolvedValueOnce(true);
     provisionManagedKey.mockResolvedValueOnce({ applicationId: 'app-ai', seeded: { 'scw-ai-api-key': 1 } });
 
-    await secretsMenu(baseOptions);
+    await secretsMenu(context, keys, true, undefined);
 
     expect(provisionManagedKey).toHaveBeenCalledWith(
-      expect.objectContaining({ callerSecretKey: 'caller-secret', projectId: 'proj-1', slug: 'demo' }),
+      expect.objectContaining({ callerSecretKey: 'caller-secret', projectId: 'proj-1', slug: appConfig.slug }),
     );
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Minted'));
+    expect(logged()).toContainEqual(expect.stringContaining('Minted'));
   });
 });
 
 describe('importEnvFile', () => {
-  const importOptions = { readKey: 'observer-secret', writeKey, projectId: 'proj-1', region: 'nl-ams', mode: 'production', prompts, log };
-
   it('sets each matched value after one confirmation, on the operator key, and leaves one with no container to the apply', async () => {
     const path = envFile(
       '# app values\nexport BREVO_API_KEY="xkeysib-abc"\nGITHUB_CLIENT_SECRET=gh-secret\nSCW_AI_API_KEY=scw-key\nCOOKIE_SECRET=dev\nFOO=bar\n',
     );
-    prompts.input.mockResolvedValueOnce(path);
-    prompts.confirm.mockResolvedValueOnce(true);
+    input.mockResolvedValueOnce(path);
+    confirm.mockResolvedValueOnce(true);
 
-    await expect(importEnvFile(importOptions)).resolves.toEqual({ changed: true });
+    await expect(importEnvFile(context, keys)).resolves.toEqual({ changed: true });
 
-    const logged = log.mock.calls.map(([line]) => stripVTControlCharacters(String(line)));
-    expect(logged).toEqual(
+    expect(logged()).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/BREVO_API_KEY +set \(11 chars\) · replaces the value set$/),
         expect.stringMatching(/GITHUB_CLIENT_SECRET +set \(9 chars\)$/),
@@ -197,7 +210,7 @@ describe('importEnvFile', () => {
         expect.stringContaining('Set 2 of 3 values'),
       ]),
     );
-    expect(prompts.confirm.mock.calls).toEqual([[expect.objectContaining({ message: 'Set 3 values in production?', default: false })]]);
+    expect(confirm.mock.calls).toEqual([[expect.objectContaining({ message: 'Set 3 values in production?', default: false })]]);
     expect(writeKey).toHaveBeenCalledTimes(1);
     expect(putSecretValue.mock.calls.map(([input]) => [input.secretId, input.value])).toEqual([
       ['c-brevo', 'xkeysib-abc'],
@@ -206,23 +219,19 @@ describe('importEnvFile', () => {
   });
 
   it('writes nothing and asks for no key when the import is declined', async () => {
-    prompts.input.mockResolvedValueOnce(envFile('BREVO_API_KEY=xkeysib-abc\n'));
-    prompts.confirm.mockResolvedValueOnce(false);
+    input.mockResolvedValueOnce(envFile('BREVO_API_KEY=xkeysib-abc\n'));
+    confirm.mockResolvedValueOnce(false);
 
-    await expect(importEnvFile(importOptions)).resolves.toEqual({ changed: false });
+    await expect(importEnvFile(context, keys)).resolves.toEqual({ changed: false });
 
     expect(writeKey).not.toHaveBeenCalled();
     expect(putSecretValue).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Import cancelled'));
+    expect(logged()).toContainEqual(expect.stringContaining('Import cancelled'));
   });
 });
 
 describe('offerDeploy', () => {
-  const context = { appConfig, environment: 'production', projectId: 'proj-1', state: 'bootstrapped' } as InfraContext;
-  const operator = { accessKey: 'SCWOPERATOR', secretKey: 'operator-secret', organizationId: 'org-1' };
-
   it('records a changed value as a rotation before it deploys the live release again, which alone would leave the machines on their env file', async () => {
-    vi.spyOn(console, 'info').mockImplementation(() => {});
     const release = vi.fn();
     acquireStackLockOrEnd.mockResolvedValue({ release });
     recordRotation.mockResolvedValue({ counter: 4, values: { at: '2026-11-20T10:00:00.000Z', by: 'operator:flip' } });

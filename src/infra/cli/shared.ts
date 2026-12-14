@@ -178,7 +178,6 @@ export async function acquireStackLockOrEnd(opts: {
   secretKey: string;
   stack: string;
   operation: string;
-  ttlMs?: number;
   /** What a refusal says has become of the action, for one that changed something before it took the lease; "Nothing was changed." by default. */
   refusal?: string;
 }): Promise<StackLockHandle> {
@@ -198,7 +197,6 @@ export async function acquireStackLockOrEnd(opts: {
     key,
     owner: controlActor(),
     operation: opts.operation,
-    ttlMs: opts.ttlMs,
     waitMs: operatorLockWaitMs,
     onWait: (held, remainingMs) => {
       if (Date.now() - lastWaitLine < 30_000) return;

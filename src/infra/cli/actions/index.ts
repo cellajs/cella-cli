@@ -73,15 +73,9 @@ export interface ActionOutcome {
 type Try = 'done' | 'back' | 'stopped' | ActionEnded;
 
 export interface RunActionOptions {
-  runners?: ActionRunners;
-  log?: (line: string) => void;
-  /** Keeps the stack of a failure the action did not expect and answers the file's path; a test answers in its place. */
-  keep?: (id: OperatorActionId, error: unknown) => string | undefined;
   /** The action is a first install, which has no menu to return to: a failure offers a retry of the step or quitting. */
   firstInstall?: boolean;
-  /** Asks what to do after a failure; a test answers in its place. */
-  choose?: typeof whatNow;
-  /** Asks where a first install goes once it ended by itself; a test answers in its place. */
+  /** Asks where a first install goes once it ended by itself; `afterFirstInstall` by default. */
   close?: typeof afterFirstInstall;
   /** Runs once the action ended by itself, before the wait for the way back. */
   onEnded?: () => void;
@@ -125,15 +119,9 @@ function keepStack(id: OperatorActionId, error: unknown): string | undefined {
  * stack trace. A stack lease the action left held is released on every way out: under the menu it would renew for as long as the CLI
  * stays open.
  */
-async function tryAction(
-  id: OperatorActionId,
-  context: InfraContext,
-  runners: ActionRunners,
-  log: (line: string) => void,
-  keep: NonNullable<RunActionOptions['keep']>,
-): Promise<Try> {
+async function tryAction(id: OperatorActionId, context: InfraContext): Promise<Try> {
   try {
-    await runners[id](context);
+    await actionRunners[id](context);
     return 'done';
   } catch (error) {
     if (error instanceof PromptBack) return 'back';
@@ -142,13 +130,13 @@ async function tryAction(
       return 'stopped';
     }
     if (error instanceof ActionEnded) return error;
-    log(`\n${crossMark} "${id}" failed: ${errorMessage(error)}`);
-    const kept = keep(id, error);
-    if (kept) log(pc.dim(`  Its stack trace: ${kept}`));
+    console.error(`\n${crossMark} "${id}" failed: ${errorMessage(error)}`);
+    const kept = keepStack(id, error);
+    if (kept) console.error(pc.dim(`  Its stack trace: ${kept}`));
     return new ActionEnded(1);
   } finally {
     const leftover = await releaseHeldLocks();
-    if (leftover > 0) log(`${warningMark} Released a lease the action left held.`);
+    if (leftover > 0) console.error(`${warningMark} Released a lease the action left held.`);
   }
 }
 
@@ -159,18 +147,10 @@ async function tryAction(
  * to the handler that ends the run.
  */
 export async function runAction(id: OperatorActionId, context: InfraContext, opts: RunActionOptions = {}): Promise<ActionOutcome> {
-  const {
-    runners = actionRunners,
-    log = (line: string) => console.error(line),
-    keep = keepStack,
-    firstInstall = false,
-    choose = whatNow,
-    close = afterFirstInstall,
-    onEnded,
-  } = opts;
+  const { firstInstall = false, close = afterFirstInstall, onEnded } = opts;
   try {
     for (;;) {
-      const ended = await tryAction(id, context, runners, log, keep);
+      const ended = await tryAction(id, context);
       if (ended === 'done' || (ended instanceof ActionEnded && ended.exitCode === 0 && !ended.left)) {
         if (!inMenuSession() && !(firstInstall && hasPerson())) return { code: 0 };
         onEnded?.();
@@ -178,20 +158,20 @@ export async function runAction(id: OperatorActionId, context: InfraContext, opt
         return way === quitChoice ? { code: 0, quit: true } : { code: 0 };
       }
       if (ended === 'back') {
-        if (!inMenuSession()) log(pc.dim('Cancelled.'));
+        if (!inMenuSession()) console.error(pc.dim('Cancelled.'));
         return { code: 0, back: true };
       }
       if (ended === 'stopped') {
-        log(pc.dim(['Back to the menu.', keptKeyNote()].filter(Boolean).join(' ')));
+        console.error(pc.dim(['Back to the menu.', keptKeyNote()].filter(Boolean).join(' ')));
         return { code: 130 };
       }
       if (ended.left) return { code: ended.exitCode };
       if (!inMenuSession() && !firstInstall) {
-        for (const fix of ended.fix) log(pc.dim(`  ${actionCommand(fix)}: ${operatorActions[fix].summary}`));
+        for (const fix of ended.fix) console.error(pc.dim(`  ${actionCommand(fix)}: ${operatorActions[fix].summary}`));
         return { code: ended.exitCode };
       }
       const note = firstInstall && rememberedOperatorKey() ? installKeyNote : keptKeyNote();
-      const picked = await choose(waysOut(id, ended, firstInstall), note);
+      const picked = await whatNow(waysOut(id, ended, firstInstall), note);
       if (picked === retryChoice) continue;
       if (picked === leaveChoice) return { code: ended.exitCode };
       return { code: ended.exitCode, next: ended.fix.find((fix) => fix === picked) };

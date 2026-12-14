@@ -125,7 +125,7 @@ export interface EnvImportLine {
 export function planEnvImport(
   entries: ReadonlyArray<{ key: string; value: string }>,
   definitions: readonly RuntimeSecretDefinition[],
-  containers: ReadonlyMap<string, ContainerState> = new Map(),
+  containers: ReadonlyMap<string, ContainerState>,
 ): EnvImportLine[] {
   const byEnvVar = new Map(definitions.map((definition) => [definition.envVar, definition]));
   return [...new Map(entries.map(({ key, value }) => [key, value.trim()]))].map(([key, value]): EnvImportLine => {

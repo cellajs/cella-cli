@@ -140,24 +140,22 @@ export async function showRuns(
   store: RunStore,
   opts: {
     pick: boolean;
-    print?: (line: string) => void;
-    jobRuns?: readonly JobRun[];
-    definition?: JobDefinitionFacts;
-    environment?: string;
+    jobRuns: readonly JobRun[];
+    /** The main job's definition: undefined when it could not be read. */
+    definition: JobDefinitionFacts | undefined;
+    environment: string;
     /** The environment's lease, which tells a record that runs from one that was interrupted. */
     lock?: LockInfo;
-    now?: number;
     /** The repository's tags and heads, which name each run's target. */
     refs?: readonly RemoteRef[];
   },
 ): Promise<void> {
-  const print = opts.print ?? ((line: string) => console.info(line));
   const readings = (await Promise.all((await store.listRuns(listLength)).map((run) => store.readRecord(run)))).filter(
     (reading): reading is Growth<RunRecord> => Boolean(reading),
   );
   const records = readings.map((reading) => reading.newest);
-  const jobRuns = opts.jobRuns ?? [];
-  if (opts.definition) print(scheduleSentence(jobRuns, opts.now ?? Date.now()));
+  const { jobRuns } = opts;
+  if (opts.definition) console.info(scheduleSentence(jobRuns, Date.now()));
   // A full list's oldest record bounds the job runs: an older run's record is past the list, not missing.
   const since = records.length === listLength ? (records.at(-1)?.startedAt ?? '') : '';
   const unrecorded = jobRuns.filter(
@@ -175,16 +173,16 @@ export async function showRuns(
     }),
     ...unrecorded.map((run) => ({
       at: run.created_at ?? '',
-      line: `${runWithoutRecordLine(run, opts.environment ?? '')}${ownValues(run, opts.definition)}`,
+      line: `${runWithoutRecordLine(run, opts.environment)}${ownValues(run, opts.definition)}`,
     })),
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, listLength);
-  if (rows.length === 0) return print('No run has left a record yet.');
+  if (rows.length === 0) return console.info('No run has left a record yet.');
   const [newest] = readings;
   // The picker is the list: a run without a record stays in it, not selectable, its line saying why.
   const pick = opts.pick && rows.some((row) => row.reading);
-  if (!pick) for (const row of rows) print(`  ${row.line}`);
+  if (!pick) for (const row of rows) console.info(`  ${row.line}`);
   if (!newest) return;
   let chosen = newest;
   if (pick) {
@@ -202,8 +200,8 @@ export async function showRuns(
     if (picked === escaped || picked === backChoice) throw new PromptBack();
     chosen = readings.find((reading) => reading.newest.run === picked) ?? newest;
   }
-  print('');
-  for (const line of await runDetailLines(chosen, store, opts.refs)) print(line);
+  console.info('');
+  for (const line of await runDetailLines(chosen, store, opts.refs)) console.info(line);
 }
 
 /**

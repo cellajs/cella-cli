@@ -138,10 +138,10 @@ const folded = new Set(['runs.last', 'db.publicEndpoint', 'config.stackState', '
 
 /**
  * The home screen under the header: the Live line always, then only what needs a person: a deploy that failed, waits or runs, an open
- * database, the security findings by what they found, and any other check that found something. Pure, so a fixture report renders in a test.
+ * database, the security findings by what they found, and any other check that found something.
  */
-export function formatHome(facts: HomeFacts, opts: { now?: number } = {}): string[] {
-  const now = opts.now ?? Date.now();
+export function formatHome(facts: HomeFacts): string[] {
+  const now = Date.now();
   const { report, refs } = facts;
   const check = (id: string): Check | undefined => report.checks.find((entry) => entry.id === id);
   if (report.stackState !== 'bootstrapped') return [];

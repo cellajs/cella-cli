@@ -84,7 +84,7 @@ describe('planEnvImport', () => {
     ['COOKIE_SECRET', 'from-a-dev-env', 'made by infra', undefined],
     ['FOO', 'bar', 'no such env var', undefined],
   ])('reads %s=%j as %s', (key, value, note, written) => {
-    const [line] = planEnvImport([{ key, value }], definitions);
+    const [line] = planEnvImport([{ key, value }], definitions, new Map());
 
     expect(line).toMatchObject({ key, note });
     expect(line?.write?.value).toBe(written);
@@ -98,6 +98,7 @@ describe('planEnvImport', () => {
         { key: 'BREVO_API_KEY', value: 'second' },
       ],
       definitions,
+      new Map(),
     );
 
     expect(lines.map((line) => [line.key, line.write?.value])).toEqual([

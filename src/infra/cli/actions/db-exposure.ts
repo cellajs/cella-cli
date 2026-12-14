@@ -135,15 +135,15 @@ export async function openDbEndpoints(context: InfraContext, secretKey: string):
   return instanceId ? publicEndpoints(await client.getInstance(instanceId)).map(endpointAddress) : [];
 }
 
-/** The live public endpoints, read with the observer key within `budgetMs`. Undefined without that key, without an answer in time and on any error, so the menu falls back to the config. */
-export async function liveDbEndpoints(context: InfraContext, budgetMs = 4_000): Promise<string[] | undefined> {
+/** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error, so the menu falls back to the config. */
+export async function liveDbEndpoints(context: InfraContext): Promise<string[] | undefined> {
   const { observer } = resolveOperatorIdentity();
   if (!observer) return undefined;
   const read = readDbExposure(context, observer.secretKey).then(
     (exposure) => exposure.endpoints.map(endpointAddress),
     () => undefined,
   );
-  return within(budgetMs, read);
+  return within(4_000, read);
 }
 
 /** The converge `prepare` of every expose: the overlay whose config makes the `up` apply the ACL. {@link openEndpoint} then makes the endpoint. */
