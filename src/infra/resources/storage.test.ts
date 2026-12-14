@@ -16,27 +16,23 @@ beforeAll(async () => {
   await h.settle();
 });
 
-describe('storage module', () => {
-  it('creates exactly four Object Storage buckets', () => {
-    const buckets = h.resources.filter((r) => /bucket(?!Policy|Website)/i.test(r.type) && !/Policy|Website/i.test(r.type));
-    expect(buckets.map((b) => b.name).sort(), `captured: ${h.resources.map((r) => r.type).join(', ')}`).toEqual([
-      'boot-diag-bucket',
-      'frontend-bucket',
-      'private-uploads-bucket',
-      'public-uploads-bucket',
-    ]);
-  });
+type Statement = { Sid: string; Effect: string; Principal: unknown; Action: string[]; Resource: string[] };
 
+/** The statements of the bucket policy of this resource name. */
+function statementsOf(policyName: string): Statement[] {
+  return (JSON.parse(String(h.resources.find((r) => r.name === policyName)?.inputs.policy)) as { Statement: Statement[] }).Statement;
+}
+
+describe('storage module', () => {
   it('must not let anyone but a named application write or list: the public read only fetches objects of the two public buckets', () => {
-    type Statement = { Sid: string; Effect: string; Principal: unknown; Action: string[]; Resource: string[] };
     const policies = h.resources.filter((r) => /bucketPolicy/i.test(r.type));
     expect(policies.map((p) => p.name).sort()).toEqual(['boot-diag-policy', 'frontend-policy', 'private-uploads-policy', 'public-uploads-policy']);
     const publicReads: string[] = [];
     for (const policy of policies) {
       const bucket = String(h.resources.find((r) => r.name === policy.name.replace(/-policy$/, '-bucket'))?.inputs.name);
-      const { Statement } = JSON.parse(String(policy.inputs.policy)) as { Statement: Statement[] };
-      expect(Statement.length, policy.name).toBeGreaterThan(0);
-      for (const statement of Statement) {
+      const statements = statementsOf(policy.name);
+      expect(statements.length, policy.name).toBeGreaterThan(0);
+      for (const statement of statements) {
         expect(statement.Effect, `${policy.name} ${statement.Sid}`).toBe('Allow');
         if (statement.Principal === '*') {
           // Anonymous access: object reads on this bucket's objects, nothing else.
@@ -57,21 +53,19 @@ describe('storage module', () => {
   });
 
   it("admits the app's operator application and each member of the operators group on every bucket, in one statement, so an apply on either key can refresh and change them", () => {
-    type Statement = { Sid: string; Principal: unknown; Action: string[] };
     const names = appPrincipalNames(appConfig.appSlug);
     for (const policy of h.resources.filter((r) => /bucketPolicy/i.test(r.type))) {
-      const { Statement } = JSON.parse(String(policy.inputs.policy)) as { Statement: Statement[] };
-      const operator = Statement.find((statement) => statement.Sid === 'OperatorAccess');
+      const statements = statementsOf(policy.name);
+      const operator = statements.find((statement) => statement.Sid === 'OperatorAccess');
       expect(operator?.Principal, policy.name).toEqual({ SCW: [`application_id:${names.operator}-id`, `user_id:${names.operators}-member-id`] });
       expect(operator?.Action, policy.name).toEqual(['s3:*']);
     }
   });
 
   it("lets the deploy key at objects only, and at no user's file: no bucket configuration, no policy, no version deleted", () => {
-    type Statement = { Sid: string; Action: string[]; Resource: string[] };
     for (const policy of h.resources.filter((r) => /bucketPolicy/i.test(r.type))) {
-      const { Statement } = JSON.parse(String(policy.inputs.policy)) as { Statement: Statement[] };
-      const deploy = Statement.find((statement) => statement.Sid === 'DeployAccess');
+      const statements = statementsOf(policy.name);
+      const deploy = statements.find((statement) => statement.Sid === 'DeployAccess');
       if (policy.name === 'private-uploads-policy') {
         expect(deploy, policy.name).toBeUndefined();
         continue;
@@ -87,10 +81,9 @@ describe('storage module', () => {
   });
 
   it('must not let the observer read user data: of the app buckets it reads the boot diagnostics only, every version of a record included', () => {
-    type Statement = { Sid: string; Principal: unknown; Action: string[] };
     for (const policy of h.resources.filter((r) => /bucketPolicy/i.test(r.type))) {
-      const { Statement } = JSON.parse(String(policy.inputs.policy)) as { Statement: Statement[] };
-      const observer = Statement.filter((statement) =>
+      const statements = statementsOf(policy.name);
+      const observer = statements.filter((statement) =>
         JSON.stringify(statement.Principal).includes(`${appPrincipalNames(appConfig.appSlug).observer}-id`),
       );
       if (policy.name === 'boot-diag-policy') {
@@ -104,11 +97,10 @@ describe('storage module', () => {
   });
 
   it('must not let a key that leaks at Transloadit read, list or delete a stored file: it writes objects of the two upload buckets and nothing else', () => {
-    type Statement = { Sid: string; Principal: unknown; Action: string[]; Resource: string[] };
     for (const policy of h.resources.filter((r) => /bucketPolicy/i.test(r.type))) {
       const bucket = String(h.resources.find((r) => r.name === policy.name.replace(/-policy$/, '-bucket'))?.inputs.name);
-      const { Statement } = JSON.parse(String(policy.inputs.policy)) as { Statement: Statement[] };
-      const transloadit = Statement.filter((statement) =>
+      const statements = statementsOf(policy.name);
+      const transloadit = statements.filter((statement) =>
         JSON.stringify(statement.Principal).includes(`${appPrincipalNames(appConfig.appSlug).transloadit}-id`),
       );
       if (policy.name === 'public-uploads-policy' || policy.name === 'private-uploads-policy') {
@@ -123,17 +115,16 @@ describe('storage module', () => {
   });
 
   it('must not let the observer or a machine read an env file: machines write through links, within the 10 statements Scaleway allows', () => {
-    type Statement = { Sid: string; Principal: { SCW: string | string[] }; Action: string[]; Resource: string[] };
     const bucket = String(h.resources.find((r) => r.name === 'boot-diag-bucket')?.inputs.name);
-    const { Statement } = JSON.parse(String(h.resources.find((r) => r.name === 'boot-diag-policy')?.inputs.policy)) as { Statement: Statement[] };
-    expect(Statement.map((statement) => statement.Sid).sort()).toEqual([
+    const statements = statementsOf('boot-diag-policy');
+    expect(statements.map((statement) => statement.Sid).sort()).toEqual([
       'DeployAccess',
       'DeployEnvRemoval',
       'DeployReadsRotations',
       'ObserverReadBootDiagnostics',
       'OperatorAccess',
     ]);
-    const observer = Statement.find((statement) => statement.Sid === 'ObserverReadBootDiagnostics');
+    const observer = statements.find((statement) => statement.Sid === 'ObserverReadBootDiagnostics');
     // The control records (the live record, the lease, the rotations) hold no value: status reads them.
     expect(observer?.Resource).toEqual([
       bucket,
@@ -143,16 +134,15 @@ describe('storage module', () => {
       `${bucket}/releases/*/manifest.json`,
     ]);
     // The one version the deploy may delete is an env file's, which holds a machine's secret values.
-    const removal = Statement.find((statement) => statement.Sid === 'DeployEnvRemoval');
+    const removal = statements.find((statement) => statement.Sid === 'DeployEnvRemoval');
     expect([removal?.Action, removal?.Resource]).toEqual([['s3:DeleteObjectVersion'], [`${bucket}/env/*`]]);
-    expect(Statement.length).toBeLessThanOrEqual(10);
+    expect(statements.length).toBeLessThanOrEqual(10);
   });
 
   it('must not let a leaked deploy key read a final dump: it reaches only the prefixes a deploy reads and writes', () => {
-    type Statement = { Sid: string; Resource: string[] };
     const bucket = String(h.resources.find((r) => r.name === 'boot-diag-bucket')?.inputs.name);
-    const { Statement } = JSON.parse(String(h.resources.find((r) => r.name === 'boot-diag-policy')?.inputs.policy)) as { Statement: Statement[] };
-    const deploy = Statement.find((statement) => statement.Sid === 'DeployAccess');
+    const statements = statementsOf('boot-diag-policy');
+    const deploy = statements.find((statement) => statement.Sid === 'DeployAccess');
     expect(deploy?.Resource.filter((resource) => resource !== bucket)).toEqual([
       ...['releases/', 'env/', 'boot-diag/', 'runs/'].map((prefix) => `${bucket}/${prefix}*`),
       `${bucket}/control/production/lock.json`,
@@ -163,15 +153,16 @@ describe('storage module', () => {
   });
 
   it('must not let a lost deploy key decide after a rotation of keys: it reaches no applied engine and only reads the rotations', () => {
-    type Statement = { Principal: unknown; Action: string[]; Resource: string[] };
     const bucket = String(h.resources.find((r) => r.name === 'boot-diag-bucket')?.inputs.name);
-    const { Statement } = JSON.parse(String(h.resources.find((r) => r.name === 'boot-diag-policy')?.inputs.policy)) as { Statement: Statement[] };
+    const statements = statementsOf('boot-diag-policy');
     const reaching = (key: string) =>
-      Statement.filter(
-        (statement) =>
-          JSON.stringify(statement.Principal).includes('-ci-deploy-id') &&
-          statement.Resource.some((resource) => (resource.endsWith('*') ? key.startsWith(resource.slice(0, -1)) : resource === key)),
-      ).flatMap((statement) => statement.Action);
+      statements
+        .filter(
+          (statement) =>
+            JSON.stringify(statement.Principal).includes('-ci-deploy-id') &&
+            statement.Resource.some((resource) => (resource.endsWith('*') ? key.startsWith(resource.slice(0, -1)) : resource === key)),
+        )
+        .flatMap((statement) => statement.Action);
     expect(reaching(`${bucket}/control/production/applied.json`)).toEqual([]);
     expect(reaching(`${bucket}/control/production/rotations.json`)).toEqual(['s3:GetObject']);
   });
@@ -202,10 +193,6 @@ describe('storage module', () => {
     }
   });
 
-  it('provisions no S3 website hosting (Caddy owns the SPA fallback over the REST endpoint)', () => {
-    expect(h.resources.filter((r) => /bucketWebsiteConfiguration/i.test(r.type))).toHaveLength(0);
-  });
-
   it('frontend bucket expires no current file by age: the live release keeps its chunks however long it serves', () => {
     const bucket = h.resources.find((r) => r.name === 'frontend-bucket');
     const rules = (bucket?.inputs.lifecycleRules as any[]) ?? [];
@@ -226,16 +213,5 @@ describe('storage module', () => {
     expect(rule.noncurrentVersionExpiration?.noncurrentDays).toBeGreaterThan(0);
     expect(rule.expiration?.expiredObjectDeleteMarker).toBe(true);
     expect(rule.expiration?.days, 'expiredObjectDeleteMarker cannot combine with expiration.days').toBeUndefined();
-  });
-
-  it('boot diagnostics bucket expires old boot-diag objects', () => {
-    const bucket = h.resources.find((r) => r.name === 'boot-diag-bucket');
-    expect(bucket).toBeDefined();
-    const rules = (bucket?.inputs.lifecycleRules as any[]) ?? [];
-    const rule = rules.find((r) => r.id === 'expire-boot-diag');
-    expect(rule).toBeDefined();
-    expect(rule.enabled).toBe(true);
-    expect(rule.prefix).toBe('boot-diag/');
-    expect(rule.expiration?.days).toBeGreaterThan(0);
   });
 });

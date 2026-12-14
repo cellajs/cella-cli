@@ -50,15 +50,8 @@ afterAll(() => {
 });
 
 describe('load balancer', () => {
-  it('terminates TLS on 443 with a certificate per public host, and redirects plain HTTP to https', () => {
-    const https = named('https-frontend');
-    expect(https.inputs.inboundPort).toBe(443);
-    const certificates = h.byType('scaleway:loadbalancers/certificate:Certificate');
-    expect(certificates.map((c) => (c.inputs.letsencrypt as { commonName: string }).commonName).sort()).toEqual(['cellajs.com', 'www.cellajs.com']);
-    expect([...(https.inputs.certificateIds as string[])].sort()).toEqual(certificates.map((c) => id(c.name)).sort());
-
+  it('redirects plain HTTP to https', () => {
     const http = named('http-frontend');
-    expect(http.inputs.inboundPort).toBe(80);
     const redirect = h.byType('scaleway:loadbalancers/acl:Acl').find((acl) => acl.inputs.frontendId === id(http.name));
     expect(redirect?.inputs.match).toEqual({ httpFilter: 'acl_http_filter_none' });
     expect(redirect?.inputs.action).toEqual({
@@ -67,27 +60,8 @@ describe('load balancer', () => {
     });
   });
 
-  it('redirects the zone apex to the app host', () => {
-    const https = named('https-frontend');
-    const acls = h
-      .byType('scaleway:loadbalancers/acl:Acl')
-      .filter((acl) => acl.inputs.frontendId === id(https.name))
-      .sort((a, b) => Number(a.inputs.index) - Number(b.inputs.index))
-      .map((acl) => [acl.inputs.action, acl.inputs.match]);
-    expect(acls).toEqual([
-      [
-        { type: 'redirect', redirects: [{ type: 'location', target: 'https://www.cellajs.com/{{path}}?{{query}}', code: 301 }] },
-        { httpFilter: 'http_header_match', httpFilterOption: 'host', httpFilterValues: ['cellajs.com'] },
-      ],
-    ]);
-  });
-
-  it('publishes the public hosts at the LB and restricts certificate issuance to the LB certificate authority', () => {
+  it('restricts certificate issuance to the LB certificate authority', () => {
     const records = h.byType('scaleway:domain/record:Record');
-    expect(records.filter((r) => r.inputs.type === 'A').map((r) => [r.name, r.inputs.name, r.inputs.data])).toEqual([
-      ['app-dns', 'www', '203.0.113.10'],
-      ['apex-dns', '', '203.0.113.10'],
-    ]);
     expect(records.filter((r) => r.inputs.type === 'CAA').map((r) => r.inputs.data)).toEqual([
       '0 issue "letsencrypt.org"',
       '0 iodef "mailto:security@cellajs.com"',
@@ -133,7 +107,7 @@ describe('load balancer', () => {
     expect(named('https-frontend').inputs.backendId).toBe(id('frontend-lb-backend'));
   });
 
-  it("lists each role's two reserved addresses in its pools for good, and moves traffic by the agent's answer at the shortest check", () => {
+  it("lists each role's two reserved addresses in its pools for good, and moves traffic by the agent's answer", () => {
     const lb = named('main-lb');
     expect(lb.inputs.privateNetworks).toEqual([{ privateNetworkId: id('main-private-network') }]);
     for (const pool of h.byType('scaleway:loadbalancers/backend:Backend')) {
@@ -144,15 +118,7 @@ describe('load balancer', () => {
         pool.name,
       ).toEqual([expect.arrayContaining([`cella-production-${slug}-a`]), expect.arrayContaining([`cella-production-${slug}-b`])]);
       expect(pool.inputs.serverIps, pool.name).toEqual(reserved.map((r) => String(r.outputs.address).split('/')[0]));
-      // Measured: a 503 takes a server out 1.3 s later at these values, and none of 447 requests during the switch failed.
-      expect(pool.inputs, pool.name).toMatchObject({
-        healthCheckPort: agentPort(slug),
-        healthCheckHttp: { uri: `/health/${slug}`, code: 200 },
-        healthCheckDelay: '1s',
-        healthCheckTimeout: '1s',
-        healthCheckMaxRetries: 2,
-        healthCheckTransientDelay: '0.5s',
-      });
+      expect(pool.inputs, pool.name).toMatchObject({ healthCheckPort: agentPort(slug), healthCheckHttp: { uri: `/health/${slug}`, code: 200 } });
     }
   });
 

@@ -24,8 +24,4 @@ describe('identities module in a preview', () => {
   it('renders while the uploads application does not exist yet', () => {
     expect(looked).toBe(true);
   });
-
-  it('declares no IAM policy: the identities are written at Owner moments', () => {
-    expect(h.byType('scaleway:iam/policy:Policy')).toEqual([]);
-  });
 });

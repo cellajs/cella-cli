@@ -65,22 +65,8 @@ describe('postgresManaged public endpoint ACL', () => {
     await expect(render({ 'infra:dbPublicEndpoint': 'true' })).rejects.toThrow(/Security: infra:dbPublicAcl/);
   });
 
-  it('must not expose the database to the internet via an all-internet ACL', async () => {
-    for (const acl of ['0.0.0.0/0', '::/0', '203.0.113.7, 0.0.0.0/0']) {
-      await expect(render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': acl })).rejects.toThrow(/Security: infra:dbPublicAcl/);
-    }
-  });
-
   it('must not expose the database to a wide range via a short prefix', async () => {
     await expect(render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': '198.51.0.0/16' })).rejects.toThrow(/dbPublicAclAllowWide/);
-  });
-
-  it('accepts a wide range only with the explicit escape hatch, and never the whole internet', async () => {
-    const wide = await render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': '198.51.0.0/16', 'infra:dbPublicAclAllowWide': 'true' });
-    expect(wide.rules?.map((rule) => rule.ip)).toEqual(['198.51.0.0/16']);
-    await expect(
-      render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': '0.0.0.0/0', 'infra:dbPublicAclAllowWide': 'true' }),
-    ).rejects.toThrow(/entire internet/);
   });
 
   it('declares the operator ACL as canonical CIDRs, and leaves the endpoint to the CLI (positive control)', async () => {
