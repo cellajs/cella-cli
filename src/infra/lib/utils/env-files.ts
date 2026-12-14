@@ -2,6 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 import { infraDir, machineDir, repoRoot } from './paths';
 
 /**
@@ -32,9 +33,9 @@ export function loadRootEnvFile(): void {
   if (existsSync(rootEnvFile())) process.loadEnvFile(rootEnvFile());
 }
 
-/** The project id the file every mode reads names. Such an id belongs to no single environment. */
+/** The project id the file every mode reads names, read by the parser that loads it. Such an id belongs to no single environment. */
 export function sharedFileProjectId(): string | undefined {
-  const id = existsSync(rootEnvFile()) ? parseEnvFile(rootEnvFile()).SCW_DEFAULT_PROJECT_ID?.trim() : undefined;
+  const id = existsSync(rootEnvFile()) ? parseEnv(readFileSync(rootEnvFile(), 'utf8')).SCW_DEFAULT_PROJECT_ID?.trim() : undefined;
   return id || undefined;
 }
 
