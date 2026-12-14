@@ -14,6 +14,15 @@ export interface Distribution {
   max: number;
 }
 
+/** Set on an error a reader already counted, so the VU that fails on it does not count it again. */
+export const counted = Symbol('counted');
+
+/** The counter suffix of an error: its system code (`ECONNRESET`), else its name. */
+export function errorCode(error: unknown): string {
+  if (error instanceof Error) return (error as NodeJS.ErrnoException).code ?? error.name;
+  return 'unknown';
+}
+
 /** Histograms hold integers: values are recorded in microseconds, so sub-millisecond latencies keep their precision. */
 const toMicros = (ms: number) => Math.max(1, Math.round(ms * 1000));
 
@@ -119,6 +128,18 @@ export class Metrics {
       stats.total.record(toMicros(totalMs));
       this.histogram('http.total_time', totalMs);
     }
+  }
+
+  /** Counts a request of `label` that failed before its response: a timeout or a transport error, and `errors.<code>`. */
+  transportError(label: string, error: unknown): Error {
+    const code = errorCode(error);
+    const stats = this.endpoint(label);
+    if (code === 'ETIMEDOUT') {
+      stats.timeouts++;
+      this.counter('http.timeouts');
+    } else stats.errors++;
+    this.counter(`errors.${code}`);
+    return Object.assign(error instanceof Error ? error : new Error(String(error)), { [counted]: true });
   }
 
   get(name: string): number {

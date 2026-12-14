@@ -165,18 +165,29 @@ function pnpmUpdate(pnpm: string, releases: Release[], advisories: BulkAdvisory[
   };
 }
 
+/** The version a minor tag names, its suffix and the version parsed; null for a tag that names no minor. */
+function minorVersion(tag: string) {
+  const match = tag.match(minorTag);
+  if (!match) return null;
+  const [, version, suffix = ''] = match;
+  // A tag naming a minor reads as a version: `2.8` is 2.8.0.
+  const parsed = semver.coerce(version);
+  if (!parsed) throw new Error(`the tag ${tag} names no version`);
+  return { version, suffix, parsed };
+}
+
 /** A newer minor tag in the pin's line pushed before `cutoff`: the same major and suffix, as many version parts. */
 function imageUpdate(pin: ImagePin, feed: ImageTags | null, now: number, cutoff: number): RuntimeUpdate | null {
-  const [, version, suffix = ''] = pin.tag.match(minorTag) ?? [];
-  if (!version || !feed) return null;
-  // A tag naming a minor reads as a version: `2.8` is 2.8.0.
-  const pinned = semver.coerce(version)!;
+  const pinned = minorVersion(pin.tag);
+  if (!pinned || !feed) return null;
+  const parts = pinned.version.split('.').length;
   const newer = feed.tags.flatMap((tag) => {
-    const [, tagVersion, tagSuffix = ''] = tag.name.match(minorTag) ?? [];
-    if (!tagVersion || tagSuffix !== suffix || tagVersion.split('.').length !== version.split('.').length) return [];
+    const found = minorVersion(tag.name);
+    if (!found || found.suffix !== pinned.suffix || found.version.split('.').length !== parts) return [];
     if (tag.pushedAt > cutoff) return [];
-    const parsed = semver.coerce(tagVersion)!;
-    return parsed.major === pinned.major && semver.gt(parsed, pinned) ? [{ tag, version: tagVersion, parsed }] : [];
+    return found.parsed.major === pinned.parsed.major && semver.gt(found.parsed, pinned.parsed)
+      ? [{ tag, version: found.version, parsed: found.parsed }]
+      : [];
   });
   const target = newer.sort((a, b) => semver.rcompare(a.parsed, b.parsed))[0];
   if (!target) return null;
@@ -185,7 +196,7 @@ function imageUpdate(pin: ImagePin, feed: ImageTags | null, now: number, cutoff:
   const repository = hubRepository(pin.image);
   return {
     name: pin.image,
-    current: version,
+    current: pinned.version,
     target: target.version,
     file: pin.file,
     severity: frozen ? 'moderate' : null,

@@ -12,7 +12,7 @@ import { languageSwitch, pageStructure } from './probes/page-structure';
 import { packetDir, removePacketFile, reviewPacket, writePacketFile } from './review-packet';
 import { type AuditSession, auditContext, type Mode, openStatePath } from './session';
 
-interface Visit {
+export interface Visit {
   findings: StateFinding[];
   scan: AxeScan;
 }

@@ -6,7 +6,7 @@ import pc from '../utils/colors';
 import { padVisible } from '../utils/layout';
 import { type Baseline, type BaselineEntry, compareBaseline, runnerEpoch } from './baseline';
 import type { Distribution } from './metrics';
-import type { RunSummary } from './run';
+import type { RunSummary } from './types';
 
 /** Where a run prints: stdout, or a stand-in with the same three members. */
 export interface Output {

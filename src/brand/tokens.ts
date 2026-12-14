@@ -200,6 +200,16 @@ function collectTokens(node: Json, path: string[], inherited: string | undefined
   if (isToken) tokens.set(name, { value: node.$value, type });
 }
 
+/**
+ * The token at `path` of a map the validation above already checked.
+ * @throws when the map holds no token there
+ */
+function requireToken<T>(tokens: Map<string, T>, path: string): T {
+  const token = tokens.get(path);
+  if (token === undefined) throw new Error(`${path}: no such token`);
+  return token;
+}
+
 /** Resolves every token's aliases and checks its value, a problem per token that breaks. */
 function resolveTokens(tokens: Map<string, RawToken>, problems: string[]): Map<string, Resolved> {
   const resolved = new Map<string, Resolved | null>();
@@ -255,7 +265,7 @@ function resolveTokens(tokens: Map<string, RawToken>, problems: string[]): Map<s
       return null;
     }
     resolving.add(path);
-    const { value, type } = tokens.get(path)!;
+    const { value, type } = requireToken(tokens, path);
     let result: Resolved | null = null;
     const target = aliasTarget(value);
     if (target) {
@@ -298,7 +308,7 @@ function toStops(value: Json): GradientStop[] {
  * @throws BrandError naming each token that breaks the format, an alias that names no token, and each token the
  * command needs that is missing or of another type
  */
-export function readTokens(source: string, file = 'brand/tokens.app.json'): BrandTokens {
+export function readTokens(source: string, file: string): BrandTokens {
   let tree: Json;
   try {
     tree = JSON.parse(source);
@@ -324,7 +334,7 @@ export function readTokens(source: string, file = 'brand/tokens.app.json'): Bran
   if (typeof gap === 'number' && gap < 0) problems.push('lockup.gap: the gap is 0 or more');
   if (problems.length > 0) throw new BrandError(problems.map((problem) => `${file}: ${problem}`));
 
-  const color = (path: string) => toColor(resolved.get(path)!.value);
+  const color = (path: string) => toColor(requireToken(resolved, path).value);
   const optional = (path: string) => (resolved.has(path) ? color(path) : undefined);
   const gradients = new Map<string, BrandTokens['gradients'][number]>();
   const themes: Record<string, Color> = {};
@@ -338,7 +348,7 @@ export function readTokens(source: string, file = 'brand/tokens.app.json'): Bran
     gradients.set(name, entry);
   }
   const font = (role: FontRole) => {
-    const { value, alias } = resolved.get(`font.${role}`)!;
+    const { value, alias } = requireToken(resolved, `font.${role}`);
     const target = fontRoles.find((other) => alias === `font.${other}`);
     return { families: (Array.isArray(value) ? value : [value]) as string[], ...(target && { alias: target }) };
   };

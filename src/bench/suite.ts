@@ -15,8 +15,8 @@ import { type BenchRequest, benchRequestEnv } from './request';
 import { runScenario } from './run';
 import type { CheckResult, RunOutcome, Scenario } from './types';
 
-/** After a saturating scenario, a 5 s pause left sse-fanout's p95 ten times higher. */
-const defaultCooldownSeconds = 15;
+/** Seconds between the full runs of `--all`: after a saturating scenario, a 5 s pause left sse-fanout's p95 ten times higher. */
+const cooldownSeconds = 15;
 
 export interface AppChecks {
   checks: CheckResult[];
@@ -25,21 +25,19 @@ export interface AppChecks {
 }
 
 /** The app's side of a bench run: the stack it measures and its hooks around the scenarios. */
-export interface Bench<State = undefined> {
+export interface Bench<State> {
   /** Base URL that relative request paths join; one run at a time holds it. */
   target: string;
   /** Waits for the stack to answer; throws what is missing. */
-  preflight?: () => Promise<void>;
+  preflight: () => Promise<void>;
   /** Writes the data the scenarios read, unless `--skip-seed`. */
-  seed?: () => Promise<void>;
+  seed: () => Promise<void>;
   /** After the seed, and with `--skip-seed` too: a throw stops the run before anything is measured. */
-  beforeAll?: () => Promise<void>;
+  beforeAll: () => Promise<void>;
   /** Before each scenario; what it returns reaches `afterEach`. */
-  beforeEach?: (scenario: string) => Promise<State>;
-  /** The app's checks of what the stack did with a scenario's load. `state` is undefined without `beforeEach`. */
-  afterEach?: (outcome: RunOutcome, state: State | undefined) => Promise<AppChecks>;
-  /** Seconds between the full runs of `--all`; 15 when unset. */
-  cooldownSeconds?: number;
+  beforeEach: (scenario: string) => Promise<State>;
+  /** The app's checks of what the stack did with a scenario's load. */
+  afterEach: (outcome: RunOutcome, state: State) => Promise<AppChecks>;
 }
 
 function readRequest(): BenchRequest {
@@ -78,10 +76,8 @@ async function runRequest<State>(bench: Bench<State>, request: BenchRequest): Pr
   const scenarios: [name: string, scenario: Scenario][] = [];
   for (const name of names) scenarios.push([name, await loadScenario(request.scenariosDir, name)]);
 
-  if (bench.preflight) {
-    createSpinner(`checking the stack at ${bench.target}`);
-    await bench.preflight();
-  }
+  createSpinner(`checking the stack at ${bench.target}`);
+  await bench.preflight();
   printStep('stack', bench.target);
 
   // A second run would seed and reset under the first one's measurement
@@ -96,19 +92,19 @@ async function runRequest<State>(bench: Bench<State>, request: BenchRequest): Pr
     console.info(`${warningMark} bench pid ${other.pid} runs ${other.scenario} on ${other.target}: it shares this machine, numbers will be skewed`);
   }
 
-  if (bench.seed && request.skipSeed) printStep('seed', pc.dim('skipped: the scenarios read the last seeded data'));
-  else if (bench.seed) {
+  if (request.skipSeed) printStep('seed', pc.dim('skipped: the scenarios read the last seeded data'));
+  else {
     createSpinner('seeding the bench data');
     await bench.seed();
     printStep('seeded', pc.dim('bench data written again'));
   }
-  await bench.beforeAll?.();
+  await bench.beforeAll();
 
-  const cooldownS = request.all && !request.short ? (bench.cooldownSeconds ?? defaultCooldownSeconds) : 0;
+  const cooldownS = request.all && !request.short ? cooldownSeconds : 0;
   const rows: SuiteRow[] = [];
   for (const [index, [name, scenario]] of scenarios.entries()) {
     lock.update(name);
-    const state = await bench.beforeEach?.(name);
+    const state = await bench.beforeEach(name);
     let columns: Record<string, string> = {};
     const result = await runScenario(scenario, {
       name,
@@ -119,7 +115,6 @@ async function runRequest<State>(bench: Bench<State>, request: BenchRequest): Pr
       rttMs: request.rttMs,
       quiet: request.all,
       afterRun: async (outcome) => {
-        if (!bench.afterEach) return [];
         const app = await bench.afterEach(outcome, state);
         columns = app.columns ?? {};
         return app.checks;
@@ -147,7 +142,7 @@ async function runRequest<State>(bench: Bench<State>, request: BenchRequest): Pr
  * target, the seed and `beforeAll` come first; then each scenario between `beforeEach` and `afterEach`, the app's checks
  * joining the scenario's own. Sets the exit code: 1 when a scenario failed or a hook threw.
  */
-export async function runBench<State = undefined>(bench: Bench<State>): Promise<void> {
+export async function runBench<State>(bench: Bench<State>): Promise<void> {
   process.once('SIGINT', () => process.exit(130));
   process.once('SIGTERM', () => process.exit(143));
   try {

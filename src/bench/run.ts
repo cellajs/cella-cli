@@ -9,8 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import pc from '../utils/colors';
 import { type BaselineEntry, type BenchStack, loadBaseline, runnerEpoch, saveBaseline } from './baseline';
 import { evaluateChecks } from './checks';
-import { counted, createHttpClient, errorCode } from './http';
-import { type Distribution, type EndpointSummary, Metrics } from './metrics';
+import { createHttpClient } from './http';
+import { counted, type Distribution, errorCode, Metrics } from './metrics';
 import { compactLine, LiveDisplay, liveLines, type Output, type SummaryView, summaryLines } from './report';
 import { play, roleSequencer, type ScheduleEvent, schedule } from './scheduler';
 import { readSse } from './sse';
@@ -19,6 +19,7 @@ import {
   type Phase,
   peakRateKey,
   type RunOutcome,
+  type RunSummary,
   type Scenario,
   splitMetricKey,
   type Vu,
@@ -58,29 +59,6 @@ interface RunOptions {
   output?: Output;
 }
 
-export interface RunSummary {
-  type: 'summary';
-  runner: typeof runnerEpoch;
-  scenario: string;
-  startedAt: string;
-  durationS: number;
-  short: boolean;
-  rttMs: number;
-  vus: { created: number; completed: number; failed: number };
-  requests: number;
-  requestRate: number;
-  http: Distribution | null;
-  endpoints: Record<string, EndpointSummary>;
-  histograms: Record<string, Distribution>;
-  counters: Record<string, number>;
-  errors: Record<string, { count: number; message: string }>;
-  checks: CheckResult[];
-  generatorLagP99MaxMs: number;
-  /** The most of all cores in use over one interval, in percent; 0 for a run shorter than an interval. */
-  machineBusyMaxPct: number;
-  attachments: Record<string, unknown>;
-}
-
 interface RunResult {
   ok: boolean;
   summary: RunSummary;
@@ -116,7 +94,7 @@ function plan(scenario: AnyScenario, short: boolean): Plan {
         { kind: 'phase', at: 0, phase: 0 },
         { kind: 'arrival', at: 0, phase: 0 },
       ],
-      phases: [{ name: 'run', duration: 0 }],
+      phases: [{ name: 'run', duration: 0, arrivalCount: 1 }],
       plannedS: null,
       pick: () => ({ role: null, fn }),
     };
@@ -131,7 +109,7 @@ function plan(scenario: AnyScenario, short: boolean): Plan {
   };
   if (short) {
     const events: ScheduleEvent[] = [{ kind: 'phase', at: 0, phase: 0 }, ...roles.map((): ScheduleEvent => ({ kind: 'arrival', at: 0, phase: 0 }))];
-    return { events, phases: [{ name: 'smoke', duration: 1 }], plannedS: 1, pick };
+    return { events, phases: [{ name: 'smoke', duration: 1, arrivalCount: roles.length }], plannedS: 1, pick };
   }
   const plannedS = scenario.phases.reduce((sum, phase) => sum + phase.duration, 0);
   return { events: schedule(scenario.phases), phases: scenario.phases, plannedS, pick };
@@ -151,9 +129,7 @@ function logFileFor(dataDir: string, name: string, startedAt: Date): string {
 
 function phaseText(phase: Phase): string {
   if (phase.arrivalCount !== undefined) return `${phase.arrivalCount} VUs over ${phase.duration}s`;
-  const rate = phase.arrivalRate ?? 0;
-  if (phase.rampTo !== undefined && phase.rampTo !== rate) return `${rate} → ${phase.rampTo}/s over ${phase.duration}s`;
-  return `${rate}/s for ${phase.duration}s`;
+  return `${phase.arrivalRate}/s for ${phase.duration}s`;
 }
 
 /** What the VUs, the ticker and the drain of one run share. */

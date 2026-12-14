@@ -146,8 +146,10 @@ function outdatedPackageName(key: string): string {
 }
 
 /** The most severe advisory on a package; null when it has none. */
-const severityOf = (advisories: Advisory[], name: string) =>
-  worstSeverity(advisories.filter((advisory) => advisory.module === name).map((advisory) => advisory.severity));
+function severityOf(advisories: Advisory[], name: string) {
+  const own = advisories.filter((advisory) => advisory.module === name);
+  return own.length > 0 ? worstSeverity(own.map((advisory) => advisory.severity)) : null;
+}
 
 /** A repository URL from package metadata in a plain https:// form, and its releases page when it is on GitHub. */
 function repoLinks(repositoryUrl: string | undefined): Pick<UpdateRow, 'repoUrl' | 'releasesUrl'> {
@@ -326,7 +328,7 @@ function printReported(advisories: Advisory[] | null): void {
   const modules = Map.groupBy(advisories, (advisory) => advisory.module);
   const rows = [...modules].map(([module, own]) => ({
     module,
-    severity: worstSeverity(own.map((advisory) => advisory.severity)) ?? own[0].severity,
+    severity: worstSeverity(own.map((advisory) => advisory.severity)),
     versions: [...new Set(own.flatMap((advisory) => advisory.installed))].join(', '),
     note: `${formatDependents([...new Set(own.flatMap((advisory) => advisory.via))])}${own.some((advisory) => advisory.direct) ? ' (direct)' : ''}`,
   }));

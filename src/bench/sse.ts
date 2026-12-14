@@ -2,7 +2,6 @@
 
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
-import { counted, errorCode } from './http';
 import type { Metrics } from './metrics';
 import type { SseEvent, SseOptions } from './types';
 
@@ -84,14 +83,7 @@ export async function readSse(
   } catch (error) {
     clearTimeout(timer);
     if (options.signal?.aborted || vuSignal.aborted) return 0;
-    const cause = connect.signal.aborted ? connect.signal.reason : error;
-    const code = errorCode(cause);
-    if (code === 'ETIMEDOUT') {
-      stats.timeouts++;
-      metrics.counter('http.timeouts');
-    } else stats.errors++;
-    metrics.counter(`errors.${code}`);
-    throw Object.assign(cause instanceof Error ? cause : new Error(String(cause)), { [counted]: true });
+    throw metrics.transportError(label, connect.signal.aborted ? connect.signal.reason : error);
   }
   clearTimeout(timer);
   metrics.response(label, res.status, 'sse.connect_time', performance.now() - started);

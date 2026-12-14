@@ -196,7 +196,7 @@ export function planSecurity(input: PlanInput): SecurityItem[] {
 
       items.push({
         module,
-        severity: worstSeverity(group.map((advisory) => advisory.severity)) ?? 'info',
+        severity: worstSeverity(group.map((advisory) => advisory.severity)),
         ghsas,
         installed: installed[0] ?? '',
         via: [...new Set(group.flatMap((advisory) => advisory.via))],

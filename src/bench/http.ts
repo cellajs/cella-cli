@@ -9,15 +9,6 @@ import type { HttpClient, HttpRequestOptions, HttpResponse } from './types';
 
 const defaultTimeoutMs = 10_000;
 
-/** Set on an error the HTTP client already counted, so the VU that fails on it does not count it again. */
-export const counted = Symbol('counted');
-
-/** The counter suffix of an error: its system code (`ECONNRESET`), else its name. */
-export function errorCode(error: unknown): string {
-  if (error instanceof Error) return (error as NodeJS.ErrnoException).code ?? error.name;
-  return 'unknown';
-}
-
 function codedError(code: string, message: string): Error {
   return Object.assign(new Error(message), { code });
 }
@@ -74,16 +65,7 @@ export function createHttpClient(target: string, metrics: Metrics, signal: Abort
         settled = true;
         clearTimeout(timer);
         signal.removeEventListener('abort', onAbort);
-        if (!signal.aborted) {
-          const code = errorCode(error);
-          if (code === 'ETIMEDOUT') {
-            stats.timeouts++;
-            metrics.counter('http.timeouts');
-          } else stats.errors++;
-          metrics.counter(`errors.${code}`);
-          Object.assign(error, { [counted]: true });
-        }
-        reject(error);
+        reject(signal.aborted ? error : metrics.transportError(label, error));
       };
       const timeoutMs = options.timeout ?? defaultTimeoutMs;
       const timer = setTimeout(() => req.destroy(codedError('ETIMEDOUT', `${label} took longer than ${timeoutMs} ms`)), timeoutMs);

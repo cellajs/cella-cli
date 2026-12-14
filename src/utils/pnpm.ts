@@ -10,9 +10,15 @@ export const severities = ['critical', 'high', 'moderate', 'low', 'info'] as con
 
 export type VulnerabilitySeverity = (typeof severities)[number];
 
-/** The most severe of `found`; null when it is empty. */
-export const worstSeverity = (found: VulnerabilitySeverity[]): VulnerabilitySeverity | null =>
-  severities.find((severity) => found.includes(severity)) ?? null;
+/**
+ * The most severe of `found`.
+ * @throws when `found` holds no severity
+ */
+export function worstSeverity(found: VulnerabilitySeverity[]): VulnerabilitySeverity {
+  const worst = severities.find((severity) => found.includes(severity));
+  if (!worst) throw new Error(`no severity to rank in [${found.join(', ')}]`);
+  return worst;
+}
 
 /** One package in `pnpm -r outdated --json --long`. */
 export interface OutdatedPackage {

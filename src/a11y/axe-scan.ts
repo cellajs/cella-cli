@@ -3,6 +3,7 @@
 import axe from 'axe-core';
 import type { Page } from 'playwright';
 import { criterionFromAxeTag } from './criteria';
+import type { CriteriaEvidence } from './findings';
 import type { Evidence } from './ledger';
 import { devOnlySelectors } from './session';
 
@@ -72,7 +73,7 @@ export async function axeScan(page: Page, where: string, contrastOnly = false): 
 }
 
 /**
- * Evidence per criterion from all scans, plus the raw report for fixing: every failing element per rule and state.
+ * Evidence of each rule from all scans, plus the raw report for fixing: every failing element per rule and state.
  * What axe could not decide about contrast is the text-contrast probe's to judge, so it leaves no review note here.
  */
 export function summarizeAxe(scans: AxeScan[]) {
@@ -98,8 +99,7 @@ export function summarizeAxe(scans: AxeScan[]) {
     for (const rule of scan.passed) if (rule.criteria.length) tally(rule).passed += 1;
   }
 
-  const evidence = new Map<string, Evidence[]>();
-  for (const rule of rules.values()) {
+  const evidence = [...rules.values()].map((rule): CriteriaEvidence => {
     const failedWhere = [...rule.failed.keys()];
     const elements = [...rule.failed.values()].reduce((sum, nodes) => sum + nodes.length, 0);
     const item: Evidence = failedWhere.length
@@ -124,8 +124,8 @@ export function summarizeAxe(scans: AxeScan[]) {
               where: [],
             }
           : { check: 'axe', result: 'pass', summary: `axe ${rule.id} passed on ${rule.passed} states.`, where: [] };
-    for (const id of rule.criteria) evidence.set(id, [...(evidence.get(id) ?? []), item]);
-  }
+    return { criteria: rule.criteria, evidence: item };
+  });
 
   const report = {
     rules: Object.fromEntries(

@@ -1,7 +1,8 @@
 // review status:unreviewed
 
 import { spawnSync } from 'node:child_process';
-import type { AuditRun, EvidenceSet } from './findings';
+import type { AuditRun, CriteriaEvidence } from './findings';
+import type { Evidence } from './ledger';
 
 const files = (lines: string[]) => [...new Set(lines.map((line) => line.split(':')[0]))];
 
@@ -23,132 +24,107 @@ function characterShortcuts(search: (pattern: string) => string[]) {
  * Repository checks for criteria a browser cannot see: media, motion, shortcuts, gestures, dragging and sign-in methods.
  * `sources` are the `git grep` pathspecs the adapter base names.
  */
-export function runCodeChecks(evidence: EvidenceSet, { repoRoot, app }: AuditRun, sources: string[]) {
+export function runCodeChecks({ repoRoot, app }: AuditRun, sources: string[]): CriteriaEvidence[] {
   /** Matching lines (`file:line: text`). Patterns are POSIX ERE: no `\s`, `\w` or `\b`. */
   const search = (pattern: string) =>
     spawnSync('git', ['grep', '-nIE', pattern, '--', ...sources], { cwd: repoRoot, encoding: 'utf8' })
       .stdout.split('\n')
       .filter(Boolean);
 
-  const media = search('<(video|audio)[[:space:]>]|MediaPlayer|react-player');
-  evidence.add(
-    ['1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5'],
-    media.length
-      ? {
-          check: 'code:media',
-          result: 'review',
-          summary: `The app plays media in ${files(media).join(', ')}. A person decides whether it publishes media of its own or only plays files users upload.`,
-          where: files(media),
-        }
-      : { check: 'code:media', result: 'not-applicable', summary: 'The app contains no video or audio.', where: [] },
-  );
+  /** Review evidence that names the files matching `pattern`, or the fixed `none` verdict when no file matches. */
+  const byPattern = (
+    criteria: string[],
+    check: string,
+    pattern: string,
+    found: (where: string[]) => string,
+    none: Pick<Evidence, 'result' | 'summary'>,
+  ): CriteriaEvidence => {
+    const where = files(search(pattern));
+    return { criteria, evidence: where.length ? { check, result: 'review', summary: found(where), where } : { check, ...none, where } };
+  };
 
-  const autoplay = search('autoPlay|autoplay');
-  evidence.add(
-    ['1.4.2'],
-    autoplay.length
-      ? {
-          check: 'code:autoplay',
-          result: 'review',
-          summary: `Autoplay is set in ${files(autoplay).join(', ')}; check that none of it plays sound.`,
-          where: files(autoplay),
-        }
-      : {
-          check: 'code:autoplay',
-          result: 'not-applicable',
-          summary: 'No audio or video plays automatically.',
-          where: [],
-        },
-  );
-
-  // A shortcut a person can turn off would pass too, but the app has no such switch: each shortcut needs a modifier
   const shortcuts = characterShortcuts(search);
-  evidence.add(
-    ['2.1.4'],
-    shortcuts.length
-      ? {
-          check: 'code:shortcuts',
-          result: 'fail',
-          summary: `Shortcuts of a character alone or with Shift, which speech input fires by accident: ${shortcuts.map(({ combo, file }) => `${combo} (${file})`).join(', ')}. Give each Ctrl, Alt or Meta.`,
-          where: [...new Set(shortcuts.map(({ file }) => file))],
-        }
-      : {
-          check: 'code:shortcuts',
-          result: 'pass',
-          summary: 'Every keyboard shortcut needs Ctrl, Alt or Meta.',
-          where: [],
-        },
-  );
-
-  const looping = search('animate-(ping|pulse|bounce)|animation:[^;]*infinite|repeat: Infinity|carousel-autoplay');
-  evidence.add(['2.2.2'], {
-    check: 'code:motion',
-    result: looping.length ? 'review' : 'pass',
-    summary: looping.length
-      ? `Looping animations in ${files(looping).slice(0, 8).join(', ')}; check that any that runs longer than 5 seconds beside other content can be paused or stops with reduced motion.`
-      : 'No animation loops longer than 5 seconds.',
-    where: files(looping),
-  });
-
-  const flashing = search('(blink|strobe|flash)[a-zA-Z]*[[:space:]]*[:{(]');
-  evidence.add(
-    ['2.3.1'],
-    flashing.length
-      ? {
-          check: 'code:motion',
-          result: 'review',
-          summary: `Possible flashing effects in ${files(flashing).join(', ')}.`,
-          where: files(flashing),
-        }
-      : { check: 'code:motion', result: 'pass', summary: 'Nothing in the interface flashes or blinks.', where: [] },
-  );
-
-  const gestures = search(String.raw`touches\.length|pinch|onSwipe|useGesture|swipeDirection`);
-  evidence.add(
-    ['2.5.1'],
-    gestures.length
-      ? {
-          check: 'code:gestures',
-          result: 'review',
-          summary: `Gesture handlers in ${files(gestures).join(', ')}; check each has a single-pointer alternative such as a button.`,
-          where: files(gestures),
-        }
-      : { check: 'code:gestures', result: 'pass', summary: 'No multipoint or path-based gestures.', where: [] },
-  );
-
-  const deviceMotion = search('devicemotion|deviceorientation|DeviceMotionEvent|DeviceOrientationEvent');
-  evidence.add(
-    ['2.5.4'],
-    deviceMotion.length
-      ? {
-          check: 'code:motion-actuation',
-          result: 'review',
-          summary: `Device motion is read in ${files(deviceMotion).join(', ')}.`,
-          where: files(deviceMotion),
-        }
-      : {
-          check: 'code:motion-actuation',
-          result: 'not-applicable',
-          summary: 'No function responds to shaking or tilting the device.',
-          where: [],
-        },
-  );
-
-  const dragging = search(String.raw`draggable\(|dropTargetForElements|monitorForElements|onDragStart|useDrag[^a-zA-Z]`);
-  evidence.add(['2.5.7'], {
-    check: 'code:dragging',
-    result: 'review',
-    summary: dragging.length ? `Drag and drop in ${files(dragging).join(', ')}; check each has a single-pointer alternative.` : 'No drag and drop.',
-    where: files(dragging),
-  });
-
   const methods = app.enabledAuthMethods;
   const oneTimeCode = search('one-time-code');
   const memoryFree = methods.some((method) => ['passkey', 'magic', 'oauth'].includes(method));
-  evidence.add(['3.3.8'], {
-    check: 'code:authentication',
-    result: memoryFree && (!methods.includes('totp') || oneTimeCode.length) ? 'pass' : 'fail',
-    summary: `Sign-in uses ${methods.join(', ')}: no password to remember, and one-time codes support autofill (autocomplete="one-time-code").`,
-    where: [],
-  });
+  return [
+    byPattern(
+      ['1.2.1', '1.2.2', '1.2.3', '1.2.4', '1.2.5'],
+      'code:media',
+      '<(video|audio)[[:space:]>]|MediaPlayer|react-player',
+      (where) =>
+        `The app plays media in ${where.join(', ')}. A person decides whether it publishes media of its own or only plays files users upload.`,
+      { result: 'not-applicable', summary: 'The app contains no video or audio.' },
+    ),
+    byPattern(
+      ['1.4.2'],
+      'code:autoplay',
+      'autoPlay|autoplay',
+      (where) => `Autoplay is set in ${where.join(', ')}; check that none of it plays sound.`,
+      {
+        result: 'not-applicable',
+        summary: 'No audio or video plays automatically.',
+      },
+    ),
+    // A shortcut a person can turn off would pass too, but the app has no such switch: each shortcut needs a modifier
+    {
+      criteria: ['2.1.4'],
+      evidence: shortcuts.length
+        ? {
+            check: 'code:shortcuts',
+            result: 'fail',
+            summary: `Shortcuts of a character alone or with Shift, which speech input fires by accident: ${shortcuts.map(({ combo, file }) => `${combo} (${file})`).join(', ')}. Give each Ctrl, Alt or Meta.`,
+            where: [...new Set(shortcuts.map(({ file }) => file))],
+          }
+        : { check: 'code:shortcuts', result: 'pass', summary: 'Every keyboard shortcut needs Ctrl, Alt or Meta.', where: [] },
+    },
+    byPattern(
+      ['2.2.2'],
+      'code:motion',
+      'animate-(ping|pulse|bounce)|animation:[^;]*infinite|repeat: Infinity|carousel-autoplay',
+      (where) =>
+        `Looping animations in ${where.slice(0, 8).join(', ')}; check that any that runs longer than 5 seconds beside other content can be paused or stops with reduced motion.`,
+      { result: 'pass', summary: 'No animation loops longer than 5 seconds.' },
+    ),
+    byPattern(
+      ['2.3.1'],
+      'code:motion',
+      '(blink|strobe|flash)[a-zA-Z]*[[:space:]]*[:{(]',
+      (where) => `Possible flashing effects in ${where.join(', ')}.`,
+      {
+        result: 'pass',
+        summary: 'Nothing in the interface flashes or blinks.',
+      },
+    ),
+    byPattern(
+      ['2.5.1'],
+      'code:gestures',
+      String.raw`touches\.length|pinch|onSwipe|useGesture|swipeDirection`,
+      (where) => `Gesture handlers in ${where.join(', ')}; check each has a single-pointer alternative such as a button.`,
+      { result: 'pass', summary: 'No multipoint or path-based gestures.' },
+    ),
+    byPattern(
+      ['2.5.4'],
+      'code:motion-actuation',
+      'devicemotion|deviceorientation|DeviceMotionEvent|DeviceOrientationEvent',
+      (where) => `Device motion is read in ${where.join(', ')}.`,
+      { result: 'not-applicable', summary: 'No function responds to shaking or tilting the device.' },
+    ),
+    byPattern(
+      ['2.5.7'],
+      'code:dragging',
+      String.raw`draggable\(|dropTargetForElements|monitorForElements|onDragStart|useDrag[^a-zA-Z]`,
+      (where) => `Drag and drop in ${where.join(', ')}; check each has a single-pointer alternative.`,
+      { result: 'review', summary: 'No drag and drop.' },
+    ),
+    {
+      criteria: ['3.3.8'],
+      evidence: {
+        check: 'code:authentication',
+        result: memoryFree && (!methods.includes('totp') || oneTimeCode.length) ? 'pass' : 'fail',
+        summary: `Sign-in uses ${methods.join(', ')}: no password to remember, and one-time codes support autofill (autocomplete="one-time-code").`,
+        where: [],
+      },
+    },
+  ];
 }

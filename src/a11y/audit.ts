@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import type { TestbedHandle } from '../testbed';
 import pc from '../utils/colors';
 import { printStep, warningMark } from '../utils/display';
-import { type AxeScan, summarizeAxe } from './axe-scan';
+import { summarizeAxe } from './axe-scan';
 import { runCodeChecks } from './code-checks';
-import { type AuditRun, EvidenceSet, type StateFinding } from './findings';
-import { ledgerFile, writeLedger } from './ledger';
+import { type AuditRun, findingsEvidence } from './findings';
+import { type Evidence, ledgerFile, writeLedger } from './ledger';
 import { acrossStates } from './probes/page-structure';
 import type { Scope } from './scope';
 import { startAudit } from './session';
-import { visitState } from './visit';
+import { type Visit, visitState } from './visit';
 
 export interface AuditOptions {
   /** State ids to audit; all when empty. */
@@ -38,23 +38,22 @@ export async function runAudit(run: AuditRun, scope: Scope, testbed: TestbedHand
 
   const session = await startAudit(run.repoRoot, scope, { email: options.email, env: testbed.env });
 
-  const findings: StateFinding[] = [];
-  const scans: AxeScan[] = [];
   const errors: Record<string, string> = {};
 
   /** One visit: a state in a color mode. Dark visits measure contrast only. */
   const visits = (['light', 'dark'] as const).flatMap((mode) => scope.states.map((state) => ({ state, mode })));
+  // Each result at its visit's index: visits finish in any order, and scope order keeps the ledger stable between runs
+  const results: (Visit | undefined)[] = visits.map(() => undefined);
+  let next = 0;
 
   /** Takes visits from the shared queue until it is empty. */
   const worker = async () => {
-    for (let visit = visits.shift(); visit; visit = visits.shift()) {
-      const { state, mode } = visit;
+    for (let index = next++; index < visits.length; index = next++) {
+      const { state, mode } = visits[index];
       const visitStartedAt = Date.now();
       const label = `${state.id} (${mode})`;
       try {
-        const result = await visitState(run, session, state, mode);
-        findings.push(...result.findings);
-        scans.push(result.scan);
+        results[index] = await visitState(run, session, state, mode);
         console.info(`  ${label} ${pc.dim(seconds(visitStartedAt))}`);
       } catch (error) {
         errors[label] = error instanceof Error ? error.message.split('\n')[0] : String(error);
@@ -69,25 +68,22 @@ export async function runAudit(run: AuditRun, scope: Scope, testbed: TestbedHand
     await session.close();
   }
 
-  // Visits finish in any order; scope order keeps the ledger stable between runs
-  const position = (label: string) => scope.states.findIndex((state) => label === state.id || label.startsWith(`${state.id} (`));
-  findings.sort((a, b) => position(a.state) - position(b.state));
-  scans.sort((a, b) => Number(a.where.endsWith('(dark)')) - Number(b.where.endsWith('(dark)')) || position(a.where) - position(b.where));
-
-  const evidence = new EvidenceSet();
+  const visited = results.filter((result) => result !== undefined);
   mkdirSync(run.resultsDir, { recursive: true });
-  const axe = summarizeAxe(scans);
-  for (const [id, items] of axe.evidence) for (const item of items) evidence.add([id], item);
+  const axe = summarizeAxe(visited.map(({ scan }) => scan));
   writeFileSync(join(run.resultsDir, 'axe.json'), `${JSON.stringify({ ...axe.report, errors }, null, 2)}\n`);
-  evidence.addFindings(acrossStates(findings));
-  runCodeChecks(evidence, run, scope.sources);
+  const evidence = new Map<string, Evidence[]>();
+  const findings = findingsEvidence(acrossStates(visited.flatMap((result) => result.findings)));
+  for (const entry of [...axe.evidence, ...findings, ...runCodeChecks(run, scope.sources)]) {
+    for (const id of entry.criteria) evidence.set(id, [...(evidence.get(id) ?? []), entry.evidence]);
+  }
 
   // The ledger describes the whole scope, so a run that covered only part of it writes a separate file
   const skipped = Object.keys(errors).length;
   const target = options.states.length > 0 || skipped ? join(run.resultsDir, 'ledger-partial.json') : join(run.repoRoot, ledgerFile);
   const ledger = writeLedger(
     run.repoRoot,
-    evidence.byCriterion,
+    evidence,
     scope.states.map((state) => state.id),
     target,
   );
