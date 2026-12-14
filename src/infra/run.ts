@@ -12,10 +12,9 @@ import { ExitCodeError, errorMessage } from './lib/utils/errors';
  */
 export const tasks: Record<string, (words: string[]) => Promise<unknown>> = {
   'main-job': async () => {
-    const { liveEffects, mainJob } = await import('./tasks/main-job');
-    process.exit(await mainJob(process.env, liveEffects()));
+    const { mainJob } = await import('./tasks/main-job');
+    process.exit(await mainJob(process.env));
   },
-  deploy: async (words) => (await import('./tasks/deploy')).main(words),
   host: async (words) => (await import('./host/main')).main(words),
   'description-hash': async (words) => (await import('./tasks/description-hash')).main(words),
   description: async (words) => (await import('./tasks/description-hash')).printDescription(words),

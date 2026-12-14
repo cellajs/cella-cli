@@ -13,7 +13,7 @@ import { buildRelease } from './build-release';
 import { takeLinksOff } from './clear-machine-links';
 import { composeEnv, writeEnvFiles } from './compose-env';
 import type { DeployEnv } from './deploy-env';
-import { type DeployOptions, deployFailureHint, parseDeployArgs, runDeploy } from './deploy-run';
+import { type DeployOptions, deployFailureHint, runDeploy } from './deploy-run';
 import { bootAccounts, holdLease, leftovers, readLive, writeRunRecord } from './deploy-state';
 import { publishEntryFiles } from './frontend-assets';
 import { refreshGeoip } from './geoip-refresh';
@@ -139,20 +139,18 @@ function arrange(
   return { ops, records };
 }
 
-const baseOpts: DeployOptions = { mode: 'production', sha: testSha, retry: 0 };
+const baseOpts: DeployOptions = {
+  mode: 'production',
+  sha: testSha,
+  retry: 0,
+  run: `20261025T200000Z-${testSha.slice(0, 10)}`,
+  start: new Date('2026-10-25T20:00:00Z'),
+  writer: `job:${testSha.slice(0, 10)}`,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'info').mockImplementation(() => {});
-});
-
-describe('parseDeployArgs', () => {
-  it('parses flags and refuses non-pinned tags', () => {
-    expect(parseDeployArgs(['--mode', 'staging', '--sha', 'abc', '--retry', '2'])).toEqual({ mode: 'staging', sha: 'abc', retry: 2, run: undefined });
-    expect(parseDeployArgs(['--mode', 'staging', '--sha', 'abc']).retry).toBe(0);
-    expect(() => parseDeployArgs(['--mode', 'staging', '--sha', 'latest'])).toThrow(/non-pinned/);
-    expect(() => parseDeployArgs(['--mode', 'staging'])).toThrow(/Usage/);
-  });
 });
 
 describe('runDeploy sequencing', () => {

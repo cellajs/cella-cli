@@ -59,15 +59,6 @@ export function runId(sha: string, now = new Date()): string {
   return `${runStamp(now)}-${sha.slice(0, 10)}`;
 }
 
-/**
- * The start an id names, to the second: a deploy handed the id of the record its scheduled run opened starts its own record there, so the
- * record grows from the first version. Undefined for an id of another form.
- */
-export function runStartedAt(run: string): Date | undefined {
-  const parts = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-/.exec(run);
-  return parts ? new Date(`${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}Z`) : undefined;
-}
-
 /** The record's key in the diagnostics bucket. */
 export function runRecordKey(run: string): string {
   return `${runsPrefix}${run}/record.json`;

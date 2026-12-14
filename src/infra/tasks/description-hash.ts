@@ -14,7 +14,7 @@ function setMode(words: string[], usage: string): boolean {
 
 /**
  * The hash of this checkout's description of the app for one environment, printed alone on stdout: what an apply records, the engine
- * image's build checks and a builder reports from the target's checkout, keyless. APP_MODE is set before the config loads, as deploy.ts does.
+ * image's build checks and a builder reports from the target's checkout, keyless. APP_MODE is set before the config loads.
  * With --json it prints the description itself as the canonical text the hash is taken of, which a builder puts in the manifest beside it.
  * @returns 1 without `--mode` or APP_MODE
  */

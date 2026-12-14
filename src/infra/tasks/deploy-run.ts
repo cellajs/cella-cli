@@ -9,11 +9,10 @@ import { describeChanges } from '../lib/deploy/description-diff';
 import { type DeployTarget, rolesToReplace } from '../lib/deploy/live-record';
 import { mainJobExit } from '../lib/deploy/main-job';
 import { loadRunConfig, type RunConfig } from '../lib/deploy/run-config';
-import { RunRecorder, runId, runLogKey, runRecordKey, runStartedAt } from '../lib/deploy/run-record';
+import { RunRecorder, runLogKey, runRecordKey } from '../lib/deploy/run-record';
 import { generalConfig } from '../lib/description';
 import { resolvePerMode } from '../lib/general-config';
 import { actionCommand } from '../lib/operator-actions';
-import { getFlag } from '../lib/utils/args';
 import { ExitCodeError, errorMessage } from '../lib/utils/errors';
 import { buildRelease } from './build-release';
 import { type MadeMachine, takeLinksOff } from './clear-machine-links';
@@ -31,8 +30,12 @@ export interface DeployOptions {
   sha: string;
   /** The retry counter of the environment's line: a raised one deploys the target again, onto new machines. */
   retry: number;
-  /** The run's id in its record and on the lease, a scheduled run's that opened both; a new one (start time and target) when not given. */
-  run?: string;
+  /** The run's id in its record and on the lease, a scheduled run's that opened both. */
+  run: string;
+  /** The run's start, which its id names to the second: its record starts there. */
+  start: Date;
+  /** Who the live record names as the writer of each role the run switches. */
+  writer: string;
 }
 
 /** The steps from which a release's machines have booted: their boot accounts say why one did not come up. */
@@ -59,16 +62,6 @@ export function deployFailureHint(err: unknown, mode: string): { description: st
   };
 }
 
-export function parseDeployArgs(argv: string[]): DeployOptions {
-  const mode = getFlag(argv, '--mode');
-  const sha = getFlag(argv, '--sha');
-  if (!mode || !sha) throw new Error('Usage: deploy --mode <staging|production> --sha <git-sha> [--retry <n>]');
-  if (sha === 'latest' || sha.endsWith(':latest')) throw new Error(`Refusing to deploy non-pinned image tag '${sha}'`);
-  const retry = Number(getFlag(argv, '--retry') ?? '0');
-  if (!Number.isInteger(retry) || retry < 0) throw new Error('--retry must be a whole number');
-  return { mode, sha, retry, run: getFlag(argv, '--run') };
-}
-
 /**
  * The whole deploy, in order: the lease, the live record's verdict, the engine image it runs, each role's env file composed, the build, the
  * target's description held against the engine's, the env files written, the switch of every role that does not serve the target, the
@@ -77,13 +70,7 @@ export function parseDeployArgs(argv: string[]): DeployOptions {
  */
 export async function runDeploy(opts: DeployOptions, run: RunConfig, env: DeployEnv): Promise<void> {
   // One run, one record: written at the start, after every step and at the end, so a run killed at the job's limit still shows how far it came.
-  const recorder = new RunRecorder({
-    run: opts.run ?? runId(opts.sha),
-    environment: opts.mode,
-    target: opts.sha,
-    retry: opts.retry,
-    now: opts.run ? runStartedAt(opts.run) : undefined,
-  });
+  const recorder = new RunRecorder({ run: opts.run, environment: opts.mode, target: opts.sha, retry: opts.retry, now: opts.start });
   const say = (message: string) => {
     recorder.line(message);
     console.info(message);
@@ -212,7 +199,17 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
 
       try {
         await step('Switch machines', () =>
-          switchToRelease(run, { roles: live.roles, pending, record: live.record, target, manifest, envs: written, switched, kept }),
+          switchToRelease(run, {
+            roles: live.roles,
+            pending,
+            record: live.record,
+            target,
+            manifest,
+            envs: written,
+            switched,
+            kept,
+            writer: opts.writer,
+          }),
         );
       } catch (err) {
         say("[deploy] a switch failed; reading the release's boot accounts");
@@ -280,9 +277,8 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
   }
 }
 
-/** Entry called by deploy.ts: loads the run's config once, which every step works from. */
-export async function main(argv: string[]): Promise<void> {
-  const opts = parseDeployArgs(argv);
+/** Deploy one target: the run's config is loaded once, and every step works from it. */
+export async function deploy(opts: DeployOptions): Promise<void> {
   const run = await loadRunConfig(opts.mode);
   await runDeploy(opts, run, buildDeployEnv(run.appConfig));
 }

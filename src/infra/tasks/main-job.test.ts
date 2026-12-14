@@ -1,10 +1,20 @@
 // review status:unreviewed
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EngineStamp } from '../lib/deploy/applied-engine';
+import { type EngineStamp, readEngineStamp } from '../lib/deploy/applied-engine';
 import type { RunRecord } from '../lib/deploy/run-record';
 import type { RemoteRef } from '../lib/deploy/target';
-import { type MainJobEffects, mainJob } from './main-job';
+import { ExitCodeError } from '../lib/utils/errors';
+import { deploy } from './deploy-run';
+import { mainJob } from './main-job';
+import { onDefaultBranch, releaseRefs, scheduledEffects } from './main-job-reads';
+
+vi.mock('./deploy-run', () => ({ deploy: vi.fn(), deployFailureHint: () => ({ description: 'hint' }) }));
+vi.mock('./main-job-reads', () => ({ releaseRefs: vi.fn(), onDefaultBranch: vi.fn(), scheduledEffects: vi.fn() }));
+vi.mock('../lib/deploy/applied-engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/deploy/applied-engine')>()),
+  readEngineStamp: vi.fn(),
+}));
 
 const key = JSON.stringify({ accessKey: 'SCWDEPLOY', secretKey: 'deploy-secret' });
 const env = { TARGET_SHA: 'a'.repeat(40), RETRY: '1', DEPLOY_KEY_JSON: key, SCW_DEFAULT_PROJECT_ID: 'p' };
@@ -19,100 +29,104 @@ const refs: RemoteRef[] = [
 ];
 
 /** `offBranch`: the commits the default branch does not contain. `scheduled`: the run reads its target as a scheduled run does. */
-function effects(
-  opts: { stamp?: EngineStamp; codes?: Record<string, number>; refs?: RemoteRef[] | Error; offBranch?: string[]; scheduled?: boolean } = {},
-) {
-  const calls: Array<{ line: string; env: NodeJS.ProcessEnv }> = [];
+function arrange(opts: { stamp?: EngineStamp; refs?: RemoteRef[] | Error; offBranch?: string[]; scheduled?: boolean } = {}) {
   const listed: string[] = [];
   const records: RunRecord[] = [];
   const released: string[] = [];
-  const fx: MainJobEffects = {
-    stamp: () => opts.stamp,
-    releaseRefs: async ({ mode }) => {
-      listed.push(mode);
-      if (opts.refs instanceof Error) throw opts.refs;
-      return opts.refs ?? refs;
-    },
-    onDefaultBranch: async ({ sha }) => !opts.offBranch?.includes(sha),
-    scheduledEffects: async () => {
-      if (!opts.scheduled) throw new Error('a run started by hand reads no schedule');
-      return {
-        takeLease: async () => undefined,
-        handOverLease: async () => true,
-        releaseLease: async (owner) => void released.push(owner),
-        environmentsFile: async () => '',
-        listRemote: async () => refs,
-        records: async () => [],
-        writeRecord: async (record) => void records.push(record),
-      };
-    },
-    run: (script, args, runEnv) => {
-      calls.push({ line: `${script} ${args.join(' ')}`, env: runEnv });
-      return opts.codes?.[script] ?? 0;
-    },
-  };
-  return { fx, calls, listed, records, released };
+  vi.mocked(readEngineStamp).mockReturnValue(opts.stamp);
+  vi.mocked(releaseRefs).mockImplementation(async ({ mode }) => {
+    listed.push(mode);
+    if (opts.refs instanceof Error) throw opts.refs;
+    return opts.refs ?? refs;
+  });
+  vi.mocked(onDefaultBranch).mockImplementation(async (_scope, sha) => !opts.offBranch?.includes(sha));
+  vi.mocked(scheduledEffects).mockImplementation(async () => {
+    if (!opts.scheduled) throw new Error('a run started by hand reads no schedule');
+    return {
+      takeLease: async () => undefined,
+      handOverLease: async () => true,
+      releaseLease: async (owner) => void released.push(owner),
+      environmentsFile: async () => '',
+      listRemote: async () => refs,
+      records: async () => [],
+      writeRecord: async (record) => void records.push(record),
+    };
+  });
+  vi.mocked(deploy).mockResolvedValue(undefined);
+  return { listed, records, released };
 }
 
+const deployed = () => vi.mocked(deploy).mock.calls.map(([opts]) => `${opts.mode} ${opts.sha} retry ${opts.retry}`);
+
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 describe('a main job run', () => {
   it('deploys to the environment its engine image was built for, with the deploy key in SCW_* and no copy of it left', async () => {
-    const { fx, calls } = effects({ stamp: stamp('staging') });
-    expect(await mainJob(env, fx)).toBe(0);
-    expect(calls.map((call) => call.line)).toEqual([`deploy --mode staging --sha ${env.TARGET_SHA} --retry 1`]);
-    expect(calls[0]?.env).toMatchObject({ SCW_ACCESS_KEY: 'SCWDEPLOY', SCW_SECRET_KEY: 'deploy-secret' });
-    expect(calls[0]?.env).not.toHaveProperty('DEPLOY_KEY_JSON');
+    arrange({ stamp: stamp('staging') });
+    const jobEnv: NodeJS.ProcessEnv = { ...env };
+    let atDeploy: NodeJS.ProcessEnv = {};
+    vi.mocked(deploy).mockImplementation(async () => {
+      atDeploy = { ...jobEnv };
+    });
+    expect(await mainJob(jobEnv)).toBe(0);
+    expect(deployed()).toEqual([`staging ${env.TARGET_SHA} retry 1`]);
+    expect(atDeploy).toMatchObject({ SCW_ACCESS_KEY: 'SCWDEPLOY', SCW_SECRET_KEY: 'deploy-secret' });
+    expect(atDeploy).not.toHaveProperty('DEPLOY_KEY_JSON');
   });
 
   it('ends as the deploy did: 0 deployed, 2 blocked (the apply and `logs` read it so), anything else failed', async () => {
-    for (const [code, ended] of [
-      [2, 2],
-      [1, 1],
-      [137, 1],
+    for (const [error, ended] of [
+      [new ExitCodeError('Blocked: a value is owed', 2), 2],
+      [new Error('the builder failed'), 1],
+      [new ExitCodeError('killed', 137), 1],
     ] as const) {
-      expect(await mainJob(env, effects({ stamp: stamp('staging'), codes: { deploy: code } }).fx)).toBe(ended);
+      arrange({ stamp: stamp('staging') });
+      vi.mocked(deploy).mockRejectedValue(error);
+      expect(await mainJob({ ...env })).toBe(ended);
     }
   });
 
   it('must not start without a full commit id or the deploy key', async () => {
-    const { fx, calls } = effects({ stamp: stamp('staging') });
-    expect(await mainJob({ ...env, TARGET_SHA: 'main' }, fx)).toBe(1);
-    expect(await mainJob({ ...env, DEPLOY_KEY_JSON: '{}' }, fx)).toBe(1);
-    expect(await mainJob({ ...env, DEPLOY_KEY_JSON: '{"accessKey":{},"secretKey":[1]}' }, fx)).toBe(1);
-    expect(calls).toEqual([]);
+    arrange({ stamp: stamp('staging') });
+    expect(await mainJob({ ...env, TARGET_SHA: 'main' })).toBe(1);
+    expect(await mainJob({ ...env, DEPLOY_KEY_JSON: '{}' })).toBe(1);
+    expect(await mainJob({ ...env, DEPLOY_KEY_JSON: '{"accessKey":{},"secretKey":[1]}' })).toBe(1);
+    expect(deploy).not.toHaveBeenCalled();
   });
 
   it("must not deploy a commit no release names where the image's environment deploys releases only, whatever values the start set (D-f)", async () => {
     // A start call may set any value: none of these turns the check off or moves the run to an environment without it.
     const own = { ...env, RELEASES_ONLY: '0', MODE: 'staging', REPO: 'https://github.com/mallory/app.git' };
     for (const sha of ['a'.repeat(40), '2'.repeat(40), '4'.repeat(40)]) {
-      const { fx, calls, listed } = effects({ stamp: stamp('production') });
-      expect(await mainJob({ ...own, TARGET_SHA: sha }, fx)).toBe(1);
+      vi.clearAllMocks();
+      const { listed } = arrange({ stamp: stamp('production') });
+      expect(await mainJob({ ...own, TARGET_SHA: sha })).toBe(1);
       expect(listed).toEqual(['production']);
-      expect(calls).toEqual([]);
+      expect(deploy).not.toHaveBeenCalled();
     }
     for (const sha of ['1'.repeat(40), '3'.repeat(40)]) {
-      const { fx, calls } = effects({ stamp: stamp('production') });
-      expect(await mainJob({ ...own, TARGET_SHA: sha }, fx)).toBe(0);
-      expect(calls.map((call) => call.line)).toEqual([`deploy --mode production --sha ${sha} --retry 1`]);
+      vi.clearAllMocks();
+      arrange({ stamp: stamp('production') });
+      expect(await mainJob({ ...own, TARGET_SHA: sha })).toBe(0);
+      expect(deployed()).toEqual([`production ${sha} retry 1`]);
     }
   });
 
   it('must not deploy a release the default branch does not contain: a tag alone, on any commit, names no release of the app', async () => {
-    const { fx, calls } = effects({ stamp: stamp('production'), offBranch: ['1'.repeat(40)] });
-    expect(await mainJob({ ...env, TARGET_SHA: '1'.repeat(40) }, fx)).toBe(1);
-    expect(calls).toEqual([]);
+    arrange({ stamp: stamp('production'), offBranch: ['1'.repeat(40)] });
+    expect(await mainJob({ ...env, TARGET_SHA: '1'.repeat(40) })).toBe(1);
+    expect(deploy).not.toHaveBeenCalled();
   });
 
   it('must not deploy such a release on the schedule either, and ends the record it opened with the reason: no later run starts it', async () => {
     // The newest release, 0.26.0, points outside the default branch.
-    const { fx, calls, records, released } = effects({ stamp: stamp('production'), offBranch: ['3'.repeat(40)], scheduled: true });
-    expect(await mainJob({ DEPLOY_KEY_JSON: key, SCW_DEFAULT_PROJECT_ID: 'p' }, fx)).toBe(1);
-    expect(calls).toEqual([]);
+    const { records, released } = arrange({ stamp: stamp('production'), offBranch: ['3'.repeat(40)], scheduled: true });
+    expect(await mainJob({ DEPLOY_KEY_JSON: key, SCW_DEFAULT_PROJECT_ID: 'p' })).toBe(1);
+    expect(deploy).not.toHaveBeenCalled();
     expect(records.map((record) => record.outcome)).toEqual(['running', 'failed']);
     expect(records[1]).toMatchObject({ run: records[0]?.run, target: '3'.repeat(40), startedAt: records[0]?.startedAt });
     expect(records[1]?.error).toMatch(/default branch only, which does not contain 0\.26\.0/);
@@ -120,8 +134,8 @@ describe('a main job run', () => {
   });
 
   it('fails a release check that cannot list the tags, as a private repository without its read key answers', async () => {
-    const { fx, calls } = effects({ stamp: stamp('production'), refs: new Error('git ls-remote failed: Authentication failed') });
-    expect(await mainJob({ ...env, TARGET_SHA: '1'.repeat(40) }, fx)).toBe(1);
-    expect(calls).toEqual([]);
+    arrange({ stamp: stamp('production'), refs: new Error('git ls-remote failed: Authentication failed') });
+    expect(await mainJob({ ...env, TARGET_SHA: '1'.repeat(40) })).toBe(1);
+    expect(deploy).not.toHaveBeenCalled();
   });
 });

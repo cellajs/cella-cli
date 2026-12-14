@@ -29,7 +29,6 @@ import { lbServerStats, waitForPools } from '../lib/scaleway/lb-pools';
 import { createMachine, deleteMachine, getUserData, listMachines, readMachine, setUserData } from '../lib/scaleway/machines';
 import { bucketPresigner, type Presigner } from '../lib/scaleway/presign';
 import { scwRegistryHost } from '../lib/scaleway/scw-fetch';
-import { controlActor } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 import { sleep } from '../lib/utils/sleep';
 import type { MachineEnv } from './compose-env';
@@ -218,6 +217,8 @@ interface LiveSwitchContext {
   manifest: ReleaseManifest;
   envs: readonly MachineEnv[];
   presigner: Presigner;
+  /** Who the live record names as the writer of each switch. */
+  writer: string;
 }
 
 /** The role's machines through the Instance API, each by the slot its name holds. */
@@ -363,7 +364,7 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       return outcome === 'done';
     },
     remove: (machine) => deleteMachine(auth, zone, machine),
-    record: (role, entry) => recordRole(run.control, naming.bootDiagBucket, run.mode, role, entry, { by: controlActor() }),
+    record: (role, entry) => recordRole(run.control, naming.bootDiagBucket, run.mode, role, entry, { by: ctx.writer }),
     sleep,
     log: (message) => console.info(message),
   };
@@ -375,11 +376,11 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
  */
 export async function switchToRelease(
   run: RunConfig,
-  request: Parameters<typeof switchMachines>[0] & { manifest: ReleaseManifest; envs: readonly MachineEnv[] },
+  request: Parameters<typeof switchMachines>[0] & { manifest: ReleaseManifest; envs: readonly MachineEnv[]; writer: string },
 ): Promise<void> {
   const { key, region, zone, projectId, naming, mode } = run;
   const foundation = await readFoundation({ secretKey: key.secretKey }, { region, zone, projectId, naming, mode, roles: request.roles });
   const presigner = await bucketPresigner({ region, bucket: naming.bootDiagBucket, accessKey: key.accessKey, secretKey: key.secretKey });
-  const { manifest, envs } = request;
-  await switchMachines(request, liveSwitchEffects({ run, foundation, sha: request.target.sha, manifest, envs, presigner }));
+  const { manifest, envs, writer } = request;
+  await switchMachines(request, liveSwitchEffects({ run, foundation, sha: request.target.sha, manifest, envs, presigner, writer }));
 }

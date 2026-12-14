@@ -10,17 +10,16 @@ import {
   runId,
   runLogKey,
   runRecordKey,
-  runStartedAt,
   runSummaryLine,
   type StoredVersion,
 } from './run-record';
 
 describe('a run record', () => {
-  it("must not read as rewritten when a deploy takes over the record its scheduled run opened: the deploy starts it at its id's second", () => {
+  it('must not read as rewritten when a deploy takes over the record its scheduled run opened: the deploy starts it at the same second', () => {
     const started = new Date('2026-11-06T12:00:07.000Z');
     const run = runId('a'.repeat(40), started);
     const opened = new RunRecorder({ run, environment: 'production', target: 'a'.repeat(40), retry: 1, now: started }).record();
-    const deploy = new RunRecorder({ run, environment: 'production', target: 'a'.repeat(40), retry: 1, now: runStartedAt(run) });
+    const deploy = new RunRecorder({ run, environment: 'production', target: 'a'.repeat(40), retry: 1, now: started });
     deploy.step('Acquire the lease', 1, 'ok');
     expect(recordGrows(opened, deploy.record())).toBeUndefined();
   });

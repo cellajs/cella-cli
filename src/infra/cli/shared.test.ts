@@ -1,7 +1,6 @@
 // review status:unreviewed
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { failWithHint } from '../lib/utils/cli-output';
 import { autoAcceptDefaults, stackNameFor } from './shared';
 
 const savedArgv = process.argv;
@@ -21,18 +20,6 @@ describe('autoAcceptDefaults', () => {
   it('must not let the environment answer for the operator: INFRA_NON_INTERACTIVE no longer exists', () => {
     vi.stubEnv('INFRA_NON_INTERACTIVE', '1');
     expect(autoAcceptDefaults()).toBe(false);
-  });
-});
-
-describe('failWithHint', () => {
-  // deploy.ts passes an ExitCodeError's code through it, and main-job.ts reads 2 back as blocked.
-  it('exits with the given code', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
-      throw new Error(`exit:${code}`);
-    });
-    expect(() => failWithHint('boom', { command: 'pnpm cella infra', description: 'why it broke' }, 3)).toThrow('exit:3');
-    expect(exit).toHaveBeenCalledWith(3);
   });
 });
 
