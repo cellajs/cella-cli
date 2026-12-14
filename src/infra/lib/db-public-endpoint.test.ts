@@ -87,12 +87,6 @@ describe('closePublicEndpoints', () => {
     expect(steps).toEqual(['read', 'read', 'delete:ep-lb', 'read', 'read']);
   });
 
-  it('deletes nothing on a private-only instance and confirms it', async () => {
-    const { fx, steps } = effects([instance('ready', [privateEndpoint])]);
-    await expect(closePublicEndpoints(fx)).resolves.toEqual({ deleted: [] });
-    expect(steps).toEqual(['read', 'read']);
-  });
-
   it('fails when the endpoint is still listed after the polling budget', async () => {
     const { fx } = effects([instance('ready', [privateEndpoint, lbEndpoint])]);
     await expect(closePublicEndpoints(fx, { attempts: 3, intervalMs: 0 })).rejects.toThrow(

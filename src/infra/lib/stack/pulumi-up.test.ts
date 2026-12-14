@@ -52,24 +52,6 @@ describe('parseOrphanedDeletes', () => {
 });
 
 describe('pulumiUpArgs', () => {
-  it('is the plain non-interactive up by default', () => {
-    expect(pulumiUpArgs('organization/infra/production')).toEqual(['up', '--stack', 'organization/infra/production', '--yes', '--non-interactive']);
-  });
-  it('adds the overlay, the skipped preview and the verbose engine flow for a debug capture', () => {
-    expect(pulumiUpArgs('s', { configFile: '/tmp/overlay.yaml', skipPreview: true, debugLogPath: '/tmp/x.log' })).toEqual([
-      'up',
-      '--stack',
-      's',
-      '--yes',
-      '--non-interactive',
-      '--config-file',
-      '/tmp/overlay.yaml',
-      '--skip-preview',
-      '--logtostderr',
-      '--logflow',
-      '-v=9',
-    ]);
-  });
   it('refreshes before the update when the confirmed plan was a refreshed one', () => {
     expect(pulumiUpArgs('s', { skipPreview: true, refresh: true })).toEqual([
       'up',

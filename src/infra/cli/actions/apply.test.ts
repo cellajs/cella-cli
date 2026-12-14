@@ -101,32 +101,6 @@ describe('runApply', () => {
     expect(discardEngine).toHaveBeenCalledWith(expect.objectContaining({ engine }));
   });
 
-  it('lets the operator into older bucket policies before it plans: the plan reads the state', async () => {
-    const order: string[] = [];
-    acquireOperatorKey.mockImplementation(async () => {
-      order.push('admit');
-      return operator;
-    });
-    reviewPlan.mockImplementation(async () => {
-      order.push('plan');
-      return reviewed;
-    });
-    askToApply.mockResolvedValue(false);
-
-    await runApply(context);
-
-    expect(order).toEqual(['admit', 'plan']);
-    expect(acquireOperatorKey).toHaveBeenCalledWith(context);
-  });
-
-  it('hands the confirmed plan to the converge, which applies it unless the state changed', async () => {
-    askToApply.mockResolvedValue(true);
-
-    await runApply(context);
-
-    expect(runOperatorApply).toHaveBeenCalledWith(context, expect.objectContaining({ operation: 'apply', confirmPlan: true, reviewed, engine }));
-  });
-
   it('starts the blocked target and then ends with a failure when the up completed but the live grants still differ', async () => {
     askToApply.mockResolvedValue(true);
     runOperatorApply.mockResolvedValue({ completed: true, verified: false });

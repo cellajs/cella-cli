@@ -36,7 +36,7 @@ export interface WaitForPrivateNetworkOptions {
   retryDelayMs?: number;
 }
 
-export async function waitForPrivateNetwork(opts: WaitForPrivateNetworkOptions): Promise<void> {
+async function waitForPrivateNetwork(opts: WaitForPrivateNetworkOptions): Promise<void> {
   const retryDelayMs = opts.retryDelayMs ?? 1000;
   const deadline = Date.now() + opts.timeoutSeconds * 1000;
 

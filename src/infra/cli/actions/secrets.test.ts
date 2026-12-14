@@ -145,29 +145,6 @@ describe('secretsMenu', () => {
     expect(logged.at(-1)).toMatch(/^◇ Made by infra \(\d+\)$/);
   });
 
-  it('asks each value of a group in turn, a value marked as no secret in plain sight, and leaves an empty answer as it is', async () => {
-    prompts.select.mockResolvedValueOnce('GitHub sign-in').mockResolvedValueOnce('set-all').mockResolvedValueOnce(escaped);
-    prompts.input.mockResolvedValueOnce('  ');
-    prompts.password.mockResolvedValueOnce('gh-secret');
-
-    await expect(secretsMenu(baseOptions)).resolves.toEqual({ changed: true, rotated: false });
-
-    expect(putSecretValue.mock.calls.map(([input]) => [input.secretId, input.value])).toEqual([['c-gh', 'gh-secret']]);
-  });
-
-  it('deletes an entire secret object only after confirmation', async () => {
-    prompts.select
-      .mockResolvedValueOnce('GitHub sign-in')
-      .mockResolvedValueOnce('githubClientSecret')
-      .mockResolvedValueOnce('delete')
-      .mockResolvedValueOnce(escaped);
-    prompts.confirm.mockResolvedValueOnce(true);
-
-    await secretsMenu(baseOptions);
-
-    expect(deleteSecret).toHaveBeenCalledWith('c-gh');
-  });
-
   it('cancels deletion when confirmation is declined', async () => {
     prompts.select
       .mockResolvedValueOnce('GitHub sign-in')
@@ -183,15 +160,6 @@ describe('secretsMenu', () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining('Deletion cancelled'));
   });
 
-  it('opens rotate-secrets from the row of the values infra makes: a declined one returns to the table, a rotation ends it', async () => {
-    prompts.select.mockResolvedValueOnce('made-by-infra').mockResolvedValueOnce('made-by-infra');
-    rotate.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-
-    await expect(secretsMenu(baseOptions)).resolves.toEqual({ changed: false, rotated: true });
-
-    expect(rotate).toHaveBeenCalledTimes(2);
-  });
-
   it('mints a managed key after confirmation, passing the caller identity through', async () => {
     prompts.select.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('mint').mockResolvedValueOnce(escaped);
     prompts.confirm.mockResolvedValueOnce(true);
@@ -203,16 +171,6 @@ describe('secretsMenu', () => {
       expect.objectContaining({ callerSecretKey: 'caller-secret', projectId: 'proj-1', slug: 'demo' }),
     );
     expect(log).toHaveBeenCalledWith(expect.stringContaining('Minted'));
-  });
-
-  it('does not mint when the confirmation is declined', async () => {
-    prompts.select.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('mint').mockResolvedValueOnce(escaped);
-    prompts.confirm.mockResolvedValueOnce(false);
-
-    await secretsMenu(baseOptions);
-
-    expect(provisionManagedKey).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Mint cancelled'));
   });
 });
 

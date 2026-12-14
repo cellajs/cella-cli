@@ -12,7 +12,7 @@ import {
   listOrganizationPolicies,
   resolveApplicationIdByName,
 } from './iam-client';
-import { principalNames, principalTags } from './principals';
+import { environmentPrincipalName, principalNames, principalTags } from './principals';
 import { scwErrorStatus, scwFetch, scwSend } from './scw-fetch';
 
 /** A Scaleway permissions_denied error (403), regardless of resource. */
@@ -81,7 +81,7 @@ export async function ensureApplication(
 ): Promise<{ id: string; name: string }> {
   const { callerSecretKey, organizationId, slug, mode } = opts;
   const log = opts.log ?? ((msg) => console.info(msg));
-  const name = mode ? `${slug}-${mode}-${application.suffix}` : `${slug}-${application.suffix}`;
+  const name = mode ? environmentPrincipalName(slug, mode, application.suffix) : `${slug}-${application.suffix}`;
   const existingId = await resolveApplicationIdByName({ secretKey: callerSecretKey }, organizationId, name);
   const app: ScwApp = existingId
     ? { id: existingId, name }
