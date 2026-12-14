@@ -16,7 +16,6 @@ function makePlan(overrides: Partial<GeoipRefreshPlan> = {}) {
     bucket: 'cella-public',
     prefix: 'geoip',
     month: '2026-09',
-    kinds: ['country', 'asn'],
     fetchDatabase: vi.fn(async () => ({ status: 200, body: new Uint8Array(mmdb) })),
     readManifest: vi.fn(async () => ({ manifest: manifest })),
     putObject: vi.fn(async () => {}),

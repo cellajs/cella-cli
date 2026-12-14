@@ -48,7 +48,7 @@ describe('hardenStateBucket', () => {
 
   it('enables versioning and AES256 default encryption with the expected shapes', async () => {
     const s3 = hardenClient();
-    await hardenStateBucket(s3, 'cella-pulumi-state', () => {});
+    await hardenStateBucket(s3, 'cella-pulumi-state');
     const [versioning, encryption, lifecycle] = s3.send.mock.calls.map((c: [{ input: unknown }]) => c[0].input);
     expect(versioning).toMatchObject({ VersioningConfiguration: { Status: 'Enabled' } });
     expect(encryption).toMatchObject({
@@ -65,7 +65,7 @@ describe('hardenStateBucket', () => {
 
   it('rethrows non-403 errors', async () => {
     const s3 = hardenClient({ command: 'PutBucketEncryptionCommand', status: 500 });
-    await expect(hardenStateBucket(s3, 'cella-pulumi-state', () => {})).rejects.toThrow(/hard failure/);
+    await expect(hardenStateBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/hard failure/);
   });
 });
 

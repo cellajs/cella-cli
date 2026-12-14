@@ -28,6 +28,7 @@ function makeReset(overrides: Partial<ResetClient> = {}, confirm: ResetDatabaseP
       { user: 'runtime_role', level: 'readonly' },
     ],
     backupName: 'pre-reset-cella',
+    backupExpiresAt: '2026-12-21T00:00:00.000Z',
     confirm,
     log: () => {},
   };

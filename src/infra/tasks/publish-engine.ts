@@ -134,32 +134,24 @@ function pushConfig(registry: string, secretKey: string): { dir: string; env: No
  * before the first apply. Needs Docker with buildx, able to build linux/amd64.
  * @throws when the build or the push fails, or the registry names no digest for the tag
  */
-export async function publishEngine(opts: {
-  appConfig: EngineConfig;
-  projectId: string;
-  secretKey: string;
-  root?: string;
-  log?: (message: string) => void;
-}): Promise<PublishedEngine | undefined> {
-  const root = opts.root ?? repoRoot;
-  const log = opts.log ?? ((message: string) => console.info(message));
+export async function publishEngine(opts: { appConfig: EngineConfig; projectId: string; secretKey: string }): Promise<PublishedEngine | undefined> {
   const auth = { secretKey: opts.secretKey };
   const { naming, region } = deriveInfra(opts.appConfig);
   const namespace = await findNamespace(auth, region, opts.projectId, naming.registryNamespace);
   if (!namespace) return undefined;
-  const git = (args: string[]) => (spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout ?? '').trim();
+  const git = (args: string[]) => (spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).stdout ?? '').trim();
   const commit = git(['rev-parse', 'HEAD']);
   if (!fullCommitPattern.test(commit)) throw new Error('the engine image names the commit it is built from: run the apply from a git checkout');
   // Tracked files only, as the image holds no untracked one.
   if (git(['status', '--porcelain', '--untracked-files=no', '--', ...contextPaths])) {
-    log(`  The engine image carries changes ${commit.slice(0, 10)} does not hold; applied.json names that commit all the same.`);
+    console.info(`  The engine image carries changes ${commit.slice(0, 10)} does not hold; applied.json names that commit all the same.`);
   }
-  const descriptionHash = await appDescriptionHash(root);
-  const describes: Record<string, unknown> = JSON.parse(canonicalJson(await appDescription(root)));
+  const descriptionHash = await appDescriptionHash(repoRoot);
+  const describes: Record<string, unknown> = JSON.parse(canonicalJson(await appDescription(repoRoot)));
   const repository = engineImageRepository(region, naming.registryNamespace);
   // A tag per push: one pushed again would move off the image the main job may still run, which no other tag then keeps.
   const tag = `${commit}-${runStamp(new Date())}`;
-  const context = stageContext(root);
+  const context = stageContext(repoRoot);
   const docker = pushConfig(scwRegistryHost(region), opts.secretKey);
   // Ctrl-C reaches the build too, whose exit then runs the finally; any other exit before it still deletes the key's folder.
   const ignoreInterrupt = () => {};
@@ -167,7 +159,7 @@ export async function publishEngine(opts: {
   process.on('SIGINT', ignoreInterrupt);
   process.once('exit', removeKey);
   try {
-    log(`→ Building the engine image from ${commit.slice(0, 10)} for ${opts.appConfig.mode} and pushing it to ${repository}…`);
+    console.info(`→ Building the engine image from ${commit.slice(0, 10)} for ${opts.appConfig.mode} and pushing it to ${repository}…`);
     const args = [
       'buildx',
       'build',
@@ -179,7 +171,7 @@ export async function publishEngine(opts: {
       '--file',
       join(engineAssetsDir, 'Dockerfile'),
       '--build-arg',
-      `NODE_IMAGE=${pinnedNodeImage(rootToolchain(root).nodeVersion, 'bookworm')}`,
+      `NODE_IMAGE=${pinnedNodeImage(rootToolchain(repoRoot).nodeVersion, 'bookworm')}`,
       '--build-arg',
       `ENGINE_MODE=${opts.appConfig.mode}`,
       '--build-arg',

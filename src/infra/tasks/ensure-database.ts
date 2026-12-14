@@ -2,13 +2,12 @@
 
 import { randomInt } from 'node:crypto';
 import { formatPostgresUrl } from '../lib/postgres-url';
-import { databaseRuntimeSecrets, type RuntimeSecretDefinition } from '../lib/runtime-secrets';
+import { databaseRuntimeSecrets } from '../lib/runtime-secrets';
 import { databaseLogins, expectedDbPrivileges } from '../lib/scaleway/db-privileges';
 import { createRdbClient, type RdbPermission, type RdbPrivilege, type RdbUser } from '../lib/scaleway/scaleway-rdb';
 import { createSecretManagerClient, type SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { engineFolder, runtimeFolder } from '../lib/scaleway/secret-paths';
 import { readDatabaseOutputs } from '../lib/stack/store-outputs';
-import type { DatabaseLogin } from '../lib/stores';
 import { pc, warningMark } from '../lib/utils/cli-output';
 
 /** The database API calls the task needs, so a test passes its own. */
@@ -59,7 +58,7 @@ export function rolePasswordSecretName(key: string): string {
 }
 
 /** Where a role's password came from in this run. */
-export type PasswordSource = 'stored' | 'generated';
+type PasswordSource = 'stored' | 'generated';
 
 /**
  * Make the database roles, their passwords and levels, and the connection strings, through the database API and Secret Manager, so no
@@ -69,24 +68,19 @@ export type PasswordSource = 'stored' | 'generated';
  * - A missing role is created with its password. A role that exists gets a fresh password only when none could be found.
  * - A role that holds no privilege on the database is granted its level, once: the migrations grant the rest.
  * - A connection string is written when it is missing or names another endpoint or password.
- * @returns each password's source by login key, and one line for each role whose privilege is neither its level nor `custom`
- * @throws when a connection string names a login that is not among `logins`
+ * @returns one line for each role whose privilege is neither its level nor `custom`
+ * @throws when a connection string names a login that is not declared
  */
 export async function ensureDatabase(opts: {
   rdb: EnsureDatabaseRdb;
   secrets: EnsureDatabaseSecrets;
   endpoint: DatabaseEndpoint;
-  definitions?: readonly RuntimeSecretDefinition[];
-  logins?: readonly DatabaseLogin[];
-  generate?: () => string;
   /** Rotate: a fresh password for every role, set on the live role, and every connection string rewritten. */
   rotate?: boolean;
-  log?: (message: string) => void;
-}): Promise<{ passwords: Record<string, PasswordSource>; created: string[]; written: string[]; mismatches: string[] }> {
-  const log = opts.log ?? ((message) => console.info(message));
-  const generate = opts.generate ?? generateRolePassword;
-  const definitions = opts.definitions ?? databaseRuntimeSecrets();
-  const logins = opts.logins ?? databaseLogins();
+  log: (message: string) => void;
+}): Promise<string[]> {
+  const { log } = opts;
+  const logins = databaseLogins();
   const { databaseName } = opts.endpoint;
   // The store output names the instance as Pulumi does, `<region>/<uuid>`; the database API takes the uuid.
   const instanceId = opts.endpoint.instanceId.split('/').pop() ?? opts.endpoint.instanceId;
@@ -101,7 +95,7 @@ export async function ensureDatabase(opts: {
       sources[key] = 'stored';
       continue;
     }
-    passwords.set(name, generate());
+    passwords.set(name, generateRolePassword());
     sources[key] = 'generated';
   }
   const passwordOf = (name: string): string => {
@@ -116,12 +110,10 @@ export async function ensureDatabase(opts: {
       .filter((entry) => entry.permission !== 'none')
       .map((entry) => [entry.user_name, entry.permission]),
   );
-  const created: string[] = [];
   for (const login of logins) {
     const { name, key } = login;
     if (!live.has(name)) {
       await opts.rdb.createUser(instanceId, { name, password: passwordOf(name), isAdmin: login.isAdmin });
-      created.push(name);
       log(`[ensure-database] ${name} created`);
     } else if (sources[key] === 'generated') {
       await opts.rdb.setUserPassword(instanceId, name, passwordOf(name));
@@ -162,7 +154,7 @@ export async function ensureDatabase(opts: {
   });
 
   const written: string[] = [];
-  for (const definition of definitions) {
+  for (const definition of databaseRuntimeSecrets()) {
     const login = definition.database?.login;
     if (!login) continue;
     const expected = formatPostgresUrl(login, passwordOf(login), opts.endpoint.privateIp, opts.endpoint.port, databaseName);
@@ -179,7 +171,7 @@ export async function ensureDatabase(opts: {
     written.push(definition.secretName);
   }
   if (written.length > 0) log(`[ensure-database] wrote ${written.length} connection string(s)`);
-  return { passwords: sources, created, written, mismatches };
+  return mismatches;
 }
 
 /**
@@ -204,7 +196,7 @@ export async function ensureDatabaseForStack(opts: {
     return [];
   }
   const rdb = createRdbClient({ secretKey: opts.secretKey, region: opts.region });
-  const { mismatches } = await ensureDatabase({
+  const mismatches = await ensureDatabase({
     rdb,
     secrets: createSecretManagerClient({ secretKey: opts.secretKey, region: opts.region, projectId: opts.projectId }),
     endpoint: { instanceId: store.instanceId, privateIp: store.privateIp, port: store.port || '5432', databaseName: store.databaseName },

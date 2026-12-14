@@ -38,7 +38,7 @@ export async function clearMachineLinks(
   envs: readonly MachineEnv[],
   machines: readonly MadeMachine[],
   fx: ClearLinksEffects,
-  opts: { waitMs: number; pollMs?: number },
+  opts: { waitMs: number },
 ): Promise<string[]> {
   const cleared: string[] = [];
   const deadline = Date.now() + opts.waitMs;
@@ -49,7 +49,7 @@ export async function clearMachineLinks(
     }
     const made = machines.filter((entry) => entry.role === env.service);
     while (made.length > 0 && opts.waitMs > 0 && Date.now() < deadline && !(await fx.accountArrived(env.bootAccount).catch(() => false))) {
-      await fx.sleep(opts.pollMs ?? 5_000);
+      await fx.sleep(5_000);
     }
     for (const { machine } of made) {
       try {

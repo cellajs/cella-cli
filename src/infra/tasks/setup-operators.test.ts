@@ -17,7 +17,6 @@ const base = {
   projectIds: ['proj', 'proj-staging'],
   slug: 'cella',
   dnsZone: 'cellajs.com',
-  log: () => {},
 };
 
 /** The policies IAM lists by name, with their rules; a name absent here is a policy that does not exist. */

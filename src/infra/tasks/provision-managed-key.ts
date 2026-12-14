@@ -20,7 +20,6 @@ export interface ProvisionManagedKeyOptions {
   slug: string;
   /** Deploy mode: per-mode app naming and grouping. */
   mode: string;
-  log?: (message: string) => void;
 }
 
 export interface ProvisionManagedKeyResult {
@@ -29,8 +28,6 @@ export interface ProvisionManagedKeyResult {
   /** secretName → written revision, one per assigned half. */
   seeded: Record<string, number>;
 }
-
-const defaultLog = (message: string) => console.info(message);
 
 function runtimeSecretById(id: string): RuntimeSecretDefinition {
   const secret = runtimeSecrets.find((entry) => entry.id === id);
@@ -47,7 +44,6 @@ function runtimeSecretById(id: string): RuntimeSecretDefinition {
  */
 export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Promise<ProvisionManagedKeyResult> {
   const { definition } = opts;
-  const log = opts.log ?? defaultLog;
   const client = createSecretManagerClient({ secretKey: opts.callerSecretKey, region: opts.region, projectId: opts.projectId });
 
   const targets = (Object.entries(definition.assign) as [MintedKeyField, string][]).map(([field, secretId]) => ({
@@ -70,7 +66,7 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
   }
 
   const minted = await provisionScopedKey(
-    { callerSecretKey: opts.callerSecretKey, organizationId: opts.organizationId, projectId: opts.projectId, slug: opts.slug, mode: opts.mode, log },
+    { callerSecretKey: opts.callerSecretKey, organizationId: opts.organizationId, projectId: opts.projectId, slug: opts.slug, mode: opts.mode },
     {
       suffix: definition.suffix,
       appDescription: definition.appDescription,
@@ -91,7 +87,7 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
       disablePrevious: true,
     });
     seeded[secret.secretName] = revision;
-    log(`  ${checkMark} Wrote ${secret.secretName} (${secret.envVar}) → revision ${revision}`);
+    console.info(`  ${checkMark} Wrote ${secret.secretName} (${secret.envVar}) → revision ${revision}`);
   }
 
   return { applicationId: minted.applicationId, seeded };

@@ -7,7 +7,7 @@ import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 
 export type GeoipKind = 'country' | 'asn';
-export const geoipKinds: readonly GeoipKind[] = ['country', 'asn'];
+const geoipKinds: readonly GeoipKind[] = ['country', 'asn'];
 const defaultPrefix = 'geoip';
 
 /** What the prefix holds: the backend never reads it, operators and the staleness gate do. */
@@ -32,7 +32,6 @@ export interface GeoipRefreshPlan {
   maxAgeDays?: number;
   /** The last key rotation: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and is due. */
   keysRotatedAt?: Date;
-  kinds: readonly GeoipKind[];
 
   // Injected effects
   fetchDatabase: (url: string) => Promise<{ status: number; body: Uint8Array | null }>;
@@ -104,7 +103,7 @@ export async function sequenceGeoipRefresh(plan: GeoipRefreshPlan): Promise<Geoi
 
   const fallbackMonth = monthOf(new Date(`${plan.month}-01T00:00:00Z`), -1);
   const downloaded: Array<{ kind: GeoipKind; month: string; archive: Uint8Array }> = [];
-  for (const kind of plan.kinds) {
+  for (const kind of geoipKinds) {
     let month = plan.month;
     let response = await plan.fetchDatabase(databaseUrl(kind, month));
     if (response.status === 404) {
@@ -198,7 +197,6 @@ export async function refreshGeoip({ bucket, region, maxAgeDays, keysRotatedAt }
     month: monthOf(new Date()),
     maxAgeDays,
     keysRotatedAt: keysRotatedAt ? new Date(keysRotatedAt) : undefined,
-    kinds: geoipKinds,
     ...effects,
     now: () => new Date(),
     log: (message) => process.stdout.write(`  ${message}\n`),

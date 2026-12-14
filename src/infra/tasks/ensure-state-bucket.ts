@@ -65,7 +65,7 @@ export const noncurrentVersionRetentionDays = 90;
  * Scaleway-managed keys), and a lifecycle rule bounding noncurrent-version growth. Idempotent, so pre-existing buckets converge too.
  * AccessDenied is tolerated: a key the bucket's policy keeps from its configuration still finishes the install's other steps.
  */
-export async function hardenStateBucket(s3: S3Client, bucketName: string, log: (msg: string) => void = (msg) => console.info(msg)): Promise<void> {
+export async function hardenStateBucket(s3: S3Client, bucketName: string): Promise<void> {
   const applied: string[] = [];
   const denied: string[] = [];
   const attempt = async (label: string, run: () => Promise<unknown>): Promise<void> => {
@@ -116,9 +116,9 @@ export async function hardenStateBucket(s3: S3Client, bucketName: string, log: (
     ),
   );
 
-  if (applied.length > 0) log(`State bucket hardening applied: ${applied.join(', ')}`);
+  if (applied.length > 0) console.info(`State bucket hardening applied: ${applied.join(', ')}`);
   if (denied.length > 0) {
-    log(`State bucket hardening skipped (${denied.join(', ')}): bucket policy reserves bucket-config writes to the admin application.`);
+    console.info(`State bucket hardening skipped (${denied.join(', ')}): bucket policy reserves bucket-config writes to the admin application.`);
   }
 }
 

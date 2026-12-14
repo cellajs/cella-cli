@@ -45,6 +45,7 @@ describe('uploadFrontendAssets', () => {
   };
 
   beforeEach(() => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
     distDir = mkdtempSync(join(tmpdir(), 'frontend-assets-'));
     for (const [key, content] of Object.entries(files)) {
       mkdirSync(dirname(join(distDir, key)), { recursive: true });
@@ -62,10 +63,13 @@ describe('uploadFrontendAssets', () => {
     ];
   });
 
-  afterEach(() => rmSync(distDir, { recursive: true, force: true }));
+  afterEach(() => {
+    rmSync(distDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
 
   it('skips keys whose ETag is the local MD5, re-uploads changed ones, and puts the entry files under the release prefix', async () => {
-    const result = await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40), log: () => {} });
+    const result = await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40) });
 
     expect(result).toEqual({ uploaded: 3, skipped: 2 });
     const entries = [`releases/${'c'.repeat(40)}/assets.json`, `releases/${'c'.repeat(40)}/index.html`, `releases/${'c'.repeat(40)}/sw.js`];
@@ -77,7 +81,7 @@ describe('uploadFrontendAssets', () => {
 
   it('re-uploads a hashed asset the bucket holds under other content: its name proves no content', async () => {
     remoteObjects[0] = { Key: 'assets/app-abc123.js', ETag: `"${md5('overwritten with the deploy key')}"` };
-    await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40), log: () => {} });
+    await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40) });
 
     expect(puts['assets/app-abc123.js']?.CacheControl).toBe('public, max-age=31536000, immutable');
   });

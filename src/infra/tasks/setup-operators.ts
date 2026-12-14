@@ -21,7 +21,6 @@ export interface SetupOperatorsOptions {
   projectIds: readonly string[];
   /** The stack's DNS zone: a zone served from a project outside the app's adds a DNS-only rule for that project. */
   dnsZone?: string;
-  log?: (message: string) => void;
 }
 
 /** What the operators' policy needed: made, its rules replaced in place, or nothing. */
@@ -87,24 +86,19 @@ async function writeOperatorsPolicy(
  */
 export async function setupOperators(opts: SetupOperatorsOptions): Promise<void> {
   if (!opts.projectIds.includes(opts.projectId)) throw new Error(`setupOperators: project ${opts.projectId} is not among the app's projects.`);
-  const log = opts.log ?? ((message) => console.info(message));
   const auth = { secretKey: opts.callerSecretKey };
   const names = appPrincipalNames(opts.slug);
   const policyName = `${names.operators}-policy`;
 
-  const application = await ensureApplication(
-    { ...opts, log },
-    {
-      suffix: principalSuffixes.operator,
-      description: 'Operator principal: privileged infra changes in every environment of the app, on a key that ends within a day',
-    },
-  );
+  const application = await ensureApplication(opts, {
+    suffix: principalSuffixes.operator,
+    description: 'Operator principal: privileged infra changes in every environment of the app, on a key that ends within a day',
+  });
   const group = await ensureGroup({
     callerSecretKey: opts.callerSecretKey,
     organizationId: opts.organizationId,
     name: names.operators,
     description: 'The operators: people whose own one-day keys run privileged infra changes in every environment of the app (managed by cella-infra)',
-    log,
   });
   if (!group) throw new Error(`the group '${names.operators}' could be neither found nor made`);
 
@@ -117,11 +111,12 @@ export async function setupOperators(opts: SetupOperatorsOptions): Promise<void>
   const rules = operatorRules({ projectIds, organizationId: opts.organizationId, dnsProjectIds });
 
   const written = await writeOperatorsPolicy(auth, opts.organizationId, { name: policyName, groupId: group.id, rules }, live);
-  if (written.change === 'created') log(`  ${changeMark} Created IAM policy: ${policyName}`);
-  else if (written.change === 'updated') log(`  ${changeMark} Replaced the rules of ${policyName} in place; its keys keep working`);
-  else log(`  ${checkMark} ${policyName} grants what the code declares`);
-  if (await addApplicationToGroup(opts.callerSecretKey, group, application.id)) log(`  ${changeMark} '${names.operator}' joined ${names.operators}`);
-  if (written.conditionDropped) log(`  ${warningMark} ${durableKeyRevokeNotice(names)}`);
+  if (written.change === 'created') console.info(`  ${changeMark} Created IAM policy: ${policyName}`);
+  else if (written.change === 'updated') console.info(`  ${changeMark} Replaced the rules of ${policyName} in place; its keys keep working`);
+  else console.info(`  ${checkMark} ${policyName} grants what the code declares`);
+  if (await addApplicationToGroup(opts.callerSecretKey, group, application.id))
+    console.info(`  ${changeMark} '${names.operator}' joined ${names.operators}`);
+  if (written.conditionDropped) console.info(`  ${warningMark} ${durableKeyRevokeNotice(names)}`);
 }
 
 /** The projects the operators' policy gives every product in. */

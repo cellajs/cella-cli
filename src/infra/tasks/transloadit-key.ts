@@ -85,14 +85,13 @@ export async function writeTransloadit(opts: {
   projectId: string;
   /** The app's own slug (`appSlug`). */
   slug: string;
-  log?: (message: string) => void;
 }): Promise<ScwApiKey | undefined> {
-  const { auth, organizationId, projectId, slug, log } = opts;
+  const { auth, organizationId, projectId, slug } = opts;
   const application = await ensureApplication(
-    { callerSecretKey: auth.secretKey, organizationId, projectId, slug, log },
+    { callerSecretKey: auth.secretKey, organizationId, projectId, slug },
     { suffix: principalSuffixes.transloadit, description: "Transloadit's key: stores uploaded files in the upload buckets, and reads none" },
   );
-  await writeDeclaredPolicies(auth, organizationId, [await declaredTransloaditPolicy(auth, organizationId, slug, projectId)], log);
+  await writeDeclaredPolicies(auth, organizationId, [await declaredTransloaditPolicy(auth, organizationId, slug, projectId)]);
   if ((await listApiKeys(auth, organizationId, application.id)).length > 0) return undefined;
   return createApiKey(auth, { applicationId: application.id, description: 'Transloadit key', defaultProjectId: projectId });
 }

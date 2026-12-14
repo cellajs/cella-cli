@@ -39,7 +39,6 @@ const baseOptions = {
   region: 'nl-ams',
   slug: 'demo',
   mode: 'production',
-  log: vi.fn(),
 };
 
 describe('provisionManagedKey', () => {

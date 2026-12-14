@@ -97,7 +97,6 @@ export interface UploadAssetsOptions {
   sha: string;
   /** The deploy key (`deployS3Key()`) when absent. */
   key?: FrontendBucketKey;
-  log?: (message: string) => void;
 }
 
 /** The release's hashed files as a JSON array, beside its entry files: the prune keeps every file a kept release lists. */
@@ -131,7 +130,6 @@ async function eachConcurrently<T>(items: readonly T[], work: (item: T) => Promi
  * bucket can put other content under any name.
  */
 export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{ uploaded: number; skipped: number }> {
-  const log = opts.log ?? ((message: string) => console.info(message));
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
   const s3 = await frontendClient(opts.region, opts.key);
 
@@ -173,7 +171,7 @@ export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{
       }),
     );
   }
-  log(`[deploy] frontend assets: ${uploaded} uploaded, ${skipped} unchanged (skipped)`);
+  console.info(`[deploy] frontend assets: ${uploaded} uploaded, ${skipped} unchanged (skipped)`);
   return { uploaded, skipped };
 }
 

@@ -3,10 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../lib/health-components';
 import { healthContract } from '../lib/health-contract';
-import { createFetchGet, type HttpGet, isHealthy } from '../lib/health-probes';
+import { createFetchGet, type HttpGet, type HttpResponse, isHealthy } from '../lib/health-probes';
 import { errorMessage } from '../lib/utils/errors';
 import { pollUntil } from '../lib/utils/retry';
-import { sleep as defaultSleep } from '../lib/utils/sleep';
 
 /** Extract the hashed entry script src (e.g. /assets/index-abc123.js) from HTML. */
 function extractEntryAsset(html: string): string | undefined {
@@ -40,43 +39,12 @@ export function missingSecurityHeaders(headers: Headers): string[] {
   return securityHeaders.filter((h) => headers.get(h) === null);
 }
 
-/** One enabled service as deploy-env's enabledServices lists it. */
-export interface SmokeService {
-  service: string;
-  healthUrl?: string;
-}
-
-export interface SmokeOptions {
-  /** Public URL of the default-route (browser) service; absent for a frontend-less registry, which skips the SPA and security-header checks. */
-  defaultRouteUrl?: string;
-  /** Origin of the zone apex the load balancer redirects to the default route's host; absent when that host is no `www.<zone>`. */
-  apexUrl?: string;
-  /** Public URL of the primary service, which serves the aggregate /health?depth=full and /openapi.json. */
-  primaryUrl: string;
-  expectedSha: string;
-  /** Enabled services; public services carry healthUrl, internal-only services none. */
-  services?: readonly SmokeService[];
-  /**
-   * Hashed entry asset (e.g. /assets/index-abc123.js) from the freshly built local bundle.
-   * When set, the bundle check requires the served index.html to reference this exact asset, otherwise any hashed asset passes.
-   */
-  expectedAsset?: string;
-  get: HttpGet;
-  log?: (msg: string) => void;
-  /** Sleep between component-health retries. Injectable so tests run instantly. */
-  sleep?: (ms: number) => Promise<void>;
-  /** Number of times to poll /health?depth=full before failing (default {@link defaultComponentsRetryAttempts}). */
-  componentsRetryAttempts?: number;
-  /** Delay between component-health polls in ms (default {@link defaultComponentsRetryDelayMs}). */
-  componentsRetryDelayMs?: number;
-}
-
 /**
  * Component-health retry budget. The old cdc worker frees its replication slot only when its machine is deleted (and PostgreSQL notices, up to a minute
  * later), and the fresh worker's WebSocket reconnect backs off up to 30s, so a non-healthy `cdc` can persist for ~2 minutes after a switch. The 120s budget outlasts that.
  */
-export const defaultComponentsRetryAttempts = 15;
-export const defaultComponentsRetryDelayMs = 8_000;
+const componentsRetryAttempts = 15;
+const componentsRetryDelayMs = 8_000;
 
 /** `warn` is a line in the run's log and keeps the run deployed; only `fail` fails the deploy. */
 export type SmokeStatus = 'ok' | 'warn' | 'fail';
@@ -92,13 +60,20 @@ type Verdict = { status: SmokeStatus; detail?: string };
 /** Pass/fail verdict for the binary checks. */
 const verdict = (ok: boolean, detail: string): Verdict => ({ status: ok ? 'ok' : 'fail', detail });
 
-/** Run all smoke checks, collecting every result (no short-circuit). */
-export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
-  const { defaultRouteUrl, primaryUrl, expectedSha, get } = opts;
-  const sleep = opts.sleep ?? defaultSleep;
-  const componentsRetryAttempts = opts.componentsRetryAttempts ?? defaultComponentsRetryAttempts;
-  const componentsRetryDelayMs = opts.componentsRetryDelayMs ?? defaultComponentsRetryDelayMs;
+/**
+ * Run all smoke checks against the release `step` names, collecting every result (no short-circuit). The default route's index.html is
+ * read once, for the three checks that read it.
+ */
+export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResult[]> {
+  const { defaultRouteUrl, primaryUrl } = smokeTargets(step);
+  const expectedAsset = resolveExpectedAsset(step.dist);
+  const expectedSha = step.sha;
   const results: SmokeResult[] = [];
+  let index: Promise<HttpResponse> | undefined;
+  const readIndex = () => {
+    index ??= get(`${defaultRouteUrl}/`);
+    return index;
+  };
 
   // The wrapper owns the try/catch and result collection, so no check can short-circuit the rest.
   const check = async (name: string, fn: () => Promise<Verdict>): Promise<void> => {
@@ -112,14 +87,14 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
 
   // Require the exact local entry hash when available, otherwise any hashed entry asset. Skipped with the SPA and header checks when no default-route service exists.
   if (defaultRouteUrl)
-    await check(opts.expectedAsset ? 'index.html references freshly built bundle' : 'index.html references hashed asset', async () => {
-      const res = await get(`${defaultRouteUrl}/`);
-      const matched = opts.expectedAsset ? res.body.includes(opts.expectedAsset) : hasHashedAsset(res.body);
+    await check(expectedAsset ? 'index.html references freshly built bundle' : 'index.html references hashed asset', async () => {
+      const res = await readIndex();
+      const matched = expectedAsset ? res.body.includes(expectedAsset) : hasHashedAsset(res.body);
       // Detail mirrors the branch that failed: a bad status, or a 200 whose HTML lacks the expected hashed entry asset.
       const detail = !res.ok
         ? `status=${res.status}`
-        : opts.expectedAsset
-          ? `served does not reference ${opts.expectedAsset}`
+        : expectedAsset
+          ? `served does not reference ${expectedAsset}`
           : 'no hashed entry asset found in served index.html';
       return verdict(res.ok && matched, detail);
     });
@@ -127,7 +102,7 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
   // A chunk the bucket lost answers the SPA fallback or a 404, while index.html still names it.
   if (defaultRouteUrl)
     await check('entry script loads', async () => {
-      const entry = extractEntryAsset((await get(`${defaultRouteUrl}/`)).body);
+      const entry = extractEntryAsset((await readIndex()).body);
       if (!entry) return verdict(false, 'no hashed entry asset found in served index.html');
       const res = await get(new URL(entry, `${defaultRouteUrl}/`).href);
       return verdict(res.ok && !isHtmlDocument(res.body), `${entry}: status=${res.status}`);
@@ -139,7 +114,7 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
   });
 
   // Internal-only services have no healthUrl and are covered by the aggregate primary health.
-  const publicServices = (opts.services ?? [{ service: 'primary', healthUrl: primaryUrl }]).filter((service) => service.healthUrl);
+  const publicServices = step.services.filter((service) => service.healthUrl);
   for (const service of publicServices) {
     await check(`${service.service} reports deployed SHA`, async () => {
       const res = await get(`${service.healthUrl}${healthContract.path}`);
@@ -157,13 +132,13 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
 
   if (defaultRouteUrl)
     await check('security headers present', async () => {
-      const res = await get(`${defaultRouteUrl}/`);
+      const res = await readIndex();
       const missing = missingSecurityHeaders(res.headers);
       return verdict(missing.length === 0, `missing: ${missing.join(', ')}`);
     });
 
-  if (defaultRouteUrl && opts.apexUrl) {
-    const apexUrl = opts.apexUrl;
+  if (defaultRouteUrl && step.apex) {
+    const apexUrl = step.apex;
     await check('apex redirects to the app host', async () => {
       const path = `/__smoke_${Date.now()}?q=1`;
       const res = await get(`${apexUrl}${path}`, { redirect: 'manual' });
@@ -194,7 +169,7 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
         }
         return undefined;
       },
-      { attempts: componentsRetryAttempts, intervalMs: componentsRetryDelayMs, sleep },
+      { attempts: componentsRetryAttempts, intervalMs: componentsRetryDelayMs },
     );
     if (healthy === true) return { status: 'ok' };
     const status: SmokeStatus = lastIssues?.length && componentSeverity(lastIssues) === 'warn' ? 'warn' : 'fail';
@@ -207,7 +182,8 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
 /** What the deploy hands its smoke step. */
 export interface SmokeStep {
   sha: string;
-  services: Array<SmokeService & { publicUrl?: string; lbRoute?: string }>;
+  /** Enabled services, as deploy-env's enabledServices lists them; public services carry healthUrl, internal-only services none. */
+  services: Array<{ service: string; healthUrl?: string; publicUrl?: string; lbRoute?: string }>;
   /** The service that owns the aggregate health and OpenAPI checks; without one the first non-default-route service with a health URL stands in. */
   primary?: string;
   /** Path to the freshly built local index.html for deriving the expected bundle hash. */
@@ -249,17 +225,7 @@ export function resolveExpectedAsset(dist: string | undefined): string | undefin
 
 /** The deploy's last step: every smoke check against the release that serves; throws when one fails, and a warning only logs. */
 export async function smokeTest(step: SmokeStep): Promise<void> {
-  const { defaultRouteUrl, primaryUrl } = smokeTargets(step);
-  const expectedAsset = resolveExpectedAsset(step.dist);
-  const results = await runSmoke({
-    defaultRouteUrl,
-    apexUrl: step.apex,
-    primaryUrl,
-    expectedSha: step.sha,
-    services: step.services,
-    expectedAsset,
-    get: createFetchGet(10_000),
-  });
+  const results = await runSmoke(step, createFetchGet(10_000));
 
   for (const r of results) {
     const line = `${r.name}${r.detail ? `: ${r.detail}` : ''}`;

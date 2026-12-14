@@ -58,9 +58,7 @@ export async function writeApplicationKey(opts: {
   organizationId: string;
   projectId: string;
   step: ApplicationKeyStep;
-  log?: (message: string) => void;
 }): Promise<void> {
-  const log = opts.log ?? ((message) => console.info(message));
   const { step } = opts;
   const { application, label, secretNames } = step.key;
   if (step.change === 'none') return;
@@ -84,11 +82,11 @@ export async function writeApplicationKey(opts: {
       await opts.secrets.putSecretValue({ secretId: container.id, value, description: 'Made at an Owner moment', disablePrevious: true });
     }
     keep = made.access_key;
-    log(`  ✎ ${label} of ${application}: ${made.access_key}`);
+    console.info(`  ✎ ${label} of ${application}: ${made.access_key}`);
   }
   for (const accessKey of (await listApiKeys(opts.auth, opts.organizationId, applicationId)).map((apiKey) => apiKey.access_key)) {
     if (accessKey === keep || (step.change === 'prune' && !step.extra.includes(accessKey))) continue;
     await deleteApiKey(opts.auth, accessKey);
-    log(`  ~ deleted ${application} key ${accessKey}`);
+    console.info(`  ~ deleted ${application} key ${accessKey}`);
   }
 }

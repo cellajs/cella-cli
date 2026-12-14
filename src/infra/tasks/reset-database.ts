@@ -24,7 +24,7 @@ export interface ResetDatabasePlan {
   /** Each role's level, granted again after the recreate. All must succeed or the app stays down. */
   grants: readonly { user: string; level: RdbPermission }[];
   backupName: string;
-  backupExpiresAt?: string;
+  backupExpiresAt: string;
   /** Typed confirmation. Returning false aborts before anything is touched. */
   confirm: (target: ResetTarget) => Promise<boolean>;
   log: (message: string) => void;
