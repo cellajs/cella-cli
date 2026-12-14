@@ -12,7 +12,7 @@ import type { Command } from '../command';
 import { loadAppConfig, loadLocalDatabases, toolDir, withFormerKey } from '../utils/app';
 import pc from '../utils/colors';
 import { createSpinner, printStep, spinnerFail } from '../utils/display';
-import { endGroup, isAlive, killGroup } from '../utils/process-group';
+import { endGroup, isAlive } from '../utils/process-group';
 import { onShutdown } from '../utils/signals';
 
 /** Above the checkout's own ports, clear of `pnpm dev` and of a second stack at offset 50 or 60. */
@@ -288,14 +288,8 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     if (stopped) return;
     stopped = true;
     const spinner = createSpinner('stopping the testbed');
-    const pid = stack?.pid;
-    if (pid !== undefined && stack?.exitCode === null) {
-      const exited = new Promise((done) => stack?.once('exit', done));
-      killGroup(pid, 'SIGTERM');
-      if (!(await Promise.race([exited.then(() => true), sleep(stopTimeoutMs).then(() => false)]))) {
-        killGroup(pid, 'SIGKILL');
-      }
-    }
+    // The group outlives its shell: a relay started beside `pnpm offline` runs on when that one exits
+    if (stack?.pid !== undefined) await endGroup(stack.pid, stopTimeoutMs);
     if (drop) removeDatabase(testbed);
     else compose(testbed, ['stop', databaseService]);
     rmSync(lockPath(testbed), { force: true });
