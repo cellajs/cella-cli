@@ -14,7 +14,7 @@ import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
 import { input } from '../prompts/back';
 import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
 import { defaultBranch, environmentsTarget, gitFileState, newestReleaseTag, printLaunchChecklist } from './install-checklist';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { settleRepositoryKey } from './repository-key';
 import { runStartDeploy } from './start-deploy';
 

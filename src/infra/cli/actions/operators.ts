@@ -8,7 +8,7 @@ import { errorMessage } from '../../lib/utils/errors';
 import { setupOperators } from '../../tasks/setup-operators';
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext } from '../shared';
-import { operatorKeyHowto } from './operator-unlock';
+import { operatorKeyHowto } from './operator-key';
 import { acquireOwnerKey, type OwnerKey, printRevokeReminder } from './owner-key';
 
 /** The environments the operators reach: the one the action runs for, then every other environment that has a project on this machine. */

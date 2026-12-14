@@ -20,7 +20,7 @@ import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-outpu
 import { errorMessage } from '../../lib/utils/errors';
 import { infraDir } from '../../lib/utils/paths';
 import { acquireStackLockOrEnd, confirmOrDefault, endAction, type InfraContext, openStack, pointTo, stackNameFor } from '../shared';
-import { acquireOperatorKey } from './operator-unlock';
+import { acquireOperatorKey } from './operator-key';
 
 /** Gitignored folder for the state exports taken before a state edit: the rollback copies. */
 const stateBackupDir = resolve(infraDir, '.state-backups');

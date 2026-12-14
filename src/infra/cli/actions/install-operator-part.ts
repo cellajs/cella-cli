@@ -10,7 +10,6 @@ import { buildProviderEnv } from '../../lib/scaleway/provider-env';
 import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { inFirstProvisioning } from '../../lib/stack/bootstrap-stack-state';
-import { controlActor, lockKey, makeControlClient, readObjectModified, recordRotation } from '../../lib/stack/control-store';
 import { keptResources } from '../../lib/stack/kept-resources';
 import { writeStackFileProjectId } from '../../lib/stack/project-per-mode';
 import { runPulumiUpWithHint } from '../../lib/stack/pulumi-up';
@@ -28,11 +27,10 @@ import type { InfraContext } from '../shared';
 import { acquireStackLockOrEnd, confirmOrDefault, endAction, endActionWithHint, endsAction, pointTo, pulumiLoginUrl, stackNameFor } from '../shared';
 import { adoptKept } from './adopt-kept';
 import { endOnOpenDbEndpoint } from './apply';
-import { printLaunchChecklist } from './install-checklist';
 import { askAdminEmail, offerFirstDeploy, printConnectStep } from './install-connect';
 import type { OwnerMomentResult } from './install-owner-moment';
 import { endOnShutOutOfBuckets } from './operator-apply';
-import type { OperatorKey } from './operator-unlock';
+import type { OperatorKey } from './operator-key';
 import { awaitsFirstDeploy } from './start-deploy';
 
 /** An optional masked value: empty when the prompt cannot run (no terminal), while a Ctrl-C at it still leaves the wizard. */
@@ -304,7 +302,6 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   }
   await provisionBaseInfra(ctx, operatorSecrets);
   const installed = { ...context, projectId };
-  if (firstInstall) await printLaunchChecklist(installed);
   printConnectStep(environment);
   if (firstInstall || (await awaitsFirstDeploy(installed, operatorKey))) await offerFirstDeploy(installed);
 }
@@ -333,34 +330,4 @@ export async function copyDeployKeyForMainJob(
       return false;
     },
   );
-}
-
-/**
- * Record a rotation of keys beside the live record, under the lease, with the operator key. It is stamped with the time Object Storage
- * stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever this machine's clock says.
- * @throws when the lease answers no stored time, as when an Unlock removed it: nothing is recorded
- */
-export async function recordKeyRotation(context: InfraContext, operatorKey: OperatorKey): Promise<void> {
-  const { appConfig, projectId } = context;
-  const stack = stackNameFor(context);
-  const state = stateKeyOf(operatorKey, projectId);
-  const lock = await acquireStackLockOrEnd({
-    appConfig,
-    ...state,
-    stack,
-    operation: 'rotate-keys',
-    refusal: `The keys were replaced, but no rotation was recorded: run ${pointTo('unlock')}, then ${pointTo('rotate-keys')} again.`,
-  });
-  try {
-    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
-    const bucket = deriveInfra(appConfig).naming.bootDiagBucket;
-    const now = await readObjectModified(s3, bucket, lockKey(stack));
-    if (!now) throw new Error(`the lease of ${stack} is gone and no rotation was recorded: run ${pointTo('rotate-keys')} again`);
-    const rotations = await recordRotation({ s3, bucket, stack, kind: 'keys', by: controlActor(), now });
-    console.info(
-      `${checkMark} Rotation ${rotations.counter} recorded: the deploy that follows replaces every machine, the backend's with the new uploads key.`,
-    );
-  } finally {
-    await lock.release();
-  }
 }

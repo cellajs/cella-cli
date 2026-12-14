@@ -31,7 +31,7 @@ import { environmentName } from '../header';
 import { input } from '../prompts/back';
 import { acquireStackLockOrEnd, endAction, type InfraContext, openStack, pointTo } from '../shared';
 import { printLossWarning } from './loss-warning';
-import { acquireIdentityKey } from './operator-unlock';
+import { acquireIdentityKey } from './operator-key';
 import { type OwnerKey, printRevokeReminder } from './owner-key';
 
 /** The applications a cleanup may delete, apart from the one the run itself authenticates as: deleting that one revokes the key every later call needs. */

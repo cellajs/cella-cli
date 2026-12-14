@@ -10,7 +10,7 @@ import { environmentName } from '../header';
 import { input } from '../prompts/back';
 import { endAction, endsAction, type InfraContext } from '../shared';
 import { printLossWarning } from './loss-warning';
-import { acquireOperatorKey } from './operator-unlock';
+import { acquireOperatorKey } from './operator-key';
 
 /** Render live instance data so an incorrectly targeted RDB instance is visible before approval. */
 function describeTarget(target: ResetTarget, region: string): string {

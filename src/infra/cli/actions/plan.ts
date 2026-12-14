@@ -9,7 +9,7 @@ import { pc, warningMark } from '../../lib/utils/cli-output';
 import { infraDir } from '../../lib/utils/paths';
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext, openStack } from '../shared';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 
 /** The `pulumi preview` arguments of a plan an operator reviews. `--refresh` reads every resource live first, so drift made outside Pulumi (a rule re-scoped in the console) is part of the diff. */
 export function planArgs(stack: string, configFile?: string): string[] {

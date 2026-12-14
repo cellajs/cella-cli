@@ -12,14 +12,25 @@ import { rotationTarget } from '../../lib/deploy/scheduled-run';
 import { commitName, environmentsFile, parseEnvironmentsFile, resolveTarget, type Target } from '../../lib/deploy/target';
 import { deriveInfra } from '../../lib/naming';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { listJobRuns, runEnded, startJobRun } from '../../lib/scaleway/serverless-jobs';
-import { leaseDeploys, leaseLive, lockKey, peekLock } from '../../lib/stack/control-store';
+import {
+  controlActor,
+  leaseDeploys,
+  leaseLive,
+  lockKey,
+  makeControlClient,
+  peekLock,
+  type Rotations,
+  readObjectModified,
+  recordRotation,
+} from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
-import { confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
+import { acquireStackLockOrEnd, confirmOrDefault, endAction, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
 import { bootDiagOn, deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveCommit, liveDeploy } from './deploy-follow';
-import { acquireOperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { releaseFit } from './release-fit';
 import { settleRepositoryKey } from './repository-key';
 
@@ -103,6 +114,43 @@ export async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Pr
 }
 
 /**
+ * Record a rotation of keys or values beside the live record, under the lease, with the operator key. A key rotation is stamped with the
+ * time Object Storage stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever
+ * this machine's clock says.
+ * @param refusal what a refusal of the lease says has become of the action, which made its change before it records it
+ * @throws for a key rotation whose lease answers no stored time, as when an Unlock removed it: nothing is recorded
+ */
+export async function recordRotationUnderLease(
+  context: InfraContext,
+  operator: OperatorKey,
+  kind: 'keys' | 'values',
+  refusal: string,
+): Promise<Rotations> {
+  const { appConfig } = context;
+  const stack = stackNameFor(context);
+  const state = stateKeyOf(operator, context.projectId);
+  const operation = kind === 'keys' ? 'rotate-keys' : 'record-values';
+  const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation, refusal });
+  try {
+    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
+    const bucket = deriveInfra(appConfig).naming.bootDiagBucket;
+    const now = kind === 'keys' ? await readObjectModified(s3, bucket, lockKey(stack)) : new Date();
+    if (!now) throw new Error(`the lease of ${stack} is gone and no rotation was recorded: run ${pointTo('rotate-keys')} again`);
+    return await recordRotation({ s3, bucket, stack, kind, by: controlActor(), now });
+  } finally {
+    await lock.release();
+  }
+}
+
+/** {@link redeployLiveThenTarget}; a deploy that could not start is a warning that names the action that starts it. */
+export async function redeployAfterRotation(context: InfraContext, key: KeyPair): Promise<void> {
+  await redeployLiveThenTarget(context, key).catch((error) => {
+    if (endsAction(error)) throw error;
+    console.warn(`${warningMark} Could not start the deploy (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
+  });
+}
+
+/**
  * End a rotation on the operator key: deploy the live commit again, which the rotation's counter makes replace every machine, as the live
  * record names the counter each machine was booted under, then start the environment's target when it is another commit with no run under
  * its retry counter. The running machines hold keys or values the rotation replaced, and a scheduled run deploys only when the target
@@ -114,7 +162,7 @@ export async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Pr
  * yes by default, after its runs are shown. Before the first deploy there is no live commit, and when the live record cannot be read there
  * is none known: the target alone is started.
  */
-export async function redeployAfterRotation(context: InfraContext, key: KeyPair): Promise<void> {
+async function redeployLiveThenTarget(context: InfraContext, key: KeyPair): Promise<void> {
   const auth = { secretKey: key.secretKey };
   const { region } = deriveInfra(context.appConfig);
   const definitionId = await findMainJob(context, key);

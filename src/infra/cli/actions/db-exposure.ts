@@ -24,7 +24,7 @@ import { confirm, input, steps } from '../prompts/back';
 import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
 import { endOnIdentityChanges } from './identity';
 import { acquireAdmittedOperatorKey, type OperatorApplyOptions, runOperatorApply } from './operator-apply';
-import { acquireOperatorKey } from './operator-unlock';
+import { acquireOperatorKey } from './operator-key';
 
 // Pulumi config key consumed by resources/database.ts and the outputs it exports.
 const dbAclKey = 'infra:dbPublicAcl';

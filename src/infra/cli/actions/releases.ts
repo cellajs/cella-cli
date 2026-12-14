@@ -20,7 +20,7 @@ import { backChoice } from '../menu';
 import { PromptBack } from '../prompts/back';
 import { asksPerson, confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
 import { bootDiagOn, deployAndFollow, deployFixes, liveCommit } from './deploy-follow';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { checkoutIsPast, readManifest, reusedManifest } from './release-fit';
 import { environmentTarget } from './start-deploy';
 

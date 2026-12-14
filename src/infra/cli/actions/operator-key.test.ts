@@ -19,7 +19,7 @@ vi.mock('../prompts/key-pair', () => ({
 }));
 vi.mock('./owner-key', () => ({ acquireOwnerKey: (...args: unknown[]) => acquireOwnerKey(...args) }));
 
-const { acquireIdentityKey, acquireOperatorKey } = await import('./operator-unlock');
+const { acquireIdentityKey, acquireOperatorKey } = await import('./operator-key');
 const { actionCommand } = await import('../../lib/operator-actions');
 const { forgetSession, rememberedOperatorKey, rememberOperatorKey } = await import('../session');
 

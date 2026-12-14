@@ -12,7 +12,7 @@ import { errorMessage } from '../../lib/utils/errors';
 import { confirm, input } from '../prompts/back';
 import type { InfraContext } from '../shared';
 import { formatEnvImport, planEnvImport, readContainers, setValue } from './manage-runtime-secrets';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { applyFirst, offerDeploy } from './secrets';
 
 export interface EnvImportOptions {

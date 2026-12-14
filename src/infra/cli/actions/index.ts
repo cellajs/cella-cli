@@ -21,6 +21,7 @@ import { runPreview } from './plan';
 import { runReleases } from './releases';
 import { runRepositoryKey } from './repository-key';
 import { runResetDatabase } from './reset-database';
+import { runRotateKeys } from './rotate-keys';
 import { runRotateSecrets } from './rotate-secrets';
 import { runRuns } from './runs';
 import { runSecrets } from './secrets';
@@ -39,7 +40,7 @@ export const actionRunners: ActionRunners = {
   logs: runRuns,
   preview: runPreview,
   apply: runApply,
-  'rotate-keys': (context) => runInstall(context, 'rotate-keys'),
+  'rotate-keys': runRotateKeys,
   'rotate-secrets': runRotateSecrets,
   operators: runOperators,
   identities: runIdentity,
@@ -53,7 +54,7 @@ export const actionRunners: ActionRunners = {
   'db-close': runUnexposeDatabase,
   'db-reset': runResetDatabase,
   unlock: runUnlock,
-  resume: (context) => runInstall(context, 'resume'),
+  resume: runInstall,
   'state-remove': runStatePrune,
   teardown: runTeardown,
 };

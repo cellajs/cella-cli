@@ -7,7 +7,7 @@ import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { maskedSecret } from '../prompts/masked-secret';
 import { asksPerson, confirmOrDefault, endAction, type InfraContext } from '../shared';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 
 const tokenAdvice = 'Make a fine-grained GitHub token for this repository only, with "Contents: read" and nothing else, and an expiry.';
 

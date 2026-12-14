@@ -17,7 +17,7 @@ import { declaredObserverPolicy } from '../../tasks/setup-observer-app';
 import { planTransloadit, type TransloaditStep, writeTransloadit } from '../../tasks/transloadit-key';
 import { confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
 import { ensureObserverForEnvironment, type ObserverStep, observerStep } from './observer-key';
-import { acquireIdentityKey } from './operator-unlock';
+import { acquireIdentityKey } from './operator-key';
 import { printRevokeReminder } from './owner-key';
 
 /**

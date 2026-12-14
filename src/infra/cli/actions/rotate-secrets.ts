@@ -14,11 +14,10 @@ import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { controlActor, makeControlClient, readRotations, recordRotation } from '../../lib/stack/control-store';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { errorMessage } from '../../lib/utils/errors';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
 import { rememberedOperatorKey } from '../session';
-import { acquireStackLockOrEnd, confirmOrDefault, endsAction, type InfraContext, openStack, pointTo, stackNameFor } from '../shared';
+import { acquireStackLockOrEnd, confirmOrDefault, type InfraContext, openStack, pointTo, stackNameFor } from '../shared';
 import { shortDate } from './manage-runtime-secrets';
 import { acquireAdmittedOperatorKey } from './operator-apply';
 import { redeployAfterRotation } from './start-deploy';
@@ -117,9 +116,6 @@ export async function runRotateSecrets(context: InfraContext): Promise<boolean> 
   } finally {
     await lock.release();
   }
-  await redeployAfterRotation(context, operator).catch((error) => {
-    if (endsAction(error)) throw error;
-    console.warn(`${warningMark} Could not start the deploy (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
-  });
+  await redeployAfterRotation(context, operator);
   return true;
 }

@@ -22,7 +22,7 @@ import { confirm } from '../prompts/back';
 import { forgetOperatorKey } from '../session';
 import { acquireStackLockOrEnd, endAction, type InfraContext, openStack } from '../shared';
 import { adoptKept } from './adopt-kept';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { askToApply, type ReviewedPlan, showPlan } from './plan';
 
 export interface OperatorApplyOptions {

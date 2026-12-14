@@ -6,7 +6,7 @@ import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-outpu
 import { infraDir } from '../../lib/utils/paths';
 import { input } from '../prompts/back';
 import { acquireStackLockOrEnd, confirmOrDefault, endAction, type InfraContext, openStack } from '../shared';
-import { acquireOperatorKey } from './operator-unlock';
+import { acquireOperatorKey } from './operator-key';
 
 /**
  * Remove one resource from the environment's Pulumi state, on the operator key: a resource the program no longer declares whose live object is

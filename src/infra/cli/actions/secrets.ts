@@ -4,12 +4,9 @@ import { commandTitle } from '../../../utils/display';
 import { escaped, type MenuChoice, type MenuSelectOptions, menuSelect, rule } from '../../../utils/menu';
 import { blockedValues } from '../../lib/deploy/failure-class';
 import { type ManagedKeyDefinition, managedKeys } from '../../lib/managed-keys';
-import { deriveInfra } from '../../lib/naming';
 import { byMaker, type RuntimeSecretDefinition, runtimeSecrets } from '../../lib/runtime-secrets';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
-import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient, type SecretManagerClient, type SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
-import { controlActor, makeControlClient, recordRotation } from '../../lib/stack/control-store';
 import { checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { isEnvFileDeliverable } from '../../lib/utils/compose-env-value';
 import { errorMessage } from '../../lib/utils/errors';
@@ -18,7 +15,7 @@ import { backChoice } from '../menu';
 import { confirm, input, PromptBack } from '../prompts/back';
 import { maskedSecret } from '../prompts/masked-secret';
 import { leaveRow } from '../prompts/what-now';
-import { acquireStackLockOrEnd, asksPerson, confirmOrDefault, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
+import { asksPerson, confirmOrDefault, endsAction, type InfraContext, pointTo } from '../shared';
 import { bootDiagOn, liveCommit } from './deploy-follow';
 import {
   formatSecretsTable,
@@ -29,10 +26,10 @@ import {
   secretsTable,
   setValue,
 } from './manage-runtime-secrets';
-import { acquireIdentityKey, acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireIdentityKey, acquireOperatorKey, type OperatorKey } from './operator-key';
 import { type OwnerKey, printRevokeReminder } from './owner-key';
 import { lastSecretsRotation, runRotateSecrets } from './rotate-secrets';
-import { redeployAfterRotation, startBlockedTarget } from './start-deploy';
+import { recordRotationUnderLease, redeployAfterRotation, startBlockedTarget } from './start-deploy';
 
 /** The prompts of the pick: Esc in a select steps back and resolves to {@link escaped}. */
 export interface SecretsPrompts {
@@ -356,24 +353,6 @@ function blockedNotice({ target, values }: { target: string; values: readonly st
   ].join(' ');
 }
 
-/**
- * Record a change of operator values as a rotation, under the lease. A machine keeps the env file of its first boot, and a deploy replaces
- * only machines booted under another commit, retry counter or rotation: the raised counter makes the next one replace them all.
- */
-async function recordValuesChange(context: InfraContext, operator: OperatorKey): Promise<void> {
-  const { appConfig } = context;
-  const stack = stackNameFor(context);
-  const state = stateKeyOf(operator, context.projectId);
-  const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation: 'record-values' });
-  try {
-    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
-    const rotations = await recordRotation({ s3, bucket: deriveInfra(appConfig).naming.bootDiagBucket, stack, kind: 'values', by: controlActor() });
-    console.info(pc.dim(`\nRotation ${rotations.counter} recorded: the next deploy replaces every machine.`));
-  } finally {
-    await lock.release();
-  }
-}
-
 /** Run a deploy that ended blocked, on a missing secret among others, once more: true when it started. */
 async function restartBlocked(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   return startBlockedTarget(context, operator, 'env').catch((error) => {
@@ -393,7 +372,10 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
     return;
   }
   const key = operator ?? (await acquireOperatorKey(context));
-  await recordValuesChange(context, key);
+  // A machine keeps the env file of its first boot, and a deploy replaces only machines booted under another commit, retry counter or
+  // rotation: the raised counter makes the next one replace them all.
+  const rotations = await recordRotationUnderLease(context, key, 'values', 'Nothing was changed.');
+  console.info(pc.dim(`\nRotation ${rotations.counter} recorded: the next deploy replaces every machine.`));
   if (await restartBlocked(context, key)) return;
   const live = await bootDiagOn(context, key)
     .then((diag) => liveCommit(context, diag))
@@ -404,10 +386,7 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
   }
   console.info('The running machines keep the values they booted with until a deploy replaces them.');
   if (!(await confirmOrDefault({ message: 'Deploy the live release again, so the machines get the new values?', default: false }))) return;
-  await redeployAfterRotation(context, key).catch((error) => {
-    if (endsAction(error)) throw error;
-    console.warn(`${warningMark} Could not start the deploy (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
-  });
+  await redeployAfterRotation(context, key);
 }
 
 /**
