@@ -3,21 +3,22 @@
 import { type CliArgs, parseCliArgs } from './cli/args';
 import { infraHelp } from './cli/help';
 import { isEnvironment } from './lib/stack/environment';
+import { getFlag } from './lib/utils/args';
 import { crossMark, pc } from './lib/utils/cli-output';
 import { ExitCodeError, errorMessage } from './lib/utils/errors';
 
+/** A task is handed the words after its name and answers the process's exit code; one that answers no number ends 0. */
+type Task = (words: string[]) => Promise<unknown>;
+
 /**
  * The engine's tasks by name, which `cella infra <task>` runs: CI calls them by `pnpm cella infra <task>`, the image, the builder and the
- * engine itself by the `cella` package's bin (lib/utils/engine-task.ts). A task is handed the words after its name.
+ * engine itself by the `cella` package's bin (lib/utils/engine-task.ts).
  */
-export const tasks: Record<string, (words: string[]) => Promise<unknown>> = {
-  'main-job': async () => {
-    const { mainJob } = await import('./tasks/main-job');
-    process.exit(await mainJob(process.env));
-  },
+export const tasks: Record<string, Task> = {
+  'main-job': async () => (await import('./tasks/main-job')).mainJob(process.env),
   host: async (words) => (await import('./host/main')).main(words),
   'description-hash': async (words) => (await import('./tasks/description-hash')).main(words),
-  description: async (words) => (await import('./tasks/description-hash')).printDescription(words),
+  description: async () => (await import('./tasks/description-hash')).printDescription(),
   'builder-script': async (words) => (await import('./tasks/print-builder-script')).main(words),
   compose: async () => (await import('./compose/synth')).main(),
   'privileged-footprint': async (words) => (await import('./tasks/privileged-footprint')).main(words),
@@ -44,7 +45,12 @@ function usageError(args: CliArgs): string | undefined {
 export async function runInfra(words: string[], { back = false } = {}): Promise<number> {
   const [first = '', ...rest] = words;
   const task = Object.hasOwn(tasks, first) ? tasks[first] : undefined;
-  if (task) return runTask(task, rest);
+  if (task) {
+    // A task's module loads the app's config as it is imported, for the mode its `--mode` names.
+    const mode = getFlag(rest, '--mode');
+    if (mode) process.env.APP_MODE = mode;
+    return runTask(task, rest);
+  }
   const args = parseCliArgs(words);
   if (args.help) {
     process.stdout.write(infraHelp());
@@ -67,14 +73,13 @@ export async function runInfra(words: string[], { back = false } = {}): Promise<
 }
 
 /**
- * Runs one task to its end. A check that fails without throwing, such as the release check when an apply is owed, sets
- * the process's exit code: the CLI ends with it.
- * @returns the code the task returned, else the exit code it set, else 0; the code an `ExitCodeError` names, or 1 for another error
+ * Runs one task to its end.
+ * @returns the code the task answered, else 0; the code an `ExitCodeError` names, or 1 for another error
  */
-export async function runTask(task: (words: string[]) => Promise<unknown>, words: string[]): Promise<number> {
+export async function runTask(task: Task, words: string[]): Promise<number> {
   try {
     const code = await task(words);
-    return typeof code === 'number' ? code : Number(process.exitCode ?? 0);
+    return typeof code === 'number' ? code : 0;
   } catch (error) {
     console.error(errorMessage(error));
     return error instanceof ExitCodeError ? error.exitCode : 1;

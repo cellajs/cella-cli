@@ -13,8 +13,8 @@ function option(words: readonly string[], name: string): string | undefined {
 
 /**
  * The task `host`: deploys, ticks or prints the one-host placement of the mode's environment. Each verb's module loads the app's config
- * as it is imported, so it is imported once `APP_MODE` holds the mode.
- * @returns 2 after one usage line for a missing or unknown verb, mode or retry counter; a deploy's ExitCodeError reaches `runTask`, which
+ * as it is imported, for the mode run.ts set `APP_MODE` to.
+ * @returns 1 after one usage line for a missing or unknown verb, mode or retry counter; a deploy's ExitCodeError reaches `runTask`, which
  * ends with its code
  */
 export async function main(words: string[]): Promise<number> {
@@ -23,9 +23,8 @@ export async function main(words: string[]): Promise<number> {
   const retry = Number(option(words, '--retry') ?? 0);
   if (!verb || !verbs.includes(verb) || !mode || !isEnvironment(mode) || !Number.isInteger(retry) || retry < 0) {
     console.error(usage);
-    return 2;
+    return 1;
   }
-  process.env.APP_MODE = mode;
 
   if (verb === 'tick') return (await import('./tick')).hostTick({ mode });
   const host = await import('./deploy');
