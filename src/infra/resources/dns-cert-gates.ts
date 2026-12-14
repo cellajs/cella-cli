@@ -3,22 +3,6 @@
 import * as pulumi from '@pulumi/pulumi';
 import { sleep } from '../lib/utils/sleep';
 
-/** True when every resolver's answer set contains the expected IP. */
-export function dnsAnswersSatisfy(answersPerResolver: string[][], expectedIp: string): boolean {
-  return answersPerResolver.length > 0 && answersPerResolver.every((answers) => answers.includes(expectedIp));
-}
-
-/** Certificate poll verdict: proceed, keep waiting, or fail with the ACME detail. */
-export function certVerdict(status: string, statusDetails?: string): 'ready' | 'wait' {
-  if (status === 'ready') return 'ready';
-  if (status === 'error') {
-    throw new Error(
-      `certificate issuance failed${statusDetails ? `: ${statusDetails}` : ''}, fix the cause (usually DNS), then apply again: the apply removes the errored cert first (tasks/repair-certs.ts).`,
-    );
-  }
-  return 'wait';
-}
-
 /** Resolvers polled for propagation; both must answer with the LB IP. */
 const publicResolvers = ['8.8.8.8', '1.1.1.1'];
 
@@ -44,7 +28,7 @@ const dnsPropagationProvider: pulumi.dynamic.ResourceProvider = {
           return resolver.resolve4(inputs.fqdn).catch(() => [] as string[]);
         }),
       );
-      if (dnsAnswersSatisfy(answersPerResolver, inputs.expectedIp)) {
+      if (answersPerResolver.every((answers) => answers.includes(inputs.expectedIp))) {
         return { id: `${inputs.fqdn}=${inputs.expectedIp}`, outs: inputs };
       }
       lastSeen = publicResolvers.map((server, i) => `${server}→[${answersPerResolver[i]!.join(',') || 'NXDOMAIN'}]`).join(' ');
@@ -79,8 +63,11 @@ const certReadyProvider: pulumi.dynamic.ResourceProvider = {
       const res = await fetch(`https://api.scaleway.com/lb/v1/zones/${zone}/certificates/${certId}`, { headers: { 'X-Auth-Token': secretKey } });
       if (!res.ok) throw new Error(`CertReadyGate: GET certificate ${certId} → ${res.status}: ${await res.text()}`);
       const cert = (await res.json()) as { status: string; status_details?: string };
-      if (certVerdict(cert.status, cert.status_details) === 'ready') {
-        return { id: certId, outs: inputs };
+      if (cert.status === 'ready') return { id: certId, outs: inputs };
+      if (cert.status === 'error') {
+        throw new Error(
+          `certificate issuance failed${cert.status_details ? `: ${cert.status_details}` : ''}, fix the cause (usually DNS), then apply again: the apply removes the errored cert first (tasks/repair-certs.ts).`,
+        );
       }
       if (Date.now() >= deadline) {
         throw new Error(`CertReadyGate: certificate ${certId} still '${cert.status}' after ${certTimeoutMs / 1000}s`);

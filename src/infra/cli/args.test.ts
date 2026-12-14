@@ -1,68 +1,45 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { parseCliArgs, splitFlagValues } from './args';
+import { type CliArgs, parseCliArgs } from './args';
+
+const menu = { once: false, help: false };
 
 describe('parseCliArgs', () => {
-  it('opens the menu when no action is named', () => {
-    expect(parseCliArgs([])).toEqual({ once: false, help: false });
-    expect(parseCliArgs(['--mode', 'staging'])).toEqual({ once: false, help: false, mode: 'staging' });
+  it.each<[string[], CliArgs]>([
+    [[], menu],
+    [['--mode', 'staging'], { ...menu, mode: 'staging' }],
+    [['status'], { ...menu, action: 'status' }],
+    [['db-close', '--mode', 'production'], { ...menu, action: 'db-close', mode: 'production' }],
+    // The value of --mode is never the action.
+    [['--mode', 'production', 'apply'], { ...menu, action: 'apply', mode: 'production' }],
+    [['--mode', 'status'], { ...menu, mode: 'status' }],
+    [['runs'], { ...menu, unknownAction: 'runs' }],
+    [['--once'], { ...menu, once: true }],
+    [['help'], { ...menu, help: true }],
+    [['--help'], { ...menu, help: true }],
+    [['-h', 'apply'], { ...menu, help: true, action: 'apply' }],
+    // The flags the actions read pass through.
+    [['apply', '--debug-provider', '--defaults'], { ...menu, action: 'apply' }],
+    [['apply', '--mode=staging'], { ...menu, action: 'apply', mode: 'staging' }],
+    [['logs', '--sha=abc1234'], { ...menu, action: 'logs' }],
+    // The menu takes a flag for the action it starts.
+    [['--sha', 'abc1234'], menu],
+    [['status', '--json'], { ...menu, action: 'status' }],
+  ])('reads %j', (argv, args) => {
+    expect(parseCliArgs(argv)).toEqual(args);
   });
 
-  it('reads the first word as the action', () => {
-    expect(parseCliArgs(['status'])).toMatchObject({ action: 'status' });
-    expect(parseCliArgs(['db-close', '--mode', 'production'])).toMatchObject({ action: 'db-close', mode: 'production' });
-  });
-
-  it('never reads the value of --mode as the action', () => {
-    expect(parseCliArgs(['--mode', 'production', 'apply'])).toMatchObject({ action: 'apply', mode: 'production' });
-    expect(parseCliArgs(['--mode', 'status'])).toEqual({ once: false, help: false, mode: 'status' });
-  });
-
-  it('reports a word that names no action', () => {
-    expect(parseCliArgs(['runs'])).toMatchObject({ unknownAction: 'runs' });
-    expect(parseCliArgs(['runs']).action).toBeUndefined();
-  });
-
-  it('reads --once and the help forms', () => {
-    expect(parseCliArgs(['--once'])).toMatchObject({ once: true });
-    expect(parseCliArgs(['help'])).toMatchObject({ help: true });
-    expect(parseCliArgs(['--help'])).toMatchObject({ help: true });
-    expect(parseCliArgs(['-h', 'apply'])).toMatchObject({ help: true, action: 'apply' });
-  });
-
-  it('lets the flags the actions read pass through', () => {
-    expect(parseCliArgs(['apply', '--debug-provider', '--defaults'])).toEqual({ once: false, help: false, action: 'apply' });
-  });
-
-  it('reads --flag=value as --flag value', () => {
-    expect(parseCliArgs(['apply', '--mode=staging'])).toEqual({ once: false, help: false, action: 'apply', mode: 'staging' });
-    expect(splitFlagValues(['logs', '--sha=abc1234'])).toEqual(['logs', '--sha', 'abc1234']);
-  });
-
-  it('refuses an unknown flag', () => {
-    expect(parseCliArgs(['apply', '--mode=staging', '--yes']).refusal).toBe("unknown option '--yes' for infra apply");
-  });
-
-  it('refuses a flag without its value', () => {
-    expect(parseCliArgs(['logs', '--sha']).refusal).toBe("option '--sha' needs a value");
-  });
-
-  it('refuses a second word', () => {
-    expect(parseCliArgs(['status', 'staging']).refusal).toBe("unexpected word 'staging' after infra status");
-  });
-
-  it('refuses a mode named twice: the run would take one of the two without a word', () => {
-    expect(parseCliArgs(['apply', '--mode', 'staging', '--mode', 'production']).refusal).toBe("option '--mode' is given twice");
-  });
-
-  it('refuses a flag on an action that never reads it, and takes it with the menu', () => {
-    expect(parseCliArgs(['deploy-now', '--sha', 'abc1234']).refusal).toBe("option '--sha' belongs to infra logs, not to infra deploy-now");
-    expect(parseCliArgs(['--sha', 'abc1234']).refusal).toBeUndefined();
-  });
-
-  it('takes --json on status alone: the menu prints no report', () => {
-    expect(parseCliArgs(['status', '--json'])).toEqual({ once: false, help: false, action: 'status' });
-    expect(parseCliArgs(['--json']).refusal).toBe("option '--json' belongs to infra status, not to infra");
+  it.each([
+    [['apply', '--mode=staging', '--yes'], "unknown option '--yes' for infra apply"],
+    [['logs', '--sha'], "option '--sha' needs a value"],
+    [['status', 'staging'], "unexpected word 'staging' after infra status"],
+    // The run would take one of the two modes without a word.
+    [['apply', '--mode', 'staging', '--mode', 'production'], "option '--mode' is given twice"],
+    [['deploy-now', '--sha', 'abc1234'], "option '--sha' belongs to infra logs, not to infra deploy-now"],
+    // The menu prints no report.
+    [['--json'], "option '--json' belongs to infra status, not to infra"],
+  ])('refuses %j', (argv, refusal) => {
+    expect(parseCliArgs(argv).refusal).toBe(refusal);
   });
 });

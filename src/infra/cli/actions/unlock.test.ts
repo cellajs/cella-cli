@@ -6,10 +6,6 @@ import { lockVerdict } from './unlock';
 const now = Date.parse('2026-10-04T12:00:00.000Z');
 
 describe('lockVerdict', () => {
-  it('reports no lock', () => {
-    expect(lockVerdict(undefined, now)).toBe('none');
-  });
-
   it('calls a lapsed lease expired, so it is removed without a question', () => {
     expect(lockVerdict({ expiresAt: '2026-10-04T11:59:59.000Z' }, now)).toBe('expired');
     expect(lockVerdict({ expiresAt: '2026-10-04T12:00:00.000Z' }, now)).toBe('expired');

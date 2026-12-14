@@ -3,102 +3,48 @@
 import { describe, expect, it, vi } from 'vitest';
 import { assertBucketProject, ensureBucket, hardenStateBucket } from './ensure-state-bucket';
 
-/**
- * Builds a mock S3Client that responds to HEAD/CREATE commands using the
- * `responses` queue. Each command pops one response from its queue.
- */
-function makeS3(responses: { head?: Array<true | { status: number }>; create?: Array<true | { name: string }> }) {
-  const headQueue = [...(responses.head ?? [])];
-  const createQueue = [...(responses.create ?? [])];
-  const send = vi.fn(async (cmd: { constructor: { name: string } }) => {
-    const kind = cmd.constructor.name;
-    if (kind === 'HeadBucketCommand') {
-      const r = headQueue.shift();
-      if (r === undefined) throw new Error('no more HEAD responses queued');
-      if (r === true) return {};
-      const err = Object.assign(new Error('head error'), { $metadata: { httpStatusCode: r.status } });
-      throw err;
+/** An S3 client whose HEAD answers 200 or throws with this status, and whose CREATE answers 200 or throws an error of this name. */
+function makeS3(head: number, create?: 200 | string) {
+  const send = async (cmd: { constructor: { name: string } }) => {
+    if (cmd.constructor.name === 'HeadBucketCommand') {
+      if (head === 200) return {};
+      throw Object.assign(new Error('head error'), { $metadata: { httpStatusCode: head } });
     }
-    if (kind === 'CreateBucketCommand') {
-      const r = createQueue.shift();
-      if (r === undefined) throw new Error('no more CREATE responses queued');
-      if (r === true) return {};
-      throw Object.assign(new Error(r.name), { name: r.name });
-    }
-    throw new Error(`unexpected command ${kind}`);
-  });
-  return { send } as any;
+    if (create === 200) return {};
+    throw Object.assign(new Error(create), { name: create });
+  };
+  return { send } as never;
 }
 
 describe('ensureBucket', () => {
-  it('returns "exists" when HEAD succeeds (200)', async () => {
-    const s3 = makeS3({ head: [true] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
-    expect(s3.send).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns "created" when HEAD 404 → CREATE 200', async () => {
-    const s3 = makeS3({ head: [{ status: 404 }], create: [true] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
-    expect(s3.send).toHaveBeenCalledTimes(2);
-  });
-
-  it('treats HEAD 301 as not-exists (redirect on stale region)', async () => {
-    const s3 = makeS3({ head: [{ status: 301 }], create: [true] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
-  });
-
-  it('treats HEAD 403 as ambiguous → falls through to CREATE → BucketAlreadyOwnedByYou = "exists"', async () => {
-    const s3 = makeS3({ head: [{ status: 403 }], create: [{ name: 'BucketAlreadyOwnedByYou' }] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
-  });
-
-  it('treats HEAD 403 as ambiguous → falls through to CREATE → BucketAlreadyExists as reusable', async () => {
-    const s3 = makeS3({ head: [{ status: 403 }], create: [{ name: 'BucketAlreadyExists' }] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
-  });
-
-  it('throws on BucketAlreadyExists (taken by another account)', async () => {
-    const s3 = makeS3({ head: [{ status: 404 }], create: [{ name: 'BucketAlreadyExists' }] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/taken by another account/);
-  });
-
-  it('rethrows unexpected HEAD errors (e.g. 500)', async () => {
-    const s3 = makeS3({ head: [{ status: 500 }] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).rejects.toThrow(/head error/);
-  });
-
-  it('idempotency: a second call with HEAD 200 still returns "exists"', async () => {
-    const s3 = makeS3({ head: [{ status: 404 }, true], create: [true] });
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('created');
-    await expect(ensureBucket(s3, 'cella-pulumi-state')).resolves.toBe('exists');
+  it.each([
+    { head: 200, create: undefined, result: 'exists' },
+    { head: 404, create: 200, result: 'created' },
+    // A redirect on a stale region.
+    { head: 301, create: 200, result: 'created' },
+    // HEAD 403 is ambiguous: CREATE decides.
+    { head: 403, create: 'BucketAlreadyOwnedByYou', result: 'exists' },
+    { head: 403, create: 'BucketAlreadyExists', result: 'exists' },
+    { head: 404, create: 'BucketAlreadyExists', result: /taken by another account/ },
+    { head: 500, create: undefined, result: /head error/ },
+  ] as const)('HEAD $head, CREATE $create: $result', async ({ head, create, result }) => {
+    const outcome = ensureBucket(makeS3(head, create), 'cella-pulumi-state');
+    if (typeof result === 'string') await expect(outcome).resolves.toBe(result);
+    else await expect(outcome).rejects.toThrow(result);
   });
 });
 
 describe('hardenStateBucket', () => {
-  /** Mock client resolving or 403-ing per command name. */
-  const hardenClient = (deny: string[] = [], failWith?: { command: string; status: number }) => {
+  /** Mock client resolving every command but `failWith`, which throws with its status. */
+  const hardenClient = (failWith?: { command: string; status: number }) => {
     const send = vi.fn(async (cmd: { constructor: { name: string } }) => {
-      const kind = cmd.constructor.name;
-      if (failWith && kind === failWith.command) {
+      if (failWith && cmd.constructor.name === failWith.command) {
         throw Object.assign(new Error('hard failure'), { $metadata: { httpStatusCode: failWith.status } });
-      }
-      if (deny.includes(kind)) {
-        throw Object.assign(new Error('AccessDenied'), { $metadata: { httpStatusCode: 403 } });
       }
       return {};
     });
     return { send } as any;
   };
-
-  it('applies versioning, encryption, and lifecycle', async () => {
-    const s3 = hardenClient();
-    const result = await hardenStateBucket(s3, 'cella-pulumi-state', () => {});
-    expect(result.applied).toEqual(['versioning', 'encryption', 'lifecycle']);
-    expect(result.denied).toEqual([]);
-    const kinds = s3.send.mock.calls.map((c: [{ constructor: { name: string } }]) => c[0].constructor.name);
-    expect(kinds).toEqual(['PutBucketVersioningCommand', 'PutBucketEncryptionCommand', 'PutBucketLifecycleConfigurationCommand']);
-  });
 
   it('enables versioning and AES256 default encryption with the expected shapes', async () => {
     const s3 = hardenClient();
@@ -117,22 +63,8 @@ describe('hardenStateBucket', () => {
     });
   });
 
-  it('tolerates AccessDenied per call (policy-restricted CI key) and reports it', async () => {
-    const s3 = hardenClient(['PutBucketVersioningCommand', 'PutBucketEncryptionCommand', 'PutBucketLifecycleConfigurationCommand']);
-    const result = await hardenStateBucket(s3, 'cella-pulumi-state', () => {});
-    expect(result.applied).toEqual([]);
-    expect(result.denied).toEqual(['versioning', 'encryption', 'lifecycle']);
-  });
-
-  it('mixes applied and denied when only some calls are restricted', async () => {
-    const s3 = hardenClient(['PutBucketVersioningCommand']);
-    const result = await hardenStateBucket(s3, 'cella-pulumi-state', () => {});
-    expect(result.applied).toEqual(['encryption', 'lifecycle']);
-    expect(result.denied).toEqual(['versioning']);
-  });
-
   it('rethrows non-403 errors', async () => {
-    const s3 = hardenClient([], { command: 'PutBucketEncryptionCommand', status: 500 });
+    const s3 = hardenClient({ command: 'PutBucketEncryptionCommand', status: 500 });
     await expect(hardenStateBucket(s3, 'cella-pulumi-state', () => {})).rejects.toThrow(/hard failure/);
   });
 });

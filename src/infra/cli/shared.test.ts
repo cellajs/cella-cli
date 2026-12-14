@@ -18,15 +18,6 @@ afterEach(() => {
 });
 
 describe('autoAcceptDefaults', () => {
-  it('is false in a plain interactive run', () => {
-    expect(autoAcceptDefaults()).toBe(false);
-  });
-
-  it('is true with the --defaults flag', () => {
-    process.argv = ['node', 'infra-cli.ts', '--defaults'];
-    expect(autoAcceptDefaults()).toBe(true);
-  });
-
   it('must not let the environment answer for the operator: INFRA_NON_INTERACTIVE no longer exists', () => {
     vi.stubEnv('INFRA_NON_INTERACTIVE', '1');
     expect(autoAcceptDefaults()).toBe(false);

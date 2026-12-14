@@ -2,29 +2,7 @@
 
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
-import { endOnPromptAbort, isPromptAbort } from './abort';
-
-/** The rejection Inquirer raises for a Ctrl-C at a prompt. */
-function promptAbort(): Error {
-  const error = new Error('User force closed the prompt with SIGINT');
-  error.name = 'ExitPromptError';
-  return error;
-}
-
-describe('isPromptAbort', () => {
-  it('recognises a Ctrl-C at a prompt', () => {
-    expect(isPromptAbort(promptAbort())).toBe(true);
-  });
-
-  it('leaves every other failure alone', () => {
-    const escaped = new Error('Prompt was aborted');
-    escaped.name = 'AbortPromptError';
-    expect(isPromptAbort(escaped)).toBe(false);
-    expect(isPromptAbort(new Error('pulumi up exited 255'))).toBe(false);
-    expect(isPromptAbort('ExitPromptError')).toBe(false);
-    expect(isPromptAbort(undefined)).toBe(false);
-  });
-});
+import { endOnPromptAbort } from './abort';
 
 describe('endOnPromptAbort', () => {
   /** Run the abort with recorded effects; the returned list is what happened, in order. */

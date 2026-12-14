@@ -61,7 +61,7 @@ const hashedPrefix = 'assets/';
  * keys keep stable names with changing content (docs.gen JSON, openapi.json,
  * flags). A name proves no content: the upload compares ETags for every key.
  */
-export function isHashedPath(key: string): boolean {
+function isHashedPath(key: string): boolean {
   return key.startsWith(hashedPrefix);
 }
 

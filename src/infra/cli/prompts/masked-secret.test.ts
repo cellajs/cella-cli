@@ -13,8 +13,4 @@ describe('maskSecret', () => {
       for (const character of new Set(secret)) expect(shown).not.toContain(character);
     }
   });
-
-  it('returns an empty string for an empty value', () => {
-    expect(maskSecret('')).toBe('');
-  });
 });

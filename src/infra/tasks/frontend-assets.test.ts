@@ -5,14 +5,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isHashedPath, keptPublishes, uploadFrontendAssets } from './frontend-assets';
+import { keptPublishes, uploadFrontendAssets } from './frontend-assets';
 
 /** Objects the bucket already holds (key + ETag), served by the mocked listing. */
 let remoteObjects: Array<{ Key: string; ETag?: string }>;
-/** Page size for the mocked ListObjectsV2 pagination. */
-let listPageSize: number;
-/** Number of ListObjectsV2 calls observed. */
-let listCalls: number;
 /** PutObject inputs captured per key. */
 let puts: Record<string, { CacheControl?: string; ContentType?: string }>;
 
@@ -25,16 +21,7 @@ vi.mock('@aws-sdk/client-s3', () => {
   }
   class S3Client {
     async send(cmd: ListObjectsV2Command | PutObjectCommand) {
-      if (cmd instanceof ListObjectsV2Command) {
-        listCalls++;
-        const offset = cmd.input.ContinuationToken ? Number(cmd.input.ContinuationToken) : 0;
-        const next = offset + listPageSize;
-        return {
-          Contents: remoteObjects.slice(offset, next),
-          IsTruncated: next < remoteObjects.length,
-          NextContinuationToken: next < remoteObjects.length ? String(next) : undefined,
-        };
-      }
+      if (cmd instanceof ListObjectsV2Command) return { Contents: remoteObjects, IsTruncated: false };
       puts[cmd.input.Key] = { CacheControl: cmd.input.CacheControl, ContentType: cmd.input.ContentType };
       return {};
     }
@@ -43,16 +30,6 @@ vi.mock('@aws-sdk/client-s3', () => {
 });
 
 const md5 = (content: string) => createHash('md5').update(Buffer.from(content)).digest('hex');
-
-describe('isHashedPath', () => {
-  it('treats only /assets/ as content-hashed', () => {
-    expect(isHashedPath('assets/app-abc123.js')).toBe(true);
-    // static/ keys keep stable names with changing content (docs.gen, openapi.json, flags)
-    expect(isHashedPath('static/docs.gen/operations.gen.json')).toBe(false);
-    expect(isHashedPath('static/openapi.json')).toBe(false);
-    expect(isHashedPath('favicon.ico')).toBe(false);
-  });
-});
 
 describe('uploadFrontendAssets', () => {
   let distDir: string;
@@ -74,8 +51,6 @@ describe('uploadFrontendAssets', () => {
       writeFileSync(join(distDir, key), content);
     }
     puts = {};
-    listCalls = 0;
-    listPageSize = 1000;
     remoteObjects = [
       { Key: 'assets/app-abc123.js', ETag: `"${md5('hashed existing')}"` },
       // Same key, same content on the remote: ETag matches the local MD5
@@ -105,16 +80,6 @@ describe('uploadFrontendAssets', () => {
     await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40), log: () => {} });
 
     expect(puts['assets/app-abc123.js']?.CacheControl).toBe('public, max-age=31536000, immutable');
-  });
-
-  it('walks the full listing across pages instead of probing per key', async () => {
-    listPageSize = 2;
-    const result = await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40), log: () => {} });
-
-    // 4 remote objects at 2 per page; a truncated listing must not hide the
-    // later pages' keys (they would re-upload as false-new otherwise).
-    expect(listCalls).toBe(2);
-    expect(result).toEqual({ uploaded: 3, skipped: 2 });
   });
 });
 

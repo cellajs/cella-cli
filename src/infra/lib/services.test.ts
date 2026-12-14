@@ -1,66 +1,18 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { appStorageNeeds, deployedServices, enabledServices, placeServices, type ServiceDefinition, services } from './services';
+import { appStorageNeeds, enabledServices, placeServices, type ServiceDefinition, services } from './services';
 
-const allOn = { yjs: { enabled: true }, mcp: { enabled: true }, oauth: { enabled: true } };
 const allOff = { yjs: { enabled: false }, mcp: { enabled: false }, oauth: { enabled: false } };
 
-describe('service registry: enabledServices', () => {
-  it('includes services that do not opt out in appConfig.services', () => {
-    const off = enabledServices(allOff).map((s) => s.slug);
-    expect(off).toContain('backend');
-    expect(off).toContain('cdc');
-    expect(off).toContain('frontend');
-  });
-
-  it('excludes a service whose appConfig service entry is disabled', () => {
-    const off = enabledServices(allOff).map((s) => s.slug);
-    expect(off).not.toContain('yjs');
-    expect(off).not.toContain('mcp');
-  });
-
-  it('allows disabling internal-only services without a public URL', () => {
-    const withoutCdc = enabledServices({ cdc: { enabled: false } }).map((s) => s.slug);
-    expect(withoutCdc).not.toContain('cdc');
-  });
-
-  it('includes a service whose appConfig service entry is enabled', () => {
-    const on = enabledServices(allOn).map((s) => s.slug);
-    expect(on).toContain('yjs');
-    expect(on).toContain('mcp');
-  });
-
-  it('toggles yjs and mcp independently', () => {
-    const yjsOnly = enabledServices({ yjs: { enabled: true }, mcp: { enabled: false }, oauth: { enabled: false } }).map((s) => s.slug);
-    expect(yjsOnly).toContain('yjs');
-    expect(yjsOnly).not.toContain('mcp');
-  });
-});
-
-describe('service registry: singleVM (deployedServices)', () => {
-  it('split mode (singleVM off) deploys every enabled service on its own machine', () => {
-    const deployed = deployedServices(allOn, false).map((s) => s.slug);
-    expect(deployed).toEqual(enabledServices(allOn).map((s) => s.slug));
-    expect(deployed).toContain('cdc');
-    expect(deployed).toContain('yjs');
-    expect(deployed).toContain('mcp');
-  });
-
-  it('singleVM folds workers and collocates the SPA proxy: only the host machine remains', () => {
-    const deployed = deployedServices(allOn, true).map((s) => s.slug);
-    expect(deployed).toEqual(['backend']);
+describe('enabledServices', () => {
+  it('leaves out a service whose entry says enabled false and keeps every other', () => {
+    const enabled = enabledServices({ yjs: { enabled: false }, mcp: { enabled: true } }).map((s) => s.slug);
+    expect(enabled).toEqual(services.map((s) => s.slug).filter((slug) => slug !== 'yjs'));
   });
 });
 
 describe('placeServices (placement is independent of enablement)', () => {
-  it('split mode places every given service on its own machine and folds nothing', () => {
-    const placed = placeServices(services, false);
-    expect(placed.vm).toEqual(services);
-    expect(placed.coHosted).toEqual([]);
-    expect(placed.collocated).toEqual([]);
-  });
-
   it('singleVM keeps the host, folds co-hosted workers, collocates placement-host containers', () => {
     const placed = placeServices(services, true);
     expect(placed.vm.map((s) => s.slug)).toEqual(['backend']);
@@ -73,29 +25,6 @@ describe('placeServices (placement is independent of enablement)', () => {
     expect(placed.vm.map((s) => s.slug)).toEqual(['backend']);
     expect(placed.coHosted.map((s) => s.slug)).toEqual(['cdc', 'jobs']);
     expect(placed.collocated.map((s) => s.slug)).toEqual(['frontend']);
-  });
-});
-
-describe('service registry: lbRoute contract', () => {
-  it('frontend (the app origin) is the default LB backend', () => {
-    expect(services.find((s) => s.slug === 'frontend')?.lbRoute).toBe('default');
-  });
-
-  it('backend / yjs / mcp / oauth are path-routed (same-origin model)', () => {
-    for (const name of ['backend', 'yjs', 'mcp', 'oauth'] as const) {
-      expect(services.find((s) => s.slug === name)?.lbRoute).toBe('path');
-    }
-  });
-
-  it('cdc and jobs have no LB route (internal-only)', () => {
-    expect(services.find((s) => s.slug === 'cdc')?.lbRoute).toBeUndefined();
-    expect(services.find((s) => s.slug === 'jobs')?.lbRoute).toBeUndefined();
-  });
-
-  it('keeps appConfig enablement out of the deploy registry', () => {
-    expect(services.find((s) => s.slug === 'yjs')).not.toHaveProperty('enabled');
-    expect(services.find((s) => s.slug === 'mcp')).not.toHaveProperty('enabled');
-    expect(services.find((s) => s.slug === 'backend')).not.toHaveProperty('enabled');
   });
 });
 

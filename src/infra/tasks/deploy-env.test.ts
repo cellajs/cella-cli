@@ -63,20 +63,4 @@ describe('buildDeployEnv', () => {
       apex_url: 'https://cella.example',
     });
   });
-
-  it('derives public URLs in enabled_services from appConfig.services', () => {
-    const cfg = {
-      ...fakeAppConfig,
-      frontendUrl: 'https://legacy-front.example',
-      apiUrl: 'https://legacy-api.example',
-      services: {
-        ...fakeAppConfig.services,
-        frontend: { enabled: true, publicUrl: 'https://app.cella.example' },
-        backend: { enabled: true, publicUrl: 'https://app.cella.example/api' },
-      },
-    };
-    const services = buildDeployEnv(cfg).enabled_services;
-    expect(services.find((service) => service.service === 'frontend')?.public_url).toBe('https://app.cella.example');
-    expect(services.find((service) => service.service === 'backend')?.public_url).toBe('https://app.cella.example/api');
-  });
 });

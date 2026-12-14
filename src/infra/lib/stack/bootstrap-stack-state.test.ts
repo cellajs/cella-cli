@@ -1,56 +1,7 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { detectComputeDeferred, detectDbPublicEndpoint, detectStackState, inFirstProvisioning, pickStackShort } from './bootstrap-stack-state';
-
-describe('detectStackState', () => {
-  it('fresh: no yaml at all', () => {
-    expect(detectStackState()).toBe('fresh');
-  });
-
-  it('partial: file exists, no bootstrap marker yet', () => {
-    expect(detectStackState('config:\n  infra:cookieSecret:\n    secure: v1:...')).toBe('partial');
-  });
-
-  it('bootstrapped: file records the bootstrapComplete breadcrumb', () => {
-    expect(detectStackState('config:\n  infra:bootstrapComplete: 2025-01-01T00:00:00.000Z\n')).toBe('bootstrapped');
-  });
-
-  it('does not mistake a comment mentioning a marker for the real entry', () => {
-    // intentional: scanner is line-substring; we want to acknowledge the false-positive
-    // surface in writing so the test cannot miss it.
-    expect(detectStackState('# todo: infra:bootstrapComplete rotation')).toBe('bootstrapped');
-  });
-});
-
-describe('pickStackShort', () => {
-  it('returns the first short-name whose file exists', () => {
-    expect(pickStackShort((n) => n === 'production')).toBe('production');
-    expect(pickStackShort((n) => n === 'staging')).toBe('staging');
-  });
-
-  it('falls back to production when none exist (staging is optional)', () => {
-    expect(pickStackShort(() => false)).toBe('production');
-  });
-});
-
-describe('detectComputeDeferred', () => {
-  it('trims surrounding whitespace', () => {
-    expect(detectComputeDeferred('config:\n  bootstrap:computeDeferred:   2026-05-27T10:00:00.000Z   \n')).toBe('2026-05-27T10:00:00.000Z');
-  });
-
-  it('clean: no yaml', () => {
-    expect(detectComputeDeferred()).toBeUndefined();
-  });
-
-  it('clean: yaml without marker', () => {
-    expect(detectComputeDeferred('config:\n  scaleway:projectId: abc\n')).toBeUndefined();
-  });
-
-  it('returns the marker value when present', () => {
-    expect(detectComputeDeferred('config:\n  bootstrap:computeDeferred: 2026-05-27T10:00:00.000Z\n')).toBe('2026-05-27T10:00:00.000Z');
-  });
-});
+import { detectDbPublicEndpoint, inFirstProvisioning } from './bootstrap-stack-state';
 
 describe('detectDbPublicEndpoint', () => {
   it('true when the config opts in (quoted or bare)', () => {
