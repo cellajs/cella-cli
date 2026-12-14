@@ -303,6 +303,7 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     spinner.stop();
     const database = drop ? 'removed, the next start seeds a new one' : 'kept for the next start';
     printStep('stopped', pc.dim(`database container ${testbed.container} ${database}`));
+    forget();
   };
   const forget = onShutdown(stop);
 
@@ -349,16 +350,12 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     printStep('servers', `${testbed.frontendUrl}, ports shifted by ${testbed.portOffset}`);
   } catch (error) {
     await stop();
-    forget();
     throw error;
   }
 
   const running = stack;
   return {
-    stop: async () => {
-      await stop();
-      forget();
-    },
+    stop,
     // A stop ends the servers too; only an exit nobody asked for settles this
     exited: new Promise((done) => running.once('exit', () => !stopped && done())),
   };
@@ -423,18 +420,13 @@ export async function withTestbed<T>(
 ): Promise<T> {
   const testbed = await resolveTestbed(repoRoot, data, blankEnv, measured);
   const lock = ownLock(testbed);
-  if (lock && destructive) {
-    throw new Error(`a testbed runs at ${lock.frontendUrl}: this command needs one of its own, so stop that one first (\`pnpm testbed stop\`)`);
-  }
-  if (lock && lock.data !== data) {
-    throw new Error(
-      `a testbed with ${describeData(lock.data)} runs at ${lock.frontendUrl}: this command needs ${describeData(data)}, so stop that one first (\`pnpm testbed stop\`)`,
-    );
-  }
-  if (lock && measured && !lock.measured) {
-    throw new Error(
-      `the testbed at ${lock.frontendUrl} checks every answer as development does: this command measures the app without those checks, so stop that one first (\`pnpm testbed stop\`)`,
-    );
+  if (lock && (destructive || lock.data !== data || (measured && !lock.measured))) {
+    const needs = destructive
+      ? 'one of its own'
+      : lock.data !== data
+        ? `${describeData(data)}, and that one holds ${describeData(lock.data)}`
+        : 'servers without the checks development makes on every answer';
+    throw new Error(`a testbed runs at ${lock.frontendUrl}: this command needs ${needs}, so stop that one first (\`pnpm testbed stop\`)`);
   }
   if (lock) {
     await untilAnswering(
