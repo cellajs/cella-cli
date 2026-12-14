@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { type Document, isMap, isScalar, isSeq, parseDocument, type YAMLMap } from 'yaml';
 
 /** The settings of a `pnpm-workspace.yaml` that the audit command reads and edits. */

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { RuntimeSecretId } from './runtime-secrets';
 
 /** Which half of a minted Scaleway IAM key a managed key routes into a runtime secret: a single-token key uses only `secretKey`, an access/secret pair uses both. */

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { CellaCliConfig } from '../config/types';

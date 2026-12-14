@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { deriveInfra } from '../../lib/naming';
 import { allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { projectsOfOtherModes } from '../../lib/stack/project-per-mode';

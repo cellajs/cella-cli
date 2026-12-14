@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { type GeoipManifest, type GeoipRefreshPlan, monthOf, sequenceGeoipRefresh, verifyMmdbArchive } from './geoip-refresh';

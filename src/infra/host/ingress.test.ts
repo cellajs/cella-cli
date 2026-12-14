@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import { machineRoles } from '../lib/machine-roles';
 import { fakeConfig, fakePathPrefixes } from '../tests/helpers/fake-config';

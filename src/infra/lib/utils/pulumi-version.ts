@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import semver from 'semver';

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 export interface OperatorAction {
   /** Shown dim beside the action's row or pick entry: a lowercase phrase that fits one 80-column line with the id. */
   summary: string;

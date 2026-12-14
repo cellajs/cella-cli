@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { escaped, menuSelect, rule } from '../../../utils/menu';
 import { appDescription } from '../../lib/deploy/app-description';

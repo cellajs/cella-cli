@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import type { RunRecord } from './run-record';
 import { decideScheduledRun, rotationTarget, type ScheduledEffects, scheduledVerdict } from './scheduled-run';

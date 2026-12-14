@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { OperatorActionId } from '../../lib/operator-actions';
 import { keyedApplications } from '../../lib/scaleway/declared-identities';
 import { createApiKey, deleteApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';

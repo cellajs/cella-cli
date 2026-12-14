@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * A clean upgrade merge stops for review before anything it brought runs. The run that merges starts
  * no `pnpm` or git hook and names what decides what runs; the rerun recognises the finished merge, installs,

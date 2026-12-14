@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend } from '../lib/scaleway/scw-fetch';
 import { getFlag } from '../lib/utils/args';

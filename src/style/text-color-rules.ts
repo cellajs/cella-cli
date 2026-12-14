@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { classTexts, classTokens, splitToken } from './class-strings';
 import { type Finding, isFrontendSource, lineColumn, parseSource, type Rule } from './rule';
 

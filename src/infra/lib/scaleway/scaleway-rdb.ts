@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { FetchLike } from '../utils/fetch-like';
 import { sleep as defaultSleep } from '../utils/sleep';
 import { type ScwAuth, scwFetch, scwSend } from './scw-fetch';

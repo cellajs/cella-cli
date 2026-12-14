@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * Rewrite a break-glass public DSN for verified TLS: `sslmode=verify-ca` with
  * the instance's own CA pinned via `sslrootcert`, so an on-path attacker during

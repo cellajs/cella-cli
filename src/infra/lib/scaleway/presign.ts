@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { makeS3Client } from './s3-client';
 
 /** Presigned links to objects of one bucket, signed with the key given: whoever holds a link does that one call on that one object until it ends. */

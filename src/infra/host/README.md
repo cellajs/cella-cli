@@ -1,3 +1,4 @@
+<!-- review status:unreviewed -->
 # host
 
 A second placement of a release: every role of an environment on one long-lived Docker host, as one Compose project, with a Postgres container and a Caddy ingress beside the app. It is for an environment a team runs on a machine of its own, such as a staging server at home. The release it runs is the one a deploy to Scaleway runs: the same Compose services, the same static env and the same env files, from the same description.

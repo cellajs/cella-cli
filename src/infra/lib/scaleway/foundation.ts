@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { allSlots, isRouted, type MachineRole, type Slot, slotName } from '../machine-roles';
 import type { InfraDerivations } from '../naming';
 import { type ScwAuth, scwFetch } from './scw-fetch';

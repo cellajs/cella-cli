@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import * as scaleway from '@pulumiverse/scaleway';
 import { naming, region, tags } from '../pulumi-context';
 

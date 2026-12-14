@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { isOperatorActionId, type OperatorActionId } from '../lib/operator-actions';
 
 /** What the command line of `pnpm cella infra` asks for. */

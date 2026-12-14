@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { isUpgradeBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';

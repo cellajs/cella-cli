@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { isRecord } from '../utils/guards';
 
 function deploymentOf(exported: unknown): Record<string, unknown> {

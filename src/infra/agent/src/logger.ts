@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 export type LogLevel = 'info' | 'warn' | 'error';
 
 export interface BootLogger {

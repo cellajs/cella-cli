@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { type Environment, environments } from './environment';
 
 export type StackState = 'fresh' | 'partial' | 'bootstrapped';

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { basename, extname } from 'node:path';
 import { fileComments, scriptExtensions } from './comments';
 import { blankOut, type Finding, lineColumn, type Rule } from './rule';

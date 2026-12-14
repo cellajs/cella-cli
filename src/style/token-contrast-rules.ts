@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { type Finding, lineColumn, type Rule } from './rule';
 
 const themeFile = 'frontend/src/styling/tailwind.css';

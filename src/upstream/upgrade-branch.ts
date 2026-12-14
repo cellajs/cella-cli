@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { buildUpgradeBranchName, resolveTrunk } from '../config/load';
 import type { RuntimeConfig } from '../config/types';

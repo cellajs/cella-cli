@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type * as PulumiNS from '@pulumi/pulumi';
 
 /** One resource the program declared, as a keyless render saw it. */

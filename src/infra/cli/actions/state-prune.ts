@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
