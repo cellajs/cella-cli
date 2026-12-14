@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { createHash } from 'node:crypto';
 import { basename, extname } from 'node:path';
@@ -58,6 +58,10 @@ const generated = [
 export const reviewStatuses = ['unreviewed', 'partly', 'reviewed'];
 
 const markPattern =
+  /^review:(?<status>[a-z]+)(?: by:(?<reviewers>[\w-]+(?:,[\w-]+)*))?(?: \((?<date>\d{4}-\d{2}-\d{2}), (?<fingerprint>[0-9a-f]{8})\))?$/;
+
+/** The form of CLI 0.16, which `pnpm check` and the commit hook rewrite; it goes once no app's files hold it. */
+const oldMarkPattern =
   /^review(?::(?<reviewers>[\w-]+(?:,[\w-]+)*))? status:(?<status>[a-z]+)(?: \((?<date>\d{4}-\d{2}-\d{2}), (?<fingerprint>[0-9a-f]{8})\))?$/;
 
 /** The README block the commit hook rewrites with the review count; the fingerprint leaves it out. */
@@ -84,11 +88,12 @@ export function markLineIndex(lines: string[], file: string): number {
   return index;
 }
 
-/** Reads a review line; undefined when the line is none. */
+/** Reads a review line, in the form of CLI 0.16 too; undefined when the line is none. */
 export function readMark(line: string, file: string): ReviewMark | undefined {
   const [open, close] = commentStyle(file);
   if (!line.startsWith(`${open} review`) || !line.endsWith(close)) return undefined;
-  const groups = markPattern.exec(line.slice(open.length + 1, close ? -close.length : undefined))?.groups;
+  const text = line.slice(open.length + 1, close ? -close.length : undefined);
+  const groups = (markPattern.exec(text) ?? oldMarkPattern.exec(text))?.groups;
   if (!groups) return undefined;
   const { reviewers, status, date, fingerprint } = groups;
   return { status, reviewers: reviewers ? reviewers.split(',') : [], ...(date ? { stamp: { date, fingerprint } } : {}) };
@@ -102,9 +107,9 @@ export function startsMark(line: string, file: string): boolean {
 /** Writes a review line in the file's comment syntax. */
 export function formatMark(mark: ReviewMark, file: string): string {
   const [open, close] = commentStyle(file);
-  const who = mark.reviewers.length ? `:${mark.reviewers.join(',')}` : '';
+  const who = mark.reviewers.length ? ` by:${mark.reviewers.join(',')}` : '';
   const stamp = mark.stamp ? ` (${mark.stamp.date}, ${mark.stamp.fingerprint})` : '';
-  return `${open} review${who} status:${mark.status}${stamp}${close}`;
+  return `${open} review:${mark.status}${who}${stamp}${close}`;
 }
 
 /** The lines to insert for a file that lacks a review line: the line, and a blank line where Biome sets one. */

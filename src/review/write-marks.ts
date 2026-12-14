@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -16,7 +16,7 @@ import {
   startsMark,
 } from './review-line';
 
-type Outcome = 'added' | 'stamped' | 'kept' | { error: string };
+type Outcome = 'added' | 'stamped' | 'rewritten' | 'kept' | { error: string };
 
 /** What every file of one hook run shares. */
 interface RunContext {
@@ -75,18 +75,28 @@ async function writeMark(context: RunContext, file: string): Promise<Outcome> {
   const mark = readMark(current, file);
   if (!mark) return { error: `${file}:${index + 1}: unreadable review line: ${current}` };
   if (!reviewStatuses.includes(mark.status)) return { error: `${file}:${index + 1}: status must be one of ${reviewStatuses.join(', ')}` };
+
+  /** Leaves what the line records as it is, and writes a line of CLI 0.16 in today's form. */
+  const keep = async (): Promise<Outcome> => {
+    const line = formatMark(mark, file);
+    if (line === current) return 'kept';
+    await replace(line);
+    return 'rewritten';
+  };
+
   if (mark.status === 'unreviewed') {
-    if (!mark.reviewers.length && !mark.stamp) return 'kept';
+    if (!mark.reviewers.length && !mark.stamp) return keep();
     await replace(formatMark({ status: 'unreviewed', reviewers: [] }, file));
     return 'stamped';
   }
 
-  if (!context.stamp) return 'kept';
+  if (!context.stamp || context.replaying) return keep();
   const committed = await committedLine(context.repoRoot, file);
-  if (context.replaying || current === committed) return 'kept';
   const before = committed === undefined ? undefined : readMark(committed, file);
+  // Compared by field: a line the commit only rewrites in today's form is no new review.
+  if (mark.status === before?.status && sameStamp(mark, before)) return keep();
   // A person rewrites only the status: a stamp the last commit lacks came with the file, from an upgrade or a rename.
-  if (mark.stamp && !sameStamp(mark, before)) return 'kept';
+  if (mark.stamp && !sameStamp(mark, before)) return keep();
 
   const handle = await context.reviewer();
   if (!handle) return { error: `${file}:${index + 1}: git names no handle to stamp: set yours with git config review.handle <github-handle>` };
@@ -114,7 +124,7 @@ export async function writeMarks(repoRoot: string, paths: string[], stamp: boole
     },
   };
 
-  const counts = { added: 0, stamped: 0, kept: 0 };
+  const counts = { added: 0, stamped: 0, rewritten: 0, kept: 0 };
   const errors: string[] = [];
   for (const file of files) {
     const outcome = await writeMark(context, file);
