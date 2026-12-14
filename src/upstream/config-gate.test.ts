@@ -67,20 +67,15 @@ describe('parseOverrideLists', () => {
     });
   });
 
-  it('reads empty lists when a list is absent, in the 0.7 shape too', () => {
+  it('reads empty lists when a list is absent', () => {
     expect(parseOverrideLists(`export default defineConfig({ upstreamUrl: 'x' });`)).toEqual({
       pinned: [],
       ignored: [],
       packageJsonKeys: defaultKeys,
     });
-    expect(parseOverrideLists(`export default defineConfig({ overrides: { pinned: ['a'] } });`)).toEqual({
-      pinned: ['a'],
-      ignored: [],
-      packageJsonKeys: defaultKeys,
-    });
   });
 
-  it('reads the packageJsonKeys keys, and null when the list or the 0.7 settings cannot be read statically', () => {
+  it('reads the packageJsonKeys keys, and null when the list cannot be read statically', () => {
     const source = configSource(`'a.ts'`, '', `packageJsonKeys: ['dependencies', 'scripts', /* add-only */ 'exports'],`);
     expect(parseOverrideLists(source)?.packageJsonKeys).toEqual(['dependencies', 'scripts', 'exports']);
 
@@ -89,23 +84,9 @@ describe('parseOverrideLists', () => {
     expect(parseOverrideLists(computed)).toEqual({ pinned: ['a.ts'], ignored: [], packageJsonKeys: null });
   });
 
-  it('follows same-file variables, satisfies and a plain default export', () => {
-    const viaVariable = `
-      const ignored = ['own'];
-      const overrides = { ignored, 'pinned': ['a.ts', ...extra] };
-      export default defineConfig({ settings, overrides });
-    `;
-    // `settings` is imported, so its packageJsonKeys is unknown
-    expect(parseOverrideLists(viaVariable)).toEqual({ pinned: ['a.ts'], ignored: ['own'], packageJsonKeys: null });
-
-    const plain = `export default ({ overrides: { pinned: ['b.ts'] } }) satisfies CellaCliConfig;`;
-    expect(parseOverrideLists(plain)).toEqual({ pinned: ['b.ts'], ignored: [], packageJsonKeys: defaultKeys });
-  });
-
   it('returns null when the config cannot be read statically', () => {
     expect(parseOverrideLists('this is { not a config')).toBeNull();
     expect(parseOverrideLists('export default defineConfig(buildConfig());')).toBeNull();
-    expect(parseOverrideLists('export default defineConfig({ overrides: makeOverrides() });')).toBeNull();
     expect(parseOverrideLists('export default defineConfig({ pinned: list() });')).toBeNull();
   });
 });
@@ -229,28 +210,6 @@ describe('compareUpstreamOverrides', () => {
 
   afterEach(() => {
     fs.rmSync(repoPath, { recursive: true, force: true });
-  });
-
-  it('reports what upstream added and removed since a merge-base with the 0.7 shape', async () => {
-    repoPath = createRepo('cella-upstream-overrides-');
-    const base = commit({
-      'cella/cella.config.ts': `export default defineConfig({
-  settings: { upstreamUrl: 'x', packageJsonKeys: ['dependencies', 'devDependencies'] },
-  overrides: { ignored: ['README.md', 'old'], pinned: ['a.ts'] },
-});
-`,
-    });
-    const incoming = commit({
-      'cella/cella.config.ts': configSource(`'a.ts',\n // Bundle composition is app-owned\n 'backend/src/bundle-config.ts'`, `'README.md'`),
-    });
-
-    const report = await compareUpstreamOverrides(repoPath, base, incoming, appConfig({ pinned: ['a.ts'], ignored: ['README.md', 'old'] }));
-    expect(report).toEqual({
-      type: 'changes',
-      pinned: { added: ['backend/src/bundle-config.ts'], removed: [] },
-      ignored: { added: [], removed: ['old'] },
-      packageJsonKeys: none,
-    });
   });
 
   it('reports a packageJsonKeys key upstream added, against the default when the app config names none', async () => {

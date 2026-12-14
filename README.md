@@ -161,8 +161,8 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | src/i18n | 9 | 0 | 0 | 0% |
 | src/brand | 8 | 0 | 0 | 0% |
 | src/exports | 8 | 0 | 0 | 0% |
-| src/config | 6 | 0 | 0 | 0% |
 | src/stats | 6 | 0 | 0 | 0% |
+| src/config | 5 | 0 | 0 | 0% |
 | src/review | 5 | 0 | 0 | 0% |
 | src | 4 | 0 | 0 | 0% |
 | src/screenshots | 3 | 0 | 0 | 0% |

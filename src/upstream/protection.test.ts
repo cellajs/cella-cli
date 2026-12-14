@@ -212,7 +212,7 @@ describe('overrides', () => {
       ]);
       // A pin upstream's own config lists is the template's file for the app to fill in
       makeCommit(env.upstreamPath, {
-        files: { [configFile]: "export default { pinned: ['kept/'], ignored: [] };\n" },
+        files: { [configFile]: "export default defineConfig({ pinned: ['kept/'], ignored: [] });\n" },
         message: 'chore: upstream pins kept',
       });
       fetchUpstream(env.repoRoot);

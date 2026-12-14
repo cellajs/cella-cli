@@ -4,7 +4,6 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { configFile } from '../upstream/managed-files';
-import { warningMark } from '../utils/display';
 import { errorMessage } from '../utils/errors';
 import { resolveModuleFolders } from './app-modules';
 import { type CellaCliConfig, cellaConfigSchema, type PackageJsonKey } from './types';
@@ -76,50 +75,6 @@ export function resolveUpstream(config: CellaCliConfig): {
   return { track, branchRef };
 }
 
-/** The 0.7 shape: the settings and the two path lists in wrappers, `forks` beside them. */
-const shape07 = z.looseObject({
-  settings: z.record(z.string(), z.unknown()).optional(),
-  overrides: z.record(z.string(), z.unknown()).optional(),
-});
-
-/** Configs warned about in this process: the menu and the command it picks each load the config. */
-const warnedPaths = new Set<string>();
-
-/**
- * A config in the 0.7 shape, mapped to the current one with one warning that names the keys to move: `cella upgrade`
- * installs the new CLI and runs its later stages with it before the app can edit its config. Goes at 1.0.
- *
- * @throws when the config mixes both shapes.
- */
-function fromShape07(value: unknown, configPath: string): unknown {
-  const parsed = shape07.safeParse(value);
-  if (!parsed.success || (!parsed.data.settings && !parsed.data.overrides)) return value;
-  const { settings = {}, overrides = {}, ...rest } = parsed.data;
-  const mixed = Object.keys(rest).filter((key) => key !== 'forks');
-  if (mixed.length > 0) {
-    throw new Error(`${configFile} mixes the 0.7 shape (settings, overrides) with top-level ${mixed.join(', ')}`);
-  }
-
-  const { releaseBase, mergePackageJson, ...kept } = settings;
-  const moved = [...Object.keys(kept).map((key) => `settings.${key}`), ...Object.keys(overrides).map((key) => `overrides.${key}`)];
-  const changes = [
-    `move ${moved.join(', ')} to the top level`,
-    ...(releaseBase === undefined ? [] : ['rename settings.releaseBase to trunk']),
-    ...(mergePackageJson === undefined ? [] : ['drop settings.mergePackageJson (false is packageJsonKeys: false)']),
-  ];
-  if (!warnedPaths.has(configPath)) {
-    console.warn(`${warningMark} ${configFile} has the 0.7 shape, which the CLI reads until 1.0: ${changes.join(', ')}.`);
-  }
-  warnedPaths.add(configPath);
-  return {
-    ...rest,
-    ...kept,
-    ...overrides,
-    ...(releaseBase === undefined ? {} : { trunk: releaseBase }),
-    ...(mergePackageJson === false ? { packageJsonKeys: false } : {}),
-  };
-}
-
 /**
  * Load cella/cella.config.ts from a repository path.
  */
@@ -147,7 +102,7 @@ export async function loadConfig(repoRoot: string): Promise<CellaCliConfig> {
   }
 
   // Strict schema validation.
-  const result = cellaConfigSchema.safeParse(fromShape07(configModule.default, configPath));
+  const result = cellaConfigSchema.safeParse(configModule.default);
   if (!result.success) {
     throw new Error(`invalid ${configPath}:\n${z.prettifyError(result.error)}`);
   }
