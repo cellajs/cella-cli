@@ -250,8 +250,8 @@ const statusConfig: Record<FileStatus, StatusConfig> = {
   pinned: { icon: pc.green('⨀'), label: 'pinned', color: pc.green, description: 'both changed, app wins' },
   ignored: { icon: pc.gray('⨂'), label: 'ignored', color: pc.gray },
   identical: { icon: pc.gray('✓'), label: 'identical', color: pc.gray, description: 'no changes' },
-  deleted: { icon: pc.red('✗'), label: 'deleted', color: pc.red },
-  renamed: { icon: pc.blue('→'), label: 'renamed', color: pc.blue },
+  deleted: { icon: pc.red('✗'), label: 'deleted', color: pc.red, description: 'app deleted, stays deleted' },
+  renamed: { icon: pc.blue('→'), label: 'renamed', color: pc.blue, description: 'upstream moved, will move' },
 };
 
 const summaryStatusConfig: Record<SummaryStatus, StatusConfig> = {
@@ -273,7 +273,14 @@ export function printSummary(summary: AnalysisSummary, title = 'summary'): void 
   const countWidth = String(maxCount).length + 1;
 
   // Grouped layout with blank lines between groups
-  const groups: SummaryStatus[][] = [['managed', 'ignored'], ['identical'], ['ahead', 'local', 'drifted'], ['diverged', 'pinned'], ['behind']];
+  const groups: SummaryStatus[][] = [
+    ['managed', 'ignored'],
+    ['identical'],
+    ['ahead', 'local', 'drifted'],
+    ['diverged', 'pinned'],
+    ['behind'],
+    ['renamed', 'deleted'],
+  ];
   for (const group of groups) {
     if (group !== groups[0]) console.info();
     for (const status of group) {
