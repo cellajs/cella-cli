@@ -3,8 +3,7 @@
 import { errorMessage } from '../../lib/utils/errors';
 import { isRecord } from '../../lib/utils/guards';
 import { appDir, profileArgs } from './boot';
-import { type ExecFn, mustExec } from './exec';
-import type { AgentState } from './health';
+import { type ExecFn, execCommand, mustExec } from './exec';
 import type { BootPlan } from './plan';
 
 /**
@@ -74,11 +73,11 @@ function silentChecks(container: ContainerReading): number {
 /**
  * Whether the agent restarts a container now: one that runs, that Docker marks unhealthy (only past its start period), and whose last
  * {@link silentChecksBeforeRestart} checks since its start got no answer at all. One that answers with an error, as one whose dependency
- * is away, is left. Never before the boot completed or once a drain began, never a container whose restart policy is `no`, and never one
- * given up on. A restart waits out the backoff, and a container that needs more than {@link maxRestartsPerWindow} is given up.
+ * is away, is left. Never a container whose restart policy is `no`, and never one given up on; the agent watches only between its boot and
+ * a drain (agent.ts). A restart waits out the backoff, and a container that needs more than {@link maxRestartsPerWindow} is given up.
  */
-export function restartVerdict(container: ContainerReading, record: RestartRecord, agent: AgentState, now: number): RestartVerdict {
-  if (!agent.booted || agent.draining || record.gaveUp) return { act: 'none' };
+export function restartVerdict(container: ContainerReading, record: RestartRecord, now: number): RestartVerdict {
+  if (record.gaveUp) return { act: 'none' };
   if (container.restartPolicy === 'no' || container.status !== 'running' || container.health?.status !== 'unhealthy') return { act: 'none' };
   const silent = silentChecks(container);
   if (silent < silentChecksBeforeRestart) return { act: 'none' };
@@ -92,52 +91,46 @@ export function restartVerdict(container: ContainerReading, record: RestartRecor
   return { act: 'restart', silentChecks: silent, restart: recent.length + 1 };
 }
 
-/** What a watch round does outside this module, so a test passes its own. */
-export interface WatchEffects {
-  /** The machine's app containers as Docker reports them. */
-  readContainers(): Promise<ContainerReading[]>;
-  /** Restart one container in place, by its id: its own logs and Docker's health log stay. */
-  restartContainer(id: string): Promise<void>;
-  now(): number;
-  log(step: string, fields?: Record<string, string | number | boolean>): void;
-}
-
 /**
  * One watch round: read the app containers, and restart each that {@link restartVerdict} says to, one at a time. Each restart, deferral
  * and give-up is a log line naming the container. `records` keeps what the agent did, by container name, for as long as the agent runs.
  */
-export async function watchContainers(fx: WatchEffects, agent: AgentState, records: Map<string, RestartRecord>): Promise<void> {
+export async function watchContainers(
+  plan: Pick<BootPlan, 'services'>,
+  records: Map<string, RestartRecord>,
+  log: (step: string, fields?: Record<string, string | number | boolean>) => void,
+): Promise<void> {
   let containers: ContainerReading[];
   try {
-    containers = await fx.readContainers();
+    containers = await readContainers(execCommand, plan);
   } catch (error) {
-    fx.log('containers-unread', { message: errorMessage(error) });
+    log('containers-unread', { message: errorMessage(error) });
     return;
   }
   for (const container of containers) {
     const record = records.get(container.name) ?? { restarts: [], gaveUp: false };
     records.set(container.name, record);
-    const now = fx.now();
-    const verdict = restartVerdict(container, record, agent, now);
+    const now = Date.now();
+    const verdict = restartVerdict(container, record, now);
     if (verdict.act === 'defer' && record.deferredUntil !== verdict.until) {
       record.deferredUntil = verdict.until;
-      fx.log('restart-deferred', { container: container.name, until: new Date(verdict.until).toISOString() });
+      log('restart-deferred', { container: container.name, until: new Date(verdict.until).toISOString() });
     } else if (verdict.act === 'give-up') {
       record.gaveUp = true;
-      fx.log('restart-given-up', { container: container.name, restarts: verdict.restarts, window_minutes: restartWindowMs / 60_000 });
+      log('restart-given-up', { container: container.name, restarts: verdict.restarts, window_minutes: restartWindowMs / 60_000 });
     } else if (verdict.act === 'restart') {
       record.restarts.push(now);
       const check = container.health?.checks.at(-1)?.output ?? '';
-      fx.log('restart', {
+      log('restart', {
         container: container.name,
         restart: verdict.restart,
         of: maxRestartsPerWindow,
         silent_checks: verdict.silentChecks,
         check,
       });
-      await fx
-        .restartContainer(container.id)
-        .catch((error: unknown) => fx.log('restart-failed', { container: container.name, message: errorMessage(error) }));
+      await restartContainer(execCommand, container.id).catch((error: unknown) =>
+        log('restart-failed', { container: container.name, message: errorMessage(error) }),
+      );
     }
   }
 }

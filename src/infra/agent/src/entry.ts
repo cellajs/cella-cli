@@ -1,11 +1,17 @@
 // review status:unreviewed
 
+import { getFlag } from '../../lib/utils/args';
 import { errorMessage } from '../../lib/utils/errors';
-import { main } from './main';
+import { runAgent } from './agent';
 
-main(process.argv.slice(2))
-  .then((code) => process.exit(code))
-  .catch((err: unknown) => {
-    console.error(errorMessage(err));
-    process.exit(1);
-  });
+// `infra-agent agent --plan <path>`: the agent runs as long as the machine runs, as its health ports keep the process alive after a drain.
+const [command, ...words] = process.argv.slice(2);
+const planPath = getFlag(words, '--plan');
+if (command !== 'agent' || !planPath) {
+  console.error('Usage: infra-agent agent --plan <path>');
+  process.exit(1);
+}
+runAgent(planPath).catch((error: unknown) => {
+  console.error(errorMessage(error));
+  process.exit(1);
+});
