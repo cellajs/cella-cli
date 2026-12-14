@@ -1,33 +1,33 @@
 // review:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { isEnvFileDeliverable } from './compose-env-value';
+import { envFileFault } from './compose-env-value';
 
-describe('isEnvFileDeliverable', () => {
+describe('envFileFault', () => {
   it('accepts a single-line value', () => {
-    expect(isEnvFileDeliverable('postgres://user:pass@host:5432/db')).toEqual({ ok: true });
+    expect(envFileFault('postgres://user:pass@host:5432/db')).toBeUndefined();
     // base64 of a multi-line PEM is single-line and therefore deliverable.
-    expect(isEnvFileDeliverable('LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t')).toEqual({ ok: true });
+    expect(envFileFault('LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0t')).toBeUndefined();
   });
 
   it('rejects a value containing a newline (raw multi-line PEM)', () => {
     const pem = '-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----';
-    expect(isEnvFileDeliverable(pem)).toEqual({ ok: false, reason: 'multiline' });
+    expect(envFileFault(pem)).toBe('multiline');
   });
 
   it('rejects a value containing a carriage return', () => {
-    expect(isEnvFileDeliverable('value\rmore')).toEqual({ ok: false, reason: 'multiline' });
+    expect(envFileFault('value\rmore')).toBe('multiline');
   });
 
   it('rejects a value holding a single quote, which would end the quote the composer writes around it', () => {
-    expect(isEnvFileDeliverable("ab'cd")).toEqual({ ok: false, reason: 'quote' });
+    expect(envFileFault("ab'cd")).toBe('quote');
   });
 
   it('rejects a value that ends in a backslash, which Compose reads with the closing quote as an escaped quote', () => {
-    expect(isEnvFileDeliverable('abc\\')).toEqual({ ok: false, reason: 'quote' });
+    expect(envFileFault('abc\\')).toBe('quote');
   });
 
   it('rejects an empty value', () => {
-    expect(isEnvFileDeliverable('')).toEqual({ ok: false, reason: 'empty' });
+    expect(envFileFault('')).toBe('empty');
   });
 });

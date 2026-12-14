@@ -9,7 +9,7 @@ import { byMaker, type RuntimeSecretDefinition, runtimeSecrets } from '../../lib
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { createSecretManagerClient, type SecretManagerClient, type SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
 import { checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
-import { isEnvFileDeliverable } from '../../lib/utils/compose-env-value';
+import { envFileFault } from '../../lib/utils/compose-env-value';
 import { errorMessage } from '../../lib/utils/errors';
 import { provisionManagedKey } from '../../tasks/provision-managed-key';
 import { backChoice } from '../menu';
@@ -83,10 +83,10 @@ export function applyFirst(log: (message: string) => void, secret: RuntimeSecret
 
 /** A machine's env file is line-based and the deploy checks presence only: the form is checked here, where the value is written. */
 function checkValue(input: string): true | string {
-  const verdict = isEnvFileDeliverable(input.trim());
-  if (verdict.ok) return true;
-  if (verdict.reason === 'empty') return 'Value is required';
-  if (verdict.reason === 'quote')
+  const fault = envFileFault(input.trim());
+  if (!fault) return true;
+  if (fault === 'empty') return 'Value is required';
+  if (fault === 'quote')
     return "No single quote (') and no backslash at the end: the env file quotes each value with single quotes. Choose another value";
   return 'One line only: base64-encode a multi-line value and decode it in the service';
 }

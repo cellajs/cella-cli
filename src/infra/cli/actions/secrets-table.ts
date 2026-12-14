@@ -4,7 +4,7 @@ import type { RuntimeSecretDefinition } from '../../lib/runtime-secrets';
 import type { SecretManagerClient, SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { crossMark, pc } from '../../lib/utils/cli-output';
-import { isEnvFileDeliverable } from '../../lib/utils/compose-env-value';
+import { envFileFault } from '../../lib/utils/compose-env-value';
 
 /** A secret of the runtime folder, with the date its newest version was written. */
 export type RuntimeContainer = SecretManagerSecret & { setAt?: string };
@@ -132,9 +132,8 @@ export function planEnvImport(
     const definition = byEnvVar.get(key);
     if (!definition) return { key, note: 'no such env var' };
     if (definition.valueSource !== 'operator') return { key, note: 'made by infra' };
-    const verdict = isEnvFileDeliverable(value);
-    if (!verdict.ok)
-      return { key, note: { empty: 'empty', multiline: 'not one line', quote: "holds a single quote (') or ends in a backslash" }[verdict.reason] };
+    const fault = envFileFault(value);
+    if (fault) return { key, note: { empty: 'empty', multiline: 'not one line', quote: "holds a single quote (') or ends in a backslash" }[fault] };
     const held = containers.get(definition.secretName);
     const replaces = holdsValue(held) ? ` · replaces the value set ${shortDate(held?.setAt)}`.trimEnd() : '';
     return { key, note: `set (${value.length} chars)${replaces}`, write: { definition, value } };

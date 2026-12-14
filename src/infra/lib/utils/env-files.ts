@@ -123,7 +123,7 @@ function modeEnvPath(mode: string): string {
 
 /**
  * Write (or update) values in a dotenv-style file, keeping every other line and comment as it is, creating the file mode 0600.
- * Values are written unquoted on one line each; a newline in a value is refused, as `isEnvFileDeliverable` would.
+ * Values are written unquoted on one line each; a newline in a value is refused, as `envFileFault` would.
  * `remove` drops the named keys (superseded names); the ones actually found are returned.
  */
 export function writeEnvValues(path: string, values: Record<string, string>, opts: { remove?: readonly string[] } = {}): string[] {

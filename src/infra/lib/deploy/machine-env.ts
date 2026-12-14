@@ -3,7 +3,7 @@
 import type { EngineConfig } from '../description/schema';
 import { machineRoles } from '../machine-roles';
 import { type RuntimeEnvEntry, runtimeEnvEntries } from '../runtime-secrets';
-import { isEnvFileDeliverable } from '../utils/compose-env-value';
+import { envFileFault } from '../utils/compose-env-value';
 
 /** The names each machine of an environment carries in its env file: its own service's, and on the singleVM host those of every service it carries. */
 export function machineEnvEntries(appConfig: Pick<EngineConfig, 'services' | 'singleVM'>): Array<{ service: string; entries: RuntimeEnvEntry[] }> {
@@ -48,9 +48,9 @@ export function composeMachineEnvs(
         if (entry.required) missing.add(`${entry.envVar} [${entry.secretName}]`);
         continue;
       }
-      const verdict = isEnvFileDeliverable(value);
-      if (verdict.ok) lines.push(`${entry.envVar}='${value}'`);
-      else (verdict.reason === 'quote' ? quoted : multiline).add(`${entry.envVar} [${entry.secretName}]`);
+      const fault = envFileFault(value);
+      if (!fault) lines.push(`${entry.envVar}='${value}'`);
+      else (fault === 'quote' ? quoted : multiline).add(`${entry.envVar} [${entry.secretName}]`);
     }
     files[service] = lines.length > 0 ? `${lines.join('\n')}\n` : '';
   }

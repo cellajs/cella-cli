@@ -3,7 +3,7 @@
 import { operatorManagedRuntimeSecrets } from '../lib/runtime-secrets';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
-import { isEnvFileDeliverable } from '../lib/utils/compose-env-value';
+import { envFileFault } from '../lib/utils/compose-env-value';
 
 export interface SeedOperatorSecretsOptions {
   secretKey: string;
@@ -33,9 +33,9 @@ export async function seedOperatorSecrets(options: SeedOperatorSecretsOptions): 
   for (const secret of operatorManagedRuntimeSecrets) {
     const value = options.values[secret.id];
     if (!value) continue;
-    const verdict = isEnvFileDeliverable(value);
-    if (!verdict.ok) {
-      const form = verdict.reason === 'quote' ? "no single quote (') and no backslash at the end" : 'one line only';
+    const fault = envFileFault(value);
+    if (fault) {
+      const form = fault === 'quote' ? "no single quote (') and no backslash at the end" : 'one line only';
       throw new Error(`${secret.secretName}: ${form}. The deploy checks presence only, and the form is checked here.`);
     }
 
