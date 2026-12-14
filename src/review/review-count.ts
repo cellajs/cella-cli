@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { getWorkspacePackages, matchPackage } from '../stats/file-kinds';
+import { getWorkspacePackages, matchPackage, type RowKind, rowKindOf } from '../stats/file-kinds';
 import { git } from '../utils/git';
 import { countMarkers, isReviewable, markLineIndex, readMark } from './review-line';
 
@@ -20,11 +20,12 @@ export interface PackageReviews extends Tally {
 export interface ReviewCount extends Tally {
   /** Files that carry a review line, readable or not; `pnpm check` or the commit hook adds the rest. */
   marked: number;
+  rowKind: RowKind;
   /** Largest first. */
   packages: PackageReviews[];
 }
 
-/** Counts the review line of every tracked file, in total and by workspace package. */
+/** Counts the review line of every tracked file, in total and by workspace package or folder. */
 export async function countReviews(repoRoot: string): Promise<ReviewCount> {
   const [listed, workspace] = await Promise.all([git(['ls-files'], repoRoot), getWorkspacePackages(repoRoot)]);
   const total = { files: 0, partly: 0, reviewed: 0, marked: 0 };
@@ -45,7 +46,7 @@ export async function countReviews(repoRoot: string): Promise<ReviewCount> {
     }
     if (status) total.marked += 1;
   }
-  return { ...total, packages: [...packages.values()].sort((a, b) => b.files - a.files) };
+  return { ...total, rowKind: rowKindOf(workspace), packages: [...packages.values()].sort((a, b) => b.files - a.files) };
 }
 
 // A new file seldom changes the README: counts of a hundred or more round to tens.
@@ -53,7 +54,7 @@ const about = (count: number) => (count < 100 ? count : Math.round(count / 10) *
 
 const share = ({ files, partly, reviewed }: Tally) => `${files ? Math.round(((partly + reviewed) / files) * 100) : 0}%`;
 
-/** The README's count block: one line that unfolds a table by package. */
+/** The README's count block: one line that unfolds a table by package or folder. */
 export function formatReviewMarkdown(count: ReviewCount): string[] {
   const wholly = `${count.reviewed} ${count.reviewed === 1 ? 'file' : 'files'} fully`;
   return [
@@ -61,7 +62,7 @@ export function formatReviewMarkdown(count: ReviewCount): string[] {
     '<details>',
     `<summary>Reviewed so far: ${wholly} and ${count.partly} partly out of about ${about(count.files)} (${share(count)})</summary>`,
     '',
-    '| Package | Files | Reviewed | Partly | Share |',
+    `| ${count.rowKind === 'package' ? 'Package' : 'Folder'} | Files | Reviewed | Partly | Share |`,
     '| :-- | --: | --: | --: | --: |',
     ...count.packages.map((row) => `| ${row.name} | ${about(row.files)} | ${row.reviewed} | ${row.partly} | ${share(row)} |`),
     `| **total** | **${about(count.files)}** | **${count.reviewed}** | **${count.partly}** | **${share(count)}** |`,

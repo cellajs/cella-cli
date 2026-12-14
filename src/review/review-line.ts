@@ -49,6 +49,8 @@ const generated = [
   /(^|\/)CHANGELOG\.md$/,
   /^pnpm-lock\.yaml$/,
   /^shared\/config\/config\.template\.ts$/,
+  // A recording a test compares and `vitest -u` rewrites
+  /\.expected\.[a-z]+$/,
 ];
 
 export const reviewStatuses = ['unreviewed', 'partly', 'reviewed'];

@@ -67,8 +67,20 @@ export async function getWorkspacePackages(repoRoot: string): Promise<WorkspaceP
   });
 }
 
-/** The workspace package owning a file, with wildcard patterns resolved per file. */
+/** What the rows of the tables stand for: folders in a repository that declares no workspace packages. */
+export type RowKind = 'package' | 'folder';
+
+export const rowKindOf = (packages: WorkspacePackage[]): RowKind => (packages.length > 0 ? 'package' : 'folder');
+
+/** A file's folder as the tables group it: `src/<folder>` inside `src`, the top folder elsewhere, `(root)` for a file in none. */
+function tableFolder(filePath: string): string {
+  const folders = filePath.split('/').slice(0, -1);
+  return folders.slice(0, folders[0] === 'src' ? 2 : 1).join('/') || '(root)';
+}
+
+/** The table row of a file: its workspace package, with wildcard patterns resolved per file, or its folder where none are declared. */
 export function matchPackage(filePath: string, packages: WorkspacePackage[]): string {
+  if (rowKindOf(packages) === 'folder') return tableFolder(filePath);
   for (const pkg of packages) {
     if (pkg.name.endsWith('/*')) {
       if (filePath.startsWith(pkg.prefix)) {

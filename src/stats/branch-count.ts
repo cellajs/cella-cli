@@ -2,7 +2,7 @@ import pc from '../utils/colors';
 import { createSpinner, divider, spinnerSuccess, writeStdout } from '../utils/display';
 import { git, revParse } from '../utils/git';
 import { parseUnifiedDiff } from '../utils/unified-diff';
-import { classifyFile, type FileKind, getWorkspacePackages, matchPackage, sourceExtensions } from './file-kinds';
+import { classifyFile, type FileKind, getWorkspacePackages, matchPackage, type RowKind, rowKindOf, sourceExtensions } from './file-kinds';
 
 /** What a changed source line holds. */
 type LineContent = 'code' | 'comments' | 'blank';
@@ -33,7 +33,8 @@ interface BranchStats {
   kinds: Record<FileKind, KindChange>;
   /** Changed source lines by what they hold; null when git could not produce the patch */
   sourceContent: Record<LineContent, LineChange> | null;
-  /** Changed source lines per workspace package; empty in a repository that declares none */
+  rowKind: RowKind;
+  /** Changed source lines per workspace package or folder, as `rowKind` says */
   sourceByPackage: Record<string, KindChange>;
   files: FileChange[];
   /** Files with uncommitted changes, which are not counted */
@@ -133,7 +134,7 @@ export async function collectBranchStats(repoRoot: string, since: string): Promi
   for (const file of files) {
     add(total, file);
     add(kinds[file.kind], file);
-    if (file.kind !== 'source' || packages.length === 0) continue;
+    if (file.kind !== 'source') continue;
 
     const pkg = matchPackage(file.path, packages);
     const entry = byPackage.get(pkg) ?? emptyKind();
@@ -160,6 +161,7 @@ export async function collectBranchStats(repoRoot: string, since: string): Promi
     total,
     kinds,
     sourceContent,
+    rowKind: rowKindOf(packages),
     sourceByPackage,
     files: files.sort((a, b) => net(b) - net(a) || a.path.localeCompare(b.path)),
     uncommitted: status.split('\n').filter(Boolean).length,
@@ -210,7 +212,7 @@ export function formatMarkdown(stats: BranchStats): string {
     if (content) notes.push(`Source lines by content: ${content}.`);
   }
   const byPackage = formatNetList(Object.entries(stats.sourceByPackage));
-  if (byPackage) notes.push(`Source lines by package: ${byPackage}.`);
+  if (byPackage) notes.push(`Source lines by ${stats.rowKind}: ${byPackage}.`);
 
   return notes.length > 0 ? [...lines, '', ...notes].join('\n') : lines.join('\n');
 }
@@ -238,7 +240,7 @@ function printBranchStats(stats: BranchStats, verbose: boolean): void {
   const packages = Object.entries(stats.sourceByPackage);
   if (packages.length > 0) {
     console.info();
-    console.info(pc.dim('  source lines by package'));
+    console.info(pc.dim(`  source lines by ${stats.rowKind}`));
     for (const [name, change] of packages) {
       console.info(columns(String(change.files), change, name));
     }

@@ -4,7 +4,7 @@ import pc from '../utils/colors';
 import { createSpinner, divider, spinnerSuccess } from '../utils/display';
 import { git } from '../utils/git';
 import { printCoverageSummary } from './coverage';
-import { classifyFile, type FileKind, getWorkspacePackages, matchPackage, sourceExtensions } from './file-kinds';
+import { classifyFile, type FileKind, getWorkspacePackages, matchPackage, type RowKind, rowKindOf, sourceExtensions } from './file-kinds';
 
 /** Files and lines of one kind; `appLoc` counts the lines in files the template lacked at the app's last upgrade. */
 interface KindCount {
@@ -13,7 +13,7 @@ interface KindCount {
   appLoc: number;
 }
 
-/** Per-package file and LOC counts, broken down by category */
+/** File and LOC counts of one package or folder, broken down by category */
 interface PackageStats {
   total: number;
   loc: number;
@@ -33,6 +33,7 @@ interface StatsResult {
   total: number;
   totalLoc: number;
   categories: Record<FileKind, KindCount>;
+  rowKind: RowKind;
   packages: Record<string, PackageStats>;
   /** Null outside an app, the template included. */
   template: TemplateTree | null;
@@ -106,7 +107,7 @@ async function collectStats(repoRoot: string): Promise<StatsResult> {
 
   const sortedPackages = Object.fromEntries([...pkgStats.entries()].sort((a, b) => b[1].categories.source.loc - a[1].categories.source.loc));
 
-  return { total: entries.length, totalLoc, categories, packages: sortedPackages, template };
+  return { total: entries.length, totalLoc, categories, rowKind: rowKindOf(packages), packages: sortedPackages, template };
 }
 
 function pad(n: number, width = 6): string {
@@ -162,8 +163,8 @@ function printStats(stats: StatsResult, verbose: boolean): void {
   console.info();
 
   const header = verbose
-    ? `  ${''.padEnd(6)}  ${'package'.padEnd(18)} ${'loc'.padStart(8)} ${'test'.padStart(6)} ${'story'.padStart(6)} ${'gen'.padStart(6)} ${'json'.padStart(6)} ${'src'.padStart(6)}`
-    : '  source & config by package';
+    ? `  ${''.padEnd(6)}  ${stats.rowKind.padEnd(18)} ${'loc'.padStart(8)} ${'test'.padStart(6)} ${'story'.padStart(6)} ${'gen'.padStart(6)} ${'json'.padStart(6)} ${'src'.padStart(6)}`
+    : `  source & config by ${stats.rowKind}`;
   console.info(headLine(header, verbose ? 72 : 52));
   const { source } = stats.categories;
   for (const [name, { categories: c }] of Object.entries(stats.packages)) {
@@ -179,7 +180,7 @@ function printStats(stats: StatsResult, verbose: boolean): void {
   console.info();
 }
 
-/** The review part: every file that takes a review line, by workspace package. A repository without lines prints none. */
+/** The review part: every file that takes a review line, by workspace package or folder. A repository without lines prints none. */
 function printReviews(reviews: ReviewCount): void {
   if (!reviews.marked) return;
   console.info(divider);
@@ -192,7 +193,7 @@ function printReviews(reviews: ReviewCount): void {
   if (unmarked === 1) console.info(pc.yellow('  1 file lacks a review line: pnpm check adds it'));
   if (unmarked > 1) console.info(pc.yellow(`  ${unmarked} files lack a review line: pnpm check adds them`));
   console.info();
-  console.info(pc.dim(`  ${'review by package'.padEnd(26)} ${'wholly'.padStart(8)} ${'partly'.padStart(8)} ${'share'.padStart(6)}`));
+  console.info(pc.dim(`  ${`review by ${reviews.rowKind}`.padEnd(26)} ${'wholly'.padStart(8)} ${'partly'.padStart(8)} ${'share'.padStart(6)}`));
   for (const row of reviews.packages) {
     const shareCell = pc.dim(fmtPct(row.partly + row.reviewed, row.files));
     console.info(`  ${pad(row.files)}  ${row.name.padEnd(18)} ${pad(row.reviewed, 8)} ${pad(row.partly, 8)} ${shareCell}`);
