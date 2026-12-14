@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { pollUntil } from '../utils/retry';
+import { pollUntil, retry } from '../utils/retry';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend, scwText } from './scw-fetch';
 
 /** A machine as the Instance API returns it. */
@@ -63,6 +63,20 @@ async function waitForPrivateNic(auth: ScwAuth, zone: string, serverId: string, 
 }
 
 /**
+ * Set the security group of a private NIC. Scaleway answers this call with a 500 at times, and a group set twice changes nothing: a 500
+ * is sent again.
+ */
+async function setPrivateNicGroup(auth: ScwAuth, zone: string, nicId: string, securityGroupId: string): Promise<void> {
+  const url = privateInterfaceUrl(zone, nicId);
+  await retry(() => scwSend(auth, 'PATCH', url, { security_group_id: securityGroupId }), {
+    attempts: 4,
+    delayMs: 3_000,
+    retryable: (error) => scwErrorStatus(error) === 500,
+    onRetry: (attempt) => console.warn(`[scw] PATCH ${url} attempt ${attempt} answered 500; retrying`),
+  });
+}
+
+/**
  * Make a machine and power it on: the server with a public address for egress, its user data, then its private NIC, at a reserved address
  * when one is given, all before the first boot. The security group on both interfaces drops every inbound packet but what it admits. A
  * failure after the server exists deletes it before it is thrown, so no half-made machine keeps an address.
@@ -92,7 +106,7 @@ export async function createMachine(auth: ScwAuth, zone: string, spec: MachineSp
       );
       // A NIC without a group of its own passes every packet of the private network to every port.
       await waitForPrivateNic(auth, zone, server.id, nic.id);
-      await scwSend(auth, 'PATCH', privateInterfaceUrl(zone, nic.id), { security_group_id: spec.securityGroupId });
+      await setPrivateNicGroup(auth, zone, nic.id, spec.securityGroupId);
     }
     await scwSend(auth, 'POST', `${instanceApi(zone)}/servers/${server.id}/action`, { action: 'poweron' });
   } catch (error) {
