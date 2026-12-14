@@ -3,10 +3,10 @@
 import { commitRefs } from '../lib/deploy/git-remote';
 import type { LiveRecord } from '../lib/deploy/live-record';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
-import { isOperatorActionId, menuPath } from '../lib/operator-actions';
+import { menuPath } from '../lib/operator-actions';
 import { resolveOperatorIdentity } from '../lib/scaleway/operator-identity';
 import type { JobRun } from '../lib/scaleway/serverless-jobs';
-import { rowText } from '../lib/status/check';
+import { needsPerson, rowText, serviceChecks } from '../lib/status/check';
 import { buildStatusReport } from '../lib/status/registry';
 import { buildSession } from '../lib/status/session';
 import type { Check, CheckStatus, StatusReport } from '../lib/status/types';
@@ -81,7 +81,7 @@ function servingLine(facts: HomeFacts): string {
   const names = servedNames(facts);
   const what = names.size === 1 ? [...names][0] : roles.map(([role, entry]) => `${role} ${commitName(facts.refs, entry.commit)}`).join(', ');
   const since = facts.live?.updatedAt ? ` since ${day(facts.live.updatedAt)}` : '';
-  const services = facts.report.checks.filter((check) => check.id.startsWith('live.') && check.id !== 'live.components');
+  const services = serviceChecks(facts.report.checks);
   const healthy = services.filter((check) => check.status === 'ok').length;
   const health =
     services.length === 0
@@ -106,27 +106,23 @@ function failedToday(facts: HomeFacts, now: number): string {
 
 const securityIds = /^(inventory\.|identity\.keyAges$)/;
 
-/** A check that needs a person: it ran, and found something. */
-const needsPerson = (check: Check): boolean => check.status !== 'ok' && check.status !== 'unknown';
-
 /** The security checks that found something: what exists beside the declared identities, and a key past its age. */
 function securityFindings(report: StatusReport): Check[] {
   return report.checks.filter((entry) => securityIds.test(entry.id) && needsPerson(entry));
 }
 
 /**
- * The step the report recommends, as the menu runs it: a next action whose command names one action of the CLI, a failed or blocked
+ * The step the report recommends, as the menu runs it: a next action that runs one action of the CLI, a failed or blocked
  * deploy's log named by its release; else following the deploy under way (`deploy-now` follows it); else the full status when the security
  * checks found something, which name no command of their own (the console deletes what they find).
  */
 export function upNextOf(report: StatusReport, refs?: readonly RemoteRef[]): UpNext | undefined {
   const next = report.nextAction;
-  const word = next ? /^pnpm cella infra ([a-z][a-z-]*)/.exec(next.command)?.[1] : undefined;
   const last = report.checks.find((entry) => entry.id === 'runs.last');
-  if (next && word && isOperatorActionId(word)) {
-    const name = word === 'logs' && last?.subject && needsPerson(last) ? commitName(refs, last.subject) : undefined;
+  if (next?.action) {
+    const name = next.action === 'logs' && last?.subject && needsPerson(last) ? commitName(refs, last.subject) : undefined;
     const read = name && (last?.status === 'warn' ? `Read what ${name} waits for` : `Read the boot log of ${name}`);
-    return { action: word, description: read || next.description };
+    return { action: next.action, description: read || next.description };
   }
   if (next) return undefined;
   if (last?.subject && / is deploying$/.test(last.detail)) {

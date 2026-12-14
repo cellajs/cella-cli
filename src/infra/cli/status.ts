@@ -5,7 +5,7 @@ import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
 import type { KeyPair } from '../lib/scaleway/operator-identity';
-import { nameSubject, rowText } from '../lib/status/check';
+import { nameSubject, needsPerson, rowText, serviceChecks } from '../lib/status/check';
 import { inventoryProvider } from '../lib/status/providers/inventory';
 import { buildStatusReport, checkGroups, groupOf, providerChecks } from '../lib/status/registry';
 import { buildSession } from '../lib/status/session';
@@ -63,7 +63,7 @@ function itemLines(items: readonly string[][]): string[] {
  */
 export function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] {
   const lines = [statusRow(marks[check.status], check.title, rowText(check, refs))];
-  if (check.status === 'ok' || check.status === 'unknown') return lines;
+  if (!needsPerson(check)) return lines;
   if (check.items?.length) lines.push(...itemLines(check.items));
   else if (check.headline) lines.push(...fill(nameSubject(check, refs).split(' '), ' ').map((line) => `${indent}${pc.dim(line)}`));
   const next = inMenuSession() ? check.nextAction?.description : check.nextAction && pc.cyan(check.nextAction.command);
@@ -75,7 +75,7 @@ export function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] 
 /** The ok checks, one line per group: each check's headline or detail once, the services that serve one release counted as one phrase. */
 function okLines(checks: readonly Check[], refs?: readonly RemoteRef[]): string[] {
   const phrases = new Map<string, Set<string>>();
-  const services = checks.filter((check) => check.id.startsWith('live.') && check.id !== 'live.components');
+  const services = serviceChecks(checks);
   const served = new Set(services.map((check) => (check.subject ? commitName(refs, check.subject) : rowText(check, refs))));
   const servedOne = `${services.length} service${services.length === 1 ? ' serves' : 's serve'} ${[...served][0]}`;
   const rank = (check: Check) => groupOf(check.id)?.rank ?? Number.MAX_SAFE_INTEGER;
@@ -96,7 +96,7 @@ function okLines(checks: readonly Check[], refs?: readonly RemoteRef[]): string[
  */
 export function formatReport(report: StatusReport, refs?: readonly RemoteRef[]): string {
   const lines = [commandTitle('infra', 'status'), divider];
-  const toFix = report.checks.filter((check) => check.status !== 'ok' && check.status !== 'unknown');
+  const toFix = report.checks.filter(needsPerson);
   const unknown = report.checks.filter((check) => check.status === 'unknown');
   if (toFix.length > 0)
     lines.push('', pc.bold('To fix'), ...toFix.flatMap((check, index) => [...(index > 0 ? [''] : []), ...checkLines(check, refs)]));

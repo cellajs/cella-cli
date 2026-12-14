@@ -63,8 +63,8 @@ describe('formatHome', () => {
 });
 
 describe('upNextOf', () => {
-  it('maps a next action to the menu action its command names, and nothing else', () => {
-    expect(upNextOf(report([], { description: 'Read how it ended', command: 'pnpm cella infra logs --mode production' }))).toEqual({
+  it('maps a next action to the menu action it runs, and nothing else', () => {
+    expect(upNextOf(report([], { description: 'Read how it ended', command: 'pnpm cella infra logs --mode production', action: 'logs' }))).toEqual({
       action: 'logs',
       description: 'Read how it ended',
     });
@@ -78,6 +78,7 @@ describe('upNextOf', () => {
     const failed = report([{ ...deploying.checks[0]!, status: 'error', detail: 'a6696b654e failed' }], {
       description: 'Read how it ended',
       command: 'pnpm cella infra logs',
+      action: 'logs',
     });
     expect(upNextOf(failed, refs)).toEqual({ action: 'logs', description: 'Read the boot log of 0.35.0' });
   });

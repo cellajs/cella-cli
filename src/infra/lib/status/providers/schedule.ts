@@ -3,7 +3,7 @@
 import { scheduleEveryMinutes } from '../../deploy/main-job';
 import { actionCommand } from '../../operator-actions';
 import { lastScheduledRun } from '../../scaleway/serverless-jobs';
-import { check, probed } from '../check';
+import { actionStep, check, probed } from '../check';
 import type { StatusProvider } from '../types';
 
 /**
@@ -35,10 +35,10 @@ export const scheduleProvider: StatusProvider<ScheduleFacts> = {
         const minutes = read.startedAt ? Math.floor((now - Date.parse(read.startedAt)) / 60_000) : undefined;
         if (minutes !== undefined && minutes <= 2 * read.everyMinutes + 1) return schedule.ok(`last scheduled run ${minutes} min ago`);
         const since = minutes === undefined ? 'among its newest runs' : `for ${minutes} min`;
-        return schedule.error(`no scheduled run that did not fail ${since}: the schedule is missing from the definition, or its runs fail`, {
-          description: `An apply writes the schedule; \`${actionCommand('logs')}\` says when the last scheduled run started`,
-          command: actionCommand('apply'),
-        });
+        return schedule.error(
+          `no scheduled run that did not fail ${since}: the schedule is missing from the definition, or its runs fail`,
+          actionStep('apply', `An apply writes the schedule; \`${actionCommand('logs')}\` says when the last scheduled run started`),
+        );
       }),
     ];
   },

@@ -5,14 +5,13 @@ import { type AppliedEngine, engineImageRef, engineImageRepository } from '../..
 import { declaredMainJob, type MainJobDeclaration, mainJobTimeLimitHours, scheduleEveryMinutes } from '../../deploy/main-job';
 import { machineRoles } from '../../machine-roles';
 import { deriveInfra } from '../../naming';
-import { actionCommand } from '../../operator-actions';
 import { declaredIdentities } from '../../scaleway/declared-identities';
 import { iamBase, type LiveRule, listOrganizationPolicies, policyRules } from '../../scaleway/iam-client';
 import { durableKeyLife, organizationIdOfKey } from '../../scaleway/operator-identity';
 import { appPrincipalNames } from '../../scaleway/principals';
 import { scwFetch, scwListAll } from '../../scaleway/scw-fetch';
 import { commandOf, type JobDefinitionFacts, readJobDefinitionSecrets } from '../../scaleway/serverless-jobs';
-import { type CheckBuilder, check, probed } from '../check';
+import { actionStep, type CheckBuilder, check, probed } from '../check';
 import type { Check, StatusProvider } from '../types';
 
 /** A policy as the inventory reads it: its principal, and where each of its rules reaches. */
@@ -247,18 +246,18 @@ function mainJobVerdict(
   if (!mainJob.command || !mainJob.imageUri) return builder.warn('its command or image could not be read');
   if (applied === undefined) return builder.warn('the applied engine (applied.json) could not be read');
   if (applied === null) {
-    const verdict = builder.error(`runs ${mainJob.imageUri}, which no apply recorded publishing`, {
-      description: 'An apply publishes the engine image and points the main job at it',
-      command: actionCommand('apply'),
-    });
+    const verdict = builder.error(
+      `runs ${mainJob.imageUri}, which no apply recorded publishing`,
+      actionStep('apply', 'An apply publishes the engine image and points the main job at it'),
+    );
     return { ...verdict, headline: 'runs an image no apply published' };
   }
   const differs = mainJobDifferences(mainJob, declared(applied));
   if (differs.length > 0) {
-    const verdict = builder.error(`${differs.join('; ')}: an apply is owed, or someone edited the definition`, {
-      description: 'An apply writes the declared definition again',
-      command: actionCommand('apply'),
-    });
+    const verdict = builder.error(
+      `${differs.join('; ')}: an apply is owed, or someone edited the definition`,
+      actionStep('apply', 'An apply writes the declared definition again'),
+    );
     return { ...verdict, headline: 'differs from the declared one: an apply is owed, or someone edited it', items: differs.map((line) => [line]) };
   }
   if (!mainJob.secretReferences) return builder.warn('runs the declared script, image and env; its secret references could not be read');
@@ -407,7 +406,7 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
       findings.length === 0
         ? { ...builder.ok(fine[0]), headline: fine[1] }
         : { ...builder.error(findings.map((finding) => finding.detail).join('; ')), ...found, items: findings.map((finding) => finding.item) };
-    const rotate = { description: 'A key rotation deletes every key beside the declared ones', command: actionCommand('rotate-keys') };
+    const rotate = actionStep('rotate-keys', 'A key rotation deletes every key beside the declared ones');
     const unknownMaker = 'remove each in the Scaleway console once you know who made it';
     return [
       item('inventory.applications', 'Applications', (b, { found }) =>

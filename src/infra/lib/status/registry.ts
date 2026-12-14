@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { within } from '../utils/retry';
+import { needsPerson } from './check';
 import { componentsProvider } from './providers/components';
 import { databaseProvider } from './providers/database';
 import { dnsProvider } from './providers/dns';
@@ -71,13 +72,10 @@ export function groupOf(id: string): { label: string; rank: number } | undefined
   return rank < 0 ? undefined : { label: groupKeys[rank]?.label ?? '', rank };
 }
 
-/** A check contributes a top-level action only when it actually needs doing. */
-const actionable: ReadonlySet<CheckStatus> = new Set<CheckStatus>(['error', 'missing', 'warn']);
-
 function pickNextAction(checks: Check[]): NextAction | undefined {
   for (const key of nextActionPriority) {
     const match = checks.find((c) => matches(key, c.id));
-    if (match?.nextAction && actionable.has(match.status)) return match.nextAction;
+    if (match?.nextAction && needsPerson(match)) return match.nextAction;
   }
   return undefined;
 }

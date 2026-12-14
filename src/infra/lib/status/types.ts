@@ -3,6 +3,7 @@
 import type { AppliedEngine } from '../deploy/applied-engine';
 import type { LiveRecord } from '../deploy/live-record';
 import type { EngineConfig } from '../description/schema';
+import type { OperatorActionId } from '../operator-actions';
 import type { KeyPair } from '../scaleway/operator-identity';
 import type { JobDefinitionFacts, JobRun } from '../scaleway/serverless-jobs';
 import type { StackState } from '../stack/bootstrap-stack-state';
@@ -14,6 +15,8 @@ export type CheckStatus = 'ok' | 'warn' | 'missing' | 'unknown' | 'error';
 export interface NextAction {
   description: string;
   command: string;
+  /** The operator action the command runs, which the menu offers; absent for a command no action runs. */
+  action?: OperatorActionId;
 }
 
 /** One evaluated check. `id` is stable across releases. */

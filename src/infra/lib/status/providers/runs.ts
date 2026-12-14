@@ -5,12 +5,11 @@ import { mainJobOutcome } from '../../deploy/main-job';
 import { type Growth, type RunRecord, rewriteNote } from '../../deploy/run-record';
 import { bucketRunStore } from '../../deploy/run-store';
 import { deriveInfra } from '../../naming';
-import { actionCommand } from '../../operator-actions';
 import { isAccessDenied, makeS3Client, projectAccessKey } from '../../scaleway/s3-client';
 import { commandOf, isScheduledRun, type JobDefinitionFacts, type JobRun, runEnded } from '../../scaleway/serverless-jobs';
 import { leaseHeldByRun } from '../../stack/control-store';
 import { errorMessage } from '../../utils/errors';
-import { type CheckBuilder, check, probed } from '../check';
+import { actionStep, type CheckBuilder, check, probed } from '../check';
 import type { Check, LockFacts, ProbeSession, StatusProvider } from '../types';
 
 /**
@@ -81,17 +80,14 @@ function deployVerdict(
   if (outcome === 'blocked' || outcome === 'apply needed') {
     const verdict = runs.warn(
       `${sha} is blocked: its record names what is owed, an identity update, an apply or a secret`,
-      {
-        description: 'Read what is owed; the apply or storing the secret starts this target again, deploy-now after an identity update',
-        command: actionCommand('logs'),
-      },
+      actionStep('logs', 'Read what is owed; the apply or storing the secret starts this target again, deploy-now after an identity update'),
       target,
     );
     return { ...verdict, headline: outcome === 'apply needed' ? `${sha} waits for an apply` : `${sha} is blocked`, ...when };
   }
   const step = record?.failedStep ? ` at "${record.failedStep}"` : '';
   const failed = record ? `${sha} failed${step}: ${classifyRun(record).sentence}` : `${sha} failed (${state})`;
-  const verdict = runs.error(failed, { description: 'Read how it ended', command: actionCommand('logs') }, target);
+  const verdict = runs.error(failed, actionStep('logs', 'Read how it ended'), target);
   return { ...verdict, ...(record ? { headline: `${sha} failed${step}` } : {}), ...when };
 }
 
@@ -121,27 +117,24 @@ export const runsProvider: StatusProvider<RunsFacts> = {
         if (started && definition) {
           return runs.error(
             `${label(started).slice(0, 10)} was started with its own values (${runOverrides(started, definition).join(', ')}): no start of the engine does that`,
-            { description: 'Read the run, then rotate the keys that may start one', command: actionCommand('logs') },
+            actionStep('logs', 'Read the run, then rotate the keys that may start one'),
           );
         }
         if (record && 'denied' in record) {
-          return runs.warn('the run records were not read, as the bucket admits no version read by the observer yet', {
-            description: 'An apply writes the bucket policy that does',
-            command: actionCommand('apply'),
-          });
+          return runs.warn(
+            'the run records were not read, as the bucket admits no version read by the observer yet',
+            actionStep('apply', 'An apply writes the bucket policy that does'),
+          );
         }
         if (record && 'error' in record) {
-          return runs.warn(`the newest run record could not be read (${record.error})`, {
-            description: 'Read the run',
-            command: actionCommand('logs'),
-          });
+          return runs.warn(`the newest run record could not be read (${record.error})`, actionStep('logs', 'Read the run'));
         }
         const newest = record?.newest;
         if (record?.rewrite && newest) {
-          return runs.error(`the record of run ${newest.run} was ${rewriteNote(record.rewrite)}: only a key that may write the bucket does that`, {
-            description: 'Read the run as it stood, then rotate the keys',
-            command: actionCommand('logs'),
-          });
+          return runs.error(
+            `the record of run ${newest.run} was ${rewriteNote(record.rewrite)}: only a key that may write the bucket does that`,
+            actionStep('logs', 'Read the run as it stood, then rotate the keys'),
+          );
         }
         // A run started by hand after the newest record that wrote none: it runs still, or ended before its record.
         const unrecorded = jobRuns.find((run) => !isScheduledRun(run) && (!newest || (run.created_at ?? '') > newest.startedAt));
@@ -152,10 +145,10 @@ export const runsProvider: StatusProvider<RunsFacts> = {
         if (!newest) return runs.ok('no deploy yet');
         const sha = newest.target.slice(0, 10);
         if (newest.outcome === 'running' && !leaseHeldByRun(lock, newest.run)) {
-          const verdict = runs.error(`${sha} was interrupted: its record says running, and no deploy holds the lease under run ${newest.run}`, {
-            description: 'Read how far it came; a scheduled run does not start this target again',
-            command: actionCommand('logs'),
-          });
+          const verdict = runs.error(
+            `${sha} was interrupted: its record says running, and no deploy holds the lease under run ${newest.run}`,
+            actionStep('logs', 'Read how far it came; a scheduled run does not start this target again'),
+          );
           return { ...verdict, headline: `${sha} was interrupted`, at: newest.startedAt };
         }
         return deployVerdict(runs, newest.target, newest.outcome, newest.outcome, newest.startedAt, newest);
