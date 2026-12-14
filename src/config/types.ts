@@ -14,7 +14,6 @@ const packageJsonKeys = [
   'packageManager',
   'overrides',
   'exports',
-  'pnpm',
 ] as const;
 
 /** Valid package.json keys that can merge from upstream */

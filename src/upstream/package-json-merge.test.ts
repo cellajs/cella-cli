@@ -75,7 +75,7 @@ describe('packages merge', () => {
       upstreamRef: 'cella-upstream/main',
     };
     const ref = 'cella-upstream/main';
-    await runPackages(config, { ref, mergeBase: await getEffectiveMergeBase(repoRoot, 'HEAD', ref) });
+    await runPackages(config, { ref, mergeBase: await getEffectiveMergeBase(repoRoot, 'HEAD', ref) }, []);
   }
 
   it('adds new dependencies from upstream in alphabetical order, at every package.json location', async () => {
@@ -407,42 +407,6 @@ describe('packages merge', () => {
 
     expect(readPkg(repoRoot).packageManager).toBe('pnpm@10.2.0');
     expect(readPkg(repoRoot, 'backend').packageManager).toBe('pnpm@10.5.0');
-  });
-
-  it('merges pnpm.overrides with add/bump-only logic', async () => {
-    const appOverrides = { 'esbuild@<=0.24.2': '>=0.25.0', 'app-only-pkg@<1.0.0': '>=1.0.0' };
-    commitPkg(repoRoot, (pkg) => (pkg.pnpm = { overrides: appOverrides }), 'add pnpm overrides');
-    // Upstream bumps one override and adds one
-    const upstreamOverrides = { 'esbuild@<=0.24.2': '>=0.26.0', 'hono@<4.12.7': '>=4.12.7' };
-    commitPkg(upstreamPath, (pkg) => (pkg.pnpm = { overrides: upstreamOverrides }), 'add pnpm overrides');
-    fetchUpstream(repoRoot);
-
-    await mergePackages({ packageJsonKeys: ['dependencies', 'devDependencies', 'pnpm'] });
-
-    expect(readPkg(repoRoot).pnpm).toEqual({
-      overrides: { 'esbuild@<=0.24.2': '>=0.26.0', 'app-only-pkg@<1.0.0': '>=1.0.0', 'hono@<4.12.7': '>=4.12.7' },
-    });
-  });
-
-  it('merges pnpm.patchedDependencies and pnpm.packageExtensions add-only', async () => {
-    const appPnpm = {
-      patchedDependencies: { 'slugify@1.6.6': 'patches/slugify@1.6.6.patch' },
-      packageExtensions: { '@hookform/resolvers@5.2.2': { peerDependencies: { zod: '*' } } },
-    };
-    commitPkg(repoRoot, (pkg) => (pkg.pnpm = appPnpm), 'add app patch and extension');
-    const upstreamPnpm = {
-      patchedDependencies: { 'dexie@4.3.0': 'patches/dexie@4.3.0.patch' },
-      packageExtensions: { 'some-lib@1.0.0': { peerDependencies: { react: '*' } } },
-    };
-    commitPkg(upstreamPath, (pkg) => (pkg.pnpm = upstreamPnpm), 'add upstream patch and extension');
-    fetchUpstream(repoRoot);
-
-    await mergePackages({ packageJsonKeys: ['dependencies', 'devDependencies', 'pnpm'] });
-
-    expect(readPkg(repoRoot).pnpm).toEqual({
-      patchedDependencies: { ...appPnpm.patchedDependencies, ...upstreamPnpm.patchedDependencies },
-      packageExtensions: { ...appPnpm.packageExtensions, ...upstreamPnpm.packageExtensions },
-    });
   });
 
   it('fails on an app package.json that does not parse, and leaves the file as it is', async () => {
