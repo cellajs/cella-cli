@@ -98,8 +98,8 @@ async function endOnShutOut(context: InfraContext, owner: OwnerKey): Promise<voi
 }
 
 /**
- * Ready the state for the destroy, whatever an older program recorded in it (lib/stack/kept-resources.ts): the kept resources leave it,
- * every other bucket is emptied on delete, and every protection is lifted. `done` gets each step that held.
+ * Ready the state for the destroy (lib/stack/kept-resources.ts): the kept resources leave it, and every protection is lifted. `done` gets
+ * each step that held.
  */
 function prepareState(stack: string, env: NodeJS.ProcessEnv, kept: readonly KeptResource[], done: string[]): void {
   const run = (args: string[]) =>
@@ -107,13 +107,13 @@ function prepareState(stack: string, env: NodeJS.ProcessEnv, kept: readonly Kept
   const exported = run(['stack', 'export']);
   if (exported.status !== 0) throw new Error(`pulumi stack export failed: ${exported.stderr.trim()}`);
   const ready = destroyableState(JSON.parse(exported.stdout), kept);
-  if (ready.kept.length > 0 || ready.emptied.length > 0) {
+  if (ready.kept.length > 0) {
     const folder = mkdtempSync(join(tmpdir(), 'teardown-'));
     writeFileSync(join(folder, 'before.json'), exported.stdout);
     writeFileSync(join(folder, 'after.json'), JSON.stringify(ready.document));
     const imported = run(['stack', 'import', '--file', join(folder, 'after.json')]);
     if (imported.status !== 0) throw new Error(`pulumi stack import failed: ${imported.stderr.trim()} (the export before is ${folder}/before.json)`);
-    if (ready.kept.length > 0) done.push(`took ${ready.kept.join(', ')} out of the state, where the next install adopts them`);
+    done.push(`took ${ready.kept.join(', ')} out of the state, where the next install adopts them`);
   }
   const unprotected = run(['state', 'unprotect', '--all', '--yes']);
   if (unprotected.status !== 0) throw new Error(`pulumi state unprotect failed: ${unprotected.stderr.trim()}`);

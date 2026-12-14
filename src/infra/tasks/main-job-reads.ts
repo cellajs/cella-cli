@@ -34,40 +34,51 @@ const refusedRead =
     throw repositoryReadError(mode, readKey, error);
   };
 
-/** The repository read key a private repository needs, from the environment's Secret Manager. */
-async function repositoryReadKey({ mode, key, projectId }: MainJobScope): Promise<string | undefined> {
-  const { region } = deriveInfra(await appConfigOf(mode));
-  return readRepositoryKey(createSecretManagerClient({ secretKey: key.secretKey, region, projectId }));
+/** A run's reads of the repository, each with the read key a private repository needs. */
+export interface RepositoryReads {
+  /** The release tags as `git ls-remote` lists them. */
+  releaseRefs(): Promise<RemoteRef[]>;
+  /** Whether the default branch contains the commit. */
+  onDefaultBranch(sha: string): Promise<boolean>;
+  /** The environments file at the head of the default branch. */
+  environmentsFile(): Promise<string>;
+  listRemote(patterns: string[]): Promise<RemoteRef[]>;
 }
 
-/** The repository's release tags as `git ls-remote` lists them, with the repository read key a private repository needs. */
-export async function releaseRefs(scope: MainJobScope): Promise<RemoteRef[]> {
-  const readKey = await repositoryReadKey(scope);
-  return listRemoteRefs(repositoryUrl(), readKey)(['refs/tags/*']).catch(refusedRead(scope.mode, readKey));
+/** The repository a run reads. Its read key is read from the environment's Secret Manager at the first read, once a run. */
+export function repositoryReads({ mode, key, projectId }: MainJobScope): RepositoryReads {
+  const repository = repositoryUrl();
+  let keyRead: Promise<string | undefined> | undefined;
+  const withKey = async <T>(read: (readKey: string | undefined) => Promise<T>): Promise<T> => {
+    keyRead ??= appConfigOf(mode).then((config) =>
+      readRepositoryKey(createSecretManagerClient({ secretKey: key.secretKey, region: deriveInfra(config).region, projectId })),
+    );
+    const readKey = await keyRead;
+    return read(readKey).catch(refusedRead(mode, readKey));
+  };
+  const tempDir = (prefix: string) => mkdtemp(join(tmpdir(), prefix));
+  return {
+    releaseRefs: () => withKey((readKey) => listRemoteRefs(repository, readKey)(['refs/tags/*'])),
+    onDefaultBranch: async (sha) => {
+      const dir = await tempDir('default-branch-');
+      return withKey((readKey) => defaultBranchContains({ repository, key: readKey, dir, sha }));
+    },
+    environmentsFile: async () => {
+      const dir = await tempDir('environments-');
+      return withKey((readKey) => readEnvironmentsFile({ repository, key: readKey, dir }));
+    },
+    listRemote: (patterns) => withKey((readKey) => listRemoteRefs(repository, readKey)(patterns)),
+  };
 }
 
-/** Whether the repository's default branch contains the commit, read with the same read key. */
-export async function onDefaultBranch(scope: MainJobScope, sha: string): Promise<boolean> {
-  const readKey = await repositoryReadKey(scope);
-  const dir = await mkdtemp(join(tmpdir(), 'default-branch-'));
-  return defaultBranchContains({ repository: repositoryUrl(), key: readKey, dir, sha }).catch(refusedRead(scope.mode, readKey));
-}
-
-/** The lease, the reads and the record write of a scheduled run, on the deploy key. */
-export async function scheduledEffects(scope: MainJobScope): Promise<ScheduledEffects> {
+/** The lease, the reads and the record write of a scheduled run, on the deploy key and the run's repository reads. */
+export async function scheduledEffects(scope: MainJobScope, repository: RepositoryReads): Promise<ScheduledEffects> {
   const { mode, key, projectId } = scope;
   const { naming, region } = deriveInfra(await appConfigOf(mode));
   const bucket = naming.bootDiagBucket;
   const bucketKey = projectAccessKey(key.accessKey, projectId);
   const control = await makeControlClient(region, bucketKey, key.secretKey);
   const s3 = await makeS3Client(region, bucketKey, key.secretKey);
-  const repository = repositoryUrl();
-  // Read once the lease is held, as every read after it.
-  let readKey: Promise<string | undefined> | undefined;
-  const repositoryKey = () => {
-    readKey ??= readRepositoryKey(createSecretManagerClient({ secretKey: key.secretKey, region, projectId }));
-    return readKey;
-  };
   // The deploy renews the lease from the moment it takes it over; this covers the look and the deploy's start.
   const ttlMs = 5 * 60_000;
   return {
@@ -76,15 +87,8 @@ export async function scheduledEffects(scope: MainJobScope): Promise<ScheduledEf
       return result.acquired ? undefined : result.held;
     },
     releaseLease: (owner) => releaseLock(control, bucket, lockKey(mode), { owner }),
-    environmentsFile: async () => {
-      const readKey = await repositoryKey();
-      const dir = await mkdtemp(join(tmpdir(), 'environments-'));
-      return readEnvironmentsFile({ repository, key: readKey, dir }).catch(refusedRead(mode, readKey));
-    },
-    listRemote: async (patterns) => {
-      const readKey = await repositoryKey();
-      return listRemoteRefs(repository, readKey)(patterns).catch(refusedRead(mode, readKey));
-    },
+    environmentsFile: repository.environmentsFile,
+    listRemote: repository.listRemote,
     records: (sha) => commitRecords(bucketRunStore(s3, bucket), sha),
     writeRecord: (record) => putRunRecord(s3, bucket, record),
   };

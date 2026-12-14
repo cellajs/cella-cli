@@ -7,10 +7,10 @@ import type { RemoteRef } from '../lib/deploy/target';
 import { ExitCodeError } from '../lib/utils/errors';
 import { deploy } from './deploy-run';
 import { mainJob } from './main-job';
-import { onDefaultBranch, releaseRefs, scheduledEffects } from './main-job-reads';
+import { repositoryReads, scheduledEffects } from './main-job-reads';
 
 vi.mock('./deploy-run', () => ({ deploy: vi.fn(), deployFailureHint: () => ({ description: 'hint' }) }));
-vi.mock('./main-job-reads', () => ({ releaseRefs: vi.fn(), onDefaultBranch: vi.fn(), scheduledEffects: vi.fn() }));
+vi.mock('./main-job-reads', () => ({ repositoryReads: vi.fn(), scheduledEffects: vi.fn() }));
 vi.mock('../lib/deploy/applied-engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/deploy/applied-engine')>()),
   readEngineStamp: vi.fn(),
@@ -34,19 +34,23 @@ function arrange(opts: { stamp?: EngineStamp; refs?: RemoteRef[] | Error; offBra
   const records: RunRecord[] = [];
   const released: string[] = [];
   vi.mocked(readEngineStamp).mockReturnValue(opts.stamp);
-  vi.mocked(releaseRefs).mockImplementation(async ({ mode }) => {
-    listed.push(mode);
-    if (opts.refs instanceof Error) throw opts.refs;
-    return opts.refs ?? refs;
-  });
-  vi.mocked(onDefaultBranch).mockImplementation(async (_scope, sha) => !opts.offBranch?.includes(sha));
-  vi.mocked(scheduledEffects).mockImplementation(async () => {
+  vi.mocked(repositoryReads).mockImplementation(({ mode }) => ({
+    releaseRefs: async () => {
+      listed.push(mode);
+      if (opts.refs instanceof Error) throw opts.refs;
+      return opts.refs ?? refs;
+    },
+    onDefaultBranch: async (sha) => !opts.offBranch?.includes(sha),
+    environmentsFile: async () => '',
+    listRemote: async () => refs,
+  }));
+  vi.mocked(scheduledEffects).mockImplementation(async (_scope, repository) => {
     if (!opts.scheduled) throw new Error('a run started by hand reads no schedule');
     return {
       takeLease: async () => undefined,
       releaseLease: async (owner) => void released.push(owner),
-      environmentsFile: async () => '',
-      listRemote: async () => refs,
+      environmentsFile: repository.environmentsFile,
+      listRemote: repository.listRemote,
       records: async () => [],
       writeRecord: async (record) => void records.push(record),
     };

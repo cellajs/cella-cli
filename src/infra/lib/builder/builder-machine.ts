@@ -124,19 +124,14 @@ if [ -n "$FRONTEND" ]; then
 fi
 wait "$SERVICES"
 wait "$AGENT"
-# The release's own description of the app, which the deploy holds against the applied engine's: the target's description-hash task,
-# by the engine its cella package installed for the agent bundle, in a keyless container. A commit whose cella package comes without
-# cella/infra/description.yml reports none. Beside the hash goes the description itself only as the text the hash was taken of: a commit
-# older than --json prints its hash again, and no field goes in.
+# The release's own description of the app, which the deploy hashes and holds against the applied engine's: the target's
+# description-hash task with --json, by the engine its cella package installed for the agent bundle, in a keyless container. A commit
+# whose cella package comes without cella/infra/description.yml reports none.
 DESCRIPTION_FIELD=''
 if [ -f /build/cella/infra/description.yml ]; then
-  DESCRIPTION=$(docker run --rm -e APP_MODE -v /build:/build:ro -w /build "$NODE_IMAGE" ${engineTaskCommand('/build', 'description-hash').join(' ')})
-  printf '%s' "$DESCRIPTION" | grep -Eqx '[0-9a-f]{64}' || { echo "the release's description hash is no hash: $DESCRIPTION"; false; }
-  DESCRIPTION_FIELD=",\"description\":\"$DESCRIPTION\""
   DESCRIBES=$(docker run --rm -e APP_MODE -v /build:/build:ro -w /build "$NODE_IMAGE" ${engineTaskCommand('/build', 'description-hash', ['--json']).join(' ')})
-  if [ "$(printf '%s' "$DESCRIBES" | sha256sum | cut -d ' ' -f 1)" = "$DESCRIPTION" ]; then
-    DESCRIPTION_FIELD="$DESCRIPTION_FIELD,\"describes\":$DESCRIBES"
-  fi
+  case "$DESCRIBES" in '{'*'}') ;; *) echo "the release's description is no JSON object: $DESCRIBES"; false ;; esac
+  DESCRIPTION_FIELD=",\"describes\":$DESCRIBES"
 fi
 
 step archives

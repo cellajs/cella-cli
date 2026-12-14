@@ -11,25 +11,23 @@ import { printFailureHint } from '../lib/utils/cli-output';
 import { ExitCodeError, errorMessage } from '../lib/utils/errors';
 import { isRecord } from '../lib/utils/guards';
 import { deploy, deployFailureHint } from './deploy-run';
-import { type MainJobScope, onDefaultBranch, releaseRefs, scheduledEffects } from './main-job-reads';
+import { type MainJobScope, type RepositoryReads, repositoryReads, scheduledEffects } from './main-job-reads';
 
 type DeployKey = MainJobScope['key'];
 
-/** The deploy key as the definition hands it: the engine folder's copy in `DEPLOY_KEY_JSON`, or `SCW_*` from a definition before the engine image. */
+/** The deploy key as the definition hands it: the engine folder's copy in `DEPLOY_KEY_JSON`. */
 function deployKey(env: NodeJS.ProcessEnv): DeployKey | undefined {
-  if (env.DEPLOY_KEY_JSON) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(env.DEPLOY_KEY_JSON);
-    } catch {
-      // JSON.parse quotes the text it refuses, which is the key.
-      return undefined;
-    }
-    if (!isRecord(parsed)) return undefined;
-    const { accessKey, secretKey } = parsed;
-    return typeof accessKey === 'string' && accessKey && typeof secretKey === 'string' && secretKey ? { accessKey, secretKey } : undefined;
+  if (!env.DEPLOY_KEY_JSON) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(env.DEPLOY_KEY_JSON);
+  } catch {
+    // JSON.parse quotes the text it refuses, which is the key.
+    return undefined;
   }
-  return env.SCW_ACCESS_KEY && env.SCW_SECRET_KEY ? { accessKey: env.SCW_ACCESS_KEY, secretKey: env.SCW_SECRET_KEY } : undefined;
+  if (!isRecord(parsed)) return undefined;
+  const { accessKey, secretKey } = parsed;
+  return typeof accessKey === 'string' && accessKey && typeof secretKey === 'string' && secretKey ? { accessKey, secretKey } : undefined;
 }
 
 /**
@@ -41,7 +39,7 @@ function deployKey(env: NodeJS.ProcessEnv): DeployKey | undefined {
  * image, never from a value a start call can set. The deploy runs in this process, on `env`, which is the process's own.
  * Resolves to the run's exit code (lib/deploy/main-job.ts): deployed, the target serving already included; blocked, when a
  * required secret the operator owes or an apply stopped it, which its record names; or failed, a scheduled run that could not read its
- * target included. A run outside an engine image (a definition from before it) takes `MODE` from its env, and the deploy ends it `apply needed`.
+ * target included. A run outside an engine image has no stamp and ends failed.
  */
 export async function mainJob(env: NodeJS.ProcessEnv): Promise<number> {
   let stamp: EngineStamp | undefined;
@@ -51,24 +49,25 @@ export async function mainJob(env: NodeJS.ProcessEnv): Promise<number> {
     console.error(`[main-job] ${errorMessage(error)}`);
     return mainJobExit.failed;
   }
-  const mode = stamp?.mode ?? env.MODE;
   const key = deployKey(env);
   const projectId = env.SCW_DEFAULT_PROJECT_ID ?? '';
-  if (!mode || !key) {
-    console.error('The main job needs its engine stamp (or MODE) and the deploy key.');
+  if (!stamp || !key) {
+    console.error('The main job needs its engine stamp and the deploy key.');
     return mainJobExit.failed;
   }
+  const { mode } = stamp;
   const scope = { mode, key, projectId };
+  const repository = repositoryReads(scope);
   // The start to the second: the stamp of the run's id, and its record's start.
   const started = new Date(Math.floor(Date.now() / 1000) * 1000);
   if (env.TARGET_SHA) {
     const retry = env.RETRY && /^\d+$/.test(env.RETRY) ? Number(env.RETRY) : 0;
-    return deployTarget(env, { scope, sha: env.TARGET_SHA, retry, run: runId(env.TARGET_SHA, started), started });
+    return deployTarget(env, { scope, repository, sha: env.TARGET_SHA, retry, run: runId(env.TARGET_SHA, started), started });
   }
   let effects: ScheduledEffects | undefined;
   let run: string | undefined;
   try {
-    effects = await scheduledEffects(scope);
+    effects = await scheduledEffects(scope, repository);
     const verdict = await scheduledVerdict(mode, effects, started);
     if ('done' in verdict) {
       console.info(`[main-job] ${mode}: ${verdict.done}`);
@@ -84,7 +83,7 @@ export async function mainJob(env: NodeJS.ProcessEnv): Promise<number> {
       recorder.finish('failed', why);
       await scheduled.writeRecord(recorder.record());
     };
-    return await deployTarget(env, { scope, sha, retry, run, started, refs: verdict.refs, refused });
+    return await deployTarget(env, { scope, repository, sha, retry, run, started, refs: verdict.refs, refused });
   } catch (error) {
     console.error(`[main-job] ${mode}: starts nothing, as ${errorMessage(error)}`);
     return mainJobExit.failed;
@@ -96,6 +95,7 @@ export async function mainJob(env: NodeJS.ProcessEnv): Promise<number> {
 
 interface DeployTargetOptions {
   scope: MainJobScope;
+  repository: RepositoryReads;
   sha: string;
   retry: number;
   /** The run's id, a scheduled run's whose record and lease it opened. */
@@ -111,9 +111,9 @@ interface DeployTargetOptions {
  * @throws when the repository cannot be read.
  */
 async function targetRefusal(opts: DeployTargetOptions): Promise<string | undefined> {
-  const { scope, sha } = opts;
-  const refs = opts.refs ?? (await releaseRefs(scope));
-  return releaseRefusal({ environment: scope.mode, sha, refs, onDefaultBranch: () => onDefaultBranch(scope, sha) });
+  const { scope, repository, sha } = opts;
+  const refs = opts.refs ?? (await repository.releaseRefs());
+  return releaseRefusal({ environment: scope.mode, sha, refs, onDefaultBranch: () => repository.onDefaultBranch(sha) });
 }
 
 /**

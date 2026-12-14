@@ -343,13 +343,9 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
     async drain(role, machine) {
       // A machine already gone is drained as asked: the next step deletes nothing.
       if (!(await readMachine(auth, zone, machine))) return;
-      const current = await getUserData(auth, zone, machine, manifestKey).catch(() => '');
-      let release = '';
-      try {
-        release = (JSON.parse(current) as { release?: string }).release ?? '';
-      } catch {
-        // A machine of an engine before the agent holds no manifest: the drain order is written all the same.
-      }
+      // A manifest that cannot be read is no reason to keep the machine: the drain order is written all the same.
+      const current = await getUserData(auth, zone, machine, manifestKey).catch(() => undefined);
+      const release = current === undefined ? '' : ((JSON.parse(current) as { release?: string }).release ?? '');
       await setUserData(auth, zone, machine, manifestKey, renderManifest({ role, release, drain: true }));
     },
     async out(role, slot) {

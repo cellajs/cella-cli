@@ -99,40 +99,24 @@ describe('the builder machine', () => {
     expect(parsed.frontend).toEqual({ sha256: 'a'.repeat(64), md5: 'b'.repeat(32), bytes: 10 });
   });
 
-  it('puts the description in the manifest beside its hash only as the text the hash was taken of, quotes and all', () => {
+  it('puts the description in the manifest as the text its hash is taken of, quotes and all', () => {
     const lines = builderScript.split('\n');
     const block = lines.slice(lines.indexOf("DESCRIPTION_FIELD=''"), lines.indexOf('step archives'));
     const write = lines.filter((line) => line.startsWith('printf \'{"release"'));
     const description = { env: { QUOTED: 'a "b" \\ c', SHELL: "100%s $HOME `id` 'x'" }, general: { zones: ['nl-ams-1'] } };
-    const hash = descriptionHash(description);
-    // A target older than --json prints its hash for it, and the manifest carries the hash alone.
-    for (const [printed, describes] of [
-      [canonicalJson(description), description],
-      [hash, undefined],
-    ] as const) {
-      const dir = mkdtempSync(join(tmpdir(), 'builder-'));
-      mkdirSync(join(dir, 'build/cella/infra'), { recursive: true });
-      writeFileSync(join(dir, 'build/cella/infra/description.yml'), '');
-      writeFileSync(join(dir, 'hash'), `${hash}\n`);
-      writeFileSync(join(dir, 'json'), `${printed}\n`);
-      const script = [
-        `SHA=${'c'.repeat(40)}`,
-        `docker() { case "$*" in *--json*) cat ${dir}/json ;; *) cat ${dir}/hash ;; esac; }`,
-        'command -v sha256sum >/dev/null || sha256sum() { shasum -a 256 "$@"; }',
-        ...block,
-        "IMAGES=''",
-        "FRONTEND_DIGEST=''",
-        ...write,
-      ]
-        .join('\n')
-        .replaceAll('/build/', `${dir}/build/`)
-        .replaceAll('/run/', `${dir}/`);
-      const run = spawnSync('bash', ['-eo', 'pipefail'], { input: script, encoding: 'utf8' });
-      expect(run.stderr).toBe('');
-      const manifest = parseReleaseManifest(readFileSync(join(dir, 'manifest.json'), 'utf8'), 'c'.repeat(40));
-      expect(manifest).toMatchObject({ description: hash });
-      expect(manifest.describes).toEqual(describes);
-    }
+    const dir = mkdtempSync(join(tmpdir(), 'builder-'));
+    mkdirSync(join(dir, 'build/cella/infra'), { recursive: true });
+    writeFileSync(join(dir, 'build/cella/infra/description.yml'), '');
+    writeFileSync(join(dir, 'json'), `${canonicalJson(description)}\n`);
+    const script = [`SHA=${'c'.repeat(40)}`, `docker() { cat ${dir}/json; }`, ...block, "IMAGES=''", "FRONTEND_DIGEST=''", ...write]
+      .join('\n')
+      .replaceAll('/build/', `${dir}/build/`)
+      .replaceAll('/run/', `${dir}/`);
+    const run = spawnSync('bash', ['-eo', 'pipefail'], { input: script, encoding: 'utf8' });
+    expect(run.stderr).toBe('');
+    const manifest = parseReleaseManifest(readFileSync(join(dir, 'manifest.json'), 'utf8'), 'c'.repeat(40));
+    expect(manifest).toMatchObject({ description: descriptionHash(description) });
+    expect(manifest.describes).toEqual(description);
   });
 
   it('installs the engine for the boot bundle apart from the frontend', () => {
