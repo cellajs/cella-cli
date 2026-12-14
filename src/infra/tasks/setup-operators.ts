@@ -11,7 +11,7 @@ import { type ScwAuth, scwFetch, scwSend } from '../lib/scaleway/scw-fetch';
 import { changeMark, checkMark, warningMark } from '../lib/utils/cli-output';
 
 export interface SetupOperatorsOptions {
-  callerSecretKey: string;
+  auth: ScwAuth;
   organizationId: string;
   /** The project of the environment the action runs for, among `projectIds`. */
   projectId: string;
@@ -86,7 +86,7 @@ async function writeOperatorsPolicy(
  */
 export async function setupOperators(opts: SetupOperatorsOptions): Promise<void> {
   if (!opts.projectIds.includes(opts.projectId)) throw new Error(`setupOperators: project ${opts.projectId} is not among the app's projects.`);
-  const auth = { secretKey: opts.callerSecretKey };
+  const { auth } = opts;
   const names = appPrincipalNames(opts.slug);
   const policyName = `${names.operators}-policy`;
 
@@ -95,7 +95,7 @@ export async function setupOperators(opts: SetupOperatorsOptions): Promise<void>
     description: 'Operator principal: privileged infra changes in every environment of the app, on a key that ends within a day',
   });
   const group = await ensureGroup({
-    callerSecretKey: opts.callerSecretKey,
+    auth,
     organizationId: opts.organizationId,
     name: names.operators,
     description: 'The operators: people whose own one-day keys run privileged infra changes in every environment of the app (managed by cella-infra)',
@@ -114,8 +114,7 @@ export async function setupOperators(opts: SetupOperatorsOptions): Promise<void>
   if (written.change === 'created') console.info(`  ${changeMark} Created IAM policy: ${policyName}`);
   else if (written.change === 'updated') console.info(`  ${changeMark} Replaced the rules of ${policyName} in place; its keys keep working`);
   else console.info(`  ${checkMark} ${policyName} grants what the code declares`);
-  if (await addApplicationToGroup(opts.callerSecretKey, group, application.id))
-    console.info(`  ${changeMark} '${names.operator}' joined ${names.operators}`);
+  if (await addApplicationToGroup(auth, group, application.id)) console.info(`  ${changeMark} '${names.operator}' joined ${names.operators}`);
   if (written.conditionDropped) console.info(`  ${warningMark} ${durableKeyRevokeNotice(names)}`);
 }
 

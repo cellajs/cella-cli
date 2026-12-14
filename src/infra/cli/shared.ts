@@ -23,7 +23,7 @@ export type InfraContext = StackContext;
 
 /** A Secret Manager client in the environment's region and project, read and written with `secretKey`. */
 export function environmentSecrets(context: Pick<InfraContext, 'appConfig' | 'projectId'>, secretKey: string): SecretManagerClient {
-  return createSecretManagerClient({ secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
+  return createSecretManagerClient({ secretKey }, { region: context.appConfig.s3.region, projectId: context.projectId });
 }
 
 /** What a failed action offers after it printed its failure. */

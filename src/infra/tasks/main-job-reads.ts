@@ -51,7 +51,7 @@ export function repositoryReads({ mode, key, projectId }: MainJobScope): Reposit
   let keyRead: Promise<string | undefined> | undefined;
   const withKey = async <T>(read: (readKey: string | undefined) => Promise<T>): Promise<T> => {
     keyRead ??= appConfigOf(mode).then((config) =>
-      readRepositoryKey(createSecretManagerClient({ secretKey: key.secretKey, region: deriveInfra(config).region, projectId })),
+      readRepositoryKey(createSecretManagerClient(key, { region: deriveInfra(config).region, projectId })),
     );
     const readKey = await keyRead;
     return read(readKey).catch(refusedRead(mode, readKey));

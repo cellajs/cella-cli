@@ -42,7 +42,7 @@ export async function findMainJob(scope: { appConfig: EngineConfig; projectId: s
   // Lazy: naming loads the description's service registry.
   const { deriveInfra } = await import('../naming');
   const { naming, region } = deriveInfra(scope.appConfig);
-  return findJobDefinition({ secretKey: key.secretKey }, { region, projectId: scope.projectId, name: naming.resource('main') });
+  return findJobDefinition(key, { region, projectId: scope.projectId, name: naming.resource('main') });
 }
 
 /**

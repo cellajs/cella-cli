@@ -264,13 +264,12 @@ export async function runRuns(context: InfraContext): Promise<void> {
     const s3 = await makeS3Client(context.appConfig.s3.region, projectAccessKey(observer.accessKey, context.projectId), observer.secretKey);
     return showMachines(bucketBootAccountReader(s3, naming.bootDiagBucket), services, { sha });
   }
-  const auth = { secretKey: observer.secretKey };
   const read = async (): Promise<{ jobRuns: JobRun[]; definition?: JobDefinitionFacts }> => {
     const definitionId = await findMainJob(context, observer);
     if (!definitionId) return { jobRuns: [] };
     const [jobRuns, definition] = await Promise.all([
-      listJobRuns(auth, { region, projectId: context.projectId, definitionId }),
-      readJobDefinition(auth, { region, definitionId }),
+      listJobRuns(observer, { region, projectId: context.projectId, definitionId }),
+      readJobDefinition(observer, { region, definitionId }),
     ]);
     return { jobRuns, definition };
   };

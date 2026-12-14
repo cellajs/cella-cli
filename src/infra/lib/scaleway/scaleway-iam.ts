@@ -13,7 +13,7 @@ import {
   resolveApplicationIdByName,
 } from './iam-client';
 import { environmentPrincipalName, principalNames, principalTags } from './principals';
-import { scwErrorStatus, scwFetch, scwSend } from './scw-fetch';
+import { type ScwAuth, scwErrorStatus, scwFetch, scwSend } from './scw-fetch';
 
 /** A Scaleway permissions_denied error (403), regardless of resource. */
 function isPermissionDenied(error: unknown): boolean {
@@ -52,7 +52,7 @@ export interface ScopedKeyConfig {
 }
 
 export interface ProvisionScopedKeyOptions {
-  callerSecretKey: string;
+  auth: ScwAuth;
   organizationId: string;
   projectId: string;
   slug: string;
@@ -79,13 +79,13 @@ export async function ensureApplication(
   opts: ProvisionScopedKeyOptions,
   application: { suffix: string; description: string },
 ): Promise<{ id: string; name: string }> {
-  const { callerSecretKey, organizationId, slug, mode } = opts;
+  const { auth, organizationId, slug, mode } = opts;
   const log = opts.log ?? ((msg) => console.info(msg));
   const name = mode ? environmentPrincipalName(slug, mode, application.suffix) : `${slug}-${application.suffix}`;
-  const existingId = await resolveApplicationIdByName({ secretKey: callerSecretKey }, organizationId, name);
+  const existingId = await resolveApplicationIdByName(auth, organizationId, name);
   const app: ScwApp = existingId
     ? { id: existingId, name }
-    : await scwFetch<ScwApp>({ secretKey: callerSecretKey }, 'POST', `${iamBase}/applications`, {
+    : await scwFetch<ScwApp>(auth, 'POST', `${iamBase}/applications`, {
         name,
         organization_id: organizationId,
         description: application.description,
@@ -93,7 +93,7 @@ export async function ensureApplication(
       });
   if (!existingId) log(`  ${changeMark} Created IAM application: ${app.name} (${app.id})`);
   if (mode) {
-    await ensureGroupMembership({ callerSecretKey, organizationId, slug, mode, applicationId: app.id, log }).catch((error) => {
+    await ensureGroupMembership({ auth, organizationId, slug, mode, applicationId: app.id, log }).catch((error) => {
       log(`  ${tildeMark} Group enrollment skipped: ${errorMessage(error)}`);
     });
   }
@@ -109,13 +109,13 @@ async function writeApplicationPolicy(
   app: { id: string; name: string },
   policy: { description: string; rules: PolicyRule[] },
 ): Promise<void> {
-  const { callerSecretKey, organizationId } = opts;
+  const { auth, organizationId } = opts;
   const log = opts.log ?? ((msg) => console.info(msg));
   const policyName = `${app.name}-policy`;
   try {
-    const existingId = (await findPolicy({ secretKey: callerSecretKey }, organizationId, policyName))?.id;
+    const existingId = (await findPolicy(auth, organizationId, policyName))?.id;
     if (existingId) {
-      await scwSend({ secretKey: callerSecretKey }, 'DELETE', `${iamBase}/policies/${existingId}`);
+      await scwSend(auth, 'DELETE', `${iamBase}/policies/${existingId}`);
       log(`  ${tildeMark} Removed existing policy: ${policyName} (recreating with current rules)`);
     }
   } catch (error) {
@@ -123,7 +123,7 @@ async function writeApplicationPolicy(
     log(`  ${tildeMark} Cannot list policies (IAMManager without IAMReadOnly): creating '${policyName}' directly`);
   }
   try {
-    await scwFetch<IamPolicy>({ secretKey: callerSecretKey }, 'POST', `${iamBase}/policies`, {
+    await scwFetch<IamPolicy>(auth, 'POST', `${iamBase}/policies`, {
       name: policyName,
       organization_id: organizationId,
       application_id: app.id,
@@ -146,16 +146,16 @@ async function mintApplicationKey(
   app: { id: string },
   suffix: string,
 ): Promise<Pick<ScopedKeyResult, 'accessKey' | 'secretKey' | 'purgeSkipped'>> {
-  const { callerSecretKey, organizationId, projectId } = opts;
+  const { auth, organizationId, projectId } = opts;
   const log = opts.log ?? ((msg) => console.info(msg));
   const description = `${suffix}: rotated ${new Date().toISOString().slice(0, 10)}`;
-  const apiKey = await createApiKey({ secretKey: callerSecretKey }, { applicationId: app.id, description, defaultProjectId: projectId });
+  const apiKey = await createApiKey(auth, { applicationId: app.id, description, defaultProjectId: projectId });
   log(`  ${changeMark} Created API key: ${apiKey.access_key}`);
   const minted = { accessKey: apiKey.access_key, secretKey: apiKey.secret_key };
   try {
-    for (const key of await listApiKeys({ secretKey: callerSecretKey }, organizationId, app.id)) {
+    for (const key of await listApiKeys(auth, organizationId, app.id)) {
       if (key.access_key === apiKey.access_key) continue;
-      await deleteApiKey({ secretKey: callerSecretKey }, key.access_key);
+      await deleteApiKey(auth, key.access_key);
       log(`  ${tildeMark} Removed orphan API key: ${key.access_key}`);
     }
   } catch (error) {
@@ -189,9 +189,9 @@ export interface ScwGroup {
 }
 
 /** An IAM group of the organization by name, or undefined. */
-export async function findGroup(callerSecretKey: string, organizationId: string, name: string): Promise<ScwGroup | undefined> {
+export async function findGroup(auth: ScwAuth, organizationId: string, name: string): Promise<ScwGroup | undefined> {
   const { groups = [] } = await scwFetch<{ groups?: ScwGroup[] }>(
-    { secretKey: callerSecretKey },
+    auth,
     'GET',
     `${iamBase}/groups?organization_id=${organizationId}&name=${encodeURIComponent(name)}&page_size=20`,
   );
@@ -203,7 +203,7 @@ export async function findGroup(callerSecretKey: string, organizationId: string,
  * tolerates the duplicate; undefined when the group can then be neither found nor made.
  */
 export async function ensureGroup(opts: {
-  callerSecretKey: string;
+  auth: ScwAuth;
   organizationId: string;
   name: string;
   description: string;
@@ -213,13 +213,13 @@ export async function ensureGroup(opts: {
   const log = opts.log ?? ((msg) => console.info(msg));
   let group: ScwGroup | undefined;
   try {
-    group = await findGroup(opts.callerSecretKey, opts.organizationId, opts.name);
+    group = await findGroup(opts.auth, opts.organizationId, opts.name);
   } catch (error) {
     if (!isPermissionDenied(error)) throw error;
   }
   if (group) return group;
   try {
-    group = await scwFetch<ScwGroup>({ secretKey: opts.callerSecretKey }, 'POST', `${iamBase}/groups`, {
+    group = await scwFetch<ScwGroup>(opts.auth, 'POST', `${iamBase}/groups`, {
       name: opts.name,
       organization_id: opts.organizationId,
       description: opts.description,
@@ -229,7 +229,7 @@ export async function ensureGroup(opts: {
     return group;
   } catch (error) {
     if (!isAlreadyExists(error)) throw error;
-    return findGroup(opts.callerSecretKey, opts.organizationId, opts.name);
+    return findGroup(opts.auth, opts.organizationId, opts.name);
   }
 }
 
@@ -237,10 +237,10 @@ export async function ensureGroup(opts: {
  * Add an application to a group that does not list it. Needs IAM write.
  * @returns False when the group lists it already.
  */
-export async function addApplicationToGroup(callerSecretKey: string, group: ScwGroup, applicationId: string): Promise<boolean> {
+export async function addApplicationToGroup(auth: ScwAuth, group: ScwGroup, applicationId: string): Promise<boolean> {
   if ((group.application_ids ?? []).includes(applicationId)) return false;
   try {
-    await scwFetch<ScwGroup>({ secretKey: callerSecretKey }, 'POST', `${iamBase}/groups/${group.id}/add-member`, {
+    await scwFetch<ScwGroup>(auth, 'POST', `${iamBase}/groups/${group.id}/add-member`, {
       application_id: applicationId,
     });
   } catch (error) {
@@ -251,7 +251,7 @@ export async function addApplicationToGroup(callerSecretKey: string, group: ScwG
 
 /** Ensure the `<slug>-<mode>` IAM group exists and contains the application. Never a policy principal: a group policy would grant every member. */
 async function ensureGroupMembership(opts: {
-  callerSecretKey: string;
+  auth: ScwAuth;
   organizationId: string;
   slug: string;
   mode: string;
@@ -260,7 +260,7 @@ async function ensureGroupMembership(opts: {
 }): Promise<void> {
   const groupName = principalNames(opts.slug, opts.mode).group;
   const group = await ensureGroup({
-    callerSecretKey: opts.callerSecretKey,
+    auth: opts.auth,
     organizationId: opts.organizationId,
     name: groupName,
     description: `All ${opts.slug} ${opts.mode} IAM applications (managed by cella-infra; organizational only, never attach policies)`,
@@ -269,44 +269,44 @@ async function ensureGroupMembership(opts: {
   });
   if (!group) return;
   const log = opts.log ?? ((msg) => console.info(msg));
-  if (await addApplicationToGroup(opts.callerSecretKey, group, opts.applicationId)) log(`  ${checkMark} Enrolled in IAM group ${groupName}`);
+  if (await addApplicationToGroup(opts.auth, group, opts.applicationId)) log(`  ${checkMark} Enrolled in IAM group ${groupName}`);
 }
 
 /** IAM principal inventory for one app and mode, from the per-mode group's members. Drives teardown, so nothing is deleted by name-guessing. */
 export async function listManagedPrincipals(opts: {
-  callerSecretKey: string;
+  auth: ScwAuth;
   organizationId: string;
   slug: string;
   mode: string;
 }): Promise<{ group?: ScwGroup; applications: ScwApp[] }> {
   const names = principalNames(opts.slug, opts.mode);
-  const group = await findGroup(opts.callerSecretKey, opts.organizationId, names.group);
+  const group = await findGroup(opts.auth, opts.organizationId, names.group);
   const applications: ScwApp[] = [];
   const seen = new Set<string>();
   for (const id of group?.application_ids ?? []) {
     if (seen.has(id)) continue;
     seen.add(id);
-    const app = await scwFetch<ScwApp>({ secretKey: opts.callerSecretKey }, 'GET', `${iamBase}/applications/${id}`);
+    const app = await scwFetch<ScwApp>(opts.auth, 'GET', `${iamBase}/applications/${id}`);
     applications.push(app);
   }
   return { group, applications };
 }
 
 /** Delete one application with its API keys and bound policies. Requires IAMManager plus IAMReadOnly for the listings. */
-export async function deleteApplicationCascade(opts: { callerSecretKey: string; organizationId: string; applicationId: string }): Promise<void> {
-  const auth = { secretKey: opts.callerSecretKey };
+export async function deleteApplicationCascade(opts: { auth: ScwAuth; organizationId: string; applicationId: string }): Promise<void> {
+  const { auth } = opts;
   const apiKeys = await listApiKeys(auth, opts.organizationId, opts.applicationId);
   for (const key of apiKeys) await deleteApiKey(auth, key.access_key);
   const policies = await listOrganizationPolicies(auth, opts.organizationId);
   for (const policy of policies.filter((p) => p.application_id === opts.applicationId)) {
-    await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/policies/${policy.id}`);
+    await scwSend(auth, 'DELETE', `${iamBase}/policies/${policy.id}`);
   }
-  await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/applications/${opts.applicationId}`);
+  await scwSend(auth, 'DELETE', `${iamBase}/applications/${opts.applicationId}`);
   console.info(`  ${tildeMark} Deleted IAM application ${opts.applicationId} (${apiKeys.length} key(s))`);
 }
 
 /** Delete the per-mode IAM group (after its members are gone). */
-export async function deleteGroup(opts: { callerSecretKey: string; organizationId: string; slug: string; mode: string }): Promise<void> {
-  const group = await findGroup(opts.callerSecretKey, opts.organizationId, principalNames(opts.slug, opts.mode).group);
-  if (group) await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/groups/${group.id}`);
+export async function deleteGroup(opts: { auth: ScwAuth; organizationId: string; slug: string; mode: string }): Promise<void> {
+  const group = await findGroup(opts.auth, opts.organizationId, principalNames(opts.slug, opts.mode).group);
+  if (group) await scwSend(opts.auth, 'DELETE', `${iamBase}/groups/${group.id}`);
 }

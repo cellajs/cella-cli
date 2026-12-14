@@ -4,7 +4,7 @@ import { observerKeyNames } from '../utils/env-files';
 import { errorMessage } from '../utils/errors';
 import { getApiKey, iamBase, listOrganizationPolicies, policyRules, resolveOrganizationIdViaProject } from './iam-client';
 import type { AppPrincipalNames, PrincipalNames } from './principals';
-import { type ScwAuth, scwFetch } from './scw-fetch';
+import { scwFetch } from './scw-fetch';
 
 export interface KeyPair {
   accessKey: string;
@@ -66,11 +66,10 @@ export interface KeyDescription {
  * holds IAM read). A key that cannot read IAM throws: it is neither an engine application nor an Owner API key, and the caller says so.
  */
 export async function describeKey(pair: KeyPair): Promise<KeyDescription> {
-  const auth: ScwAuth = { secretKey: pair.secretKey };
-  const record = await getApiKey(auth, pair.accessKey);
+  const record = await getApiKey(pair, pair.accessKey);
   const base = { accessKey: pair.accessKey, expiresAt: record.expires_at ?? undefined, description: record.description || undefined };
   if (record.user_id) {
-    const user = await scwFetch<{ email?: string; type?: string; organization_id?: string }>(auth, 'GET', `${iamBase}/users/${record.user_id}`);
+    const user = await scwFetch<{ email?: string; type?: string; organization_id?: string }>(pair, 'GET', `${iamBase}/users/${record.user_id}`);
     return {
       ...base,
       bearer: user.type === 'owner' ? 'owner' : 'member',
@@ -80,7 +79,7 @@ export async function describeKey(pair: KeyPair): Promise<KeyDescription> {
     };
   }
   if (record.application_id) {
-    const app = await scwFetch<{ name?: string; organization_id?: string }>(auth, 'GET', `${iamBase}/applications/${record.application_id}`);
+    const app = await scwFetch<{ name?: string; organization_id?: string }>(pair, 'GET', `${iamBase}/applications/${record.application_id}`);
     return {
       ...base,
       bearer: 'application',
@@ -105,10 +104,9 @@ export async function organizationIdOfKey(pair: KeyPair, projectId?: string): Pr
     () => undefined,
   );
   if (described) return described;
-  const auth = { secretKey: pair.secretKey };
-  const project = projectId ?? (await getApiKey(auth, pair.accessKey)).default_project_id;
+  const project = projectId ?? (await getApiKey(pair, pair.accessKey)).default_project_id;
   if (!project) throw new Error(`API key ${pair.accessKey} names no project to find its organization by: set SCW_DEFAULT_ORGANIZATION_ID.`);
-  return resolveOrganizationIdViaProject(auth, project);
+  return resolveOrganizationIdViaProject(pair, project);
 }
 
 /** The engine role of a key's bearer, or the kind of outside principal it is. */
@@ -195,13 +193,12 @@ export async function assertIamManager(opts: {
     );
   }
   if (role === 'owner') return { desc, role };
-  const auth: ScwAuth = { secretKey: opts.pair.secretKey };
-  const policies = await listOrganizationPolicies(auth, opts.organizationId);
+  const policies = await listOrganizationPolicies(opts.pair, opts.organizationId);
   const bound = policies.filter((policy) =>
     desc.bearer === 'application' ? policy.application_id === desc.bearerId : policy.user_id === desc.bearerId,
   );
   for (const policy of bound) {
-    const rules = await policyRules(auth, policy.id);
+    const rules = await policyRules(opts.pair, policy.id);
     if (rules.some((rule) => (rule.permission_set_names ?? []).includes('IAMManager'))) return { desc, role };
   }
   throw new Error(

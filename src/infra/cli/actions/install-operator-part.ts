@@ -103,7 +103,7 @@ async function provisionBaseInfra(ctx: InstallContext, operatorSecrets: Operator
   const { dnsZone, hasDomain } = deriveInfra(ctx.appConfig);
   if (hasDomain) {
     try {
-      await ensureDnsZone({ secretKey: ctx.secretKey, projectId: ctx.projectId, domain: dnsZone });
+      await ensureDnsZone({ secretKey: ctx.secretKey }, { projectId: ctx.projectId, domain: dnsZone });
     } catch (error) {
       if (endsAction(error)) throw error;
       console.error(`\n${warningMark} DNS zone check failed: ${errorMessage(error)}`);
@@ -207,7 +207,7 @@ async function provisionBaseInfra(ctx: InstallContext, operatorSecrets: Operator
     projectId: ctx.projectId,
     secretKey: ctx.secretKey,
   });
-  const secrets = createSecretManagerClient({ secretKey: ctx.secretKey, region: ctx.appConfig.s3.region, projectId: ctx.projectId });
+  const secrets = createSecretManagerClient({ secretKey: ctx.secretKey }, { region: ctx.appConfig.s3.region, projectId: ctx.projectId });
   await ensureSecrets({ client: secrets });
 
   // Seed prompted values only after Pulumi creates the empty secret containers; skipped values stay available through `env`.
@@ -338,7 +338,7 @@ export async function copyDeployKeyForMainJob(
 ): Promise<boolean> {
   if (!ciKey?.accessKey || !ciKey.secretKey) return true;
   const { appConfig } = context;
-  const secrets = createSecretManagerClient({ secretKey: operatorKey.secretKey, region: appConfig.s3.region, projectId });
+  const secrets = createSecretManagerClient(operatorKey, { region: appConfig.s3.region, projectId });
   return storeDeployKeyCopy(secrets, ciKey).then(
     () => true,
     (error) => {

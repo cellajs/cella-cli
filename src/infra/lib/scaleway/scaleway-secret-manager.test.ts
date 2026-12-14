@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeFetch } from '../../tests/helpers/fake-fetch';
 import { createSecretManagerClient } from './scaleway-secret-manager';
 
-const baseOptions = { secretKey: 'caller-secret', region: 'nl-ams', projectId: 'proj-1' };
+const auth = { secretKey: 'caller-secret' };
+const baseOptions = { region: 'nl-ams', projectId: 'proj-1' };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,7 +25,7 @@ describe('createSecretManagerClient', () => {
     ]);
     vi.stubGlobal('fetch', fn);
 
-    const client = createSecretManagerClient(baseOptions);
+    const client = createSecretManagerClient(auth, baseOptions);
     const secret = await client.getSecretByName('vm-reader-key', '/demo-production/');
 
     expect(secret?.id).toBe('secret-9');
@@ -40,7 +41,7 @@ describe('listSecrets pages', () => {
       { method: 'GET', match: 'page=2', body: { secrets: [{ id: 's-2', name: 'two', path: '/cella-production/jobs' }], total_count: 2 } },
     ]);
     vi.stubGlobal('fetch', fn);
-    const client = createSecretManagerClient(baseOptions);
+    const client = createSecretManagerClient(auth, baseOptions);
     expect((await client.listSecrets()).map((secret) => secret.id)).toEqual(['s-1', 's-2']);
     expect(calls).toHaveLength(2);
   });
@@ -64,7 +65,7 @@ describe('listSecretsUnder prefix boundaries', () => {
       },
     ]);
     vi.stubGlobal('fetch', fn);
-    const client = createSecretManagerClient(baseOptions);
+    const client = createSecretManagerClient(auth, baseOptions);
     const under = await client.listSecretsUnder('/p');
     expect(under.map((secret) => secret.id).sort()).toEqual(['s-child', 's-root']);
   });

@@ -33,7 +33,7 @@ const pairKey = {
 } as unknown as typeof aiKey;
 
 const baseOptions = {
-  callerSecretKey: 'caller-secret',
+  auth: { secretKey: 'caller-secret' },
   organizationId: 'org-1',
   projectId: 'proj-1',
   region: 'nl-ams',

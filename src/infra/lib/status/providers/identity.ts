@@ -47,15 +47,14 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
     if (!key || !session.projectId) return undefined;
     // An application key learns its organization from IAM; an unresolvable one degrades the check to unknown, never an error.
     const organizationId = await organizationIdOfKey(key, session.projectId);
-    const auth = { secretKey: key.secretKey };
     const names = allPrincipalNames(session.appConfig, session.mode);
-    const observerAppId = await resolveApplicationIdByName(auth, organizationId, names.observer);
+    const observerAppId = await resolveApplicationIdByName(key, organizationId, names.observer);
     const applications = [names.operator, names.observer, names.ciDeploy, names.uploads, names.transloadit];
     const keyAges: KeyAge[] = [];
     for (const application of applications) {
-      const id = application === names.observer ? observerAppId : await resolveApplicationIdByName(auth, organizationId, application);
+      const id = application === names.observer ? observerAppId : await resolveApplicationIdByName(key, organizationId, application);
       if (!id) continue;
-      for (const apiKey of await listApiKeys(auth, organizationId, id))
+      for (const apiKey of await listApiKeys(key, organizationId, id))
         if (apiKey.created_at) keyAges.push({ application, createdAt: apiKey.created_at });
     }
     return { observerAppId, keyAges };

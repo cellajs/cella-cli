@@ -97,7 +97,6 @@ interface AclListResponse {
 }
 
 export interface RdbClientOptions {
-  secretKey: string;
   region: string;
 }
 
@@ -105,8 +104,7 @@ export interface RdbClientOptions {
  * Minimal RDB client with destructive endpoints pinned to live API observations.
  * `deleteDatabase` has no active-use interlock; its caller must confirm the target.
  */
-export function createRdbClient(opts: RdbClientOptions) {
-  const auth: ScwAuth = { secretKey: opts.secretKey };
+export function createRdbClient(auth: ScwAuth, opts: RdbClientOptions) {
   const region = encodeURIComponent(opts.region);
   const base = `${rdbBase}/regions/${region}`;
   const instanceBase = (instanceId: string) => `${base}/instances/${encodeURIComponent(instanceId)}`;

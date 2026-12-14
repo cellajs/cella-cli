@@ -195,10 +195,11 @@ export async function ensureDatabaseForStack(opts: {
     log('[ensure-database] the stack has no managed database endpoint yet');
     return [];
   }
-  const rdb = createRdbClient({ secretKey: opts.secretKey, region: opts.region });
+  const auth = { secretKey: opts.secretKey };
+  const rdb = createRdbClient(auth, { region: opts.region });
   const mismatches = await ensureDatabase({
     rdb,
-    secrets: createSecretManagerClient({ secretKey: opts.secretKey, region: opts.region, projectId: opts.projectId }),
+    secrets: createSecretManagerClient(auth, { region: opts.region, projectId: opts.projectId }),
     endpoint: { instanceId: store.instanceId, privateIp: store.privateIp, port: store.port || '5432', databaseName: store.databaseName },
     rotate: opts.rotate,
     log,

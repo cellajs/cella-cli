@@ -41,7 +41,7 @@ function bootAccountKey(service: string, now: Date): string {
  */
 export async function composeEnv(run: RunConfig): Promise<Record<string, string>> {
   const machines = machineEnvEntries(run.appConfig);
-  const secrets = createSecretManagerClient({ secretKey: run.key.secretKey, region: run.region, projectId: run.projectId });
+  const secrets = createSecretManagerClient(run.key, { region: run.region, projectId: run.projectId });
   const listed = await secrets.listSecretsUnder(runtimeFolder);
   const needed = new Set(machines.flatMap((machine) => machine.entries.map((entry) => entry.secretName)));
   const values = new Map<string, string>();

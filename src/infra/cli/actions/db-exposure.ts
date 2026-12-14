@@ -109,7 +109,7 @@ function convergeSecretKey(env: NodeJS.ProcessEnv): string {
 /** The managed PostgreSQL instance, looked up by its name over the RDB API; `instanceId` is undefined before it exists. */
 async function lookupDbInstance(context: InfraContext, secretKey: string) {
   const { naming, region } = deriveInfra(context.appConfig);
-  const client = createRdbClient({ secretKey, region });
+  const client = createRdbClient({ secretKey }, { region });
   const name = naming.resource('postgres');
   const instance = await client.findInstance(name);
   return { client, instanceId: instance?.id, name, region };

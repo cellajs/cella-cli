@@ -146,7 +146,7 @@ async function handleMint(ctx: MenuContext, key: ManagedKeyDefinition): Promise<
     const identity = await ctx.keys.identity();
     await provisionManagedKey({
       definition: key,
-      callerSecretKey: identity.secretKey,
+      auth: identity,
       organizationId: identity.organizationId,
       projectId: ctx.context.projectId,
       region: ctx.context.appConfig.s3.region,

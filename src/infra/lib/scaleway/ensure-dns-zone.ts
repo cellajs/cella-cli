@@ -3,7 +3,7 @@
 import { confirm } from '../../../utils/prompts';
 import { checkMark, pc, tildeMark, warningMark } from '../utils/cli-output';
 import { errorMessage } from '../utils/errors';
-import { scwFetch } from './scw-fetch';
+import { type ScwAuth, scwFetch } from './scw-fetch';
 
 const base = 'https://api.scaleway.com/domain/v2beta1';
 // The TXT record Scaleway's email names: a registration whose challenge has not resolved within 48 hours is dropped.
@@ -19,7 +19,7 @@ interface DnsZone {
   ns?: string[];
 }
 
-async function listZones(secretKey: string, projectId: string | undefined, domain: string): Promise<DnsZone[]> {
+async function listZones(auth: ScwAuth, projectId: string | undefined, domain: string): Promise<DnsZone[]> {
   // Cache-bust with a timestamp param and explicit no-cache headers; some
   // intermediaries seem to return stale zone status otherwise. Without a
   // projectId the listing spans every project the key can read: a zone active
@@ -28,7 +28,7 @@ async function listZones(secretKey: string, projectId: string | undefined, domai
   const projectFilter = projectId ? `project_id=${projectId}&` : '';
   const url = `${base}/dns-zones/?${projectFilter}domain=${encodeURIComponent(domain)}&page_size=100&_=${Date.now()}`;
   const res = await fetch(url, {
-    headers: { 'X-Auth-Token': secretKey, 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    headers: { 'X-Auth-Token': auth.secretKey, 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
     cache: 'no-store',
     signal: AbortSignal.timeout(requestTimeoutMs),
   });
@@ -37,10 +37,10 @@ async function listZones(secretKey: string, projectId: string | undefined, domai
   return body.dns_zones ?? [];
 }
 
-async function registerExternal(secretKey: string, projectId: string, domain: string): Promise<{ created: boolean; alreadyInProcess: boolean }> {
+async function registerExternal(auth: ScwAuth, projectId: string, domain: string): Promise<{ created: boolean; alreadyInProcess: boolean }> {
   const res = await fetch(`${base}/external-domains`, {
     method: 'POST',
-    headers: { 'X-Auth-Token': secretKey, 'Content-Type': 'application/json' },
+    headers: { 'X-Auth-Token': auth.secretKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ domain, project_id: projectId }),
     signal: AbortSignal.timeout(requestTimeoutMs),
   });
@@ -63,12 +63,12 @@ function apexOf(zones: DnsZone[], domain: string): DnsZone | undefined {
  * pending after its domain passed the ownership check, and a refresh of the zone makes it active. A refused refresh leaves the zone as listed.
  * @returns `refreshed` true once Scaleway took a refresh.
  */
-async function readApex(secretKey: string, projectId: string, domain: string): Promise<{ zones: DnsZone[]; apex?: DnsZone; refreshed: boolean }> {
-  const zones = await listZones(secretKey, projectId, domain);
+async function readApex(auth: ScwAuth, projectId: string, domain: string): Promise<{ zones: DnsZone[]; apex?: DnsZone; refreshed: boolean }> {
+  const zones = await listZones(auth, projectId, domain);
   const apex = apexOf(zones, domain);
   if (!apex || apex.status === 'active') return { zones, apex, refreshed: false };
   try {
-    await scwFetch({ secretKey }, 'POST', `${base}/dns-zones/${encodeURIComponent(domain)}/refresh`, {
+    await scwFetch(auth, 'POST', `${base}/dns-zones/${encodeURIComponent(domain)}/refresh`, {
       recreate_dns_zone: false,
       recreate_sub_dns_zone: false,
     });
@@ -76,18 +76,17 @@ async function readApex(secretKey: string, projectId: string, domain: string): P
     console.info(`  ${tildeMark} ${pc.dim(`Scaleway refused a refresh of the zone: ${errorMessage(error).slice(0, 200)}`)}`);
     return { zones, apex, refreshed: false };
   }
-  const refreshedZones = await listZones(secretKey, projectId, domain);
+  const refreshedZones = await listZones(auth, projectId, domain);
   return { zones: refreshedZones, apex: apexOf(refreshedZones, domain), refreshed: true };
 }
 
-export async function ensureDnsZone(opts: {
-  secretKey: string;
-  projectId: string;
-  domain: string;
-}): Promise<{ status: 'active' | 'pending' | 'skipped' }> {
-  const { secretKey, projectId, domain } = opts;
+export async function ensureDnsZone(
+  auth: ScwAuth,
+  opts: { projectId: string; domain: string },
+): Promise<{ status: 'active' | 'pending' | 'skipped' }> {
+  const { projectId, domain } = opts;
 
-  const { apex, refreshed } = await readApex(secretKey, projectId, domain);
+  const { apex, refreshed } = await readApex(auth, projectId, domain);
 
   if (apex?.status === 'active') {
     const how = refreshed ? 'was pending until a refresh: now active' : 'already active on Scaleway';
@@ -97,7 +96,7 @@ export async function ensureDnsZone(opts: {
 
   // Org-shared apex: another project (production) already runs the zone. Never
   // re-register it; record management only needs org-wide DNS permission.
-  const orgApex = apexOf(await listZones(secretKey, undefined, domain), domain);
+  const orgApex = apexOf(await listZones(auth, undefined, domain), domain);
   if (orgApex?.status === 'active') {
     console.info(`  ${tildeMark} DNS zone ${pc.cyan(domain)} is active in a sibling project: reusing it (org-shared zone)`);
     return { status: 'active' };
@@ -105,7 +104,7 @@ export async function ensureDnsZone(opts: {
 
   if (!apex) {
     console.info(`  ${tildeMark} Registering ${pc.cyan(domain)} as an external domain on Scaleway DNS…`);
-    const reg = await registerExternal(secretKey, projectId, domain);
+    const reg = await registerExternal(auth, projectId, domain);
     if (reg.alreadyInProcess) {
       console.info(`  ${tildeMark} Existing registration is awaiting ownership verification.`);
     }
@@ -123,7 +122,7 @@ export async function ensureDnsZone(opts: {
       console.info(`  ${warningMark} Skipped. Pulumi will fail on DNS records until validation completes: re-run pnpm cella infra to retry.`);
       return { status: 'skipped' };
     }
-    const { zones: freshZones, apex: fresh } = await readApex(secretKey, projectId, domain);
+    const { zones: freshZones, apex: fresh } = await readApex(auth, projectId, domain);
     if (fresh?.status === 'active') {
       console.info(`  ${checkMark} DNS zone ${pc.cyan(domain)} is active`);
       return { status: 'active' };

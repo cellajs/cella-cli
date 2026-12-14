@@ -28,7 +28,7 @@ const defaultLog = (message: string) => console.info(message);
  */
 export async function seedOperatorSecrets(options: SeedOperatorSecretsOptions): Promise<void> {
   const log = options.log ?? defaultLog;
-  const client = createSecretManagerClient({ secretKey: options.secretKey, region: options.region, projectId: options.projectId });
+  const client = createSecretManagerClient({ secretKey: options.secretKey }, { region: options.region, projectId: options.projectId });
 
   for (const secret of operatorManagedRuntimeSecrets) {
     const value = options.values[secret.id];

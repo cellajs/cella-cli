@@ -11,7 +11,7 @@ vi.mock('../lib/scaleway/dns-zone-project', () => ({ resolveDnsProjectIds: vi.fn
 vi.mock('../lib/scaleway/scw-fetch', () => ({ scwFetch: vi.fn(), scwSend: vi.fn() }));
 
 const base = {
-  callerSecretKey: 'owner-secret',
+  auth: { secretKey: 'owner-secret' },
   organizationId: 'org-1',
   projectId: 'proj',
   projectIds: ['proj', 'proj-staging'],
@@ -87,7 +87,7 @@ describe('setupOperators', () => {
 
     expect(posted()).toEqual([]);
     expect(vi.mocked(scwSend).mock.calls).toEqual([[expect.anything(), 'PUT', expect.stringMatching(/\/rules$/), { policy_id: 'pol-group', rules }]]);
-    expect(addApplicationToGroup).toHaveBeenCalledWith('owner-secret', { id: 'group-1', name: 'cella-operators' }, 'app-1');
+    expect(addApplicationToGroup).toHaveBeenCalledWith({ secretKey: 'owner-secret' }, { id: 'group-1', name: 'cella-operators' }, 'app-1');
   });
 
   it('must not take over or delete a policy bound to another principal', async () => {

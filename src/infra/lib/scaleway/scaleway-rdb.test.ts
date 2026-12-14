@@ -6,7 +6,7 @@ import { createRdbClient, type RdbClient, waitForBackupReady } from './scaleway-
 
 function client(fetch: ReturnType<typeof makeFetch>['fn']) {
   vi.stubGlobal('fetch', fetch);
-  return createRdbClient({ secretKey: 'scw-secret', region: 'nl-ams' });
+  return createRdbClient({ secretKey: 'scw-secret' }, { region: 'nl-ams' });
 }
 
 afterEach(() => {

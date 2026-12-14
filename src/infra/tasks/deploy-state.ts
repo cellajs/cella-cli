@@ -66,7 +66,7 @@ export async function holdLease(run: RunConfig, runId: string): Promise<HeldLeas
 export async function readLive(run: RunConfig): Promise<{ roles: MachineRole[]; record: LiveRecord; rotation: number; keysRotatedAt?: string }> {
   const { naming, zone, projectId } = run;
   const { rotations } = await readRotations(run.control, naming.bootDiagBucket, run.mode);
-  const machinesOf = (role: string) => listRoleMachines({ secretKey: run.key.secretKey }, { zone, projectId, naming, role });
+  const machinesOf = (role: string) => listRoleMachines(run.key, { zone, projectId, naming, role });
   const record = await readLiveRecordForDeploy(run.control, naming.bootDiagBucket, run.mode, rotations, machinesOf, (message) =>
     console.info(message),
   );
@@ -82,10 +82,9 @@ export async function leftovers(
   { roles, record, sha, frontendBucket }: { roles: readonly MachineRole[]; record: LiveRecord; sha: string; frontendBucket?: string },
 ): Promise<string[]> {
   const { naming, region, zone, projectId } = run;
-  const auth = { secretKey: run.key.secretKey };
   const strays = await Promise.all(
     roles.map(async ({ role }) =>
-      (await listRoleMachines(auth, { zone, projectId, naming, role }))
+      (await listRoleMachines(run.key, { zone, projectId, naming, role }))
         .filter(({ id }) => id !== record.roles[role]?.machine)
         .map(({ id }) => `machine ${id} of ${role}`),
     ),

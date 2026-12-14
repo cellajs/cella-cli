@@ -22,7 +22,7 @@ async function loadBalancerIps(session: ProbeSession): Promise<string[] | undefi
   try {
     const { zone } = deriveInfra(session.appConfig);
     const { lbs = [] } = await scwFetch<{ lbs?: Array<{ ip?: Array<{ ip_address?: string }> }> }>(
-      { secretKey: session.key.secretKey },
+      session.key,
       'GET',
       `https://api.scaleway.com/lb/v1/zones/${zone}/lbs?project_id=${session.projectId}&page_size=100`,
     );

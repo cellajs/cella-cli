@@ -96,7 +96,7 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
     // An errored certificate leaves the state and Scaleway here. The `up` makes it anew behind its DNS gate; certificates are the apply's.
     console.info(pc.dim('\n→ Clearing errored load balancer certificates (repair-certs)…'));
     try {
-      await repairCerts(env, stack, { secretKey: operator.secretKey });
+      await repairCerts(env, stack, operator);
     } catch (error) {
       console.error(`${warningMark} repair-certs failed (${errorMessage(error)}). Nothing applied.`);
       endAction(1);

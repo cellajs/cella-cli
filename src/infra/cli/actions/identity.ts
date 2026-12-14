@@ -61,15 +61,15 @@ function identityPlanLines(plan: IdentityPlan, names: Pick<AppPrincipalNames, 'o
   ];
 }
 
-/** The identity plan of the environment, read with `secretKey`. */
-function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>, secretKey: string, organizationId: string) {
+/** The identity plan of the environment, read with `auth`. */
+function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>, auth: ScwAuth, organizationId: string) {
   return planIdentityChanges({
-    auth: { secretKey },
+    auth,
     organizationId,
     projectId: context.projectId,
     slug: context.appConfig.slug,
     mode: context.environment,
-    secrets: environmentSecrets(context, secretKey),
+    secrets: environmentSecrets(context, auth.secretKey),
   });
 }
 
@@ -81,7 +81,7 @@ export async function endOnIdentityChanges(
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
   key: { secretKey: string; organizationId: string },
 ): Promise<void> {
-  const plan = await planChanges(context, key.secretKey, key.organizationId).catch((error) => {
+  const plan = await planChanges(context, key, key.organizationId).catch((error) => {
     console.warn(`${warningMark} Could not read the identities (${errorMessage(error)}).`);
     return undefined;
   });
@@ -111,7 +111,7 @@ async function planIdentities(
   organizationId: string,
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
 ): Promise<IdentityPlan> {
-  const changes = await planChanges(context, auth.secretKey, organizationId);
+  const changes = await planChanges(context, auth, organizationId);
   const observer = await observerPolicies(auth, organizationId, context);
   const transloadit = await planTransloadit({
     auth,
@@ -176,16 +176,14 @@ export async function runIdentity(context: InfraContext): Promise<void> {
   let plan: IdentityPlan | undefined;
   if (observer) {
     const organizationId = await organizationIdOfKey(observer, projectId);
-    const auth = { secretKey: observer.secretKey };
-    plan = await planIdentities(auth, organizationId, context);
+    plan = await planIdentities(observer, organizationId, context);
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them with your Owner API key?', default: false }))) return;
   }
 
   const ownerKey = await acquireOwnerKey(context, 'Updating identities writes applications and policies.');
-  const auth = { secretKey: ownerKey.secretKey };
   if (!plan) {
-    plan = await planIdentities(auth, ownerKey.organizationId, context);
+    plan = await planIdentities(ownerKey, ownerKey.organizationId, context);
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them?', default: false }))) return;
   }
@@ -193,25 +191,25 @@ export async function runIdentity(context: InfraContext): Promise<void> {
   const made: string[] = [];
   for (const keyed of keyedApplications({ ...registry, projectId })) {
     if (!plan.missingApplications.includes(keyed.key.application)) continue;
-    await ensureApplication({ ...registry, callerSecretKey: ownerKey.secretKey, projectId, organizationId: ownerKey.organizationId }, keyed);
+    await ensureApplication({ ...registry, auth: ownerKey, projectId, organizationId: ownerKey.organizationId }, keyed);
     made.push(keyed.key.application);
   }
   // A policy of an application still missing cannot be written: the deploy application comes with rotate-keys.
   const stillMissing = plan.missingApplications.filter((name) => !made.includes(name));
-  await writeDeclaredPolicies(auth, ownerKey.organizationId, [
+  await writeDeclaredPolicies(ownerKey, ownerKey.organizationId, [
     ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies.filter(
       (policy) => !stillMissing.includes(policy.applicationName),
     ),
-    ...(await observerPolicies(auth, ownerKey.organizationId, context)),
+    ...(await observerPolicies(ownerKey, ownerKey.organizationId, context)),
   ]);
   const secrets = environmentSecrets(context, ownerKey.secretKey);
-  for (const step of plan.keys) await writeApplicationKey({ auth, secrets, organizationId: ownerKey.organizationId, projectId, step });
+  for (const step of plan.keys) await writeApplicationKey({ auth: ownerKey, secrets, organizationId: ownerKey.organizationId, projectId, step });
   for (const policy of plan.extraPolicies) {
-    await scwSend(auth, 'DELETE', `${iamBase}/policies/${policy.id}`);
+    await scwSend(ownerKey, 'DELETE', `${iamBase}/policies/${policy.id}`);
     console.info(`  ${changeMark} Deleted ${policy.name} from ${policy.application}.`);
   }
   if (plan.observer !== 'none') await ensureObserverForEnvironment(context, ownerKey, projectId);
-  if (plan.transloadit) await ensureTransloaditForEnvironment(context, auth, ownerKey.organizationId);
+  if (plan.transloadit) await ensureTransloaditForEnvironment(context, ownerKey, ownerKey.organizationId);
   console.info(`${checkMark} The identities of ${context.environment} are written.`);
   printRevokeReminder();
 }

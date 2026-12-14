@@ -34,7 +34,7 @@ import { actionCommand } from '../lib/operator-actions';
 import { createMachine, removeMachines } from '../lib/scaleway/machines';
 import { bucketPresigner } from '../lib/scaleway/presign';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
-import { scwErrorStatus, scwFetch, scwRegistryHost } from '../lib/scaleway/scw-fetch';
+import { type ScwAuth, scwErrorStatus, scwFetch, scwRegistryHost } from '../lib/scaleway/scw-fetch';
 import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 import { repoRoot } from '../lib/utils/paths';
@@ -220,14 +220,16 @@ export function builderPrefix(resource: (suffix: string) => string): string {
 }
 
 /** Delete every builder machine with its volume in each zone given, as a build makes it in any zone of the region; returns the names deleted. */
-export async function removeBuilderMachines(opts: {
-  secretKey: string;
-  projectId: string;
-  zones: readonly string[];
-  prefix: string;
-}): Promise<string[]> {
+export async function removeBuilderMachines(
+  auth: ScwAuth,
+  opts: {
+    projectId: string;
+    zones: readonly string[];
+    prefix: string;
+  },
+): Promise<string[]> {
   const removed: string[] = [];
-  for (const zone of opts.zones) removed.push(...(await removeMachines({ ...opts, zone })));
+  for (const zone of opts.zones) removed.push(...(await removeMachines(auth, { ...opts, zone })));
   return removed;
 }
 
@@ -235,9 +237,8 @@ export async function removeBuilderMachines(opts: {
 function liveEffects(run: RunConfig, { sha, withFrontend }: BuildInput): BuildEffects {
   const { key, projectId, region, zones, naming } = run;
   const opts = { sha, frontendBucket: naming.frontendBucket, diagBucket: naming.bootDiagBucket, securityGroupName: naming.resource('compute-sg') };
-  const auth = { secretKey: key.secretKey };
   const instance = (zone: string) => `https://api.scaleway.com/instance/v1/zones/${zone}`;
-  const secrets = createSecretManagerClient({ secretKey: key.secretKey, region, projectId });
+  const secrets = createSecretManagerClient(key, { region, projectId });
   const presigner = bucketPresigner({ region, bucket: opts.diagBucket, accessKey: key.accessKey, secretKey: key.secretKey });
   const getObject = async (objectKey: string) => {
     const { GetObjectCommand } = await import('@aws-sdk/client-s3');
@@ -281,17 +282,17 @@ function liveEffects(run: RunConfig, { sha, withFrontend }: BuildInput): BuildEf
       await uploadFrontendAssets({ distDir: dir, bucket: opts.frontendBucket, region, sha: opts.sha });
       return dir;
     },
-    removeBuilders: () => removeBuilderMachines({ secretKey: key.secretKey, projectId, zones, prefix: builderPrefix(naming.resource) }),
+    removeBuilders: () => removeBuilderMachines(key, { projectId, zones, prefix: builderPrefix(naming.resource) }),
     startBuilder: async (zone, name, cloudConfig) => {
       const { security_groups } = await scwFetch<{ security_groups: Array<{ id: string; name: string }> }>(
-        auth,
+        key,
         'GET',
         `${instance(zone)}/security_groups?project=${projectId}&name=${encodeURIComponent(opts.securityGroupName)}`,
       );
       const securityGroup = security_groups.find((group) => group.name === opts.securityGroupName);
       if (!securityGroup) throw new Error(`no security group '${opts.securityGroupName}' in ${zone} to put the builder in: an apply makes one`);
       // An address for egress only: the closed security group drops every inbound packet.
-      await createMachine(auth, zone, {
+      await createMachine(key, zone, {
         name,
         type: builderType,
         image: builderImage,

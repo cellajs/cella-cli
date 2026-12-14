@@ -67,7 +67,7 @@ async function readScalewayFacts(appConfig: EngineConfig, mode: string, projectI
       .then(({ client, bucket }) => readAppliedEngine(client, bucket, mode))
       .then((engine) => engine ?? null)
       .catch(() => undefined),
-    projectId ? readMainJob(appConfig, projectId, { secretKey: key.secretKey }).catch(() => undefined) : undefined,
+    projectId ? readMainJob(appConfig, projectId, key).catch(() => undefined) : undefined,
   ]);
   return { stateBucketExists, lock, live, applied, mainJob };
 }

@@ -144,7 +144,6 @@ export async function redeployAfterRotation(context: InfraContext, key: KeyPair)
  * is none known: the target alone is started.
  */
 async function redeployLiveThenTarget(context: InfraContext, key: KeyPair): Promise<void> {
-  const auth = { secretKey: key.secretKey };
   const { region } = deriveInfra(context.appConfig);
   const definitionId = await findMainJob(context, key);
   if (!definitionId) {
@@ -191,7 +190,7 @@ async function redeployLiveThenTarget(context: InfraContext, key: KeyPair): Prom
     );
     return;
   }
-  await startTargetRun(auth, region, definitionId, target);
+  await startTargetRun(key, region, definitionId, target);
   console.info(`${checkMark} Deploying ${commitName(await commitRefs(), target.sha)}.`);
 }
 
@@ -236,7 +235,6 @@ async function targetHasRun(context: InfraContext, key: KeyPair, live: string, t
  * @returns Whether it started a run.
  */
 export async function startBlockedTarget(context: InfraContext, key: KeyPair, after: 'apply' | 'env'): Promise<boolean> {
-  const auth = { secretKey: key.secretKey };
   const { region } = deriveInfra(context.appConfig);
   const definitionId = await findMainJob(context, key);
   if (!definitionId) return false;
@@ -246,7 +244,7 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair, af
   if (held && leaseLive(held) && leaseDeploys(held)) return false;
   const [newest] = await store.listRuns(1);
   const record = newest ? await store.currentRecord(newest) : undefined;
-  const ended = (await listJobRuns(auth, { region, projectId: context.projectId, definitionId })).find(runEnded);
+  const ended = (await listJobRuns(key, { region, projectId: context.projectId, definitionId })).find(runEnded);
   const sha = ended?.environment_variables?.TARGET_SHA;
   const unrecorded = ended && sha && mainJobOutcome(ended) === 'blocked' && (!record || (ended.created_at ?? '') > record.startedAt);
   const last = unrecorded
@@ -269,7 +267,7 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair, af
     );
     return false;
   }
-  await startTargetRun(auth, region, definitionId, { sha: last.target, retry: last.retry });
+  await startTargetRun(key, region, definitionId, { sha: last.target, retry: last.retry });
   console.info(`${checkMark} The last deploy was ${last.outcome}: deploying ${name} again.`);
   return true;
 }

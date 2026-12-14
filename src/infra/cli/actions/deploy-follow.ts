@@ -158,13 +158,12 @@ export async function deployAndFollow(
   commit: { sha: string; retry: number },
   started: string,
 ): Promise<FollowOutcome> {
-  const auth = { secretKey: key.secretKey };
   const { region } = deriveInfra(context.appConfig);
   const diag = await bootDiagOn(context, key);
   for (let tries = 1; ; tries++) {
-    const start = await startTargetRun(auth, region, definitionId, commit);
+    const start = await startTargetRun(key, region, definitionId, commit);
     console.info(`  ${checkMark} ${started}.`);
-    const { run, record } = await stoppable((signal) => followRun(auth, region, diag.store, commit.sha, start, signal));
+    const { run, record } = await stoppable((signal) => followRun(key, region, diag.store, commit.sha, start, signal));
     const outcome = mainJobOutcome(run);
     const unended = `The run ended ${run.state} before ${record ? 'its record did' : 'it wrote a record'}${run.error_message ? `: ${run.error_message}` : '.'}`;
     const verdict = await reportEnd(context, diag, outcome, commit.sha, record, unended);

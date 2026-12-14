@@ -7,7 +7,7 @@ import { ensureApplication, provisionScopedKey, type ScopedKeyConfig } from './s
 clearOrganizationEnv();
 
 const baseOpts = {
-  callerSecretKey: 'caller-secret',
+  auth: { secretKey: 'caller-secret' },
   organizationId: 'org-1',
   projectId: 'proj-1',
   slug: 'demo',

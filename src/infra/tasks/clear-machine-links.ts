@@ -76,7 +76,6 @@ export async function takeLinksOff(
 ): Promise<void> {
   const { DeleteObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3');
   const bucket = run.naming.bootDiagBucket;
-  const auth = { secretKey: run.key.secretKey };
   await clearMachineLinks(
     envs,
     machines,
@@ -86,8 +85,8 @@ export async function takeLinksOff(
           () => true,
           () => false,
         ),
-      userData: (serverId) => getUserData(auth, run.zone, serverId, 'cloud-init'),
-      setUserData: (serverId, text) => setUserData(auth, run.zone, serverId, 'cloud-init', text),
+      userData: (serverId) => getUserData(run.key, run.zone, serverId, 'cloud-init'),
+      setUserData: (serverId, text) => setUserData(run.key, run.zone, serverId, 'cloud-init', text),
       // A version an earlier attempt deleted is gone as asked.
       deleteEnv: async (env) => {
         const version = env.envVersion ? { VersionId: env.envVersion } : {};

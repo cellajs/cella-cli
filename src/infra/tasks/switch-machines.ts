@@ -237,8 +237,7 @@ export async function listRoleMachines(
 function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
   const { run } = ctx;
   const { zone, projectId, naming } = run;
-  const auth = { secretKey: run.key.secretKey };
-  const stats = lbServerStats(auth, zone, ctx.foundation.lbId);
+  const stats = lbServerStats(run.key, zone, ctx.foundation.lbId);
   const registry = `${scwRegistryHost(run.region)}/${naming.registryNamespace}`;
   const suppliers = proxyEnvSuppliers(run.proxyHeaders);
   const context = supplierContext(run.appConfig);
@@ -263,7 +262,7 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
   const poolsOf = (role: MachineRole) => role.pools.map((pool) => ctx.foundation.backends[pool.key] ?? '');
   const addressOf = (role: MachineRole, slot: Slot) => ctx.foundation.slots[role.role]?.[slot];
   return {
-    machinesOf: (role) => listRoleMachines(auth, { zone, projectId, naming, role }),
+    machinesOf: (role) => listRoleMachines(run.key, { zone, projectId, naming, role }),
     async boot(role, slot) {
       const own = role.services.find((service) => service.slug === role.role);
       if (!own) throw new Error(`switch: ${role.role} carries no service of its own name`);
@@ -300,7 +299,7 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       });
       const securityGroupId = ctx.foundation.securityGroups[role.role];
       if (!securityGroupId) throw new Error(`switch: no security group for ${role.role}; an apply makes it`);
-      const server = await createMachine(auth, zone, {
+      const server = await createMachine(run.key, zone, {
         name: machineName(naming.resource, role.role, slot),
         type: resolvePerMode(own.instanceType, run.mode),
         image: generalConfig.compute.image,
@@ -336,11 +335,11 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
     },
     async drain(role, machine) {
       // A machine already gone is drained as asked: the next step deletes nothing.
-      if (!(await readMachine(auth, zone, machine))) return;
+      if (!(await readMachine(run.key, zone, machine))) return;
       // A manifest that cannot be read is no reason to keep the machine: the drain order is written all the same.
-      const current = await getUserData(auth, zone, machine, manifestKey).catch(() => undefined);
+      const current = await getUserData(run.key, zone, machine, manifestKey).catch(() => undefined);
       const release = current === undefined ? '' : ((JSON.parse(current) as { release?: string }).release ?? '');
-      await setUserData(auth, zone, machine, manifestKey, renderManifest({ role, release, drain: true }));
+      await setUserData(run.key, zone, machine, manifestKey, renderManifest({ role, release, drain: true }));
     },
     async out(role, slot) {
       const outcome = await waitForPools({
@@ -353,7 +352,7 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       });
       return outcome === 'done';
     },
-    remove: (machine) => deleteMachine(auth, zone, machine),
+    remove: (machine) => deleteMachine(run.key, zone, machine),
     record: (role, entry) => recordRole(run.control, naming.bootDiagBucket, run.mode, role, entry, { by: ctx.writer }),
     sleep,
     log: (message) => console.info(message),
@@ -369,7 +368,7 @@ export async function switchToRelease(
   request: Parameters<typeof switchMachines>[0] & { manifest: ReleaseManifest; envs: readonly MachineEnv[]; writer: string },
 ): Promise<void> {
   const { key, region, zone, projectId, naming, mode } = run;
-  const foundation = await readFoundation({ secretKey: key.secretKey }, { region, zone, projectId, naming, mode, roles: request.roles });
+  const foundation = await readFoundation(key, { region, zone, projectId, naming, mode, roles: request.roles });
   const presigner = await bucketPresigner({ region, bucket: naming.bootDiagBucket, accessKey: key.accessKey, secretKey: key.secretKey });
   const { manifest, envs, writer } = request;
   await switchMachines(request, liveSwitchEffects({ run, foundation, sha: request.target.sha, manifest, envs, presigner, writer }));

@@ -24,7 +24,7 @@ async function writeOperators(context: InfraContext, ownerKey: OwnerKey, reach: 
   const { appConfig, projectId } = context;
   try {
     await setupOperators({
-      callerSecretKey: ownerKey.secretKey,
+      auth: ownerKey,
       organizationId: ownerKey.organizationId,
       projectId,
       projectIds: reach.map((entry) => entry.projectId),

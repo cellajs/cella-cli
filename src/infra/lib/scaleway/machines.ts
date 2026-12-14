@@ -165,8 +165,7 @@ export async function deleteMachine(auth: ScwAuth, zone: string, serverId: strin
  * Delete every machine of a project whose name starts with `prefix`, with its root volume: builders, before and after a build, and at a
  * teardown. Returns the names deleted.
  */
-export async function removeMachines(opts: { secretKey: string; projectId: string; zone: string; prefix: string }): Promise<string[]> {
-  const auth = { secretKey: opts.secretKey };
+export async function removeMachines(auth: ScwAuth, opts: { projectId: string; zone: string; prefix: string }): Promise<string[]> {
   const removed: string[] = [];
   for (const server of await listMachines(auth, opts)) {
     await deleteMachine(auth, opts.zone, server.id);

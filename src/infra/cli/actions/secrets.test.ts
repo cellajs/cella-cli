@@ -184,7 +184,7 @@ describe('secretsMenu', () => {
     await secretsMenu(context, keys, true, undefined);
 
     expect(provisionManagedKey).toHaveBeenCalledWith(
-      expect.objectContaining({ callerSecretKey: 'caller-secret', projectId: 'proj-1', slug: appConfig.slug }),
+      expect.objectContaining({ auth: expect.objectContaining({ secretKey: 'caller-secret' }), projectId: 'proj-1', slug: appConfig.slug }),
     );
     expect(logged()).toContainEqual(expect.stringContaining('Minted'));
   });

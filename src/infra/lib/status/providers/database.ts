@@ -25,7 +25,7 @@ export const databaseProvider: StatusProvider<DbEndpointFacts> = {
   async gather(session) {
     if (!applies(session) || !session.key) return undefined;
     const { naming, region } = deriveInfra(session.appConfig);
-    const client = createRdbClient({ secretKey: session.key.secretKey, region });
+    const client = createRdbClient(session.key, { region });
     const name = naming.resource('postgres');
     const found = await client.findInstance(name);
     if (!found) return { instance: name, found: false, endpoints: [] };

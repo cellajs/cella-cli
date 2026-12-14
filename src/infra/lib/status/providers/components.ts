@@ -2,7 +2,7 @@
 
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../../health-components';
 import { healthContract } from '../../health-contract';
-import { createFetchGet } from '../../health-probes';
+import { httpGet } from '../../health-probes';
 import { machineRoles } from '../../machine-roles';
 import { serviceEndpoints } from '../../services';
 import { check, diagAction } from '../check';
@@ -41,7 +41,7 @@ export const componentsProvider: StatusProvider<ComponentsFact> = {
     const url = `${endpoint.url.replace(/\/$/, '')}${healthContract.path}?depth=full`;
     try {
       // Same short timeout as the live version probe: status is a snapshot, not a deploy gate.
-      const res = await createFetchGet(3000)(url);
+      const res = await httpGet(url, 3000);
       return { slug: endpoint.slug, url, httpStatus: res.status, issues: unhealthyComponents(res.body) };
     } catch {
       return { slug: endpoint.slug, url };

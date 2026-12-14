@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { accountBase } from './iam-client';
-import { scwFetch } from './scw-fetch';
+import { type ScwAuth, scwFetch } from './scw-fetch';
 
 /** A Scaleway project as returned by the Account API. */
 export interface ScwProject {
@@ -11,9 +11,9 @@ export interface ScwProject {
 }
 
 /** List the organization's projects (first 100; ample for an org console). */
-export async function listProjects(secretKey: string, organizationId: string): Promise<ScwProject[]> {
+export async function listProjects(auth: ScwAuth, organizationId: string): Promise<ScwProject[]> {
   const { projects } = await scwFetch<{ projects: ScwProject[] }>(
-    { secretKey },
+    auth,
     'GET',
     `${accountBase}/projects?organization_id=${organizationId}&page_size=100`,
   );
@@ -21,8 +21,8 @@ export async function listProjects(secretKey: string, organizationId: string): P
 }
 
 /** Create a project in the organization and return it. */
-export async function createProject(secretKey: string, opts: { organizationId: string; name: string; description?: string }): Promise<ScwProject> {
-  return scwFetch<ScwProject>({ secretKey }, 'POST', `${accountBase}/projects`, {
+export async function createProject(auth: ScwAuth, opts: { organizationId: string; name: string; description?: string }): Promise<ScwProject> {
+  return scwFetch<ScwProject>(auth, 'POST', `${accountBase}/projects`, {
     name: opts.name,
     organization_id: opts.organizationId,
     ...(opts.description ? { description: opts.description } : {}),

@@ -51,7 +51,7 @@ async function bearerVerdict(desc: KeyDescription, pair: KeyPair, names: AppPrin
     }
   } else {
     // A read Scaleway did not answer is no verdict on the key: it goes to the caller, which keeps the key.
-    const group = await findGroup(pair.secretKey, organizationId, names.operators).catch((error: unknown) => {
+    const group = await findGroup(pair, organizationId, names.operators).catch((error: unknown) => {
       if (scwUnanswered(error)) throw error;
       return undefined;
     });

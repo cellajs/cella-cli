@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../lib/health-components';
 import { healthContract } from '../lib/health-contract';
-import { createFetchGet, type HttpGet, type HttpResponse, isHealthy } from '../lib/health-probes';
+import { type HttpGet, type HttpResponse, httpGet, isHealthy } from '../lib/health-probes';
 import { errorMessage } from '../lib/utils/errors';
 import { pollUntil } from '../lib/utils/retry';
 
@@ -225,7 +225,7 @@ export function resolveExpectedAsset(dist: string | undefined): string | undefin
 
 /** The deploy's last step: every smoke check against the release that serves; throws when one fails, and a warning only logs. */
 export async function smokeTest(step: SmokeStep): Promise<void> {
-  const results = await runSmoke(step, createFetchGet(10_000));
+  const results = await runSmoke(step, (url, init) => httpGet(url, 10_000, init));
 
   for (const r of results) {
     const line = `${r.name}${r.detail ? `: ${r.detail}` : ''}`;

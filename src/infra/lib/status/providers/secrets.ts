@@ -16,7 +16,7 @@ export const secretsProvider: StatusProvider<SecretsFacts> = {
   async gather(session) {
     const { appConfig, key, projectId } = session;
     if (!key || !projectId) return undefined;
-    const client = createSecretManagerClient({ secretKey: key.secretKey, region: appConfig.s3.region, projectId });
+    const client = createSecretManagerClient(key, { region: appConfig.s3.region, projectId });
     return requiredWithoutValue(machineEnvEntries(appConfig), await client.listSecretsUnder(runtimeFolder)).map((entry) => entry.envVar);
   },
   evaluate(facts, session) {

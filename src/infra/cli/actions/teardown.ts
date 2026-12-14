@@ -135,7 +135,7 @@ async function finalDump(context: InfraContext, owner: OwnerKey): Promise<string
   const { naming, region } = deriveInfra(context.appConfig);
   const state = stateKeyOf(owner, context.projectId);
   return writeFinalDump({
-    rdb: createRdbClient({ secretKey: owner.secretKey, region }),
+    rdb: createRdbClient(owner, { region }),
     instanceName: naming.resource('postgres'),
     databaseName: naming.dbName,
     environment: context.environment,
@@ -166,11 +166,11 @@ async function destroyStack(context: InfraContext, owner: OwnerKey, kept: readon
     try {
       // No machine is a resource of the program: the deploys made each role's, on a reserved address the destroy releases only once its
       // machine is gone, and a builder's server holds one of the stack's security groups.
-      const builders = await removeBuilderMachines({ secretKey: owner.secretKey, projectId, zones, prefix: builderPrefix(naming.resource) });
+      const builders = await removeBuilderMachines(owner, { projectId, zones, prefix: builderPrefix(naming.resource) });
       if (builders.length > 0) done.push(`deleted the builder machine(s) ${builders.join(', ')}`);
       const machines: string[] = [];
       for (const { role } of machineRoles(appConfig)) {
-        machines.push(...(await removeMachines({ secretKey: owner.secretKey, projectId, zone, prefix: naming.resource(`${role}-`) })));
+        machines.push(...(await removeMachines(owner, { projectId, zone, prefix: naming.resource(`${role}-`) })));
       }
       if (machines.length > 0) done.push(`deleted the machine(s) ${machines.join(', ')}`);
       // The kept boot-diag bucket keeps the rotations. The live record names machines that are gone: the next install's first deploy
@@ -234,21 +234,21 @@ async function deleteIdentities(context: InfraContext, ownerKey: OwnerKey): Prom
   const { appConfig } = context;
   const mode = context.environment;
   const group = `${appConfig.slug}-${mode}`;
-  const { secretKey, organizationId, bearer } = ownerKey;
+  const { organizationId, bearer } = ownerKey;
   try {
-    const { applications } = await listManagedPrincipals({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug, mode });
+    const { applications } = await listManagedPrincipals({ auth: ownerKey, organizationId, slug: appConfig.slug, mode });
     if (applications.length === 0) console.info(`${tildeMark} No engine-managed IAM applications found.`);
     // A key that belongs to one of them must not delete its own application: the key dies with it, and every call after that fails.
     const { own, others } = splitOwnApplication(applications, bearer.bearer === 'application' ? bearer.bearerId : undefined);
     for (const app of others) {
-      await deleteApplicationCascade({ callerSecretKey: secretKey, organizationId, applicationId: app.id });
+      await deleteApplicationCascade({ auth: ownerKey, organizationId, applicationId: app.id });
       console.info(`  ${tildeMark} Deleted ${app.name}`);
     }
     if (own) {
       console.warn(`${warningMark} Kept '${own.name}' and group ${group}: this run authenticates as that application. Delete both in the console.`);
       return;
     }
-    await deleteGroup({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug, mode });
+    await deleteGroup({ auth: ownerKey, organizationId, slug: appConfig.slug, mode });
     console.info(`${checkMark} Identities deleted.`);
   } catch (error) {
     console.warn(`${warningMark} Identities not all deleted: ${errorMessage(error)}. Delete the rest in the console (group ${group}).`);

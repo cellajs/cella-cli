@@ -88,7 +88,7 @@ export async function writeTransloadit(opts: {
 }): Promise<ScwApiKey | undefined> {
   const { auth, organizationId, projectId, slug } = opts;
   const application = await ensureApplication(
-    { callerSecretKey: auth.secretKey, organizationId, projectId, slug },
+    { auth, organizationId, projectId, slug },
     { suffix: principalSuffixes.transloadit, description: "Transloadit's key: stores uploaded files in the upload buckets, and reads none" },
   );
   await writeDeclaredPolicies(auth, organizationId, [await declaredTransloaditPolicy(auth, organizationId, slug, projectId)]);

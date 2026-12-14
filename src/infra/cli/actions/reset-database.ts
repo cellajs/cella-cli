@@ -46,7 +46,7 @@ export async function runResetDatabase(context: InfraContext): Promise<void> {
   ]);
 
   const operator = await acquireOperatorKey(context);
-  const client = createRdbClient({ secretKey: operator.secretKey, region });
+  const client = createRdbClient(operator, { region });
   const expiresAt = new Date(Date.now() + backupDays * 86_400_000).toISOString();
 
   try {
