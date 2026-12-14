@@ -1,3 +1,3 @@
 // review status:unreviewed
 
-export { type CellaCliConfig, defineConfig, type PackageJsonKey } from '../config/types';
+export { type CellaCliConfig, defineConfig } from '../config/types';

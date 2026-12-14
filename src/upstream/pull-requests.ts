@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import select from '@inquirer/select';
 import semver from 'semver';
-import { resolveTrunk, upgradeBranchPrefix } from '../config/load';
+import { defaultBranch, upgradeBranchPrefix } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { checkMark, hyperlink, type NextStep, printNextSteps, warningMark } from '../utils/display';
@@ -314,7 +314,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
     return 1;
   }
 
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   // The PR targets `trunk`; its commits and body are read against the trunk the branch was cut from.
   const trunkRef = await resolveTrunkRef(repoRoot, trunk);
 
@@ -391,7 +391,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
  */
 async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[]): Promise<'continue' | 'refused'> {
   const { repoRoot } = config;
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   const [newest, ...superseded] = open;
 
   console.info();

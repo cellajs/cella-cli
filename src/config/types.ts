@@ -4,21 +4,6 @@ import { z } from 'zod';
 
 // Public API for cella/cella.config.ts.
 
-const packageJsonKeys = [
-  'dependencies',
-  'devDependencies',
-  'peerDependencies',
-  'optionalDependencies',
-  'scripts',
-  'engines',
-  'packageManager',
-  'overrides',
-  'exports',
-] as const;
-
-/** Valid package.json keys that can merge from upstream */
-export type PackageJsonKey = (typeof packageJsonKeys)[number];
-
 /**
  * Configuration for a downstream fork repository that cella interacts with.
  *
@@ -56,14 +41,11 @@ export interface CellaCliConfig {
   /** 'release' (default) upgrades to the latest upstream release tag, 'branch' to the tip of `upstreamBranch`. */
   upstreamTrack?: 'release' | 'branch';
 
-  /** The app's main branch: `cella upgrade` cuts its branch from it and opens the PR into it (default: 'main'). */
-  trunk?: string;
+  /** @deprecated The CLI ignores it and merges a fixed set of package.json keys: delete the line. */
+  packageJsonKeys?: unknown;
 
-  /** Keys each package.json merges from upstream, plus `type` (default: dependencies, devDependencies); false: none. */
-  packageJsonKeys?: PackageJsonKey[] | false;
-
-  /** CLI output links a file to the commit that changed it ('commit', default) or to the file at `upstreamBranch`. */
-  fileLinkMode?: 'commit' | 'file';
+  /** @deprecated The CLI ignores it and links each file as it is upstream: delete the line. */
+  fileLinkMode?: unknown;
 
   /** Paths the app owns whole: upstream never adds, changes or deletes anything under them. */
   ignored?: string[];
@@ -101,9 +83,9 @@ export const cellaConfigSchema = z
     upstreamUrl: z.string().min(1),
     upstreamBranch: z.string().min(1).optional(),
     upstreamTrack: z.enum(['release', 'branch']).optional(),
-    trunk: z.string().min(1).optional(),
-    packageJsonKeys: z.union([z.array(z.enum(packageJsonKeys)), z.literal(false)]).optional(),
-    fileLinkMode: z.enum(['commit', 'file']).optional(),
+    // Read and ignored, so a config that still sets them loads until an alignment deletes the lines
+    packageJsonKeys: z.unknown().optional(),
+    fileLinkMode: z.unknown().optional(),
     ignored: z.array(z.string()).optional(),
     pinned: z.array(z.string()).optional(),
     forks: z
@@ -137,7 +119,7 @@ export interface EngineOptions {
 
   /**
    * Merge with the app's CLI config as it stands (upgrade). Without it, a new merge stops
-   * before anything changes when upstream changed its own `ignored`, `pinned` or `packageJsonKeys` in ways
+   * before anything changes when upstream changed its own `ignored` or `pinned` in ways
    * the app config does not follow.
    */
   keepConfig?: boolean;

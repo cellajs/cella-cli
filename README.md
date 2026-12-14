@@ -89,8 +89,6 @@ import { defineConfig } from '@cellajs/cli/config';
 
 export default defineConfig({
   upstreamUrl: 'https://github.com/cellajs/cella.git',
-  trunk: 'main',
-  packageJsonKeys: ['dependencies', 'devDependencies', 'scripts'],
   ignored: ['README.md', 'shared/config'],
   pinned: ['backend/src/modules.ts'],
 });

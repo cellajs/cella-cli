@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commitAll, createTestEnv, exec, fetchUpstream, type TestEnv, write } from '../../tests/helpers/test-env';
-import type { PackageJsonKey, RuntimeConfig } from '../config/types';
+import type { RuntimeConfig } from '../config/types';
 import { runPackages } from './package-json-merge';
 import { getEffectiveMergeBase } from './upgrade-point';
 
@@ -64,11 +64,10 @@ describe('packages merge', () => {
   });
 
   /** Merge package.json from upstream's main, against the merge base an upgrade would resolve. */
-  async function mergePackages(options?: { packageJsonKeys?: PackageJsonKey[] }): Promise<void> {
+  async function mergePackages(): Promise<void> {
     const config: RuntimeConfig = {
       upstreamUrl: upstreamPath,
       upstreamBranch: 'main',
-      ...(options?.packageJsonKeys ? { packageJsonKeys: options.packageJsonKeys } : {}),
       pinned: [],
       ignored: [],
       repoRoot,
@@ -199,7 +198,7 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.scripts = rewritten), 'rewrite scripts');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['dependencies', 'devDependencies', 'scripts'] });
+    await mergePackages();
 
     expect(readPkg(repoRoot).scripts).toEqual({ build: 'tsc -b', lint: 'my-linter', test: 'vitest' });
   });
@@ -215,7 +214,7 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.scripts = upstreamScripts), 'add lint');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['dependencies', 'devDependencies', 'scripts'] });
+    await mergePackages();
 
     expect(Object.keys(readPkg(repoRoot).scripts ?? {})).toEqual(['dev', 'build', 'test', 'test:update', 'lint']);
   });
@@ -230,7 +229,7 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.scripts = { build: 'tsc' }), 'drop scripts');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['dependencies', 'devDependencies', 'scripts'] });
+    await mergePackages();
 
     expect(readPkg(repoRoot).scripts).toEqual({ build: 'tsc', 'geoip:download': 'node geoip.js' });
   });
@@ -247,7 +246,7 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.scripts = { build: 'tsc' }), 'drop infra script');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['dependencies', 'devDependencies', 'scripts'] });
+    await mergePackages();
 
     expect(readPkg(repoRoot).scripts).toEqual({ build: 'tsc' });
   });
@@ -322,7 +321,7 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.exports = { '.': './dist/index.js', './config': config }), 'add exports');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['dependencies', 'exports'] });
+    await mergePackages();
 
     const exportsMap = readPkg(repoRoot).exports as Record<string, unknown>;
     // Repointed subpath stays repointed, new subpath arrives with its conditions in upstream order
@@ -337,12 +336,12 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.exports = subpaths), 'add exports');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['dependencies', 'exports'] });
+    await mergePackages();
 
     expect(readPkg(repoRoot).exports).toBe('./dist/index.js');
   });
 
-  it('adds an upstream type the app never got, after name and version, whatever packageJsonKeys lists', async () => {
+  it('adds an upstream type the app never got, after name and version', async () => {
     const { name, version, dependencies, devDependencies } = readPkg(upstreamPath);
     writePkg(upstreamPath, { name, version, type: 'module', dependencies, devDependencies });
     commitAll(upstreamPath, 'esm');
@@ -355,7 +354,7 @@ describe('packages merge', () => {
     fetchUpstream(repoRoot);
     const info = vi.spyOn(console, 'info');
 
-    await mergePackages({ packageJsonKeys: ['dependencies'] });
+    await mergePackages();
 
     const resultPkg = readPkg(repoRoot);
     expect(resultPkg.type).toBe('module');
@@ -403,7 +402,7 @@ describe('packages merge', () => {
     commitPkg(upstreamPath, (pkg) => (pkg.packageManager = 'pnpm@10.2.0'), 'bump pnpm');
     fetchUpstream(repoRoot);
 
-    await mergePackages({ packageJsonKeys: ['packageManager'] });
+    await mergePackages();
 
     expect(readPkg(repoRoot).packageManager).toBe('pnpm@10.2.0');
     expect(readPkg(repoRoot, 'backend').packageManager).toBe('pnpm@10.5.0');

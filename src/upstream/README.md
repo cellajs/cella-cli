@@ -136,7 +136,7 @@ Two more kinds of upstream change never reach the app on their own, and both com
 
 - **Ignored paths changed upstream**, which no conflict marks. New config keys under `shared/config` show up here.
 - **Upstream's CLI config.** `cella/cella.config.ts` never merges. The report names each entry upstream added to,
-  dropped from, renamed in or narrowed to entries beneath it in its `pinned`, `ignored` or `packageJsonKeys`.
+  dropped from, renamed in or narrowed to entries beneath it in its `pinned` or `ignored`.
   `upgrade` stops before a new merge until you adopt the entries that fit your app and commit, or pass
   `--keep-config`. A narrowed folder is no stop: your entry still covers what upstream kept.
 
@@ -149,8 +149,8 @@ for review. It lives in the git directory, and each run overwrites it.
 
 ## Package.json merge
 
-`packageJsonKeys` names the package.json sections that merge from upstream, and `false` merges no package.json at all.
-Each section merges three-way against the package.json of your last upgrade:
+These package.json sections merge from upstream: `dependencies`, `devDependencies`, `scripts`, `overrides`, `exports`,
+`engines` and `packageManager`. Each section merges three-way against the package.json of your last upgrade:
 
 - An entry your app never touched follows upstream: it is added, updated or removed.
 - An entry your app added or changed stays; only a strictly higher upstream version still bumps it, never in `scripts`.

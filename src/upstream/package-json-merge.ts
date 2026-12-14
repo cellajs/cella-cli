@@ -2,8 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultPackageJsonKeys } from '../config/load';
-import type { PackageJsonKey, RuntimeConfig } from '../config/types';
+import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { createSpinner, plural, spinnerSuccess, spinnerText, warningMark } from '../utils/display';
 import { errorMessage } from '../utils/errors';
@@ -49,8 +48,11 @@ interface RecordMergeOptions {
   upstreamOrder?: boolean;
 }
 
+/** The package.json keys that merge from upstream, beside `type` (see mergeModuleType). */
+const mergedKeys = ['dependencies', 'devDependencies', 'scripts', 'overrides', 'exports', 'engines', 'packageManager'];
+
 /** Keys whose entries are packages the code imports or whose CLIs it runs. */
-const dependencyKeys: readonly PackageJsonKey[] = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+const dependencyKeys = ['dependencies', 'devDependencies'];
 
 /**
  * Three-way merge for a Record<string, string> key (dependencies, scripts, overrides, ...).
@@ -169,7 +171,7 @@ function safeMergeExports(
 
 /**
  * Three-way merge for `type`, which decides how Node loads the package's `.js` files, so it merges
- * whatever `packageJsonKeys` lists. Follows upstream where the app still has the merge-base value
+ * beside the merged keys. Follows upstream where the app still has the merge-base value
  * (an update or a removal alike) and keeps a value the app set itself; never version-bumped.
  * An app without `type` gets upstream's even when the base had one: `type` never merged before,
  * so a missing one is a missed upstream change, not a removal (to opt out, set "commonjs").
@@ -255,7 +257,6 @@ async function mergePackageJson(
   upstream: Pick<UpstreamContext, 'ref' | 'mergeBase'>,
   usage: AppUsage,
   relativePath: string,
-  keysToMerge: PackageJsonKey[],
 ): Promise<{ updated: boolean; changes: string[]; kept: string[] }> {
   const { repoRoot } = config;
   const changes: string[] = [];
@@ -288,7 +289,7 @@ async function mergePackageJson(
     changes.push(`type: ${type.change}`);
   }
 
-  for (const key of keysToMerge) {
+  for (const key of mergedKeys) {
     if (key === 'packageManager') {
       // A string, merged as a one-entry record: it adds, follows and bumps like a dependency
       const asRecord = (pkg?: PackageJson) => (pkg?.[key] ? { [key]: String(pkg[key]) } : undefined);
@@ -345,7 +346,7 @@ async function mergePackageJson(
 }
 
 /**
- * Merge the configured keys of every package.json upstream has into the app's, three-way against
+ * Merge {@link mergedKeys} of every package.json upstream has into the app's, three-way against
  * the merge base's package.json (upstream as of the previous upgrade):
  * - Add: entries that are new upstream are added
  * - Follow: an entry the app never touched (still equal to its base value) follows upstream,
@@ -354,7 +355,7 @@ async function mergePackageJson(
  *   version still bumps it; an entry the app removed is not re-added
  * - Still used: a dependency or script upstream dropped stays while app-authored code still
  *   imports it, runs its CLI or runs the script (see package-usage.ts)
- * - `type` always merges, whatever `packageJsonKeys` lists (see mergeModuleType)
+ * - `type` merges too (see mergeModuleType)
  * - A workspace package.json upstream added since the base arrives verbatim
  * Where the base has no such package.json, every upstream entry is added or bumped and nothing is
  * removed. A package.json in `conflictedFiles` (the upgrade merge left it unmerged) is skipped so its
@@ -367,7 +368,6 @@ export async function runPackages(
 ): Promise<void> {
   createSpinner('merging package.json files...');
 
-  const keysToMerge = config.packageJsonKeys || defaultPackageJsonKeys;
   const conflictedSet = new Set(conflictedFiles);
 
   // Before any package.json is rewritten: the app-authored scripts are judged on the app's own copy
@@ -388,7 +388,7 @@ export async function runPackages(
 
     spinnerText(`merging ${location || 'root'}/package.json...`);
 
-    const { updated, changes, kept } = await mergePackageJson(config, upstream, usage, location, keysToMerge);
+    const { updated, changes, kept } = await mergePackageJson(config, upstream, usage, location);
     if (updated || kept.length > 0) reports.push({ path: pkgRelPath, changes, kept });
   }
 

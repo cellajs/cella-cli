@@ -6,12 +6,15 @@ import { z } from 'zod';
 import { configFile } from '../upstream/managed-files';
 import { errorMessage } from '../utils/errors';
 import { resolveModuleFolders } from './app-modules';
-import { type CellaCliConfig, cellaConfigSchema, type PackageJsonKey } from './types';
+import { type CellaCliConfig, cellaConfigSchema } from './types';
 
 /** Default git remote name used to point at the upstream repository. */
 export const defaultUpstreamRemote = 'cella-upstream';
 
-/** Default branch used when a config omits `upstreamBranch` or `trunk`; also cella's fork-compare base. */
+/**
+ * The app's trunk, which `cella upgrade` cuts its branch from and opens the PR into; also the upstream branch when a
+ * config omits `upstreamBranch`, and cella's fork-compare base.
+ */
 export const defaultBranch = 'main';
 
 /**
@@ -23,9 +26,6 @@ export const defaultBranch = 'main';
  */
 export const upgradeBranchPrefix = 'cella/upgrade';
 
-/** The package.json keys that merge when a config omits `packageJsonKeys`. */
-export const defaultPackageJsonKeys: PackageJsonKey[] = ['dependencies', 'devDependencies'];
-
 /** Whether the repo at `repoPath` is upstream cella itself (its root package.json is named 'cella'). */
 export function isUpstreamRepo(repoPath: string): boolean {
   return JSON.parse(readFileSync(join(repoPath, 'package.json'), 'utf8')).name === 'cella';
@@ -34,13 +34,6 @@ export function isUpstreamRepo(repoPath: string): boolean {
 /** Whether `branch` is one of the temporary integration branches `cella upgrade` cuts. */
 export function isUpgradeBranch(branch: string): boolean {
   return branch.startsWith(`${upgradeBranchPrefix}/`);
-}
-
-/**
- * Resolve the trunk branch `cella upgrade` cuts the temporary branch from and PRs into.
- */
-export function resolveTrunk(config: CellaCliConfig): string {
-  return config.trunk ?? defaultBranch;
 }
 
 /**

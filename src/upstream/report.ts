@@ -29,10 +29,6 @@ export interface LinkOptions {
   upstreamGitHubUrl?: string;
   /** Upstream commit the run analyzed: file links show the file as it is there */
   upstreamSha?: string;
-  /** Base GitHub URL of the app's `origin`, for links to the app's own commits */
-  appGitHubUrl?: string;
-  /** File link mode: 'commit' links to commit, 'file' links to file in repo */
-  fileLinkMode?: 'commit' | 'file';
   /** Repository path for resolving file paths */
   repoRoot?: string;
 }
@@ -149,8 +145,8 @@ export async function printUpstreamStep(config: RuntimeConfig, upstream: Upstrea
 
 /**
  * The result fields that come from upstream alone, shared by analyze and upgrade: links and counts,
- * and the upstream changes the app never receives (the upstream config's `pinned`, `ignored` and
- * `packageJsonKeys` entries the app config does not follow, ignored files only upstream changed, and
+ * and the upstream changes the app never receives (the upstream config's `pinned` and `ignored`
+ * entries the app config does not follow, ignored files only upstream changed, and
  * the range the review page diffs upstream's changes over). Read from refs, so the merge state is
  * irrelevant; a failure leaves the reports out and never fails the run.
  */
@@ -411,7 +407,7 @@ export function printIgnoredUpstreamChanges(result: MergeResult): void {
 
 /**
  * Upstream CLI config entries the app config does not follow (`MergeResult.upstreamOverrides`):
- * `pinned`, `ignored` and `packageJsonKeys` entries upstream added that the app lacks, and ones
+ * `pinned` and `ignored` entries upstream added that the app lacks, and ones
  * upstream dropped that the app still has. The CLI config is managed and never merges, so these
  * only reach the app by hand. Silent when there is nothing to report; one dim line when upstream's
  * config was unreadable.
@@ -428,7 +424,7 @@ export function printUpstreamOverrideChanges(result: Pick<MergeResult, 'upstream
   }
 
   const lines: string[] = [];
-  for (const list of ['pinned', 'ignored', 'packageJsonKeys'] as const) {
+  for (const list of ['pinned', 'ignored'] as const) {
     for (const entry of report[list].added) lines.push(`  ${pc.green('+')} ${list}: ${entry}`);
     for (const entry of report[list].removed) {
       lines.push(`  ${pc.red('−')} ${list}: ${entry}${pc.dim(' · dropped upstream, still in your config')}`);

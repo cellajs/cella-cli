@@ -137,7 +137,7 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
     const files = await classifyUpgrade(config, upstream);
     const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files, spinnerText);
     const staged = await settleMerge(repoRoot, files, applied);
-    if (config.packageJsonKeys !== false) await runPackages(config, upstream, applied.remainingConflicts);
+    await runPackages(config, upstream, applied.remainingConflicts);
 
     const open = [...new Set([...alignments.open, ...alignments.arrived])];
     if (staged) await recordUpgrade(repoRoot, upstream, open);

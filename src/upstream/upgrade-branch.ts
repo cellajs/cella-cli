@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { buildUpgradeBranchName, resolveTrunk } from '../config/load';
+import { buildUpgradeBranchName, defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { plural } from '../utils/display';
@@ -98,7 +98,7 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
  */
 export async function cutUpgradeBranch(config: RuntimeConfig): Promise<UpgradeBranch> {
   const { repoRoot } = config;
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   const startBranch = await getCurrentBranch(repoRoot);
   const startCommit = (await getCommitInfo(repoRoot, 'HEAD')).hash;
 
@@ -215,7 +215,7 @@ export async function clearReviewStop(repoRoot: string): Promise<void> {
  */
 export async function undoUnfinishedMerge(config: RuntimeConfig, branch: string): Promise<number> {
   const { repoRoot } = config;
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   const cutPoint = await getMergeBase(repoRoot, 'HEAD', await resolveTrunkRef(repoRoot, trunk));
   const [committed, atCut] = await Promise.all([readUpgradePointAtRef(repoRoot, 'HEAD'), readUpgradePointAtRef(repoRoot, cutPoint)]);
 

@@ -1046,7 +1046,6 @@ describe('upgrade e2e', () => {
         type: 'changes',
         pinned: { added: ['backend/src/bundle-config.ts'], removed: [] },
         ignored: { added: [], removed: [] },
-        packageJsonKeys: { added: [], removed: [] },
       });
       expect(result.ignoredUpstreamChanges).toEqual([
         {
@@ -1083,7 +1082,6 @@ describe('upgrade e2e', () => {
       expect(byPath.get('cella/cella.config.ts')?.upstreamOverrides).toEqual({
         pinned: { added: ['backend/src/bundle-config.ts'], removed: [] },
         ignored: { added: [], removed: [] },
-        packageJsonKeys: { added: [], removed: [] },
       });
     });
 

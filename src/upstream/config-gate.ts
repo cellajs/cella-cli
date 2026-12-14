@@ -1,7 +1,6 @@
 // review status:unreviewed
 
 import { Node, type ObjectLiteralExpression, Project, type SourceFile, SyntaxKind } from 'ts-morph';
-import { defaultPackageJsonKeys } from '../config/load';
 import type { CellaCliConfig } from '../config/types';
 import { git } from '../utils/git';
 import { configFile } from './managed-files';
@@ -12,8 +11,6 @@ import { isUnderAnyFolder, normalizeEntry } from './protection';
 interface OverrideLists {
   pinned: string[];
   ignored: string[];
-  /** The default when the config names none; null when unreadable, or false: the config merges no package.json. */
-  packageJsonKeys: string[] | null;
 }
 
 const listKeys = ['pinned', 'ignored'] as const;
@@ -45,9 +42,8 @@ function readList(config: ObjectLiteralExpression, name: string): string[] | nul
 }
 
 /**
- * Extract `pinned`, `ignored` and `packageJsonKeys` from the `defineConfig` call without evaluating it; only string
- * literals count. Null when the config object or a present `pinned` or `ignored` cannot be read statically; unreadable
- * `packageJsonKeys` alone read as null.
+ * Extract `pinned` and `ignored` from the `defineConfig` call without evaluating it; only string literals count. Null
+ * when the config object or a present list cannot be read statically.
  */
 export function parseOverrideLists(source: string): OverrideLists | null {
   try {
@@ -55,13 +51,9 @@ export function parseOverrideLists(source: string): OverrideLists | null {
     const config = findConfigObject(project.createSourceFile('cella.config.ts', source));
     if (!config) return null;
 
-    const [pinned, ignored, keys] = (['pinned', 'ignored', 'packageJsonKeys'] as const).map((key) => readList(config, key));
+    const [pinned, ignored] = listKeys.map((key) => readList(config, key));
     if (pinned === null || ignored === null) return null;
-    return {
-      pinned: pinned ?? [],
-      ignored: ignored ?? [],
-      packageJsonKeys: keys === undefined ? [...defaultPackageJsonKeys] : keys,
-    };
+    return { pinned: pinned ?? [], ignored: ignored ?? [] };
   } catch {
     return null;
   }
@@ -75,14 +67,13 @@ export function parseOverrideLists(source: string): OverrideLists | null {
  * - renamed: entries the app carries that upstream dropped for a same-named new entry.
  * - narrowed: folders the app carries that upstream dropped for new entries beneath them.
  *
- * `packageJsonKeys` compare by name, and not at all when a side could not be read. Entries
- * upstream had all along are never reported, whether or not the app has them.
+ * Entries upstream had all along are never reported, whether or not the app has them.
  */
 export function diffOverrideLists(
   base: OverrideLists,
   incoming: OverrideLists,
   app: OverrideLists,
-): Record<(typeof listKeys)[number] | 'packageJsonKeys', OverrideListChanges> {
+): Record<(typeof listKeys)[number], OverrideListChanges> {
   const basenameOf = (entry: string) => entry.slice(entry.lastIndexOf('/') + 1);
   const diff = (key: (typeof listKeys)[number]): OverrideListChanges => {
     const baseSet = new Set(base[key].map(normalizeEntry).filter(Boolean));
@@ -129,19 +120,11 @@ export function diffOverrideLists(
       ...(narrowed.length > 0 ? { narrowed } : {}),
     };
   };
-  const diffKeys = (): OverrideListChanges => {
-    const [baseKeys, incomingKeys, appKeys] = [base.packageJsonKeys, incoming.packageJsonKeys, app.packageJsonKeys];
-    if (!baseKeys || !incomingKeys || !appKeys) return { added: [], removed: [] };
-    return {
-      added: [...new Set(incomingKeys)].filter((key) => !baseKeys.includes(key) && !appKeys.includes(key)),
-      removed: [...new Set(baseKeys)].filter((key) => !incomingKeys.includes(key) && appKeys.includes(key)),
-    };
-  };
-  return { pinned: diff('pinned'), ignored: diff('ignored'), packageJsonKeys: diffKeys() };
+  return { pinned: diff('pinned'), ignored: diff('ignored') };
 }
 
 /**
- * Report how upstream's `pinned`, `ignored` and `packageJsonKeys` changed between the merge-base and the
+ * Report how upstream's `pinned` and `ignored` changed between the merge-base and the
  * incoming ref (the upgrade never merges the app's config, so these reach the app by hand only), limited to entries the app config does not follow (see {@link diffOverrideLists}).
  * Undefined when there is nothing to report; `unreadable` when the config is missing or unparsable
  * at one side only.
@@ -163,12 +146,7 @@ export async function compareUpstreamOverrides(
   const incoming = incomingSource ? parseOverrideLists(incomingSource) : null;
   if (!incoming) return { type: 'unreadable', side: 'incoming' };
 
-  const app: OverrideLists = {
-    pinned: appConfig.pinned ?? [],
-    ignored: appConfig.ignored ?? [],
-    packageJsonKeys: appConfig.packageJsonKeys === false ? null : (appConfig.packageJsonKeys ?? defaultPackageJsonKeys),
-  };
-  const changes = diffOverrideLists(base, incoming, app);
+  const changes = diffOverrideLists(base, incoming, { pinned: appConfig.pinned ?? [], ignored: appConfig.ignored ?? [] });
   const count = Object.values(changes).reduce(
     (n, list) => n + list.added.length + list.removed.length + (list.moved?.length ?? 0) + (list.renamed?.length ?? 0) + (list.narrowed?.length ?? 0),
     0,
@@ -182,8 +160,7 @@ export async function compareUpstreamOverrides(
  */
 export function hasBlockingOverrideChanges(report: UpstreamOverridesReport): boolean {
   if (report.type !== 'changes') return false;
-  const lists = [report.pinned, report.ignored, report.packageJsonKeys];
-  return lists.some(
+  return [report.pinned, report.ignored].some(
     (list) => list.added.length > 0 || list.removed.length > 0 || (list.renamed ?? []).some((entry) => entry.coveredBy === undefined),
   );
 }
