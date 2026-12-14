@@ -218,7 +218,7 @@ describe('importEnvFile', () => {
 });
 
 describe('offerDeploy', () => {
-  const context = { appConfig, environment: 'production', projectId: 'proj-1', hasCiKey: true } as InfraContext;
+  const context = { appConfig, environment: 'production', projectId: 'proj-1', state: 'bootstrapped' } as InfraContext;
   const operator = { accessKey: 'SCWOPERATOR', secretKey: 'operator-secret', organizationId: 'org-1' };
 
   it('records a changed value as a rotation before it deploys the live release again, which alone would leave the machines on their env file', async () => {

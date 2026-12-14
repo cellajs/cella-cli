@@ -3,6 +3,7 @@
 import { type MenuItem, rule } from '../../utils/menu';
 import {
   actionCommand,
+  actionNeeds,
   type MenuRowId,
   menuPath,
   menuRow,
@@ -43,24 +44,13 @@ export const upNext = 'up-next';
 /** What the main menu resolves to: a row, the recommended step, or the way out. */
 export type MainMenuValue = MenuRowId | typeof upNext | typeof quitChoice;
 
-const needsBootstrappedStack: readonly OperatorActionId[] = [
-  'apply',
-  'preview',
-  'db-reset',
-  'db-seed',
-  'db-open',
-  'db-close',
-  'deploy-now',
-  'releases',
-];
-
 /**
  * Why an action cannot run now, undefined when it can. Each reason names the action that lifts it: for the menu by its menu path, short
  * enough for one 80-column row; for a run without the menu (`menu` false) as whole sentences that end on the command.
  */
 export function disabledReason(id: OperatorActionId, state: MenuState, menu = true): string | undefined {
   if (id === 'db-seed' && state.environment === 'production') return `seed data never goes to production${menu ? '' : '.'}`;
-  if (needsBootstrappedStack.includes(id) && state.stackState !== 'bootstrapped') {
+  if (actionNeeds(id, 'install') && state.stackState !== 'bootstrapped') {
     return menu
       ? `needs an installed environment: run "${menuPath('resume')}"`
       : `it needs an installed environment.\n  Run ${pc.cyan(`${actionCommand('resume')} --mode ${state.environment}`)}`;

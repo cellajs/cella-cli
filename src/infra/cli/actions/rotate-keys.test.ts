@@ -19,7 +19,7 @@ vi.mock('./start-deploy', () => ({
 
 const { runRotateKeys } = await import('./rotate-keys');
 
-const context = { environment: 'staging', projectId: 'project-staging', hasCiKey: true, appConfig: { slug: 'demo' } } as InfraContext;
+const context = { environment: 'staging', projectId: 'project-staging', state: 'bootstrapped', appConfig: { slug: 'demo' } } as InfraContext;
 const operator = { accessKey: 'SCWOPERATOR', secretKey: 'operator-secret', organizationId: 'org-1' };
 const ciKey = { accessKey: 'SCWNEWDEPLOY', secretKey: 'new-deploy-secret', projectId: 'project-staging', organizationId: 'org-1' };
 

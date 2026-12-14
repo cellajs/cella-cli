@@ -19,9 +19,7 @@ import { confirm, input, PromptBack } from './prompts/back';
 import { inMenuSession, runEnvironment } from './session';
 
 /** Stack information and state, passed to every CLI action handler. */
-export interface InfraContext extends StackContext {
-  hasCiKey: boolean;
-}
+export type InfraContext = StackContext;
 
 /** A Secret Manager client in the environment's region and project, read and written with `secretKey`. */
 export function environmentSecrets(context: Pick<InfraContext, 'appConfig' | 'projectId'>, secretKey: string): SecretManagerClient {

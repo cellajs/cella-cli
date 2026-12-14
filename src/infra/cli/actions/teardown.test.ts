@@ -39,7 +39,7 @@ vi.mock('../../lib/scaleway/scaleway-iam', async (original) => ({
 const { runTeardown, splitOwnApplication } = await import('./teardown');
 const { forgetSession } = await import('../session');
 
-const context = { appConfig, environment: 'production', projectId: 'project-1', state: 'bootstrapped', hasCiKey: true } as InfraContext;
+const context = { appConfig, environment: 'production', projectId: 'project-1', state: 'bootstrapped' } as InfraContext;
 const token = `${appConfig.slug}-production`;
 const ownerDesc = { accessKey: 'SCWOWNER', bearer: 'owner', bearerId: 'user-1', name: 'owner@example.com' };
 

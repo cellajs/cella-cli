@@ -13,9 +13,10 @@ import { acquireOperatorKey } from './operator-key';
  */
 export async function runInstall(context: InfraContext): Promise<void> {
   await printLaunchChecklist(context);
-  const moment = context.hasCiKey
-    ? undefined
-    : await runOwnerMoment(context, { does: 'creates the project and the deploy keys', mintOperatorKey: true });
+  const moment =
+    context.state === 'bootstrapped'
+      ? undefined
+      : await runOwnerMoment(context, { does: 'creates the project and the deploy keys', mintOperatorKey: true });
   const operatorKey = await acquireOperatorKey(context);
   await runOperatorPart(context, operatorKey, moment);
 }

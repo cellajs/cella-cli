@@ -282,7 +282,7 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   const ciKey = moment?.ciKey;
   await copyDeployKeyForMainJob(context, operatorKey, projectId, ciKey);
   // Set once: a new value on each resume would change the committed stack file and ask for a commit every time.
-  if (!context.hasCiKey && ciKey?.accessKey) {
+  if (context.state !== 'bootstrapped' && ciKey?.accessKey) {
     await mustRun(
       'Mark the install complete',
       'pulumi',

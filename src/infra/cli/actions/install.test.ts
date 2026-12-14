@@ -14,7 +14,7 @@ vi.mock('./install-operator-part', () => ({ runOperatorPart: (...args: unknown[]
 
 const { runInstall } = await import('./install');
 
-const context = { environment: 'staging', projectId: 'project-staging', hasCiKey: true, appConfig: { slug: 'demo' } } as InfraContext;
+const context = { environment: 'staging', projectId: 'project-staging', state: 'bootstrapped', appConfig: { slug: 'demo' } } as InfraContext;
 const operator = { accessKey: 'SCWOPERATOR', secretKey: 'operator-secret', organizationId: 'org-1' };
 const ciKey = { accessKey: 'SCWNEWDEPLOY', secretKey: 'new-deploy-secret', projectId: 'project-staging', organizationId: 'org-1' };
 
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 describe('runInstall', () => {
   it('leaves the copy to the operator part on an install, which writes it with the rest of the engine folder', async () => {
-    await runInstall({ ...context, hasCiKey: false });
-    expect(runOperatorPart).toHaveBeenCalledWith({ ...context, hasCiKey: false }, operator, { projectId: 'project-staging', ciKey });
+    await runInstall({ ...context, state: 'fresh' });
+    expect(runOperatorPart).toHaveBeenCalledWith({ ...context, state: 'fresh' }, operator, { projectId: 'project-staging', ciKey });
   });
 });

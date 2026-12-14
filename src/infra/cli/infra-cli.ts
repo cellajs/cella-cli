@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { commandTitle, setJsonMode } from '../../utils/display';
 import { escaped, menuSelect } from '../../utils/menu';
 import { dbExposureConfigured } from '../lib/db-public-endpoint';
-import { type MenuRowId, menuRow, type OperatorActionId, pulumiActions } from '../lib/operator-actions';
+import { actionNeeds, type MenuRowId, menuRow, type OperatorActionId } from '../lib/operator-actions';
 import { resolveOperatorIdentity } from '../lib/scaleway/operator-identity';
 import { detectComputeDeferred, pickStackShort } from '../lib/stack/bootstrap-stack-state';
 import { type Environment, environments, isEnvironment } from '../lib/stack/environment';
@@ -90,7 +90,7 @@ async function loadContext(environment: Environment, log?: (message: string) => 
   }
   // A stack file that came with a pull names the project already: the env file's copy goes.
   if (stack.projectIdSource === 'stack-file') removeModeProjectId(environment);
-  return { ...stack, hasCiKey: stack.state === 'bootstrapped' };
+  return stack;
 }
 
 /** What the menu needs to say which entries can run, from the home screen's reads. */
@@ -144,7 +144,7 @@ let pulumiLagShown = false;
  * refuses.
  */
 function pulumiReady(action: OperatorActionId): boolean {
-  if (!pulumiActions.includes(action)) return true;
+  if (!actionNeeds(action, 'pulumi')) return true;
   const installed = installedPulumiVersion();
   if (!installed) {
     printFailureHint(`"${action}" runs Pulumi, which this machine does not have`, {
@@ -198,9 +198,6 @@ async function chooseAction(state: MenuState, back: boolean): Promise<OperatorAc
     if (action !== escaped && action !== backChoice) return action;
   }
 }
-
-/** Actions that change nothing, so the menu comes back without reading the stack again. */
-const readOnly: readonly OperatorActionId[] = ['status', 'logs', 'preview'];
 
 /** How long reads started at an action's end serve the menu: an operator who comes back later sees the stack as it is then. */
 const aheadFreshMs = 30_000;
@@ -291,7 +288,7 @@ export async function runInfraCli(args: CliArgs): Promise<void> {
     }
     let ahead: ReturnType<typeof readAhead> | undefined;
     const onEnded = () => {
-      if (!readOnly.includes(action)) ahead = readAhead(environment);
+      if (!actionNeeds(action, 'readOnly')) ahead = readAhead(environment);
     };
     const outcome: ActionOutcome = pulumiReady(action) ? await runAction(action, context, { onEnded }) : { code: 1 };
     if (args.once) process.exit(outcome.code);
@@ -299,7 +296,7 @@ export async function runInfraCli(args: CliArgs): Promise<void> {
     console.info('');
     if (ahead && Date.now() - ahead.startedAt > aheadFreshMs) ahead = undefined;
     // An action may have changed the stack file, the env file or the live stack: all three are read again for the next round.
-    const changed = !readOnly.includes(action) && !outcome.back;
+    const changed = !actionNeeds(action, 'readOnly') && !outcome.back;
     if (changed) context = await (ahead?.context ?? loadContext(environment));
     if (next) continue;
     // The menu comes back under its header and home: a short terminal shows the action is over.

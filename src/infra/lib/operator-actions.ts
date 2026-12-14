@@ -5,7 +5,12 @@ export interface OperatorAction {
   summary: string;
   /** What the action does, shown under a failure's way to it while that is highlighted: one line of at most 96 characters that names no key. */
   description: string;
+  /** Left out when none applies: `pulumi` runs the Pulumi CLI, `install` needs an installed environment, `readOnly` changes nothing. */
+  needs?: readonly ActionNeed[];
 }
+
+/** One fact about an action that a caller checks before or after it runs. */
+export type ActionNeed = 'pulumi' | 'install' | 'readOnly';
 
 /**
  * Every operator action of the infra CLI, keyed by the id that also runs it: `pnpm cella infra <id>`. The id is the action's one name: its
@@ -16,18 +21,22 @@ export const operatorActions = {
   status: {
     summary: 'every check and finding, and what fixes it',
     description: 'Every check and finding, what it means and what fixes it. Read-only.',
+    needs: ['readOnly'],
   },
   logs: {
     summary: 'the last deploys and how each ended',
     description: 'The last deploys and how each ended, then one in full with the end of its log. Read-only.',
+    needs: ['readOnly'],
   },
   preview: {
     summary: 'what apply would change; read-only',
     description: 'The changes apply would make, read fresh against what runs. Read-only.',
+    needs: ['pulumi', 'install', 'readOnly'],
   },
   apply: {
     summary: 'what differs from what runs, applied on your yes',
     description: 'See what differs between the code and what runs, and apply it on your yes.',
+    needs: ['pulumi', 'install'],
   },
   'rotate-keys': {
     summary: 'new deploy and uploads keys, then a redeploy',
@@ -36,6 +45,7 @@ export const operatorActions = {
   'rotate-secrets': {
     summary: 'new passwords and generated values, redeployed',
     description: 'New database passwords and generated values, then deploys what serves again.',
+    needs: ['pulumi'],
   },
   operators: {
     summary: 'make or repair the operator app and group',
@@ -48,10 +58,12 @@ export const operatorActions = {
   'deploy-now': {
     summary: 'without waiting for the scheduled run',
     description: 'Deploy the target now, without waiting for the scheduled run, and follow it step by step.',
+    needs: ['install'],
   },
   releases: {
     summary: 'the last releases; deploy an earlier one again',
     description: 'The last releases and how each deploy ended; pick an earlier one to deploy it again.',
+    needs: ['install'],
   },
   'repository-key': {
     summary: 'the GitHub key a private repository needs',
@@ -68,34 +80,42 @@ export const operatorActions = {
   'db-open': {
     summary: 'a public endpoint to your IP, until you close it',
     description: 'Open a public endpoint to your IP and print the admin connection string. Close it when done.',
+    needs: ['pulumi', 'install'],
   },
   'db-seed': {
     summary: 'the backend seeds, over a short-lived endpoint',
     description: 'Open the endpoint to your IP, run the backend seeds, and close it again. Never on production.',
+    needs: ['pulumi', 'install'],
   },
   'db-close': {
     summary: 'close the temporary public endpoint',
     description: 'Close the temporary public endpoint.',
+    needs: ['pulumi', 'install'],
   },
   'db-reset': {
     summary: 'wipe and rebuild it empty, after a backup',
     description: 'Wipe the database and rebuild it empty, after a backup.',
+    needs: ['pulumi', 'install'],
   },
   unlock: {
     summary: 'clear the lease a stopped run left',
     description: 'Clear the lease a stopped run left, and review what it left unfinished in the Pulumi state.',
+    needs: ['pulumi'],
   },
   resume: {
     summary: 'continue an interrupted install',
     description: 'Continue an interrupted install: re-sync config and self-heal missing keys.',
+    needs: ['pulumi'],
   },
   'state-remove': {
     summary: 'drop a gone resource from the Pulumi state',
     description: 'Take out of the Pulumi state a resource the code no longer declares and that is gone already.',
+    needs: ['pulumi'],
   },
   teardown: {
     summary: 'delete all that runs or costs, after a final dump',
     description: 'Delete everything that runs or costs, after a final dump that is kept.',
+    needs: ['pulumi'],
   },
 } as const satisfies Record<string, OperatorAction>;
 
@@ -145,20 +165,11 @@ export const menuRows = {
 
 export type MenuRowId = keyof typeof menuRows;
 
-/** The actions that run the Pulumi CLI: the ones that need it installed, at the SDK's version. */
-export const pulumiActions: readonly OperatorActionId[] = [
-  'apply',
-  'preview',
-  'resume',
-  'rotate-secrets',
-  'db-open',
-  'db-seed',
-  'db-close',
-  'db-reset',
-  'unlock',
-  'state-remove',
-  'teardown',
-];
+/** Whether an action's entry names `need`. */
+export function actionNeeds(id: OperatorActionId, need: ActionNeed): boolean {
+  const action: OperatorAction = operatorActions[id];
+  return action.needs?.includes(need) ?? false;
+}
 
 /** One menu row under the shared shape. */
 export function menuRow(id: MenuRowId): MenuRow {

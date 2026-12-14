@@ -228,7 +228,7 @@ async function collectChecklistFacts(context: InfraContext): Promise<ChecklistFa
     dockerBuildx: spawnSync('docker', ['buildx', 'version'], { stdio: 'ignore' }).status === 0,
     repository,
     domain: context.appConfig.domain,
-    hasCiKey: context.hasCiKey || stackState === 'bootstrapped',
+    hasCiKey: context.state === 'bootstrapped' || stackState === 'bootstrapped',
     stackState,
     firstProvisioning: Boolean(detectComputeDeferred(stackYaml)),
     stackFile: gitFileState(`cella/infra/Pulumi.${mode}.yaml`),
