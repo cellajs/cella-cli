@@ -2,10 +2,11 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { z } from 'zod';
 import { scwRegistryHost } from '../scaleway/scw-fetch';
 import { conditionOn, controlPrefix, deleteObject, putJsonObject, readObjectText, type S3Like } from '../stack/control-store';
 import { ExitCodeError } from '../utils/errors';
-import { isRecord, parseJson } from '../utils/guards';
+import { parseStored } from '../utils/stored';
 import { mainJobExit } from './main-job';
 import { fullCommitPattern } from './target';
 
@@ -80,38 +81,27 @@ export function engineImageRef(repository: string, digest: string): string {
   return `${repository}@${digest}`;
 }
 
-/** `control/<mode>/applied.json`: what the last apply published, written on the operator key alone and read by the next apply and the observer. */
-export interface AppliedEngine {
+const appliedEngineSchema = z.object({
   /** The hash of the description the apply applied, which its engine image carries. */
-  descriptionHash: string;
+  descriptionHash: z.string().regex(sha256HexPattern),
   /** The engine image's digest in the registry, `sha256:<hex>`. */
-  imageDigest: string;
+  imageDigest: z.string().regex(sha256DigestPattern),
   /** The commit the operator's checkout stood at. */
-  commit: string;
-  appliedAt: string;
+  commit: z.string().regex(fullCommitPattern),
+  appliedAt: z.string(),
   /** The description the hash is taken of, as {@link canonicalJson} orders it; none in a record an apply wrote before it was kept. */
-  describes?: Record<string, unknown>;
-}
+  describes: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** `control/<mode>/applied.json`: what the last apply published, written on the operator key alone and read by the next apply and the observer. */
+export type AppliedEngine = z.infer<typeof appliedEngineSchema>;
 
 const appliedEngineKey = (stack: string): string => `${controlPrefix(stack)}applied.json`;
-
-/** Parse the applied engine, refusing one whose hash, digest or commit has another form, or whose description is no object. */
-function parseAppliedEngine(text: string): AppliedEngine {
-  const raw = parseJson(text, 'applied engine');
-  if (!isRecord(raw)) throw new Error('applied engine: not an object');
-  const { descriptionHash: hash, imageDigest, commit, appliedAt, describes } = raw;
-  if (typeof hash !== 'string' || !sha256HexPattern.test(hash)) throw new Error('applied engine: descriptionHash is no sha256');
-  if (typeof imageDigest !== 'string' || !sha256DigestPattern.test(imageDigest)) throw new Error('applied engine: imageDigest is no sha256 digest');
-  if (typeof commit !== 'string' || !fullCommitPattern.test(commit)) throw new Error('applied engine: commit is no commit id');
-  if (typeof appliedAt !== 'string') throw new Error('applied engine: appliedAt is missing');
-  if (describes !== undefined && !isRecord(describes)) throw new Error('applied engine: describes is no object');
-  return { descriptionHash: hash, imageDigest, commit, appliedAt, ...(describes === undefined ? {} : { describes }) };
-}
 
 /** Read the applied engine; undefined before the first apply that published one. */
 export async function readAppliedEngine(s3: S3Like, bucket: string, stack: string): Promise<AppliedEngine | undefined> {
   const { body } = await readObjectText(s3, bucket, appliedEngineKey(stack));
-  return body ? parseAppliedEngine(body) : undefined;
+  return body ? parseStored(appliedEngineSchema, body, 'applied engine') : undefined;
 }
 
 /** Write the applied engine, conditional on the version read just before: two applies at once fail one loudly. */
@@ -125,11 +115,10 @@ export async function deleteAppliedEngine(s3: S3Like, bucket: string, stack: str
   await deleteObject(s3, bucket, appliedEngineKey(stack));
 }
 
+const engineStampSchema = z.object({ mode: z.string(), descriptionHash: z.string().regex(sha256HexPattern) });
+
 /** What the engine image's build wrote for its runs: the environment it was built for and the hash of the description it carries. */
-export interface EngineStamp {
-  mode: string;
-  descriptionHash: string;
-}
+export type EngineStamp = z.infer<typeof engineStampSchema>;
 
 /**
  * The stamp of the engine image this process runs in; undefined outside one. A start call sets values, never files, so what the stamp says
@@ -138,11 +127,7 @@ export interface EngineStamp {
  */
 export function readEngineStamp(path = engineStampPath): EngineStamp | undefined {
   if (!existsSync(path)) return undefined;
-  const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (!isRecord(raw) || typeof raw.mode !== 'string' || typeof raw.descriptionHash !== 'string' || !sha256HexPattern.test(raw.descriptionHash)) {
-    throw new Error(`the engine stamp ${path} is no { mode, descriptionHash }`);
-  }
-  return { mode: raw.mode, descriptionHash: raw.descriptionHash };
+  return parseStored(engineStampSchema, readFileSync(path, 'utf8'), `the engine stamp ${path}`);
 }
 
 /**

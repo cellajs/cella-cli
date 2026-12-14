@@ -1,29 +1,31 @@
 // review:unreviewed
 
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { isNotFound, isPreconditionFailed, makeS3Client } from '../scaleway/s3-client';
-import { isRecord, parseJson } from '../utils/guards';
+import { parseStored } from '../utils/stored';
+
+const rotationRecordSchema = z.object({ at: z.string(), by: z.string() });
 
 /** One rotation: when, and who ran it. */
-export interface RotationRecord {
-  at: string;
-  by: string;
-}
+export type RotationRecord = z.infer<typeof rotationRecordSchema>;
+
+const rotationsSchema = z.object({
+  counter: z.int().min(0),
+  /** The last rotation of Scaleway API keys, at an Owner moment. */
+  keys: rotationRecordSchema.optional(),
+  /** The last rotation of the secrets the engine checks: database role passwords and generated values. */
+  secrets: rotationRecordSchema.optional(),
+  /** The last change of an operator value, in `env` or by an import: it rotates nothing, only replaces the machines. */
+  values: rotationRecordSchema.optional(),
+});
 
 /**
  * The rotations of an environment. `counter` rises with every rotation, and the live record keeps the counter each machine was booted
  * under, so the next deploy replaces every machine and none keeps a key or a value from before. No date is a deadline: the CLI shows
  * the last of each kind.
  */
-export interface Rotations {
-  counter: number;
-  /** The last rotation of Scaleway API keys, at an Owner moment. */
-  keys?: RotationRecord;
-  /** The last rotation of the secrets the engine checks: database role passwords and generated values. */
-  secrets?: RotationRecord;
-  /** The last change of an operator value, in `env` or by an import: it rotates nothing, only replaces the machines. */
-  values?: RotationRecord;
-}
+export type Rotations = z.infer<typeof rotationsSchema>;
 
 /** What a rotation rotated, each kind with its own last record. */
 export type RotationKind = 'keys' | 'secrets' | 'values';
@@ -159,25 +161,9 @@ export const rotationsKey = (stack: string): string => `${controlPrefix(stack)}r
 /** What the operator does about a rotations record that does not parse. */
 const replaceRotations = 'delete control/<mode>/rotations.json from the boot-diagnostics bucket in the console: the next rotation writes it anew';
 
-function parseRotationRecord(kind: string, value: unknown): RotationRecord {
-  if (!isRecord(value) || typeof value.at !== 'string' || typeof value.by !== 'string') {
-    throw new Error(`rotations: ${kind} must be { at, by } strings; ${replaceRotations}`);
-  }
-  return { at: value.at, by: value.by };
-}
-
 /** Parse the rotations object. A malformed one fails loudly: the deploy reads its counter. */
 export function parseRotations(text: string): Rotations {
-  const raw = parseJson(text, 'rotations', replaceRotations);
-  const counter = isRecord(raw) ? raw.counter : undefined;
-  if (!isRecord(raw) || typeof counter !== 'number' || !Number.isInteger(counter) || counter < 0) {
-    throw new Error(`rotations: counter must be a whole number from 0; ${replaceRotations}`);
-  }
-  const rotations: Rotations = { counter };
-  if (raw.keys !== undefined) rotations.keys = parseRotationRecord('keys', raw.keys);
-  if (raw.secrets !== undefined) rotations.secrets = parseRotationRecord('secrets', raw.secrets);
-  if (raw.values !== undefined) rotations.values = parseRotationRecord('values', raw.values);
-  return rotations;
+  return parseStored(rotationsSchema, text, 'rotations', replaceRotations);
 }
 
 /** Read the rotations; `{ counter: 0 }` before the first one. */
@@ -254,15 +240,17 @@ export function leaseHolder(info: Pick<LockInfo, 'owner' | 'operation'>): string
   return info.owner.startsWith('run:') ? `run ${info.owner.slice('run:'.length)}` : `${info.owner} (${info.operation})`;
 }
 
-/** Metadata for the conditional-write lock that serializes changes to an environment. */
-export interface LockInfo {
-  owner: string;
-  operation: string;
-  acquiredAt: string;
-  expiresAt: string;
+const lockInfoSchema = z.object({
+  owner: z.string(),
+  operation: z.string(),
+  acquiredAt: z.string(),
+  expiresAt: z.string(),
   /** Random per acquire, which tells two holders under one owner apart. Absent on a lock an engine without tokens wrote. */
-  token?: string;
-}
+  token: z.string().optional(),
+});
+
+/** Metadata for the conditional-write lock that serializes changes to an environment. */
+export type LockInfo = z.infer<typeof lockInfoSchema>;
 
 /** Who asks for a lock as its own: the owner alone names a lease by its run, as a job names its child's. */
 export type LockHolder = Pick<LockInfo, 'owner' | 'token'>;
@@ -281,18 +269,11 @@ const unreadableLock: LockInfo = {
 export type AcquireResult = { acquired: true; info: LockInfo } | { acquired: false; held: LockInfo };
 
 function parseLockInfo(text: string): LockInfo {
-  let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    return lockInfoSchema.safeParse(JSON.parse(text)).data ?? unreadableLock;
   } catch {
     return unreadableLock;
   }
-  if (!isRecord(raw)) return unreadableLock;
-  const { owner, operation, acquiredAt, expiresAt, token } = raw;
-  if (typeof owner !== 'string' || typeof operation !== 'string' || typeof acquiredAt !== 'string' || typeof expiresAt !== 'string') {
-    return unreadableLock;
-  }
-  return { owner, operation, acquiredAt, expiresAt, ...(typeof token === 'string' ? { token } : {}) };
 }
 
 async function readLock(s3: S3Like, bucket: string, key: string): Promise<{ info?: LockInfo; etag?: string }> {

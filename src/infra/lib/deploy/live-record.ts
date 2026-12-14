@@ -1,5 +1,6 @@
 // review:unreviewed
 
+import { z } from 'zod';
 import type { Slot } from '../machine-roles';
 import { isPreconditionFailed } from '../scaleway/s3-client';
 import {
@@ -14,58 +15,41 @@ import {
   storedBeforeKeyRotation,
 } from '../stack/control-store';
 import { errorMessage } from '../utils/errors';
-import { isRecord, parseJson } from '../utils/guards';
+import { parseStored } from '../utils/stored';
+
+const liveRoleSchema = z.object({
+  slot: z.enum(['a', 'b']),
+  /** The machine's Instance id. */
+  machine: z.string().min(1),
+  commit: z.string().regex(/^[0-9a-f]{7,40}$/),
+  retry: z.int(),
+  /** -1 for an entry kept from a record stored before a key rotation: no target equals it. */
+  rotation: z.int().min(-1),
+});
 
 /**
  * What one role serves: the slot whose machine takes its traffic, that machine, the commit it runs, and the retry counter and rotation it
  * was booted under. A role that serves nothing has no entry.
  */
-export interface LiveRole {
-  slot: Slot;
-  /** The machine's Instance id. */
-  machine: string;
-  commit: string;
-  retry: number;
-  rotation: number;
-}
+export type LiveRole = z.infer<typeof liveRoleSchema>;
+
+const liveRecordSchema = z.object({
+  schemaVersion: z.literal(1),
+  roles: z.record(z.string(), liveRoleSchema),
+  updatedAt: z.string().optional(),
+  updatedBy: z.string().optional(),
+});
 
 /** `control/<mode>/live.json`: per role what serves, written by the deploy after each switch. */
-export interface LiveRecord {
-  schemaVersion: 1;
-  roles: Record<string, LiveRole>;
-  updatedAt?: string;
-  updatedBy?: string;
-}
+export type LiveRecord = z.infer<typeof liveRecordSchema>;
 
 export const liveRecordKey = (stack: string): string => `${controlPrefix(stack)}live.json`;
 
 const emptyLiveRecord = (): LiveRecord => ({ schemaVersion: 1, roles: {} });
 
-function parseRole(role: string, value: unknown): LiveRole {
-  if (!isRecord(value)) throw new Error(`live record: roles.${role} must be an object`);
-  const { slot, machine, commit, retry, rotation } = value;
-  if (slot !== 'a' && slot !== 'b') throw new Error(`live record: roles.${role}.slot must be 'a' or 'b'`);
-  if (typeof machine !== 'string' || machine === '') throw new Error(`live record: roles.${role}.machine must be a machine id`);
-  if (typeof commit !== 'string' || !/^[0-9a-f]{7,40}$/.test(commit)) throw new Error(`live record: roles.${role}.commit must be a commit id`);
-  // A rotation of -1 is a role's entry kept from a record stored before a key rotation: no target equals it.
-  if (typeof retry !== 'number' || typeof rotation !== 'number' || !Number.isSafeInteger(retry) || !Number.isSafeInteger(rotation) || rotation < -1) {
-    throw new Error(`live record: roles.${role} must name its retry and rotation as whole numbers`);
-  }
-  return { slot, machine, commit, retry, rotation };
-}
-
 /** Parse the live record. A malformed one fails the deploy loudly: it decides which slot a new machine takes. */
 export function parseLiveRecord(text: string): LiveRecord {
-  const raw = parseJson(text, 'live record');
-  if (!isRecord(raw) || raw.schemaVersion !== 1) throw new Error('live record: unsupported schemaVersion (expected 1)');
-  if (!isRecord(raw.roles)) throw new Error('live record: roles must be an object');
-  const record: LiveRecord = {
-    schemaVersion: 1,
-    roles: Object.fromEntries(Object.entries(raw.roles).map(([role, value]) => [role, parseRole(role, value)])),
-  };
-  if (typeof raw.updatedAt === 'string') record.updatedAt = raw.updatedAt;
-  if (typeof raw.updatedBy === 'string') record.updatedBy = raw.updatedBy;
-  return record;
+  return parseStored(liveRecordSchema, text, 'live record');
 }
 
 /** Read the live record with its etag and stored time; the empty one, with neither, before the first deploy. */

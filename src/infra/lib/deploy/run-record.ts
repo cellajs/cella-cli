@@ -1,5 +1,6 @@
 // review:unreviewed
 
+import { z } from 'zod';
 import { scrubSecretLines } from '../../agent/src/diagnostics';
 import type { JobRun } from '../scaleway/serverless-jobs';
 import { checkMark, crossMark } from '../utils/cli-output';
@@ -8,43 +9,43 @@ import { commitName, type RemoteRef } from './target';
 /** Where runs are kept in the environment's diagnostics bucket: one folder per run, `runs/<run>/`. */
 export const runsPrefix = 'runs/';
 
+const runStepSchema = z.object({ title: z.string(), seconds: z.number(), outcome: z.enum(['ok', 'error']) });
+
 /** One step of a run, as the record keeps it. */
-export interface RunStep {
-  title: string;
-  seconds: number;
-  outcome: 'ok' | 'error';
-}
+export type RunStep = z.infer<typeof runStepSchema>;
+
+const runOutcomeSchema = z.enum(['running', 'deployed', 'unchanged', 'blocked', 'apply needed', 'failed']);
 
 /**
  * How a run ended; `running` while it runs. Unchanged: every role served the target already, under the same retry counter and rotation.
  * Blocked: a required runtime value is missing, which the operator stores. Apply needed: the target describes the app otherwise than the
  * applied engine, and an apply from it publishes its description. A job run ended either way exits blocked.
  */
-export type RunOutcome = 'running' | 'deployed' | 'unchanged' | 'blocked' | 'apply needed' | 'failed';
+export type RunOutcome = z.infer<typeof runOutcomeSchema>;
+
+const runBootAccountSchema = z.object({ service: z.string(), key: z.string().optional(), failed: z.boolean().optional() });
 
 /** A new machine's account of the run's release: its key under `boot-diag/`, or none when that machine never uploaded one. */
-export interface RunBootAccount {
-  service: string;
-  key?: string;
-  failed?: boolean;
-}
+export type RunBootAccount = z.infer<typeof runBootAccountSchema>;
+
+const runRecordSchema = z.object({
+  run: z.string(),
+  environment: z.string(),
+  target: z.string(),
+  /** The retry counter it deployed the target under; a record from before the counter was kept has none, which reads as 0. */
+  retry: z.number().optional(),
+  startedAt: z.string(),
+  endedAt: z.string().optional(),
+  outcome: runOutcomeSchema,
+  steps: z.array(runStepSchema),
+  failedStep: z.string().optional(),
+  error: z.string().optional(),
+  /** Set when a switch failed: each role's account of the release, which `logs` prints for a failed boot. */
+  boot: z.array(runBootAccountSchema).optional(),
+});
 
 /** One run, one record: what it deployed where, each step with its duration, the step that failed, and how it ended. */
-export interface RunRecord {
-  run: string;
-  environment: string;
-  target: string;
-  /** The retry counter it deployed the target under; a record from before the counter was kept has none, which reads as 0. */
-  retry?: number;
-  startedAt: string;
-  endedAt?: string;
-  outcome: RunOutcome;
-  steps: RunStep[];
-  failedStep?: string;
-  error?: string;
-  /** Set when a switch failed: each role's account of the release, which `logs` prints for a failed boot. */
-  boot?: RunBootAccount[];
-}
+export type RunRecord = z.infer<typeof runRecordSchema>;
 
 /** When a run started, to the second, as its id begins (`20261015T002000Z`). */
 export function runStamp(now: Date): string {
@@ -171,16 +172,13 @@ export async function readByGrowth<T>(
   return newest === undefined ? undefined : { newest };
 }
 
-/** True for a value with a record's required fields, what a version of `record.json` must parse to before it is compared. */
-export function isRunRecord(value: unknown): value is RunRecord {
-  if (typeof value !== 'object' || value === null) return false;
-  const record = value as Record<string, unknown>;
-  return (
-    ['run', 'environment', 'target', 'startedAt', 'outcome'].every((key) => typeof record[key] === 'string') &&
-    (record.retry === undefined || typeof record.retry === 'number') &&
-    Array.isArray(record.steps) &&
-    record.steps.every((step) => typeof step?.title === 'string' && typeof step.seconds === 'number' && typeof step.outcome === 'string')
-  );
+/** The record a version of `record.json` holds, what it must parse to before it is compared; undefined for a text that holds none. */
+export function parseRunRecord(text: string): RunRecord | undefined {
+  try {
+    return runRecordSchema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

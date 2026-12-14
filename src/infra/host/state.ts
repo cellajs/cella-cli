@@ -3,7 +3,7 @@
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isAlive } from '../../utils/process-group';
-import { isRunRecord, type RunRecord } from '../lib/deploy/run-record';
+import { parseRunRecord, type RunRecord } from '../lib/deploy/run-record';
 import { ExitCodeError } from '../lib/utils/errors';
 import { machineDir } from '../lib/utils/paths';
 
@@ -137,24 +137,13 @@ export async function withHostLock<T>(paths: HostPaths, work: () => Promise<T>):
   }
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 /** The host's run records, oldest first; a file that is no record is passed over, and an absent folder is no records. */
 export function readRunRecords(paths: HostPaths): RunRecord[] {
   if (!existsSync(paths.runs)) return [];
   return readdirSync(paths.runs)
     .filter((name) => name.endsWith('.json'))
     .sort()
-    .flatMap((name) => {
-      const parsed = parseJson(readFileSync(join(paths.runs, name), 'utf8'));
-      return isRunRecord(parsed) ? [parsed] : [];
-    });
+    .flatMap((name) => parseRunRecord(readFileSync(join(paths.runs, name), 'utf8')) ?? []);
 }
 
 /** Write a run's record as `runs/<run>.json`, whole at once: a reader beside the deploy never sees half a record. */
