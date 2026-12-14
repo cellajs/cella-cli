@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import semver from 'semver';
 import { errorMessage } from '../utils/errors';
 
 /**
@@ -95,13 +96,6 @@ export function deploysReleasesOnly(environment: string): boolean {
   return defaultRule(environment)?.kind === 'releases';
 }
 
-const semverParts = (tag: string) => tag.split('.').map(Number) as [number, number, number];
-const newer = (a: string, b: string) => {
-  const [x, y] = [semverParts(a), semverParts(b)];
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return (x[i] ?? 0) > (y[i] ?? 0);
-  return false;
-};
-
 /** The commit a tag points to: the `^{}` line of an annotated tag, else the tag's own line. */
 function tagCommit(refs: readonly RemoteRef[], tag: string): string | undefined {
   return refs.find((ref) => ref.ref === `refs/tags/${tag}^{}`)?.sha ?? refs.find((ref) => ref.ref === `refs/tags/${tag}`)?.sha;
@@ -122,8 +116,9 @@ function releaseTags(refs: readonly RemoteRef[]): string[] {
 
 /** The release tags the refs name with the commit each points to, newest version first. */
 export function sortedReleases(refs: readonly RemoteRef[]): Array<{ tag: string; sha: string }> {
+  // Loose: a tag such as 2024.01.05, which the release pattern takes, has leading zeros that a strict compare refuses.
   return releaseTags(refs)
-    .sort((a, b) => (newer(a, b) ? -1 : newer(b, a) ? 1 : 0))
+    .sort((a, b) => semver.rcompare(a, b, true))
     .flatMap((tag) => {
       const sha = tagCommit(refs, tag);
       return sha ? [{ tag, sha }] : [];
