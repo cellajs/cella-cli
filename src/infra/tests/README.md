@@ -5,7 +5,7 @@
 
 A test that imports **one** module and exercises its exported behaviour lives beside that module (`lib/**`, `tasks/**`, `agent/src/**`, `cli/**`, `compose/**`).
 
-Modules under `resources/` construct live Pulumi resources at import time, so their co-located test primes the mock runtime and dynamic-imports the module. It is still a single-module test and lives beside the source (`resources/loadbalancer.test.ts`, `resources/storage.test.ts`, `resources/database.test.ts`).
+A co-located test of a module under `resources/` primes the mock runtime and dynamic-imports the module: the module constructs live Pulumi resources at import time. It is still a single-module test and lives beside the source (`resources/loadbalancer.test.ts`, `resources/storage.test.ts`, `resources/database.test.ts`).
 
 ## `tests/`: everything cross-cutting
 

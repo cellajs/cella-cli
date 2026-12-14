@@ -46,7 +46,7 @@ export const liveProvider: StatusProvider<LiveServiceFact[]> = {
     return Promise.all(
       endpoints.map(async (endpoint): Promise<LiveServiceFact> => {
         const healthUrl = `${endpoint.url.replace(/\/$/, '')}${healthContract.path}`;
-        // Status is a snapshot, so a short timeout keeps the worst-case wait small when a service is down.
+        // A short timeout keeps the worst-case wait small when a service is down: status is a snapshot.
         const result = await probeVersion(healthUrl, 3000);
         return {
           slug: endpoint.slug,

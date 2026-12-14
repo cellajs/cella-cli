@@ -161,7 +161,7 @@ describe('parseAclInput: one entry', () => {
   });
 
   it('must not open the database to all of IPv4 via an IPv4-mapped IPv6 range', () => {
-    // The provider hands a mapped range to Scaleway as the IPv4 range it names, so it carries the IPv4 rules.
+    // A mapped range carries the IPv4 rules: the provider hands it to Scaleway as the IPv4 range it names.
     for (const entry of ['::ffff:0.0.0.0/96', '::ffff:0:0/96', '::fffe:0:0/95', '::ffff:0.0.0.0/97']) {
       expect(parseAclInput(entry).ok, entry).toBe(false);
     }

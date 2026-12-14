@@ -134,7 +134,7 @@ function mergePrSquash(cwd: string, ref: string | number, options: { deleteBranc
   return runGh(cwd, ['pr', 'merge', String(ref), '--squash', ...(options.deleteBranch ? ['--delete-branch'] : [])]);
 }
 
-/** Close a PR without merging (used to discard superseded upgrade PRs). */
+/** Close a PR without merging, as the upgrade does to a superseded upgrade PR. */
 function closePr(cwd: string, ref: string | number): GhResult {
   return runGh(cwd, ['pr', 'close', String(ref)]);
 }
@@ -322,9 +322,9 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
   let prUrl: string | undefined;
   let prOpened = false;
 
-  // The PR title is the versioned upgrade commit subject, rebuilt from the manifest rather than read
-  // from HEAD: drift-triage commits may sit on top of the upgrade commit (release-please only needs
-  // the prefix).
+  // The PR title is the versioned upgrade commit subject, rebuilt from the manifest: drift-triage
+  // commits may sit on top of the upgrade commit, and HEAD is then another commit (release-please
+  // only needs the prefix).
   const upstreamCommit = (await readManifest(repoRoot))?.upstream.commit;
   const prTitle = upstreamCommit ? await buildUpgradeCommitMessage(repoRoot, upstreamCommit) : upgradePrTitle;
 

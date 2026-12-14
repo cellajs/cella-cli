@@ -52,7 +52,7 @@ export function planCertRepairs(stateCerts: StateCert[], liveById: Map<string, L
   return repairs;
 }
 
-/** Run `pulumi` in the infra folder as a child the event loop waits for, so the stack lease keeps renewing while it runs. */
+/** Run `pulumi` in the infra folder as a child the event loop waits for. The stack lease then keeps renewing while it runs. */
 function pulumi(env: NodeJS.ProcessEnv, args: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     execFile('pulumi', args, { cwd: infraDir, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
@@ -89,8 +89,8 @@ async function liveStatus(auth: ScwAuth, id: string): Promise<LiveCertStatus> {
 }
 
 /**
- * Clear the stack's errored load balancer certificates before an apply: each leaves the state, and an errored one leaves Scaleway too, so
- * the `up` makes it anew behind its DNS gate. A certificate the state keeps for a dependent stays, in the state and live.
+ * Clear the stack's errored load balancer certificates before an apply: each leaves the state, and an errored one leaves Scaleway too.
+ * The `up` then makes it anew behind its DNS gate. A certificate the state keeps for a dependent stays, in the state and live.
  * @param env the provider env of the stack, which `pulumi` reads the backend from
  * @throws when the state cannot be exported or Scaleway does not answer
  */

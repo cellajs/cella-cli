@@ -111,8 +111,8 @@ describe('withUpgradePointGraft', () => {
     // Graft HEAD onto its existing parent PLUS a fabricated orphan commit, so the
     // replacement object genuinely differs from the original (a same-parents graft is a
     // byte-identical commit when unsigned, which git refuses). The orphan does not make
-    // upstreamBlockSha reachable, so the helper still hits the existing-replacement guard
-    // rather than the native-ancestor guard.
+    // upstreamBlockSha reachable: the helper still hits the existing-replacement guard and
+    // never the native-ancestor guard.
     const tree = exec('git rev-parse HEAD^{tree}', repoRoot);
     const orphan = exec(`git commit-tree ${tree} -m "distinct graft parent"`, repoRoot);
     exec(`git replace -f --graft ${head} ${parent} ${orphan}`, repoRoot);

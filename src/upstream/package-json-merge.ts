@@ -44,7 +44,7 @@ interface RecordMergeOptions {
   bumpHigher?: boolean;
   /** Where the app still uses an entry, so upstream dropping it does not remove it */
   findUse?: (name: string) => string | undefined;
-  /** Order entries as upstream does instead of alphabetically (scripts, which are grouped by hand) */
+  /** Order entries as upstream does (scripts, which are grouped by hand); without it they sort alphabetically */
   upstreamOrder?: boolean;
 }
 

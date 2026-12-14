@@ -309,7 +309,7 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
 
 /**
  * Whether the environment never deployed: no run record and no live record, read on the operator key.
- * @returns False when either read fails, said in a line, so no first deploy is offered on a guess.
+ * @returns False when either read fails, said in a line: no first deploy is offered on a guess.
  */
 async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Promise<boolean> {
   try {

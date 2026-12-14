@@ -130,7 +130,7 @@ export async function requireUpstreamConfigFollowed(config: RuntimeConfig, upstr
 
 /**
  * The opening analyze and upgrade share: print the checkout, fetch and resolve upstream, read the range from the upgrade
- * point and print it, then pass the gates both run, so a gate added here reaches both.
+ * point and print it, then pass the gates both run. A gate added here reaches both.
  */
 export async function openUpgradeRange(
   config: RuntimeConfig,

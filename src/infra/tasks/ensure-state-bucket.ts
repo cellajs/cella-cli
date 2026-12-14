@@ -143,7 +143,7 @@ export async function requireBucketInProject(s3: S3Client, bucketName: string, e
 
 /**
  * The install's step: make the Pulumi state bucket in the environment's project and harden it.
- * @param stateKey the operator key naming `projectId`, so the bucket lands there whatever the key's preferred project is
+ * @param stateKey the operator key naming `projectId`: the bucket lands there whatever the key's preferred project is
  * @throws when the bucket's name is taken elsewhere or the bucket lives in another project
  */
 export async function ensureStateBucket(appConfig: EngineConfig, stateKey: KeyPair, projectId: string): Promise<void> {

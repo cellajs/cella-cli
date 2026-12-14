@@ -166,6 +166,7 @@ These package.json sections merge from upstream: `dependencies`, `devDependencie
 The app lists the alignments it has not handled in `cella/cella.alignments.json`: the upgrade adds the ones that arrive
 and starts the marks over, `align mark --outcome` moves one to the marks with what handling it took (`nothing`,
 `config`, `generate`, `code`, or `owed` for an operator step still to run), and no file means none are pending.
+
 Alignments never block an upgrade. The upgrade PR carries a row per open or marked alignment, and `align report`
 prints that table again after later marks. What an alignment holds and what its frontmatter says:
 [cella/alignments](https://github.com/cellajs/cella/blob/main/cella/alignments/README.md).

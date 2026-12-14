@@ -35,7 +35,7 @@ export interface RuntimeSecretConfig {
   rotatable?: boolean;
 }
 
-/** A runtime-secret id. Store contributions register ids outside the app-config key union, so this stays a plain string and load-time validation rejects duplicates. */
+/** A runtime-secret id, a plain string: store contributions register ids outside the app-config key union. Load-time validation rejects duplicates. */
 export type RuntimeSecretId = string;
 
 /** A runtime secret definition: registry data plus the id it is addressed by. */

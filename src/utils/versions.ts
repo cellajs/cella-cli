@@ -1,11 +1,9 @@
 // review:unreviewed
 
 /**
- * Version parsing for package.json merging, the CLI version check and the audit's breaking jumps:
- * plain versions and simple ranges, partial ones (`2.8`) included. Range matching and ordering of
+ * The numbers of a plain version or a simple range, a partial one (`2.8`) included. Range matching and ordering of
  * published versions go through `semver`.
  */
-
 interface ComparableVersion {
   major: number;
   minor: number;

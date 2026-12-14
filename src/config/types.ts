@@ -56,13 +56,13 @@ export function defineConfig(config: CellaCliConfig): CellaCliConfig {
   return config;
 }
 
-/** What the load enforces: strict, so a typo such as `ignoredFolders` fails the load, since tsx does not typecheck the config. */
+/** What the load enforces: strict, as tsx does not typecheck the config. A typo such as `ignoredFolders` fails the load. */
 export const cellaConfigSchema = z
   .object({
     upstreamUrl: z.string().min(1),
     upstreamBranch: z.string().min(1).optional(),
     upstreamTrack: z.enum(['release', 'branch']).optional(),
-    // Read and ignored, so a config that still sets them loads until an alignment deletes the lines
+    // Read and ignored: a config that still sets them loads until an alignment deletes the lines
     packageJsonKeys: z.unknown().optional(),
     fileLinkMode: z.unknown().optional(),
     ignored: z.array(z.string()).optional(),

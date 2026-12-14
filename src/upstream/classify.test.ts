@@ -96,13 +96,13 @@ it.each(cases)('$name', ({ base, app, upstream, upstreamMoves, appMoves = {}, ap
 /**
  * Tests for protected files arriving and moving by path.
  *
- * git pairs renames by content, so identical or near-identical copies in a moved folder can pair
+ * git pairs renames by content. Identical or near-identical copies in a moved folder can then pair
  * crosswise, and a copy whose content pairs nowhere arrives as delete plus add. For a protected
- * file the pair decides which local bytes land where, so a wrong pair crosses app files
+ * file the pair decides which local bytes land where: a wrong pair crosses app files
  * (projectcampus: its nl/app.json content arrived as nl/about.json) and a missing one drops the
- * app's copy for upstream's. `repairIncomingRenames` re-aims the pairs by path, and `classifyFiles`
- * classifies a pinned path that is new in upstream as `behind`, so upstream's copy arrives as the
- * app's first one.
+ * app's copy for upstream's. `repairIncomingRenames` re-aims the pairs by path. `classifyFiles`
+ * classifies a pinned path that is new in upstream as `behind`, and upstream's copy then arrives as
+ * the app's first one.
  */
 const rename = (oldPath: string): FileChange => ({ status: 'R', oldPath, baseHash: 'base', targetHash: 'target' });
 const added: FileChange = { status: 'A', baseHash: null, targetHash: 'target' };
@@ -537,11 +537,11 @@ describe('ignored paths only upstream changed', () => {
 /**
  * Tests for protected-but-behind detection.
  *
- * A pinned/ignored file wins whole-file on conflict, so when upstream ALSO changed it since the
- * merge-base, upstream's hunks are dropped silently. `analyzeRefs` flags exactly those files
+ * A pinned/ignored file wins whole-file on conflict. When upstream ALSO changed it since the
+ * merge-base, upstream's hunks are then dropped with no message. `analyzeRefs` flags exactly those files
  * (`upstreamChanged` + `upstreamChangedLines`), `findProtectedBehindUpstream` selects them for display,
- * and `printUpgradeComplete` lists `MergeResult.protectedConflicts` at the end of an upgrade. The diffs
- * themselves are on the review page, so the list prints no `git diff` lines. The analyze section
+ * and `printUpgradeComplete` lists `MergeResult.protectedConflicts` at the end of an upgrade. The list
+ * prints no `git diff` lines: the diffs themselves are on the review page. The analyze section
  * is covered in `analyze-report.test.ts`.
  */
 /**

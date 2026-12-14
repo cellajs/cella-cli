@@ -29,7 +29,7 @@ import { jsonAsked } from './status';
 
 /**
  * The target mode. `--mode` or INFRA_MODE selects it explicitly, including a fresh stack with no Pulumi.<mode>.yaml yet;
- * otherwise the only existing stack file wins silently, two existing stack files ask once (under `--defaults` they need `--mode`), and with no stack
+ * otherwise the only existing stack file wins without a prompt, two existing stack files ask once (under `--defaults` they need `--mode`), and with no stack
  * file an interactive install asks, defaulting to production.
  * A mode-scoped `cella/infra/.env.<mode>` OVERRIDES the ambient env: a staging run cannot inherit production keys from the repo-root .env.
  */

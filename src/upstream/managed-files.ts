@@ -1,9 +1,5 @@
 // review:unreviewed
 
-/**
- * Files that cella manages outside the normal file merge categories.
- */
-
 /** CLI config path, relative to the app root. App-owned, never merged from upstream. */
 export const configFile = 'cella/cella.config.ts';
 

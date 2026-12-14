@@ -466,8 +466,8 @@ export function printUpstreamOverrideChanges(result: Pick<MergeResult, 'upstream
 
 /**
  * A pinned file whose app content is byte-identical to the previous upstream (status
- * `behind`, resolution `keep`) never actually diverged: the pin is silently freezing it at the old
- * upstream version and dropping upstream's new changes, a deletion included. Because the app copy equals the old
+ * `behind`, resolution `keep`) never actually diverged: the pin freezes it at the old
+ * upstream version and drops upstream's new changes, a deletion included. Because the app copy equals the old
  * upstream, this produces no merge conflict and no type error, so it slips through unseen
  * (e.g. a pinned nav-config losing new upstream entries). These are the pins worth a look.
  * Managed files (package.json, the lockfile, the CLI config) are always pinned but stay out:
@@ -502,7 +502,7 @@ export function printMaskingPinWarning(files: AnalyzedFile[]): void {
 /**
  * Print the post-engine report block shared by analyze and upgrade: the summary, then the upstream
  * changes the upgrade never brings in (ignored paths and upstream's own CLI config), and pins that
- * silently freeze a file at the old upstream (no conflict, no type error).
+ * freeze a file at the old upstream unseen (no conflict, no type error).
  */
 export function printEngineReports(result: MergeResult, title: string): void {
   printSummary(result.summary, title);

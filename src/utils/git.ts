@@ -383,7 +383,7 @@ export async function checkoutFromRef(cwd: string, ref: string, paths: string[])
 }
 
 /**
- * Restore paths from a ref into the working tree only, in batches, leaving the index untouched, so adopted changes
+ * Restore paths from a ref into the working tree only, in batches, leaving the index untouched: adopted changes
  * remain unstaged for review.
  */
 export async function restoreWorktreeFromRef(cwd: string, ref: string, filePaths: string[]): Promise<void> {

@@ -80,7 +80,7 @@ export function databaseSecrets(config: DatabaseConfig): StoreSecretContribution
       database: { login: name },
     })),
   ];
-  // A secret no service reads fails validateRuntimeSecrets, so an app without a cdc or yjs service passes `cdc: []` or `yjs: []`.
+  // An app without a cdc or yjs service passes `cdc: []` or `yjs: []`: a secret no service reads fails validateRuntimeSecrets.
   return contributions.filter((contribution) => contribution.services.length > 0);
 }
 

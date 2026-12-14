@@ -113,8 +113,8 @@ export async function closePublicEndpoints(
 const minPrefix = 24;
 
 /**
- * `::ffff:a.b.c.d[/96-128]`, an IPv4-mapped IPv6 entry, as dual-stack servers log IPv4 clients. It names an IPv4
- * range, and the provider's Go net package would hand it to Scaleway as one, so it reads as `a.b.c.d/N-96`.
+ * `::ffff:a.b.c.d[/96-128]`, an IPv4-mapped IPv6 entry, as dual-stack servers log IPv4 clients. It reads as `a.b.c.d/N-96`:
+ * it names an IPv4 range, and the provider's Go net package would hand it to Scaleway as one.
  */
 const mappedIpv4Pattern = /^::ffff:(\d+(?:\.\d+){3})(?:\/(9[6-9]|1[01]\d|12[0-8]))?$/i;
 

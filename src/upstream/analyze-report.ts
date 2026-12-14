@@ -25,7 +25,7 @@ const sectionRowsMax = 100;
 
 export interface AnalyzeReportOptions {
   links: LinkOptions;
-  /** List every path instead of collapsing large groups (`--all`). */
+  /** List every path, large groups uncollapsed (`--all`). */
   all?: boolean;
   /** The app config's `ignored` and `pinned` entries: protected files collapse by the entry that holds them. */
   ignored?: string[];

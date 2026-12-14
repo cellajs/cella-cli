@@ -4,8 +4,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { installPulumiMocks, type MockHarness } from '../tests/helpers/pulumi-mock';
 import { databaseSecrets } from './stores/postgres-managed';
 
-// Importing database.ts pulls in the Pulumi resource graph (pulumi-context, network) and provisions the database at module load, so
-// prime the runtime mocks first. Each render below provisions it again against the mocks.
+// Prime the runtime mocks first: importing database.ts pulls in the Pulumi resource graph (pulumi-context, network) and provisions the
+// database at module load. Each render below provisions it again against the mocks.
 let provisionDatabase: typeof import('./database').provisionDatabase;
 let harness: MockHarness;
 

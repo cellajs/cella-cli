@@ -12,8 +12,8 @@ import { dbInstanceResource } from './stores/postgres-managed';
 
 /**
  * The managed PostgreSQL instance with logical replication on, the operator's ACL when the stack opens its public endpoint, and the app
- * database. The roles, their passwords and privileges, and the connection strings are made by the operator task ensure-database through
- * the database API, so no password passes through the state (tasks/ensure-database.ts).
+ * database. The operator task ensure-database makes the roles, their passwords and privileges, and the connection strings through the
+ * database API (tasks/ensure-database.ts). No password then passes through the state.
  * @returns the database's outputs, and the CA secret's value
  * @throws for an `infra:dbPublicAcl` the ACL rules refuse
  */

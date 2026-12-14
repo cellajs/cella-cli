@@ -5,8 +5,8 @@
  *
  * A fresh cycle cuts its temporary branch first and resolves upstream after. A gate that stops the
  * run there (upstream changed its CLI config, upstream needs a newer CLI, upstream is behind the
- * last upgrade point) drops that branch again, so the app ends where it started and a rerun starts a
- * fresh cycle instead of shipping an empty upgrade branch. A run with nothing upstream to merge, and
+ * last upgrade point) drops that branch again. The app then ends where it started, and a rerun starts
+ * a fresh cycle and ships no empty upgrade branch. A run with nothing upstream to merge, and
  * a rerun that finds a merge an earlier run never finished, end the same way. Full
  * `runUpgradeCommand` runs, with `pnpm` (install + check) stubbed and `gh` reported missing.
  */

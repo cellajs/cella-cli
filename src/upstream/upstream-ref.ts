@@ -7,7 +7,7 @@ import pc from '../utils/colors';
 import { printStep, spinnerText, warningMark } from '../utils/display';
 import { ensureRemote, git, revParse } from '../utils/git';
 
-/** Default git remote name used to point at the upstream repository. */
+/** Default name of the git remote that points at the upstream repository. */
 export const defaultUpstreamRemote = 'cella-upstream';
 
 /** The track a run follows, `release` by default, and the upstream branch's ref, which the branch track merges. */

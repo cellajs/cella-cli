@@ -135,7 +135,7 @@ export async function openDbEndpoints(context: InfraContext, secretKey: string):
   return instanceId ? publicEndpoints(await client.getInstance(instanceId)).map(endpointAddress) : [];
 }
 
-/** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error, so the menu falls back to the config. */
+/** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error: the menu then falls back to the config. */
 export async function liveDbEndpoints(context: InfraContext): Promise<string[] | undefined> {
   const { observer } = resolveOperatorIdentity();
   if (!observer) return undefined;

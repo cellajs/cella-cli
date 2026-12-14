@@ -43,10 +43,10 @@ interface AuditAdvisory {
 }
 
 /**
- * Runs a pnpm command and parses its JSON stdout. pnpm exits non-zero when it finds outdated
- * packages or vulnerabilities (expected output, not an error), so the exit code is not checked.
- * pnpm prints warnings, such as a Node version outside `engines`, on stdout ahead of the JSON, so
- * only errors are logged. Returns null for empty or unparsable output; never throws.
+ * Runs a pnpm command and parses its JSON stdout. The exit code is not checked: pnpm exits non-zero
+ * when it finds outdated packages or vulnerabilities, which is expected output, not an error. Only
+ * errors are logged: pnpm prints warnings, such as a Node version outside `engines`, on stdout ahead
+ * of the JSON. Returns null for empty or unparsable output; never throws.
  */
 export async function runPnpmJson(args: string[], cwd: string): Promise<unknown> {
   try {
@@ -58,7 +58,7 @@ export async function runPnpmJson(args: string[], cwd: string): Promise<unknown>
 
 /**
  * Parsed `pnpm audit --json`; null when the audit could not run. A clean audit is a result with
- * no advisories, so a caller can tell "nothing found" from "no answer".
+ * no advisories. A caller then tells "nothing found" from "no answer".
  */
 export async function runPnpmAudit(cwd: string): Promise<AuditResult | null> {
   const result = (await runPnpmJson(['audit', '--json'], cwd)) as Partial<AuditResult> | null;

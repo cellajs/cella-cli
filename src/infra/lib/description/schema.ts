@@ -65,7 +65,7 @@ export const serviceSchema = z.strictObject({
   lbWebsockets: z.boolean().optional(),
   /** A second listener for server-to-server routes, which only the private ACL-guarded LB frontend reaches, on a port no listener shares. */
   internalPort: z.int().min(1).max(65535).optional(),
-  /** The service whose image this one runs, so CI builds none for it (mcp runs the backend's). */
+  /** The service whose image this one runs (mcp runs the backend's). CI builds no image for it. */
   reusesImageOf: kebab.optional(),
   /** A path, or `engine:proxy` for the engine's frontend proxy. */
   dockerfile: z.string().optional(),

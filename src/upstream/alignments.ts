@@ -297,7 +297,7 @@ export function alignmentUrl(upstreamGitHubUrl: string | undefined, commit: stri
 
 /**
  * The info line `cella align` ends with, e.g. `alignments: 94 of 97 handled · 3 open: pnpm cella align`.
- * Analyze and upgrade list the alignments under their `next steps` instead.
+ * Analyze and upgrade print no such line: they list the alignments under their `next steps`.
  */
 export function formatAlignmentsLine(total: number, open: number): string {
   const parts = [open === 0 ? `all ${total} handled` : `${Math.max(0, total - open)} of ${total} handled`];

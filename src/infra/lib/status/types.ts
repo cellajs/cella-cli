@@ -93,7 +93,7 @@ export interface ProbeSession {
   scalewayFacts(): Promise<ScalewayFacts>;
 }
 
-/** One status domain: `gather` does best-effort I/O (undefined or a throw = could not probe) and `evaluate` never throws, so a run without a key still yields a complete report. Registry order is report order. */
+/** One status domain: `gather` does best-effort I/O (undefined or a throw = could not probe) and `evaluate` never throws. A run without a key then still yields a complete report. Registry order is report order. */
 export interface StatusProvider<F> {
   domain: string;
   gather(session: ProbeSession): Promise<F | undefined>;

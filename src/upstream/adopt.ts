@@ -27,7 +27,7 @@ interface ContribItem extends ContribFile {
 interface ContribPromptConfig {
   message: string;
   items: ContribItem[];
-  /** Name of the fork being reviewed (used to label diffs cella/ vs <fork>/) */
+  /** Name of the fork being reviewed, which labels the diffs cella/ vs <fork>/ */
   forkName: string;
   /** Base ref the contrib branch was built on (for diffing) */
   baseRef: string;

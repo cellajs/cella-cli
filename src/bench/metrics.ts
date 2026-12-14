@@ -14,7 +14,7 @@ export interface Distribution {
   max: number;
 }
 
-/** Set on an error a reader already counted, so the VU that fails on it does not count it again. */
+/** Set on an error a reader already counted. The VU that fails on it does not count it again. */
 export const counted = Symbol('counted');
 
 /** The counter suffix of an error: its system code (`ECONNRESET`), else its name. */
