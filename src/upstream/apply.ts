@@ -72,7 +72,7 @@ export async function applyDirectMerge(repoRoot: string, upstreamRef: string, me
 export async function settleMerge(repoRoot: string, files: AnalyzedFile[], applied: AppliedMerge): Promise<boolean> {
   const conflicts = applied.remainingConflicts.length;
   if (conflicts > 0) {
-    printProgressStep('merged', formatMergeInProgressDetail(conflicts, applied.autoMergedFiles, { repoRoot }, { markedFiles: applied.markedFiles }));
+    printProgressStep('merged', formatMergeInProgressDetail(conflicts, applied.autoMergedFiles, repoRoot, applied.markedFiles));
     return true;
   }
   const merging = await mergeInProgress(repoRoot);

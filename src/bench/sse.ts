@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { performance } from 'node:perf_hooks';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Metrics } from './metrics';
 import type { SseEvent, SseOptions } from './types';
 
@@ -62,7 +62,7 @@ export async function readSse(
   options: SseOptions,
   metrics: Metrics,
   vuSignal: AbortSignal,
-  rttMs = 0,
+  rttMs: number,
 ): Promise<number> {
   const label = options.name ?? `SSE ${new URL(url).pathname}`;
   const stats = metrics.endpoint(label);
@@ -78,7 +78,7 @@ export async function readSse(
 
   let res: Response;
   try {
-    if (rttMs > 0) await delay(rttMs, undefined, { signal });
+    if (rttMs > 0) await sleep(rttMs, undefined, { signal });
     res = await fetch(url, { headers: { accept: 'text/event-stream', ...options.headers }, signal });
   } catch (error) {
     clearTimeout(timer);
@@ -95,7 +95,7 @@ export async function readSse(
   // Each held event waits for its own half round trip and for the event before it.
   let delivered = Promise.resolve();
   const hold = (event: SseEvent) => {
-    delivered = Promise.all([delivered, delay(rttMs / 2, undefined, { signal })]).then(() => onEvent(event));
+    delivered = Promise.all([delivered, sleep(rttMs / 2, undefined, { signal })]).then(() => onEvent(event));
     // A throw of `onEvent` stops the stream, as it does without a round trip.
     delivered.catch((error) => !signal.aborted && connect.abort(error));
   };

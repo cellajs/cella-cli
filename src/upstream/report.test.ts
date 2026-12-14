@@ -31,18 +31,14 @@ describe('formatUpstreamCommits', () => {
 describe('formatMergeInProgressDetail', () => {
   // git can merge an app's marked import beside the template's: both stand twice and nothing conflicts
   it('lists an auto-merged file with a fork marker apart, with the reason', () => {
-    const out = stripVTControlCharacters(formatMergeInProgressDetail(1, ['a.ts', 'b.test.ts'], {}, { markedFiles: ['b.test.ts'] }));
+    const out = stripVTControlCharacters(formatMergeInProgressDetail(1, ['a.ts', 'b.test.ts'], '/tmp/app', ['b.test.ts']));
     expect(out).toContain('auto-merged files (1):\n  - a.ts');
     expect(out).toContain('auto-merged files with a fork marker (1):');
     expect(out).toContain('stands twice.\n  - b.test.ts');
   });
 
-  it('links auto-merged files to VS Code from the app path, and prints the bare path without one', () => {
-    expect(formatMergeInProgressDetail(1, ['a.ts'], { repoRoot: '/tmp/app' })).toContain(`${vscodeFile}/tmp/app/a.ts`);
-
-    const bare = formatMergeInProgressDetail(1, ['a.ts'], {});
-    expect(bare).toContain('  - a.ts');
-    expect(bare).not.toContain(vscodeFile);
+  it('links auto-merged files to VS Code from the app path', () => {
+    expect(formatMergeInProgressDetail(1, ['a.ts'], '/tmp/app', [])).toContain(`${vscodeFile}/tmp/app/a.ts`);
   });
 });
 

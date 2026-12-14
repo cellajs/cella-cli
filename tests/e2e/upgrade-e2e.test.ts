@@ -72,7 +72,7 @@ describe('upgrade e2e', () => {
       fetchUpstream(env.repoRoot);
       const config = buildRuntimeConfig(env);
 
-      const result = await runAnalyze(config);
+      const result = await runAnalyze(config, {});
 
       const divergedFile = result.files.find((f) => f.path === 'shared.ts');
       expect(divergedFile).toBeDefined();
@@ -95,7 +95,7 @@ describe('upgrade e2e', () => {
         pinned: ['backend/src/index.ts'],
       });
 
-      const result = await runAnalyze(config);
+      const result = await runAnalyze(config, {});
 
       expect(result.summary.managed).toBe(3);
       expect(result.summary.ahead).toBe(1);
@@ -173,7 +173,7 @@ describe('upgrade e2e', () => {
       // Upstream changes line 3. Analyze shows the file as an ordinary both-changed file under the flag.
       makeCommit(env.upstreamPath, { files: { 'styles.css': styles('a', 'c-up', 'e-up') }, message: 'feat: styles 2' });
       fetchUpstream(env.repoRoot);
-      const preview = await runAnalyze(buildRuntimeConfig(env, { pinned, unpinned: true }));
+      const preview = await runAnalyze(buildRuntimeConfig(env, { pinned, unpinned: true }), {});
       expect(preview.files.find((f) => f.path === 'styles.css')).toMatchObject({ isPinned: false, status: 'diverged' });
 
       // The merge brings in line 3 and the line 5 change that the first upgrade dropped.
@@ -257,7 +257,7 @@ describe('upgrade e2e', () => {
       deleteFileAndCommit(env.upstreamPath, 'temp.ts', 'chore: remove temp file');
       fetchUpstream(env.repoRoot);
 
-      const analysis = await runAnalyze(buildRuntimeConfig(env));
+      const analysis = await runAnalyze(buildRuntimeConfig(env), {});
       expect(analysis.files.find((file) => file.path === 'temp.ts')?.status).toBe('diverged');
 
       const result = await runUpgrade(buildRuntimeConfig(env));
@@ -276,7 +276,7 @@ describe('upgrade e2e', () => {
       // Analyze: the app's deletion must be classified as 'deleted', not 'behind': otherwise it
       // would be re-added as if upstream introduced a new file, resurfacing on every upgrade.
       const analyzeConfig = buildRuntimeConfig(env);
-      const analysis = await runAnalyze(analyzeConfig);
+      const analysis = await runAnalyze(analyzeConfig, {});
       const deletedFile = analysis.files.find((f) => f.path === 'README.md');
       expect(deletedFile).toBeDefined();
       expect(deletedFile?.status).toBe('deleted');
@@ -379,7 +379,7 @@ describe('upgrade e2e', () => {
       fetchUpstream(env.repoRoot);
       const config = buildRuntimeConfig(env);
 
-      const result = await runAnalyze(config);
+      const result = await runAnalyze(config, {});
 
       const driftedFile = result.files.find((f) => f.path === 'README.md');
       expect(driftedFile).toBeDefined();
@@ -546,7 +546,7 @@ describe('upgrade e2e', () => {
 
       // Release tracking without any release: --ref wins, so no "no upstream releases" error
       const ref = pinned.slice(0, 7);
-      const analysis = await runAnalyze(buildRuntimeConfig(env, { track: 'release', ref }));
+      const analysis = await runAnalyze(buildRuntimeConfig(env, { track: 'release', ref }), {});
       expect(analysis.files.find((f) => f.path === 'pinned.ts')?.status).toBe('behind');
       expect(analysis.files.find((f) => f.path === 'later.ts')).toBeUndefined();
 
@@ -873,7 +873,7 @@ describe('upgrade e2e', () => {
       const options = { pinned: ['a.ts', 'backend/src'], ignored: ['shared/config'], keepConfig: true };
       const dropped = ['backend/src/index.ts', 'shared/config/default.ts'];
 
-      const analysis = await runAnalyze(buildRuntimeConfig(env, { ...options }));
+      const analysis = await runAnalyze(buildRuntimeConfig(env, { ...options }), {});
       expect(analysis.protectedConflicts?.sort()).toEqual(dropped);
 
       const result = await runUpgrade(buildRuntimeConfig(env, { ...options }));

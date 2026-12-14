@@ -3,7 +3,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { performance } from 'node:perf_hooks';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Metrics } from './metrics';
 import type { HttpClient, HttpRequestOptions, HttpResponse } from './types';
 
@@ -25,7 +25,7 @@ function defaultLabel(method: string, url: URL): string {
  * An emulated round trip of `rttMs` holds each request half of it before it is sent and half after its last body byte,
  * both outside `http.response_time`.
  */
-export function createHttpClient(target: string, metrics: Metrics, signal: AbortSignal, rttMs = 0): HttpClient & { close(): Promise<void> } {
+export function createHttpClient(target: string, metrics: Metrics, signal: AbortSignal, rttMs: number): HttpClient & { close(): Promise<void> } {
   const halfRttMs = rttMs / 2;
   const agents = new Map<string, http.Agent>();
   const agentFor = (url: URL) => {
@@ -115,7 +115,7 @@ export function createHttpClient(target: string, metrics: Metrics, signal: Abort
   const send = (method: string, path: string, options: HttpRequestOptions = {}): Promise<HttpResponse> => {
     const started = performance.now();
     if (halfRttMs === 0) return exchange(method, path, options, started);
-    return delay(halfRttMs, undefined, { signal }).then(
+    return sleep(halfRttMs, undefined, { signal }).then(
       () => exchange(method, path, options, started),
       () => Promise.reject(codedError('EABORTED', 'the run stopped')),
     );

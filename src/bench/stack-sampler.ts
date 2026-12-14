@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { execFile } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { BenchPool } from './seeds';
 
@@ -261,7 +262,7 @@ export async function startStackSampler(
       while (!stopped) {
         const started = Date.now();
         await fn().catch(() => undefined);
-        await new Promise((r) => setTimeout(r, Math.max(0, ms - (Date.now() - started))));
+        await sleep(Math.max(0, ms - (Date.now() - started)));
       }
     })();
 

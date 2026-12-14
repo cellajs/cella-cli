@@ -57,8 +57,6 @@ export interface LinkOptions {
   upstreamGitHubUrl?: string;
   /** Upstream commit the run analyzed: file links show the file as it is there */
   upstreamSha?: string;
-  /** Repository path for resolving file paths */
-  repoRoot?: string;
 }
 
 /** Most recent upstream commits listed under the `upstream` step */
@@ -212,23 +210,19 @@ export async function readUpstreamReports(
   }
 }
 
-/** The conflict count, then the auto-merged files, those of `markedFiles` (a fork marker) in a list of their own. */
-export function formatMergeInProgressDetail(
-  conflictCount: number,
-  autoMergedFiles: string[],
-  linkOptions: LinkOptions,
-  { maxFiles = 100, markedFiles = [] }: { maxFiles?: number; markedFiles?: string[] } = {},
-): string {
+/**
+ * The conflict count, then the auto-merged files, those of `markedFiles` (a fork marker) in a list of their own, at most 100 of each. Each
+ * file opens in VS Code from the app at `repoRoot`.
+ */
+export function formatMergeInProgressDetail(conflictCount: number, autoMergedFiles: string[], repoRoot: string, markedFiles: string[]): string {
   const lines = [`${plural(conflictCount, 'conflict')} to resolve in your editor`];
-  // Each file opens in VS Code from the app workspace when the app path is known
-  const { repoRoot } = linkOptions;
   const list = (heading: string, files: string[], why?: string) => {
     if (files.length === 0) return;
     lines.push('', `  ${heading} (${files.length}):`);
     if (why) lines.push(pc.dim(`  ${why}`));
-    const shown = files.slice(0, maxFiles);
+    const shown = files.slice(0, 100);
     for (const filePath of shown) {
-      lines.push(`  - ${repoRoot ? hyperlink(filePath, `vscode://file${resolve(repoRoot, filePath)}`) : filePath}`);
+      lines.push(`  - ${hyperlink(filePath, `vscode://file${resolve(repoRoot, filePath)}`)}`);
     }
     if (files.length > shown.length) lines.push(`  ... + ${files.length - shown.length} more`);
   };

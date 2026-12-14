@@ -16,6 +16,9 @@ const dataDir = mkdtempSync(join(tmpdir(), 'bench-run-'));
 /** Swallows the live display and the summary. */
 const output = { write: () => true, isTTY: false };
 
+/** A full run named `name` against the test server, on the dev stack with no emulated round trip, printing nothing. */
+const runOptions = (name: string) => ({ name, target, dataDir, output, short: false, stack: 'dev' as const, rttMs: 0, quiet: false });
+
 beforeAll(async () => {
   server = createServer((req, res) => {
     if (req.url === '/ok') return setTimeout(() => res.end('ok'), 2);
@@ -58,7 +61,7 @@ describe('runScenario', () => {
         }
       },
     });
-    const result = await runScenario(scenario, { name: 'ok', target, dataDir, output });
+    const result = await runScenario(scenario, runOptions('ok'));
 
     expect(result.ok).toBe(true);
     expect(result.summary.vus).toEqual({ created: 10, completed: 10, failed: 0 });
@@ -90,7 +93,7 @@ describe('runScenario', () => {
         await vu.http.get('/hang', { timeout: 100 });
       },
     });
-    const result = await runScenario(scenario, { name: 'failing', target, dataDir, output });
+    const result = await runScenario(scenario, runOptions('failing'));
 
     expect(result.ok).toBe(false);
     expect(result.summary.counters['errors.ETIMEDOUT']).toBe(1);
@@ -108,7 +111,7 @@ describe('runScenario', () => {
         void vu.http.get('/ok', { name: 'GET /ok' });
       },
     });
-    const result = await runScenario(scenario, { name: 'forget', target, dataDir, output });
+    const result = await runScenario(scenario, runOptions('forget'));
     expect(result.summary.endpoints['GET /ok']).toMatchObject({ requests: 2, codes: { 200: 2 }, errors: 0 });
   });
 
@@ -123,7 +126,7 @@ describe('runScenario', () => {
         await Promise.all(people.map((person) => person.http.get('/ok', { name: 'GET /ok' })));
       },
     });
-    const result = await runScenario(scenario, { name: 'clients', target, dataDir, output });
+    const result = await runScenario(scenario, runOptions('clients'));
     server.off('connection', track);
 
     expect(result.summary.endpoints['GET /ok']).toMatchObject({ requests: 3, codes: { 200: 3 } });
@@ -141,7 +144,7 @@ describe('runScenario', () => {
         throw new Error('the scenario gave up');
       },
     });
-    const result = await runScenario(scenario, { name: 'open-stream', target, dataDir, output });
+    const result = await runScenario(scenario, runOptions('open-stream'));
 
     expect(result.summary.counters['vusers.failed']).toBe(1);
     await closed;
@@ -154,8 +157,8 @@ describe('runScenario', () => {
         for (let i = 0; i < 5; i++) await vu.http.get('/ok', { name: 'GET /ok' });
       },
     });
-    const near = await runScenario(scenario, { name: 'rtt-0', target, dataDir, output });
-    const far = await runScenario(scenario, { name: 'rtt-60', target, dataDir, output, rttMs: 60 });
+    const near = await runScenario(scenario, runOptions('rtt-0'));
+    const far = await runScenario(scenario, { ...runOptions('rtt-60'), rttMs: 60 });
     const [nearOk, farOk] = [near, far].map((result) => result.summary.endpoints['GET /ok']);
 
     expect(Math.abs(farOk.ttfb.p50 - nearOk.ttfb.p50)).toBeLessThan(15);
@@ -174,7 +177,7 @@ describe('runScenario', () => {
         seen.push(['resolved', performance.now() - started]);
       },
     });
-    const result = await runScenario(scenario, { name: 'stream-rtt', target, dataDir, output, rttMs: 60 });
+    const result = await runScenario(scenario, { ...runOptions('stream-rtt'), rttMs: 60 });
 
     expect(seen.map(([what]) => what)).toEqual(['{"seq":1}', '{"seq":2}', 'resolved']);
     expect(seen[0][1]).toBeGreaterThanOrEqual(89);
@@ -186,7 +189,7 @@ describe('runScenario', () => {
     mkdirSync(logs, { recursive: true });
     for (let i = 10; i < 40; i++) for (const name of ['edit', 'edit-busy']) writeFileSync(join(logs, `${name}-2026-01-01T00-00-${i}.jsonl`), '');
     const scenario = defineScenario({ description: 'one VU', phases: [{ name: 'one', duration: 1, arrivalRate: 1 }], vu: async () => {} });
-    await runScenario(scenario, { name: 'edit', target, dataDir, output });
+    await runScenario(scenario, runOptions('edit'));
 
     const left = readdirSync(logs);
     expect(left.filter((file) => file.startsWith('edit-busy-'))).toHaveLength(30);
@@ -208,10 +211,7 @@ describe('runScenario', () => {
       ],
     });
     const result = await runScenario(scenario, {
-      name: 'short',
-      target,
-      dataDir,
-      output,
+      ...runOptions('short'),
       short: true,
       afterRun: async ({ counters }) => [{ id: 'app', ok: counters['http.requests'] === 2, text: 'two requests' }],
     });

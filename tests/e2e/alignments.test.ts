@@ -159,7 +159,7 @@ describe('alignments e2e', () => {
     const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
       lines.push(args.map(String).join(' '));
     });
-    const result = await runAnalyze(buildRuntimeConfig(env)).finally(() => info.mockRestore());
+    const result = await runAnalyze(buildRuntimeConfig(env), {}).finally(() => info.mockRestore());
 
     expect(result.alignments).toEqual({ total: 1, arrived: [newId], open: [] });
     expect(pending(env.repoRoot)).toBeNull();

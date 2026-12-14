@@ -114,6 +114,7 @@ async function runRequest<State>(bench: Bench<State>, request: BenchRequest): Pr
       stack: request.stack,
       rttMs: request.rttMs,
       quiet: request.all,
+      output: process.stdout,
       afterRun: async (outcome) => {
         const app = await bench.afterEach(outcome, state);
         columns = app.columns ?? {};

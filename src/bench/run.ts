@@ -4,8 +4,7 @@ import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
-import process from 'node:process';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import pc from '../utils/colors';
 import { type BaselineEntry, type BenchStack, loadBaseline, runnerEpoch, saveBaseline } from './baseline';
 import { evaluateChecks } from './checks';
@@ -46,17 +45,16 @@ interface RunOptions {
   target: string;
   /** Holds `baselines/` and `logs/`. */
   dataDir: string;
-  short?: boolean;
-  /** `dev` when unset. */
-  stack?: BenchStack;
-  /** Milliseconds of network round trip every request and stream of the run emulates; 0 when unset. */
-  rttMs?: number;
+  short: boolean;
+  stack: BenchStack;
+  /** Milliseconds of network round trip every request and stream of the run emulates; 0 for none. */
+  rttMs: number;
   /** One result line at the end, no full summary. */
-  quiet?: boolean;
+  quiet: boolean;
   /** The app's own checks of what the run did, after the load stopped. */
   afterRun?: (outcome: RunOutcome) => Promise<CheckResult[]>;
-  /** Where the live display and the summary go; stdout when unset. */
-  output?: Output;
+  /** Where the live display and the summary go. */
+  output: Output;
 }
 
 interface RunResult {
@@ -172,7 +170,7 @@ function launch(state: RunState, fn: VuFn<string, string>, vu: Pick<Vu<string, s
         ...own,
         signal: stop.signal,
         client,
-        think: (thinkMs) => delay(thinkMs, undefined, { signal: stop.signal }),
+        think: (thinkMs) => sleep(thinkMs, undefined, { signal: stop.signal }),
         counter: (counter, n) => metrics.counter(counter, n),
         histogram: (histogram, value) => metrics.histogram(histogram, value),
         log: (text) => display.log(text),
@@ -308,7 +306,7 @@ async function drain(state: RunState, scenario: AnyScenario): Promise<void> {
   });
   // The timers are cancelled once the VUs are done: a pending one would keep the process alive.
   const timers = new AbortController();
-  const wait = (seconds: number) => delay(seconds * 1000, 'timeout' as const, { signal: timers.signal }).catch(() => null);
+  const wait = (seconds: number) => sleep(seconds * 1000, 'timeout' as const, { signal: timers.signal }).catch(() => null);
   const timedOut = Number.isFinite(drainS) ? wait(drainS) : new Promise<never>(() => {});
   if ((await Promise.race([idle, timedOut])) === 'timeout') {
     state.display.log(`  ⚠ ${state.active} VUs still running after ${drainS} s: aborted`);
@@ -367,8 +365,7 @@ function baselineEntry(
  * interval and the summary go to a JSONL log.
  */
 export async function runScenario(scenario: AnyScenario, options: RunOptions): Promise<RunResult> {
-  const { name, target, dataDir, short = false, quiet = false, stack = 'dev', rttMs = 0 } = options;
-  const output = options.output ?? process.stdout;
+  const { name, target, dataDir, short, quiet, stack, rttMs, output } = options;
   const startedAt = new Date();
   const logFile = logFileFor(dataDir, name, startedAt);
   const log = (entry: object) => appendFileSync(logFile, `${JSON.stringify(entry)}\n`);

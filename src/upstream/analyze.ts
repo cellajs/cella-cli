@@ -50,7 +50,7 @@ export interface AnalyzeOutput {
  * upgrade, it fetches upstream, and an app with no common history with upstream yet gets the local
  * graft and ref its comparison needs.
  */
-export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput = {}): Promise<MergeResult> {
+export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): Promise<MergeResult> {
   const { repoRoot } = config;
   createSpinner('starting analysis...');
 
@@ -102,7 +102,6 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput = 
     links: {
       upstreamGitHubUrl: result.upstreamGitHubUrl,
       upstreamSha: result.upstreamCommit?.hash,
-      repoRoot,
     },
     all: output.all,
     ignored: config.ignored,

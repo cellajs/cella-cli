@@ -30,8 +30,6 @@ export interface AnalyzeReportOptions {
   /** The app config's `ignored` and `pinned` entries: protected files collapse by the entry that holds them. */
   ignored?: string[];
   pinned?: string[];
-  columns?: number;
-  nowMs?: number;
 }
 
 /** One row of a section: a path or a collapsed group's label, with optional icon, count, tag and age. */
@@ -127,7 +125,7 @@ function fileRow(file: AnalyzedFile, side: Side, options: AnalyzeReportOptions, 
   return {
     label: file.path,
     link: fileLink(file, options.links),
-    age: timestamp ? shortAge(timestamp, options.nowMs) : undefined,
+    age: timestamp ? shortAge(timestamp) : undefined,
     ...(kind === 'changed' ? {} : { tag: kindTag[kind].tag, tagColor: kindTag[kind].color }),
     ...extra,
   };
@@ -280,7 +278,7 @@ function protectedRow(items: ProtectedItem[], options: AnalyzeReportOptions): Ro
     count: total === undefined ? undefined : `${sign}${compactCount(total)}`,
     countColor: kind === 'new' ? pc.green : kind === 'deleted' ? pc.red : pc.yellow,
     ...(kind === 'changed' ? {} : { tag: kindTag[kind].tag, tagColor: kindTag[kind].color }),
-    age: newest ? shortAge(newest, options.nowMs) : undefined,
+    age: newest ? shortAge(newest) : undefined,
   };
   if (items.length === 1 || !entry) return row;
 
@@ -347,7 +345,7 @@ function printProtectedBehind(result: MergeResult, options: AnalyzeReportOptions
  * separate `pinned` section.
  */
 export function printAnalysisFileGroups(result: MergeResult, options: AnalyzeReportOptions): void {
-  const columns = options.columns ?? terminalColumns();
+  const columns = terminalColumns();
   printBehind(result.files, options, columns);
   printFlat(filesWithStatus(result.files, 'diverged'), pc.magenta('⇅ diverged'), 'upstream', options);
   printAhead(result.files, options);

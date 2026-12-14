@@ -9,7 +9,7 @@
  * golden test the later refactors run against.
  */
 import { stripVTControlCharacters } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { captureInfo, emptySummary, analyzedFile as file } from '../../tests/helpers/test-env';
 import { type AnalyzeReportOptions, printAnalysisFileGroups } from './analyze-report';
 import type { AnalyzedFile, MergeResult } from './model';
@@ -141,9 +141,18 @@ const options: AnalyzeReportOptions = {
   links: { upstreamGitHubUrl: upstream, upstreamSha: sha },
   ignored,
   pinned,
-  columns: 80,
-  nowMs,
 };
+
+vi.mock('../utils/layout', async (original) => ({ ...(await original<typeof import('../utils/layout')>()), terminalColumns: () => 80 }));
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(nowMs);
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 /** The printed lines without colors or link targets. */
 function report(result: MergeResult, extra: Partial<AnalyzeReportOptions> = {}): string[] {

@@ -1,6 +1,5 @@
 // review:unreviewed
 
-import process from 'node:process';
 import { stripVTControlCharacters } from 'node:util';
 import pc from '../utils/colors';
 import { plural } from '../utils/display';
@@ -35,7 +34,7 @@ export class LiveDisplay {
 
   constructor(
     private readonly tty: boolean,
-    private readonly out: Output = process.stdout,
+    private readonly out: Output,
   ) {}
 
   render(lines: string[]): void {

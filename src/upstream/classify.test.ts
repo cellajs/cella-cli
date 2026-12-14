@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRepo, exec, trees, write } from '../../tests/helpers/test-env';
 import type { CellaCliConfig } from '../config/types';
 import { type FileChange, getMergeBase } from '../utils/git';
-import { analyzeRefs, caseCollisions, classifyFiles, repairIncomingRenames } from './classify';
+import { analyzeRefs, caseCollisions, classifyFiles, classifyUpgradeRun, repairIncomingRenames } from './classify';
 import type { AnalyzedFile } from './model';
 import { groupIgnoredUpstreamChanges, isHeldPin, isPinned, isUnderAnyFolder } from './protection';
 import { findProtectedBehindUpstream } from './report';
@@ -271,13 +271,14 @@ function createEditedThenMovedRepo(): string {
   return dir;
 }
 
-describe('analyzeRefs moves upstream made in a commit of their own', () => {
-  const pinnedByName = { isIgnored: () => false, isPinned: (path: string) => path.includes('.app.') || path === 'src/tables.ts' };
-
+describe('an upgrade over moves upstream made in a commit of their own', () => {
   it("carries the app's copy to the new name and keeps its deletion, where the whole range pairs neither move", async () => {
     const repoPath = createEditedThenMovedRepo();
     const mergeBase = await getMergeBase(repoPath, 'main', 'upstream');
-    const files = await analyzeRefs(repoPath, 'main', 'upstream', mergeBase, pinnedByName, true);
+    // `.app.` files are pinned by their name.
+    const config = { upstreamUrl: '', pinned: ['src/tables.ts'], repoRoot: repoPath, upstreamRef: 'upstream' };
+    const commit = { hash: '', message: '', date: '' };
+    const { files } = await classifyUpgradeRun(config, { ref: 'upstream', mergeBase, mergeRef: mergeBase, commit, commitCount: 2 });
     const verdict = (path: string) => files.find((file) => file.path === path);
 
     expect(verdict('src/tables.app.ts')).toMatchObject({ status: 'pinned', resolution: 'move', renamedFrom: 'src/tables.ts', upstreamChanged: true });
