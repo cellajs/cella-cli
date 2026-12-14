@@ -2,7 +2,7 @@
 
 import { deployOperation, type LockInfo, leaseHolder, leaseOwnerOfRun } from '../stack/control-store';
 import { type RunRecord, RunRecorder, runId } from './run-record';
-import { environmentsFile, NoReleaseError, parseEnvironmentsFile, type RemoteRef, resolveTarget, type Target } from './target';
+import { environmentsFile, parseEnvironmentsFile, type RemoteRef, resolveTarget, type Target } from './target';
 
 /** What a scheduled run does with its target: deploy it, or nothing, as a record of that target and retry counter exists. */
 export type ScheduledDecision = { action: 'deploy' } | { action: 'none'; record: RunRecord };
@@ -41,12 +41,9 @@ export async function findTarget(
   records: (sha: string) => Promise<RunRecord[]>,
 ): Promise<Target | { done: string }> {
   const line = parseEnvironmentsFile(environmentsText).get(environment);
-  const target = await resolveTarget({ environment, line, listRemote }).catch((error: unknown) => {
-    if (error instanceof NoReleaseError) return null;
-    throw error;
-  });
-  if (target === null) return { done: 'no release yet: starts nothing' };
+  const target = await resolveTarget({ environment, line, listRemote });
   if (!target) return { done: `no line in ${environmentsFile}: starts nothing` };
+  if ('none' in target) return { done: `${target.none}: starts nothing` };
   const decision = decideScheduledRun(target, await records(target.sha));
   if (decision.action === 'deploy') return target;
   return {

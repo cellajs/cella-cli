@@ -1,7 +1,5 @@
 // review:unreviewed
 
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { printable } from '../../../utils/terminal-text';
 import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { commitRefs, listRemoteRefs } from '../../lib/deploy/git-remote';
@@ -9,7 +7,7 @@ import { findMainJob, mainJobOutcome, startTargetRun } from '../../lib/deploy/ma
 import { repositoryUrl } from '../../lib/deploy/repository-key';
 import { commitRecords } from '../../lib/deploy/run-store';
 import { rotationTarget } from '../../lib/deploy/scheduled-run';
-import { commitName, environmentsFile, parseEnvironmentsFile, resolveTarget, type Target } from '../../lib/deploy/target';
+import { commitName, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, resolveTarget, type Target } from '../../lib/deploy/target';
 import { deriveInfra } from '../../lib/naming';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
@@ -84,15 +82,17 @@ const targetRefsTimeoutMs = 20_000;
 /**
  * The environment's target, as the environments file of this checkout and the repository's refs say it; none for an environment other than
  * production without a line.
+ * @throws for an environment that follows the releases where the repository has none
  */
 export async function environmentTarget(context: InfraContext): Promise<Target | undefined> {
-  const file = join(repoRoot, environmentsFile);
-  const line = existsSync(file) ? parseEnvironmentsFile(readFileSync(file, 'utf8')).get(context.environment) : undefined;
-  return resolveTarget({
-    environment: context.environment,
-    line,
+  const { environment } = context;
+  const target = await resolveTarget({
+    environment,
+    line: parseEnvironmentsFile(localEnvironmentsText(repoRoot)).get(environment),
     listRemote: listRemoteRefs(repositoryUrl(), process.env.REPOSITORY_READ_KEY, { timeoutMs: targetRefsTimeoutMs }),
   });
+  if (target && 'none' in target) throw new Error(`${environment} follows the releases, and the repository has none`);
+  return target;
 }
 
 /**

@@ -51,7 +51,7 @@ describe('resolveTarget', () => {
     { file: 'preview branch:infra-rewrite', environment: 'preview', deploys: { sha: sha('b'), source: 'branch infra-rewrite', retry: 0 } },
   ])('deploys production always, any other environment only from its line: $environment with "$file"', async ({ file, environment, deploys }) => {
     const target = await resolveTarget({ environment, line: parseEnvironmentsFile(file).get(environment), listRemote });
-    expect(target && { sha: target.sha, source: target.source, retry: target.retry }).toEqual(deploys);
+    expect(target).toEqual(deploys && { environment, ...deploys });
   });
 
   it('says what is missing when a branch or a release is not there', async () => {

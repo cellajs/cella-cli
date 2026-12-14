@@ -1,15 +1,13 @@
 // review:unreviewed
 
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { pc, warningMark } from '../utils/cli-output';
 import { errorMessage } from '../utils/errors';
 import { isRecord } from '../utils/guards';
 import { repoRoot } from '../utils/paths';
 import { sleep } from '../utils/sleep';
 import { repositoryUrl } from './repository-key';
-import { defaultRule, environmentsFile, parseEnvironmentsFile } from './target';
+import { defaultRule, localEnvironmentsText, parseEnvironmentsFile } from './target';
 
 /** The release PR's head branches, as release-please names them. */
 const releaseBranchPrefix = 'release-please--branches--';
@@ -31,8 +29,7 @@ export function appliedDescriptionVariable(environment: string): string {
  * the releases. An app without the file reads every environment's default, as `readEnvironmentsFile` does.
  */
 export function followsReleases(environment: string, root = repoRoot): boolean {
-  const file = join(root, environmentsFile);
-  const line = parseEnvironmentsFile(existsSync(file) ? readFileSync(file, 'utf8') : '').get(environment);
+  const line = parseEnvironmentsFile(localEnvironmentsText(root)).get(environment);
   return (line?.rule ?? defaultRule(environment))?.kind === 'releases';
 }
 

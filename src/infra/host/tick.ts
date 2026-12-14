@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { defaultBranchContains, git } from '../lib/deploy/git-remote';
 import { type RunRecord, RunRecorder, runId } from '../lib/deploy/run-record';
 import { findTarget } from '../lib/deploy/scheduled-run';
-import { defaultRule, environmentsFile, parseLsRemote, releaseRefusal, type Target } from '../lib/deploy/target';
+import { deploysReleasesOnly, environmentsFile, parseLsRemote, releaseRefusal, type Target } from '../lib/deploy/target';
 import { engineConfig } from '../lib/description/app';
 import { deriveInfra } from '../lib/naming';
 import type { Environment } from '../lib/stack/environment';
@@ -83,7 +83,7 @@ export async function hostTick({ mode }: { mode: Environment }): Promise<number>
     return 0;
   }
   await inCheckout('fetch', '-q', 'origin', target.sha);
-  if (defaultRule(mode)?.kind === 'releases') {
+  if (deploysReleasesOnly(mode)) {
     const refs = await listRemote(['refs/tags/*']);
     const refusal = await releaseRefusal({ environment: mode, sha: target.sha, refs, onDefaultBranch: () => onDefaultBranch(target.sha) });
     if (refusal) {

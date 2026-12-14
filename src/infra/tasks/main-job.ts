@@ -5,7 +5,7 @@ import { mainJobExit } from '../lib/deploy/main-job';
 import { RepositoryReadRefused } from '../lib/deploy/repository-key';
 import { RunRecorder, runId } from '../lib/deploy/run-record';
 import { type ScheduledEffects, scheduledVerdict } from '../lib/deploy/scheduled-run';
-import { defaultRule, fullCommitPattern, type RemoteRef, releaseRefusal } from '../lib/deploy/target';
+import { deploysReleasesOnly, fullCommitPattern, type RemoteRef, releaseRefusal } from '../lib/deploy/target';
 import { leaseOwnerOfRun } from '../lib/stack/control-store';
 import { printFailureHint } from '../lib/utils/cli-output';
 import { ExitCodeError, errorMessage } from '../lib/utils/errors';
@@ -128,7 +128,7 @@ async function deployTarget(env: NodeJS.ProcessEnv, opts: DeployTargetOptions): 
     return mainJobExit.failed;
   }
   console.info(`[main-job] ${mode}: ${sha} (retry ${retry})`);
-  if (defaultRule(mode)?.kind === 'releases') {
+  if (deploysReleasesOnly(mode)) {
     const refusal = await targetRefusal(opts).catch((error: unknown) =>
       error instanceof RepositoryReadRefused ? error.message : `the release check could not read the repository: ${errorMessage(error)}`,
     );

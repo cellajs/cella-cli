@@ -1,5 +1,7 @@
 // review:unreviewed
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { errorMessage } from '../utils/errors';
 
 /**
@@ -69,7 +71,7 @@ export function parseEnvironmentsFile(text: string): Map<string, EnvironmentLine
       throw new Error(`${where}: ${errorMessage(error)}`);
     }
     // Merging a line is not publishing a release: an environment that follows the releases takes no commit and no branch from a line.
-    if (defaultRule(environment)?.kind === 'releases' && (rule.kind === 'branch' || (rule.kind === 'pin' && !releaseTag.test(rule.ref)))) {
+    if (deploysReleasesOnly(environment) && (rule.kind === 'branch' || (rule.kind === 'pin' && !releaseTag.test(rule.ref)))) {
       throw new Error(`${where}: ${environment} deploys releases only: write releases or a release tag such as 0.18.1, got '${target}'`);
     }
     lines.set(environment, { environment, rule, retry });
@@ -77,9 +79,20 @@ export function parseEnvironmentsFile(text: string): Map<string, EnvironmentLine
   return lines;
 }
 
+/** The environments file of the checkout at `root`; '' without one. */
+export function localEnvironmentsText(root: string): string {
+  const file = join(root, environmentsFile);
+  return existsSync(file) ? readFileSync(file, 'utf8') : '';
+}
+
 /** The rule of an environment without a line: production follows the releases, and any other environment has none, so it deploys nothing. */
 export function defaultRule(environment: string): TargetRule | undefined {
   return environment === 'production' ? { kind: 'releases' } : undefined;
+}
+
+/** Whether the environment deploys releases only, whatever its line says: one whose default follows the releases. */
+export function deploysReleasesOnly(environment: string): boolean {
+  return defaultRule(environment)?.kind === 'releases';
 }
 
 const semverParts = (tag: string) => tag.split('.').map(Number) as [number, number, number];
@@ -148,23 +161,22 @@ export async function releaseRefusal(opts: {
   return `${environment} deploys releases of the default branch only, which does not contain ${commitName(refs, sha)} (${sha})`;
 }
 
-/** An environment that follows the releases, in a repository that has published none yet: it has nothing to deploy. */
-export class NoReleaseError extends Error {}
-
 interface TargetQuery {
   environment: string;
   line?: EnvironmentLine;
   listRemote: (patterns: string[]) => Promise<RemoteRef[]>;
 }
 
+/** An environment that follows the releases, in a repository that has published none yet: it has nothing to deploy. */
+type NoRelease = { none: 'no release yet' };
+
 /**
  * Find an environment's target from its line, or production's default, and the repository's refs: none for an environment other than
- * production without a line.
- * @throws NoReleaseError when the environment follows the releases and the repository has none
+ * production without a line, and {@link NoRelease} for one that follows the releases where the repository has none.
  */
-export function resolveTarget(opts: TargetQuery & { line: EnvironmentLine }): Promise<Target>;
-export function resolveTarget(opts: TargetQuery): Promise<Target | undefined>;
-export async function resolveTarget(opts: TargetQuery): Promise<Target | undefined> {
+export function resolveTarget(opts: TargetQuery & { line: EnvironmentLine }): Promise<Target | NoRelease>;
+export function resolveTarget(opts: TargetQuery): Promise<Target | NoRelease | undefined>;
+export async function resolveTarget(opts: TargetQuery): Promise<Target | NoRelease | undefined> {
   const retry = opts.line?.retry ?? 0;
   const of = (sha: string, source: string): Target => ({ environment: opts.environment, sha, retry, source });
   const rule = opts.line?.rule ?? defaultRule(opts.environment);
@@ -176,7 +188,7 @@ export async function resolveTarget(opts: TargetQuery): Promise<Target | undefin
   }
   if (rule.kind === 'releases') {
     const [newest] = sortedReleases(await opts.listRemote(['refs/tags/*']));
-    if (!newest) throw new NoReleaseError(`${opts.environment} follows the releases, and the repository has none`);
+    if (!newest) return { none: 'no release yet' };
     return of(newest.sha, `release ${newest.tag}`);
   }
   if (fullCommitPattern.test(rule.ref)) return of(rule.ref, `pinned commit ${rule.ref.slice(0, 10)}`);

@@ -1,9 +1,9 @@
 // review:unreviewed
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { machineEnvEntries, requiredWithoutValue } from '../../lib/deploy/machine-env';
-import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
+import { deploysReleasesOnly, environmentsFile, localEnvironmentsText, parseEnvironmentsFile } from '../../lib/deploy/target';
 import { byMaker, runtimeSecrets } from '../../lib/runtime-secrets';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { changeMark, checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -19,9 +19,8 @@ import { runStartDeploy } from './start-deploy';
 
 /** Give an environment that deploys a branch its line in the environments file, unless it has one or the file does not parse. */
 function addEnvironmentsLine(environment: string, branch: string): void {
-  if (defaultRule(environment)) return;
-  const path = join(repoRoot, environmentsFile);
-  const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  if (deploysReleasesOnly(environment)) return;
+  const text = localEnvironmentsText(repoRoot);
   try {
     if (parseEnvironmentsFile(text).has(environment)) return;
   } catch (error) {
@@ -29,7 +28,7 @@ function addEnvironmentsLine(environment: string, branch: string): void {
     return;
   }
   const line = `${environment} branch:${branch}`;
-  writeFileSync(path, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${line}\n`);
+  writeFileSync(join(repoRoot, environmentsFile), `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${line}\n`);
   console.info(`  ${changeMark} ${environmentsFile}: ${line}`);
 }
 
@@ -44,7 +43,7 @@ export function printConnectStep(environment: string): void {
   if (state === 'pushed' || state === 'missing') return;
   const base = defaultBranch();
   addEnvironmentsLine(environment, base);
-  const files = [stackFile, ...(defaultRule(environment) ? [] : [environmentsFile])].filter(
+  const files = [stackFile, ...(deploysReleasesOnly(environment) ? [] : [environmentsFile])].filter(
     (file) => !['pushed', 'missing'].includes(gitFileState(file)),
   );
   console.info(`\n${changeMark} Connect: commit ${files.join(' and ')} to ${base}, through a pull request where ${base} is protected.`);
@@ -100,7 +99,7 @@ export async function offerFirstDeploy(context: InfraContext): Promise<void> {
   const { environment } = context;
   const operator = await acquireOperatorKey(context);
   const ready = (await settleRepositoryKey(context, operator)) && (await settleRequiredValues(context, operator));
-  const releases = defaultRule(environment)?.kind === 'releases';
+  const releases = deploysReleasesOnly(environment);
   const target = releases ? await newestReleaseTag() : environmentsTarget(environment)?.replace(/^branch:/, '');
   if (!ready) {
     console.info(pc.dim(`  The first deploy waits until then: ${pointTo('deploy-now')} starts it.`));

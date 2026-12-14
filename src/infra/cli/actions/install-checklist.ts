@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { answersTo, commitRefs } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
-import { defaultRule, environmentsFile, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
+import { deploysReleasesOnly, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
@@ -59,7 +59,7 @@ function toolsDetail(facts: ChecklistFacts): string {
 }
 
 function firstReleaseRow(facts: ChecklistFacts): ChecklistRow {
-  if (defaultRule(facts.mode)?.kind === 'releases') {
+  if (deploysReleasesOnly(facts.mode)) {
     return {
       title: 'First release',
       done: facts.releaseTag === undefined ? undefined : Boolean(facts.releaseTag),
@@ -167,9 +167,8 @@ export async function newestReleaseTag(): Promise<string | null | undefined> {
 
 /** The target this checkout's environments file gives an environment; undefined without a line or when the file does not parse. */
 export function environmentsTarget(environment: string): string | undefined {
-  const path = join(repoRoot, environmentsFile);
   try {
-    const rule = parseEnvironmentsFile(existsSync(path) ? readFileSync(path, 'utf8') : '').get(environment)?.rule;
+    const rule = parseEnvironmentsFile(localEnvironmentsText(repoRoot)).get(environment)?.rule;
     if (!rule) return undefined;
     return rule.kind === 'branch' ? `branch:${rule.branch}` : rule.kind === 'pin' ? rule.ref : 'releases';
   } catch {
