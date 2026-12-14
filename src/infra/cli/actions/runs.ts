@@ -17,6 +17,7 @@ import { findMainJob } from '../../lib/deploy/main-job';
 import { type Growth, type RunRecord, rewriteNote, runSummaryLine, stepLine, wroteRecord } from '../../lib/deploy/run-record';
 import { bucketRunStore, type RunStore } from '../../lib/deploy/run-store';
 import { commitName, type RemoteRef } from '../../lib/deploy/target';
+import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { makeS3Client, projectAccessKey } from '../../lib/scaleway/s3-client';
@@ -29,7 +30,6 @@ import {
   readJobDefinition,
   runEnded,
 } from '../../lib/scaleway/serverless-jobs';
-import { deployedServices } from '../../lib/services';
 import { type LockInfo, leaseHeldByRun, lockKey, makeControlClient, peekLock } from '../../lib/stack/control-store';
 import { runOverrides } from '../../lib/status/providers/runs';
 import { getFlag } from '../../lib/utils/args';
@@ -264,7 +264,7 @@ export async function runRuns(context: InfraContext): Promise<void> {
     return endAction(1);
   }
   if (sha || process.argv.includes('--machines')) {
-    const services = deployedServices(context.appConfig.services, context.appConfig.singleVM).map((service) => service.slug);
+    const services = machineRoles(context.appConfig).map((role) => role.role);
     return showMachines(bucketBootAccountReader(s3, naming.bootDiagBucket), services, { sha });
   }
   const auth = { secretKey: observer.secretKey };

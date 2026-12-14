@@ -2,9 +2,7 @@
 
 import { agentPortOffset } from '../compose/machine';
 import type { AppServiceConfig, EngineConfig, ServiceName } from './description/schema';
-import type { PerMode } from './general-config';
-import { carriedServices, deployedServices, type ServiceDefinition, services } from './services';
-import type { Environment } from './stack/environment';
+import { enabledServices, placeServices, type ServiceDefinition, servicesByName } from './services';
 
 /** One of a role's two reserved addresses. A deploy boots the new machine on the slot that does not serve. */
 export type Slot = 'a' | 'b';
@@ -15,9 +13,9 @@ export const otherSlot = (slot: Slot): Slot => (slot === 'a' ? 'b' : 'a');
 
 /** The port on which a machine's agent answers the load balancer's check for `slug` at `/health/<slug>`: the service's own, shifted. */
 export function agentPort(slug: string): number {
-  const service = services.find((candidate) => candidate.slug === slug);
+  const service = servicesByName.get(slug);
   if (!service) throw new Error(`machine-roles: '${slug}' is no service of the registry`);
-  return service.healthPort + agentPortOffset;
+  return service.port + agentPortOffset;
 }
 
 /** The path the load balancer checks on a service's agent port. */
@@ -60,15 +58,17 @@ export const isRouted = (role: Pick<MachineRole, 'pools'>): boolean => role.pool
 /** The pools a service has: its public one when it declares an LB route, its internal one when it declares an internal listener. */
 function servicePools(service: ServiceDefinition): RolePool[] {
   return [
-    ...(service.lbRoute ? [{ key: service.slug, service: service.slug, port: service.healthPort }] : []),
+    ...(service.lbRoute ? [{ key: service.slug, service: service.slug, port: service.port }] : []),
     ...(service.internalPort === undefined ? [] : [{ key: `${service.slug}-internal`, service: service.slug, port: service.internalPort }]),
   ];
 }
 
 /** The environment's machine roles, the primary first. */
 export function machineRoles(appConfig: Pick<EngineConfig, 'services' | 'singleVM'>): MachineRole[] {
-  const roles = deployedServices(appConfig.services, appConfig.singleVM).map((machine): MachineRole => {
-    const carried = carriedServices(appConfig.services, appConfig.singleVM, machine);
+  const placed = placeServices(enabledServices(appConfig.services), appConfig.singleVM);
+  const roles = placed.vm.map((machine): MachineRole => {
+    // The singleVM host carries every co-hosted worker and collocated container beside its own service
+    const carried = appConfig.singleVM && machine.primaryRollout ? [machine, ...placed.coHosted, ...placed.collocated] : [machine];
     return {
       role: machine.slug,
       services: carried,
@@ -102,14 +102,6 @@ export function machineName(resource: (suffix: string) => string, role: string, 
 /** The slot a machine name holds, when it is one of a role's. */
 export function slotOfMachine(resource: (suffix: string) => string, role: string, name: string): Slot | undefined {
   return allSlots.find((slot) => machineName(resource, role, slot) === name);
-}
-
-/** A role's machine type, from its registry entry. */
-export function instanceTypeOf(role: Pick<ServiceDefinition, 'slug' | 'instanceType'>, mode: Environment): string {
-  const size: PerMode<string> = role.instanceType;
-  const resolved = typeof size === 'string' ? size : size[mode];
-  if (resolved === undefined) throw new Error(`Service '${role.slug}' has no instanceType for mode '${mode}' in cella/infra/description.yml.`);
-  return resolved;
 }
 
 /** The compose services the agent starts on a role's machine: its own, and on the single-process host each collocated container. */

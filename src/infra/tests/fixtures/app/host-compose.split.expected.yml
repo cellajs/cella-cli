@@ -31,24 +31,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '15s'
-    x-service:
-      slug: backend
-      healthPort: 4000
-      runRelease: true
-      replacementStrategy: start-first
-      drainSeconds: 10
-      instanceType:
-        production: DEV1-S
-        staging: DEV1-S
-      primaryRollout: true
-      drainPolicy: requests
-      lbRoute: path
-      internalPort: 4005
-      dockerfile: Dockerfile
-      target: backend
-      s3Access: true
-      bindings:
-        APP_ORIGIN: '@{frontend.url}'
   backend-release:
     image: ${REGISTRY}/backend:${BACKEND_TAG:-latest}
     pull_policy: never
@@ -94,19 +76,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '10s'
-    x-service:
-      slug: cdc
-      healthPort: 4001
-      runRelease: false
-      replacementStrategy: stop-first
-      drainSeconds: 0
-      instanceType: DEV1-S
-      dockerfile: Dockerfile
-      target: cdc
-      coHosted: true
-      bindings:
-        BACKEND_INTERNAL_URL: http://@{backend.internalHost}:@{backend.internalPort}
-        APP_ORIGIN: '@{frontend.url}'
   yjs:
     image: ${REGISTRY}/yjs:${YJS_TAG:-latest}
     pull_policy: never
@@ -133,22 +102,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '10s'
-    x-service:
-      slug: yjs
-      healthPort: 4002
-      runRelease: false
-      replacementStrategy: start-first
-      drainSeconds: 5
-      instanceType: DEV1-S
-      drainPolicy: reconnect
-      lbRoute: path
-      lbWebsockets: true
-      dockerfile: Dockerfile
-      target: yjs
-      coHosted: true
-      bindings:
-        APP_ORIGIN: '@{frontend.url}'
-        BACKEND_INTERNAL_URL: http://@{backend.internalHost}:@{backend.internalPort}
   mcp:
     image: ${REGISTRY}/backend:${MCP_TAG:-latest}
     pull_policy: never
@@ -175,19 +128,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '15s'
-    x-service:
-      slug: mcp
-      healthPort: 4003
-      runRelease: false
-      replacementStrategy: start-first
-      drainSeconds: 10
-      instanceType: DEV1-S
-      drainPolicy: requests
-      lbRoute: path
-      reusesImageOf: backend
-      coHosted: true
-      bindings:
-        APP_ORIGIN: '@{frontend.url}'
   oauth:
     image: ${REGISTRY}/backend:${OAUTH_TAG:-latest}
     pull_policy: never
@@ -214,19 +154,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '15s'
-    x-service:
-      slug: oauth
-      healthPort: 4004
-      runRelease: false
-      replacementStrategy: start-first
-      drainSeconds: 10
-      instanceType: DEV1-S
-      drainPolicy: requests
-      lbRoute: path
-      reusesImageOf: backend
-      coHosted: true
-      bindings:
-        APP_ORIGIN: '@{frontend.url}'
   jobs:
     image: ${REGISTRY}/backend:${JOBS_TAG:-latest}
     pull_policy: never
@@ -253,17 +180,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '15s'
-    x-service:
-      slug: jobs
-      healthPort: 4006
-      runRelease: false
-      replacementStrategy: stop-first
-      drainSeconds: 0
-      instanceType: DEV1-S
-      reusesImageOf: backend
-      coHosted: true
-      bindings:
-        APP_ORIGIN: '@{frontend.url}'
   frontend:
     image: ${REGISTRY}/frontend:${FRONTEND_TAG:-latest}
     pull_policy: never
@@ -287,17 +203,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '10s'
-    x-service:
-      slug: frontend
-      healthPort: 80
-      runRelease: false
-      replacementStrategy: start-first
-      drainSeconds: 0
-      instanceType: DEV1-S
-      drainPolicy: requests
-      lbRoute: default
-      dockerfile: /engine-assets/caddy/Dockerfile
-      placement: host
   db:
     image: postgres:17.11@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     pull_policy: missing

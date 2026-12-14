@@ -2,31 +2,33 @@
 
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { machineComposeFile, services } from './compose';
+import { services } from '../lib/services';
+import { machineComposeFile } from './compose';
 import { renderCompose } from './synth';
 import type { ComposeService } from './types';
 
 describe('compose synth', () => {
   it('every logical service slug matches a compose profile', () => {
     const profiles = new Set<string>(Object.values(machineComposeFile.services).flatMap((s) => s.profiles));
-    for (const meta of services) expect(profiles.has(meta.slug)).toBe(true);
+    for (const service of services) expect(profiles.has(service.slug)).toBe(true);
   });
 
-  it('published port equals the declared healthPort for each logical service', () => {
-    for (const svc of Object.values(machineComposeFile.services)) {
-      const meta = svc['x-service'];
-      if (!meta || !svc.ports) continue;
-      expect(svc.ports.some((port) => port.includes(String(meta.healthPort)))).toBe(true);
+  it('published port equals the declared port for each logical service', () => {
+    for (const service of services) {
+      const ports = machineComposeFile.services[service.slug]?.ports;
+      if (!ports) continue;
+      expect(ports.some((port) => port.includes(String(service.port)))).toBe(true);
     }
   });
 
   it('folds every co-hosted service env onto the host block (singleVM in-process wiring)', () => {
-    const host = Object.values(machineComposeFile.services).find((s) => s['x-service']?.primaryRollout);
+    const hostSlug = services.find((service) => service.primaryRollout)?.slug;
+    const host = hostSlug === undefined ? undefined : machineComposeFile.services[hostSlug];
     expect(host).toBeDefined();
-    for (const svc of Object.values(machineComposeFile.services)) {
-      const meta = svc['x-service'];
-      if (!meta?.coHosted) continue;
-      for (const [key, value] of Object.entries(svc.environment ?? {})) {
+    for (const meta of services) {
+      if (!meta.coHosted) continue;
+      const svc = machineComposeFile.services[meta.slug];
+      for (const [key, value] of Object.entries(svc?.environment ?? {})) {
         // Process-identity keys stay off the host: SERVICE configures which entrypoint a
         // *container* boots; the folded workers boot in-process.
         if (key === 'SERVICE') {

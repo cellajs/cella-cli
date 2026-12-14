@@ -31,24 +31,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '15s'
-    x-service:
-      slug: backend
-      healthPort: 4000
-      runRelease: true
-      replacementStrategy: start-first
-      drainSeconds: 10
-      instanceType:
-        production: DEV1-S
-        staging: DEV1-S
-      primaryRollout: true
-      drainPolicy: requests
-      lbRoute: path
-      internalPort: 4005
-      dockerfile: Dockerfile
-      target: backend
-      s3Access: true
-      bindings:
-        APP_ORIGIN: '@{frontend.url}'
   backend-release:
     image: ${REGISTRY}/backend:${BACKEND_TAG:-latest}
     pull_policy: never
@@ -91,17 +73,6 @@ services:
       timeout: '5s'
       retries: 3
       start_period: '10s'
-    x-service:
-      slug: frontend
-      healthPort: 80
-      runRelease: false
-      replacementStrategy: start-first
-      drainSeconds: 0
-      instanceType: DEV1-S
-      drainPolicy: requests
-      lbRoute: default
-      dockerfile: /engine-assets/caddy/Dockerfile
-      placement: host
   db:
     image: postgres:17.11@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     pull_policy: missing

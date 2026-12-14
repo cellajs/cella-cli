@@ -1,16 +1,17 @@
 // review status:unreviewed
 
-import { services as composeServices } from '../compose/compose';
-import type { ServiceMeta } from '../compose/types';
-import type { EngineConfig, ServiceName } from './description/schema';
+import { appServices } from './description';
+import type { AppServiceConfig, EngineConfig, ServiceName } from './description/schema';
 
-/** One deployable service: the Compose model's `x-service` (`ServiceMeta`) narrowed to this app's slug. Field meanings live on `ServiceMeta` in `../compose/types.ts`. */
-export interface ServiceDefinition extends ServiceMeta {
-  slug: ServiceName;
-}
+/** One deployable service: its description entry with its slug, and a drain window of 0 where the entry states none. */
+export type ServiceDefinition = AppServiceConfig & { slug: ServiceName; drainSeconds: number };
 
-/** Ordered service definitions, derived from the typed Compose model. */
-export const services = composeServices as readonly ServiceDefinition[];
+/** The description's services, in its order. */
+export const services: readonly ServiceDefinition[] = Object.entries(appServices).map(([slug, cfg]) => ({
+  slug,
+  ...cfg,
+  drainSeconds: cfg.drainSeconds ?? 0,
+}));
 
 /** Ordered service slugs: the canonical list every consumer derives from. */
 export const serviceNames = services.map((s) => s.slug);
@@ -48,22 +49,6 @@ export function placeServices(definitions: readonly ServiceDefinition[], singleV
   const vm = definitions.filter((s) => !s.coHosted && s.placement !== 'host');
   const coHosted = definitions.filter((s) => s.coHosted);
   return { vm, coHosted, collocated };
-}
-
-/** Enabled services that get a machine of their own. singleVM drops co-hosted workers and host-collocated containers from the machines while keeping their routing through the host target. */
-export function deployedServices(serviceConfig: EngineConfig['services'], singleVM: boolean): readonly ServiceDefinition[] {
-  return placeServices(enabledServices(serviceConfig), singleVM).vm;
-}
-
-/** The services one machine carries: its own, and on the singleVM host every co-hosted worker and collocated container. */
-export function carriedServices(
-  serviceConfig: EngineConfig['services'],
-  singleVM: boolean,
-  machine: ServiceDefinition,
-): readonly ServiceDefinition[] {
-  if (!singleVM || !machine.primaryRollout) return [machine];
-  const placed = placeServices(enabledServices(serviceConfig), singleVM);
-  return [machine, ...placed.coHosted, ...placed.collocated];
 }
 
 /**

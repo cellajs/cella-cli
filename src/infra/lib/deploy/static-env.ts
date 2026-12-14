@@ -72,7 +72,7 @@ function bindingPart(input: StaticEnvInput, binding: EffectiveBinding, target: s
   const onThisMachine = binding.loopback === true && slug === input.role.role;
   switch (prop) {
     case 'port':
-      return String(definition.healthPort);
+      return String(definition.port);
     case 'internalHost':
     case 'internalPort': {
       if (definition.internalPort === undefined)

@@ -57,15 +57,15 @@ export function machineCompose(app: ComposeFile, appServices: AppServices): Comp
     .flatMap(publishedPorts);
   const services: Record<string, ComposeService> = {};
   for (const [name, block] of Object.entries(app.services)) {
-    const slug = block['x-service']?.slug;
-    const cfg = slug === undefined ? undefined : appServices[slug];
+    // A release companion's block is no service of the description: it publishes no port
+    const cfg = Object.hasOwn(appServices, name) ? appServices[name] : undefined;
     if (!cfg) {
       services[name] = block;
       continue;
     }
     const own = publishedPorts(cfg);
     // The pools forward to the host ports directly, with no ingress hop on the machine; their check asks the machine's agent, which probes the app's own health path.
-    services[name] = { ...block, ports: slug === hostSlug ? [...own, ...coHostedPorts.filter((port) => !own.includes(port))] : own };
+    services[name] = { ...block, ports: name === hostSlug ? [...own, ...coHostedPorts.filter((port) => !own.includes(port))] : own };
   }
   services[agentService] = agentBlock();
   return { services };

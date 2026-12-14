@@ -16,7 +16,7 @@ function roleOf(slug: 'backend' | 'cdc' | 'frontend', over: Partial<MachineRole>
   return {
     role: slug,
     services: [service],
-    pools: routed ? [{ key: slug, service: slug, port: service.healthPort }] : [],
+    pools: routed ? [{ key: slug, service: slug, port: service.port }] : [],
     strategy: service.replacementStrategy,
     drainSeconds: 10,
     primary: slug === 'backend',

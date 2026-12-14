@@ -94,7 +94,7 @@ describe('load balancer', () => {
     });
     for (const pool of backends.filter((b) => b !== internalPool)) {
       const service = servicesByName.get(pool.name.replace('-lb-backend', '') as never);
-      expect(pool.inputs.forwardPort, pool.name).toBe(service?.healthPort);
+      expect(pool.inputs.forwardPort, pool.name).toBe(service?.port);
     }
     // No public frontend or route reaches the internal pool; the path routes lead to their own service.
     const routes = h.byType('scaleway:loadbalancers/route:Route');

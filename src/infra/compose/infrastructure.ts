@@ -2,7 +2,7 @@
 
 import type { AppServiceConfig, AppServices } from '../lib/description/schema';
 import { healthContract } from '../lib/health-contract';
-import type { ComposeFile, ComposeService, HealthCheck, ServiceMeta } from './types';
+import type { ComposeFile, ComposeService, HealthCheck } from './types';
 
 /** The static env, then the runtime one: optional, as a machine on Scaleway starts its agent before that file exists. */
 const envFiles = ['.env', { path: '.env.runtime', required: false as const }];
@@ -21,31 +21,6 @@ function healthcheck(port: number, startPeriod: string): HealthCheck {
   };
 }
 
-/** Build the `x-service` deploy metadata from an app service entry (omit absent optionals). */
-function metaFrom(slug: string, cfg: AppServiceConfig): ServiceMeta {
-  const meta: ServiceMeta = {
-    slug,
-    healthPort: cfg.port,
-    runRelease: cfg.release !== undefined,
-    replacementStrategy: cfg.replacementStrategy,
-    drainSeconds: cfg.drainSeconds ?? 0,
-    instanceType: cfg.instanceType,
-  };
-  if (cfg.primaryRollout) meta.primaryRollout = true;
-  if (cfg.drainPolicy) meta.drainPolicy = cfg.drainPolicy;
-  if (cfg.lbRoute) meta.lbRoute = cfg.lbRoute;
-  if (cfg.lbWebsockets) meta.lbWebsockets = true;
-  if (cfg.internalPort !== undefined) meta.internalPort = cfg.internalPort;
-  if (cfg.reusesImageOf) meta.reusesImageOf = cfg.reusesImageOf;
-  if (cfg.dockerfile) meta.dockerfile = cfg.dockerfile;
-  if (cfg.target) meta.target = cfg.target;
-  if (cfg.coHosted) meta.coHosted = true;
-  if (cfg.placement) meta.placement = cfg.placement;
-  if (cfg.s3Access) meta.s3Access = true;
-  if (cfg.bindings) meta.bindings = cfg.bindings;
-  return meta;
-}
-
 /** A container of an app service keeps only the capabilities it declares, and no exec grants it more. */
 function privileges(cfg: AppServiceConfig): Pick<ComposeService, 'cap_drop' | 'cap_add' | 'security_opt'> {
   return {
@@ -61,7 +36,7 @@ function appBlock(slug: string, cfg: AppServiceConfig): ComposeService {
     ...(cfg.includeStandardEnv === false ? {} : standardEnv),
     ...(cfg.env ?? {}),
   };
-  const block: ComposeService = {
+  return {
     image: cfg.image,
     pull_policy: 'never',
     profiles: [slug],
@@ -75,8 +50,6 @@ function appBlock(slug: string, cfg: AppServiceConfig): ComposeService {
     environment,
     healthcheck: healthcheck(cfg.port, cfg.startPeriod),
   };
-  block['x-service'] = metaFrom(slug, cfg);
-  return block;
 }
 
 /** The one-shot release companion's compose service name (and its own profile). */
@@ -109,14 +82,13 @@ function releaseBlock(slug: string, cfg: AppServiceConfig): ComposeService {
  * `processIdentityEnv` names the env keys selecting a container's process identity (which service);
  * they are never folded from a co-hosted worker into the singleVM host.
  */
-export function assembleCompose(appServices: AppServices, options: { processIdentityEnv?: readonly string[] } = {}): ComposeFile {
-  const processIdentityEnv = new Set(options.processIdentityEnv ?? []);
+export function assembleCompose(appServices: AppServices, processIdentityEnv: readonly string[]): ComposeFile {
   const services: Record<string, ComposeService> = {};
   for (const [slug, cfg] of Object.entries(appServices)) {
     services[slug] = appBlock(slug, cfg);
     if (cfg.release) services[releaseServiceName(slug)] = releaseBlock(slug, cfg);
   }
-  publishCoHostedEnv(appServices, services, processIdentityEnv);
+  publishCoHostedEnv(appServices, services, new Set(processIdentityEnv));
   return { services };
 }
 

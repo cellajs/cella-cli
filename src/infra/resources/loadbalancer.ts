@@ -113,7 +113,7 @@ function publicBackends(lb: scaleway.loadbalancers.LoadBalancer): Map<ServiceNam
         lbId: lb.id,
         name: naming.resource(service.slug),
         forwardProtocol: 'http',
-        forwardPort: service.healthPort,
+        forwardPort: service.port,
         serverIps: poolServers(service.slug),
         onMarkedDownAction: service.drainPolicy === 'reconnect' ? 'shutdown_sessions' : 'none',
         ...healthCheck(service),

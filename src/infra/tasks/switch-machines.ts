@@ -8,10 +8,10 @@ import { agentImageName, imageRepositoryOf, type ReleaseManifest, releaseArchive
 import { staticEnv } from '../lib/deploy/static-env';
 import { generalConfig } from '../lib/description';
 import type { EnvSupplier, EnvSupplierContext } from '../lib/env-suppliers';
+import { resolvePerMode } from '../lib/general-config';
 import {
   agentPort,
   checkedServicesOf,
-  instanceTypeOf,
   internalLbPort,
   isRouted,
   type MachineRole,
@@ -296,7 +296,7 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
         agentPorts: checkedServicesOf(role).map((service) => ({
           service: service.slug,
           agentPort: agentPort(service.slug),
-          port: service.healthPort,
+          port: service.port,
         })),
         drainSeconds: role.drainSeconds,
       });
@@ -304,7 +304,7 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       if (!securityGroupId) throw new Error(`switch: no security group for ${role.role}; an apply makes it`);
       const server = await createMachine(auth, ctx.zone, {
         name: machineName(ctx.naming.resource, role.role, slot),
-        type: instanceTypeOf(own, ctx.mode),
+        type: resolvePerMode(own.instanceType, ctx.mode),
         image: generalConfig.compute.image,
         projectId: ctx.projectId,
         securityGroupId,

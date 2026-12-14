@@ -3,7 +3,8 @@
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../../health-components';
 import { healthContract } from '../../health-contract';
 import { createFetchGet } from '../../health-probes';
-import { deployedServices, serviceEndpoints } from '../../services';
+import { machineRoles } from '../../machine-roles';
+import { serviceEndpoints } from '../../services';
 import { check, diagAction } from '../check';
 import type { Check, StatusProvider } from '../types';
 
@@ -36,8 +37,8 @@ export const componentsProvider: StatusProvider<ComponentsFact> = {
     const cfg = session.appConfig;
     let endpoint: { slug: string; url: string } | undefined;
     try {
-      const primary = deployedServices(cfg.services, cfg.singleVM).find((s) => s.primaryRollout);
-      endpoint = serviceEndpoints(cfg).find((e) => e.slug === primary?.slug);
+      const primary = machineRoles(cfg).find((role) => role.primary);
+      endpoint = serviceEndpoints(cfg).find((e) => e.slug === primary?.role);
     } catch {
       return undefined;
     }

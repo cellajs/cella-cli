@@ -119,7 +119,6 @@ const serviceKeyOrder = [
   'env_file',
   'environment',
   'healthcheck',
-  'x-service',
 ];
 
 /** A service block with its top-level keys in `serviceKeyOrder`; a key outside the list keeps its place after them. */
