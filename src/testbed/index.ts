@@ -189,6 +189,28 @@ function readLock(testbed: Testbed): Lock | undefined {
   }
 }
 
+/**
+ * Claims `lock.json` for this process with an exclusive create, taking over the lock of a process that has exited.
+ * @throws when a live process holds it
+ */
+function claimLock(testbed: Testbed): void {
+  const { repoRoot, frontendUrl, data, measured } = testbed;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      writeFileSync(lockPath(testbed), JSON.stringify({ pid: process.pid, repoRoot, frontendUrl, data, measured } satisfies Lock), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt > 1) throw error;
+      const holder = readLock(testbed);
+      if (holder) throw new Error(`a testbed of ${holder.repoRoot} already runs at ${holder.frontendUrl}: \`pnpm testbed stop\` ends it`);
+      rmSync(lockPath(testbed), { force: true });
+    }
+  }
+}
+
 const reachable = (url: string) =>
   fetch(url, { signal: AbortSignal.timeout(2000) }).then(
     (response) => response.status < 500,
@@ -268,18 +290,8 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
   mkdirSync(testbed.stateDir, { recursive: true });
   // The log holds what the servers print, a session or a key among it
   chmodSync(testbed.stateDir, 0o700);
-  // Written before the database starts, so a second start during the seed finds it
-  writeFileSync(
-    lockPath(testbed),
-    JSON.stringify({
-      pid: process.pid,
-      repoRoot: testbed.repoRoot,
-      frontendUrl: testbed.frontendUrl,
-      data: testbed.data,
-      measured: testbed.measured,
-    } satisfies Lock),
-    { mode: 0o600 },
-  );
+  // Claimed before the database starts, so a second start during the seed finds it
+  claimLock(testbed);
   const log = openSync(logPath(testbed), 'w', 0o600);
   let stack: ChildProcess | undefined;
   let stopped = false;
@@ -292,7 +304,7 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     if (stack?.pid !== undefined) await endGroup(stack.pid, stopTimeoutMs);
     if (drop) removeDatabase(testbed);
     else compose(testbed, ['stop', databaseService]);
-    rmSync(lockPath(testbed), { force: true });
+    if (readLock(testbed)?.pid === process.pid) rmSync(lockPath(testbed), { force: true });
     closeSync(log);
     spinner.stop();
     const database = drop ? 'removed, the next start seeds a new one' : 'kept for the next start';
