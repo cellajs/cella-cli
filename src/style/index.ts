@@ -11,6 +11,7 @@ import { git } from '../utils/git';
 import { isGeneratedFile, listRepoFiles } from '../utils/repo-files';
 import { alignmentRule, owedAlignmentRule } from './alignment-rules';
 import { branchChanges, changedLines, onChangedLines } from './branch';
+import { castRules } from './cast-rules';
 import { detachedCommentRule } from './comment-rules';
 import { docRules } from './doc-rules';
 import { templateExceptions } from './exceptions';
@@ -41,6 +42,7 @@ const styleRules: Rule[] = [
   detachedCommentRule,
   ...frontendRules,
   ...stampRules,
+  ...castRules,
   importExtensionRule,
   tailwindClassRule,
   textColorRule,
