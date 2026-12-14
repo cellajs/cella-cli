@@ -37,18 +37,13 @@ const subpathExports: Record<string, string[]> = {
     'documentedTasks',
     'engineAssetsDir',
     'isOperatorActionId',
-    'menuRow',
     'menuRows',
     'operatorActions',
-    'redirectedApexOrigin',
     'runtimeSecretConsumers',
     'runtimeSecrets',
     'runtimeSecretsForConsumer',
   ],
 };
-
-/** The subpaths that name one file: the JSON Schemas an app's editor validates `cella/infra/description.yml` and `description.app.yml` with. */
-const fileExports = ['./infra/description.schema.json', './infra/description-app.schema.json'];
 
 /**
  * Packs this package and installs the tarball into a throwaway app, so every check runs the files and the dependency
@@ -90,19 +85,18 @@ describe('release package', () => {
   it('ships the built files of every subpath in exports, and the table names each one', () => {
     const { exports } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
     const subpaths = Object.keys(exports).filter((subpath) => subpath !== './package.json');
-    expect(subpaths.sort()).toEqual([...Object.keys(subpathExports), ...fileExports].sort());
+    expect(subpaths.sort()).toEqual(Object.keys(subpathExports).sort());
     for (const subpath of subpaths) {
-      const target: string | { import: string; types: string } = exports[subpath];
-      for (const file of typeof target === 'string' ? [target] : [target.import, target.types]) {
+      const target: { import: string; types: string } = exports[subpath];
+      for (const file of [target.import, target.types]) {
         expect(existsSync(join(packageDir, file)), file).toBe(true);
       }
     }
   });
 
-  // An app's editor validates its description with the shipped schema: one stricter than the engine's load marks a valid file wrong
+  // An app's editor validates its description with the dist schema its first line names: one stricter than the engine's load marks a valid file wrong
   it("ships a description JSON Schema that accepts the fixture app's description", () => {
-    const { exports } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
-    const schema = JSON.parse(readFileSync(join(packageDir, exports['./infra/description.schema.json']), 'utf8'));
+    const schema = JSON.parse(readFileSync(join(packageDir, 'dist/infra-description.schema.json'), 'utf8'));
     const validate = new Ajv2020({ allErrors: true }).compile(schema);
     const description = parse(readFileSync(join(repoRoot, 'src/infra/tests/fixtures/app/cella/infra/description.yml'), 'utf8'));
     expect(validate(description), JSON.stringify(validate.errors)).toBe(true);

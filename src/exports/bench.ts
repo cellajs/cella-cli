@@ -11,20 +11,5 @@ export {
   writeBenchSeeds,
 } from '../bench/seeds';
 export { dbCounterDeltas, startStackSampler, type WindowSummary, walBytesBetween } from '../bench/stack-sampler';
-export { type AppChecks, type Bench, runBench } from '../bench/suite';
-export type {
-  CheckResult,
-  Checks,
-  HttpClient,
-  HttpRequestOptions,
-  HttpResponse,
-  MetricKey,
-  Phase,
-  Role,
-  RunOutcome,
-  Scenario,
-  SseEvent,
-  SseOptions,
-  Vu,
-  VuClient,
-} from '../bench/types';
+export { type AppChecks, runBench } from '../bench/suite';
+export type { CheckResult, HttpClient, HttpResponse, RunOutcome, SseEvent, Vu, VuClient } from '../bench/types';
