@@ -40,11 +40,9 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
  * The app as the engine of one environment sees it: the engine config's fields, every registry of `cella/infra/description.yml` the apply and the
  * deploy read (the runtime secrets and managed keys as the engine reads them, each derived secret with what its function answers for the engine's probe input),
  * each value the engine supplies to the proxy's env, the boot plan's contract version, and the Node, pnpm and repository the root
- * `package.json` names, which the builder and the engine run on. A store is described by its kind and its factory's settings. Run once
- * `APP_MODE` names the environment: the app stage loads here.
- * @param root the checkout whose `package.json` is read
+ * `package.json` names, which the builder and the engine run on. Run once `APP_MODE` names the environment: the app stage loads here.
  */
-export async function appDescription(root = repoRoot): Promise<Record<string, unknown>> {
+export async function appDescription(): Promise<Record<string, unknown>> {
   const [
     { databaseConfig, appBuckets, appServices, processIdentityEnv, generalConfig },
     { engineConfig: config, pathPrefixes, proxyHeaders, derivationProbes },
@@ -61,7 +59,7 @@ export async function appDescription(root = repoRoot): Promise<Record<string, un
     import('../env-suppliers'),
   ]);
   const context = supplierContext(config);
-  const pkg = rootPackage(root);
+  const pkg = rootPackage(repoRoot);
   return {
     engine: engineFields(config),
     toolchain: { node: pkg.engines?.node, packageManager: pkg.packageManager, repository: pkg.repository },
@@ -89,6 +87,6 @@ export async function appDescription(root = repoRoot): Promise<Record<string, un
 }
 
 /** The hash of this checkout's description of the app for the loaded environment: one function for the apply, the engine image and the builder. */
-export async function appDescriptionHash(root?: string): Promise<string> {
-  return descriptionHash(await appDescription(root));
+export async function appDescriptionHash(): Promise<string> {
+  return descriptionHash(await appDescription());
 }

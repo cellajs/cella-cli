@@ -146,8 +146,8 @@ export async function publishEngine(opts: { appConfig: EngineConfig; projectId: 
   if (git(['status', '--porcelain', '--untracked-files=no', '--', ...contextPaths])) {
     console.info(`  The engine image carries changes ${commit.slice(0, 10)} does not hold; applied.json names that commit all the same.`);
   }
-  const descriptionHash = await appDescriptionHash(repoRoot);
-  const describes: Record<string, unknown> = JSON.parse(canonicalJson(await appDescription(repoRoot)));
+  const descriptionHash = await appDescriptionHash();
+  const describes: Record<string, unknown> = JSON.parse(canonicalJson(await appDescription()));
   const repository = engineImageRepository(region, naming.registryNamespace);
   // A tag per push: one pushed again would move off the image the main job may still run, which no other tag then keeps.
   const tag = `${commit}-${runStamp(new Date())}`;
