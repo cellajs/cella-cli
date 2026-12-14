@@ -4,8 +4,14 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseAclInput } from '../../lib/db-exposure-acl';
-import { closePublicEndpoints, endpointAddress, exposureOverlayPath, openPublicEndpoint, publicEndpoints } from '../../lib/db-public-endpoint';
+import {
+  closePublicEndpoints,
+  endpointAddress,
+  exposureOverlayPath,
+  openPublicEndpoint,
+  parseAclInput,
+  publicEndpoints,
+} from '../../lib/db-public-endpoint';
 import { deriveInfra } from '../../lib/naming';
 import { formatPostgresUrl } from '../../lib/postgres-url';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
@@ -157,11 +163,7 @@ export function prepareExpose(context: InfraContext, acl: string): NonNullable<O
 export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOptions['prepare']> {
   return async (env) => {
     const { client, instanceId } = await findDbInstance(context, convergeSecretKey(env));
-    const { deleted } = await closePublicEndpoints({
-      getInstance: () => client.getInstance(instanceId),
-      deleteEndpoint: (endpointId) => client.deleteEndpoint(endpointId),
-      log: (line) => console.info(pc.dim(`  ${line}`)),
-    });
+    const { deleted } = await closePublicEndpoints(client, instanceId, (line) => console.info(pc.dim(`  ${line}`)));
     console.info(
       deleted.length > 0 ? `${checkMark} Deleted public endpoint ${deleted.join(', ')}.` : pc.dim('  The instance has no public endpoint.'),
     );
@@ -176,12 +178,7 @@ export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOp
  */
 export async function openEndpoint(context: InfraContext, env: NodeJS.ProcessEnv): Promise<RdbEndpoint> {
   const { client, instanceId } = await findDbInstance(context, convergeSecretKey(env));
-  const { endpoint, created } = await openPublicEndpoint({
-    getInstance: () => client.getInstance(instanceId),
-    listAclRules: () => client.listAclRules(instanceId),
-    createEndpoint: () => client.createLoadBalancerEndpoint(instanceId),
-    log: (line) => console.info(pc.dim(`  ${line}`)),
-  });
+  const { endpoint, created } = await openPublicEndpoint(client, instanceId, (line) => console.info(pc.dim(`  ${line}`)));
   if (created) console.info(`${checkMark} Made public endpoint ${endpointAddress(endpoint)}.`);
   return endpoint;
 }

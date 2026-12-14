@@ -2,7 +2,7 @@
 
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
-import { parseAclInput } from '../lib/db-exposure-acl';
+import { parseAclInput } from '../lib/db-public-endpoint';
 import { generalConfig } from '../lib/description';
 import { engineConfig } from '../lib/description/app';
 import { resolvePerMode } from '../lib/general-config';

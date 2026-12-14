@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { expectedDbPrivileges } from '../lib/scaleway/db-privileges';
-import type { RdbBackup, RdbDatabase, RdbInstance, RdbPermission } from '../lib/scaleway/scaleway-rdb';
+import { type RdbClient, type RdbDatabase, type RdbPermission, waitForBackupReady } from '../lib/scaleway/scaleway-rdb';
 import { checkMark, crossMark, pc, warningMark } from '../lib/utils/cli-output';
 import { errorMessage } from '../lib/utils/errors';
 
@@ -25,15 +25,6 @@ export interface ResetDatabasePlan {
   grants: readonly { user: string; level: RdbPermission }[];
   backupName: string;
   backupExpiresAt?: string;
-
-  // Injected effects
-  findInstance: (name: string) => Promise<RdbInstance | undefined>;
-  listDatabases: (instanceId: string) => Promise<RdbDatabase[]>;
-  createBackup: (input: { instanceId: string; databaseName: string; name: string; expiresAt?: string }) => Promise<RdbBackup>;
-  waitForBackup: (backupId: string) => Promise<RdbBackup>;
-  deleteDatabase: (instanceId: string, name: string) => Promise<void>;
-  createDatabase: (instanceId: string, name: string) => Promise<RdbDatabase>;
-  setPrivilege: (instanceId: string, databaseName: string, userName: string, permission: RdbPermission) => Promise<void>;
   /** Typed confirmation. Returning false aborts before anything is touched. */
   confirm: (target: ResetTarget) => Promise<boolean>;
   log: (message: string) => void;
@@ -60,22 +51,28 @@ export class ResetIrrecoverableError extends Error {
   }
 }
 
+/** The RDB calls a reset makes. */
+export type ResetClient = Pick<
+  RdbClient,
+  'findInstance' | 'listDatabases' | 'createBackup' | 'getBackup' | 'deleteDatabase' | 'createDatabase' | 'setPrivilege'
+>;
+
 /**
- * Order the reset over injected effects.
+ * Order the reset over the RDB client.
  *
  * Everything before the delete is a guard; everything after is recovery-critical. Nothing mutates
  * before `confirm` returns true, and the delete never runs until its only undo, a backup, reports
  * `ready`. The latest automatic backup can be a day old, so the reset takes its own. Failures
  * after the delete rethrow as {@link ResetIrrecoverableError} carrying the backup id.
  */
-export async function sequenceDatabaseReset(plan: ResetDatabasePlan): Promise<ResetDatabaseResult> {
-  const instance = await plan.findInstance(plan.instanceName);
+export async function sequenceDatabaseReset(client: ResetClient, plan: ResetDatabasePlan): Promise<ResetDatabaseResult> {
+  const instance = await client.findInstance(plan.instanceName);
   if (!instance) throw new Error(`No managed database instance named '${plan.instanceName}' in this region/project.`);
   if (instance.status !== 'ready') {
     throw new Error(`Instance '${plan.instanceName}' is '${instance.status}', not 'ready': refusing to reset.`);
   }
 
-  const databases = await plan.listDatabases(instance.id);
+  const databases = await client.listDatabases(instance.id);
   const target: ResetTarget = {
     instanceName: plan.instanceName,
     instanceId: instance.id,
@@ -91,23 +88,23 @@ export async function sequenceDatabaseReset(plan: ResetDatabasePlan): Promise<Re
   }
   if (target.resumed) {
     plan.log(`${plan.databaseName} is missing, as a reset that stopped after its delete leaves it: it is made again.`);
-    return { instanceId: instance.id, backupId: '', granted: await recreate(plan, instance.id) };
+    return { instanceId: instance.id, backupId: '', granted: await recreate(client, plan, instance.id) };
   }
 
   plan.log(`Backing up ${plan.databaseName}...`);
-  const created = await plan.createBackup({
+  const created = await client.createBackup({
     instanceId: instance.id,
     databaseName: plan.databaseName,
     name: plan.backupName,
     expiresAt: plan.backupExpiresAt,
   });
-  const backup = await plan.waitForBackup(created.id);
+  const backup = await waitForBackupReady(client, created.id);
   plan.log(`${checkMark} Backup ready: ${backup.name} (${backup.id})`);
 
   // --- past here the database is being destroyed; failures are recoverable only from `backup` ---
 
   try {
-    await plan.deleteDatabase(instance.id, plan.databaseName);
+    await client.deleteDatabase(instance.id, plan.databaseName);
     plan.log(`${checkMark} Deleted database ${plan.databaseName}`);
   } catch (error) {
     // Nothing was destroyed if the delete itself failed, so this stays a normal error.
@@ -115,7 +112,7 @@ export async function sequenceDatabaseReset(plan: ResetDatabasePlan): Promise<Re
   }
 
   try {
-    return { instanceId: instance.id, backupId: backup.id, granted: await recreate(plan, instance.id) };
+    return { instanceId: instance.id, backupId: backup.id, granted: await recreate(client, plan, instance.id) };
   } catch (error) {
     throw new ResetIrrecoverableError(
       `${plan.databaseName} was deleted but could not be rebuilt: ${errorMessage(error)}`,
@@ -127,12 +124,12 @@ export async function sequenceDatabaseReset(plan: ResetDatabasePlan): Promise<Re
 }
 
 /** Make the empty database and grant each role its level on it: the delete dropped the privileges, and the app stays unreachable until all hold. */
-async function recreate(plan: ResetDatabasePlan, instanceId: string): Promise<string[]> {
-  await plan.createDatabase(instanceId, plan.databaseName);
+async function recreate(client: ResetClient, plan: ResetDatabasePlan, instanceId: string): Promise<string[]> {
+  await client.createDatabase(instanceId, plan.databaseName);
   plan.log(`${checkMark} Created empty database ${plan.databaseName}`);
   const granted: string[] = [];
   for (const { user, level } of plan.grants) {
-    await plan.setPrivilege(instanceId, plan.databaseName, user, level);
+    await client.setPrivilege(instanceId, plan.databaseName, user, level);
     granted.push(user);
     plan.log(`${checkMark} Granted ${level} on ${plan.databaseName} to ${user}`);
   }

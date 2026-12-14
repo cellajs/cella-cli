@@ -1,7 +1,7 @@
 <!-- review status:unreviewed -->
 # tasks
 
-The deploy's steps and the operator tasks. Each sequencer takes its live effects as arguments: `geoip-refresh` and `reset-database` as functions on their plan, `deploy-run`, `build-release`, `switch-machines`, `clear-machine-links` and `main-job` as an effects object beside it. Unit tests pass fakes and assert step order and every guard.
+The deploy's steps and the operator tasks. Each sequencer takes its live effects as arguments: `geoip-refresh` as functions on its plan, `reset-database` as the RDB client, `deploy-run`, `build-release`, `switch-machines`, `clear-machine-links` and `main-job` as an effects object beside it. Unit tests pass fakes and assert step order and every guard.
 
 - **Deploy steps**: [main-job.ts](./main-job.ts) finds a scheduled run's target and ends the run when that target has a record, checks a releases-only target against the release tags and runs [deploy.ts](./deploy.ts), and [deploy-run.ts](./deploy-run.ts) runs the steps in order on the table `deploy-env.ts` builds: the lease, the live record, the engine check, `compose-env` with `check` (the required values are stored), `build-release`, the description check, `compose-env` (each role's env file), `geoip-refresh`, the switches, `clear-machine-links` and `smoke`.
 - **Build**: `build-release` makes the builder machine, with the image bake into archives and the frontend's build env from [lib/builder](../lib/builder), then uploads the frontend files from their archive with `frontend-assets`, whose prune after the publish deletes the hashed files no release that served within the retention lists. `print-builder-script` prints the builder's frontend or agent script for a run outside a deploy, as CI's frontend build does.

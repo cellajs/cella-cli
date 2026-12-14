@@ -2,7 +2,7 @@
 
 import { deriveInfra } from '../../lib/naming';
 import { expectedDbPrivileges } from '../../lib/scaleway/db-privileges';
-import { createRdbClient, waitForBackupReady } from '../../lib/scaleway/scaleway-rdb';
+import { createRdbClient } from '../../lib/scaleway/scaleway-rdb';
 import { checkMark, crossMark, pc } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { backupName, ResetIrrecoverableError, type ResetTarget, rebuildSteps, restoreHint, sequenceDatabaseReset } from '../../tasks/reset-database';
@@ -45,28 +45,18 @@ export async function runResetDatabase(context: InfraContext): Promise<void> {
     'Then you reboot the backend machine, which rebuilds the tables and the admin account.',
   ]);
 
-  // A privileged write takes the key flow of Apply: the operator key itself, asked once per session.
   const operator = await acquireOperatorKey(context);
   const client = createRdbClient({ secretKey: operator.secretKey, region });
   const expiresAt = new Date(Date.now() + backupDays * 86_400_000).toISOString();
 
   try {
-    const result = await sequenceDatabaseReset({
+    const result = await sequenceDatabaseReset(client, {
       instanceName,
       databaseName,
       grants: expectedDbPrivileges(databaseName),
       backupName: backupName(databaseName, new Date()),
       backupExpiresAt: expiresAt,
-
-      findInstance: (name) => client.findInstance(name),
-      listDatabases: (instanceId) => client.listDatabases(instanceId),
-      createBackup: (input) => client.createBackup(input),
-      waitForBackup: (backupId) => waitForBackupReady(client, backupId),
-      deleteDatabase: (instanceId, name) => client.deleteDatabase(instanceId, name),
-      createDatabase: (instanceId, name) => client.createDatabase(instanceId, name),
-      setPrivilege: (instanceId, database, user, permission) => client.setPrivilege(instanceId, database, user, permission),
       log: (message) => console.info(`  ${message}`),
-
       confirm: async (target) => {
         console.info(describeTarget(target, region));
         const typed = await input({ message: `Type ${pc.cyan(target.token)} to reset the database` });
