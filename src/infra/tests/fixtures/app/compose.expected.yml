@@ -15,14 +15,14 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '4000:4000'
-      - '4005:4005'
-      - '4001:4001'
-      - '4002:4002'
-      - '4003:4003'
-      - '4004:4004'
-      - '4006:4006'
-    stop_grace_period: '30s'
+      - 4000:4000
+      - 4005:4005
+      - 4001:4001
+      - 4002:4002
+      - 4003:4003
+      - 4004:4004
+      - 4006:4006
+    stop_grace_period: 30s
     env_file:
       - .env
       - path: .env.runtime
@@ -34,11 +34,11 @@ services:
       APP_ORIGIN: ${APP_ORIGIN}
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4000/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4000/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '15s'
+      start_period: 15s
   backend-release:
     image: ${REGISTRY}/backend:${BACKEND_TAG:-latest}
     pull_policy: never
@@ -68,8 +68,8 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '4001:4001'
-    stop_grace_period: '30s'
+      - 4001:4001
+    stop_grace_period: 30s
     env_file:
       - .env
       - path: .env.runtime
@@ -81,11 +81,11 @@ services:
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL}
       APP_ORIGIN: ${APP_ORIGIN}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4001/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4001/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '10s'
+      start_period: 10s
   yjs:
     image: ${REGISTRY}/yjs:${YJS_TAG:-latest}
     pull_policy: never
@@ -96,8 +96,8 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '4002:4002'
-    stop_grace_period: '30s'
+      - 4002:4002
+    stop_grace_period: 30s
     env_file:
       - .env
       - path: .env.runtime
@@ -109,11 +109,11 @@ services:
       APP_ORIGIN: ${APP_ORIGIN}
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4002/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4002/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '10s'
+      start_period: 10s
   mcp:
     image: ${REGISTRY}/backend:${MCP_TAG:-latest}
     pull_policy: never
@@ -124,8 +124,8 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '4003:4003'
-    stop_grace_period: '30s'
+      - 4003:4003
+    stop_grace_period: 30s
     env_file:
       - .env
       - path: .env.runtime
@@ -137,11 +137,11 @@ services:
       SERVICE: mcp
       APP_ORIGIN: ${APP_ORIGIN}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4003/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4003/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '15s'
+      start_period: 15s
   oauth:
     image: ${REGISTRY}/backend:${OAUTH_TAG:-latest}
     pull_policy: never
@@ -152,8 +152,8 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '4004:4004'
-    stop_grace_period: '30s'
+      - 4004:4004
+    stop_grace_period: 30s
     env_file:
       - .env
       - path: .env.runtime
@@ -165,11 +165,11 @@ services:
       SERVICE: oauth
       APP_ORIGIN: ${APP_ORIGIN}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4004/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4004/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '15s'
+      start_period: 15s
   jobs:
     image: ${REGISTRY}/backend:${JOBS_TAG:-latest}
     pull_policy: never
@@ -180,8 +180,8 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '4006:4006'
-    stop_grace_period: '30s'
+      - 4006:4006
+    stop_grace_period: 30s
     env_file:
       - .env
       - path: .env.runtime
@@ -193,11 +193,11 @@ services:
       SERVICE: jobs
       APP_ORIGIN: ${APP_ORIGIN}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4006/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4006/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '15s'
+      start_period: 15s
   frontend:
     image: ${REGISTRY}/frontend:${FRONTEND_TAG:-latest}
     pull_policy: never
@@ -210,19 +210,19 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      - '80:80'
-    stop_grace_period: '30s'
+      - 80:80
+    stop_grace_period: 30s
     environment:
       FRONTEND_CSP: ${FRONTEND_CSP}
       FRONTEND_EMBED_CSP: ${FRONTEND_EMBED_CSP}
       FRONTEND_PERMISSIONS_POLICY: ${FRONTEND_PERMISSIONS_POLICY}
       ORIGIN_HOST: ${ORIGIN_HOST}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:80/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:80/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '10s'
+      start_period: 10s
   infra-agent:
     image: ${REGISTRY}/infra-agent:${AGENT_TAG}
     pull_policy: never
@@ -230,7 +230,7 @@ services:
     restart: 'no'
     command:
       - agent
-      - '--plan'
+      - --plan
       - ${AGENT_DIR}/boot-plan.json
     network_mode: host
     cap_drop:

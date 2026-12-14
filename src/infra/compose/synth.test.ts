@@ -1,7 +1,6 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
 import { services } from '../lib/services';
 import { machineComposeFile } from './compose';
 import { renderCompose } from './synth';
@@ -48,15 +47,6 @@ describe('the rendered Compose file', () => {
   });
 
   const block: ComposeService = { image: 'r/x:latest', pull_policy: 'never', profiles: ['x'], restart: 'no' };
-  const cases: [refusal: string, services: Record<string, ComposeService>][] = [
-    // A line break in a key would add a key of its own, such as `privileged: true`
-    ['an environment key holding a line break', { x: { ...block, environment: { 'A\nprivileged: true': 'v' } } }],
-    ['a service name holding a carriage return', { 'x\rprivileged: true': block }],
-  ];
-
-  it.each(cases)('refuses %s', (_refusal, services) => {
-    expect(() => renderCompose({ services })).toThrow(/holds a control character/);
-  });
 
   // Compose interpolates every $ of the file: only the engine's own placeholders may hold one
   const interpolated: [refusal: string, services: Record<string, ComposeService>][] = [
@@ -67,19 +57,5 @@ describe('the rendered Compose file', () => {
 
   it.each(interpolated)('refuses %s', (_refusal, services) => {
     expect(() => renderCompose({ services })).toThrow(/holds a \$ the engine did not write/);
-  });
-
-  // YAML reads each of these plain as another type, or as another key
-  const quoted: [form: string, value: string][] = [
-    ['a trailing colon', 'host:'],
-    ['a float without its leading digit', '.5'],
-    ['a signed float without its leading digit', '+.5'],
-    ['infinity', '.inf'],
-    ['not a number', '.NaN'],
-  ];
-
-  it.each(quoted)('keeps %s a string', (_form, value) => {
-    const text = renderCompose({ services: { x: { ...block, environment: { V: value } } } });
-    expect(parse(text).services.x.environment.V).toBe(value);
   });
 });

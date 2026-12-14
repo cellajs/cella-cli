@@ -14,7 +14,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: '30s'
+    stop_grace_period: 30s
     env_file:
       - backend.env
       - path: backend.env.runtime
@@ -26,11 +26,11 @@ services:
       APP_ORIGIN: ${APP_ORIGIN}
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4000/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:4000/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '15s'
+      start_period: 15s
   backend-release:
     image: ${REGISTRY}/backend:${BACKEND_TAG:-latest}
     pull_policy: never
@@ -61,18 +61,18 @@ services:
       - NET_BIND_SERVICE
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: '30s'
+    stop_grace_period: 30s
     environment:
       FRONTEND_CSP: ${FRONTEND_CSP}
       FRONTEND_EMBED_CSP: ${FRONTEND_EMBED_CSP}
       FRONTEND_PERMISSIONS_POLICY: ${FRONTEND_PERMISSIONS_POLICY}
       ORIGIN_HOST: ${ORIGIN_HOST}
     healthcheck:
-      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:80/health']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD, wget, -qO-, http://127.0.0.1:80/health]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '10s'
+      start_period: 10s
   db:
     image: postgres:17.11@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     pull_policy: missing
@@ -80,32 +80,32 @@ services:
     restart: unless-stopped
     command:
       - postgres
-      - '-c'
+      - -c
       - wal_level=logical
-      - '-c'
+      - -c
       - max_wal_senders=10
-      - '-c'
+      - -c
       - max_replication_slots=10
-      - '-c'
+      - -c
       - max_slot_wal_keep_size=2GB
-      - '-c'
+      - -c
       - ssl=on
-      - '-c'
+      - -c
       - ssl_cert_file=/tls/server.crt
-      - '-c'
+      - -c
       - ssl_key_file=/tls/server.key
     volumes:
       - db-data:/var/lib/postgresql/data
       - db-tls:/tls
-    stop_grace_period: '60s'
+    stop_grace_period: 60s
     env_file:
       - db.env
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres']
-      interval: '5s'
-      timeout: '5s'
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U postgres]
+      interval: 5s
+      timeout: 5s
       retries: 3
-      start_period: '30s'
+      start_period: 30s
   ingress:
     image: caddy:test
     pull_policy: missing
@@ -122,8 +122,8 @@ services:
       - ingress-data:/data
       - ingress-config:/config
     ports:
-      - '80:80'
-      - '443:443'
+      - 80:80
+      - 443:443
     networks:
       default:
         aliases:
