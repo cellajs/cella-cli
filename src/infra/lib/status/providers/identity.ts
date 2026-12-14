@@ -70,7 +70,7 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
         ? project.missing(`cella/infra/Pulumi.${session.mode}.yaml names no project; the install picks or creates one`, installAction)
         : own.status === 'shared'
           ? project.error(`${session.projectId} is also the project of ${own.sharedWith}: every environment needs a project of its own`)
-          : { ...project.ok(session.projectId ?? ''), headline: `project ${(session.projectId ?? '').slice(0, 8)}-…` },
+          : { ...project.ok(session.projectId), headline: `project ${session.projectId.slice(0, 8)}-…` },
     ];
     if (session.stackState === 'bootstrapped') {
       const ages = check('identity.keyAges', 'Key ages', 'scaleway');

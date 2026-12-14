@@ -4,15 +4,15 @@ import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
-import type { EngineConfig } from '../lib/description/schema';
 import type { KeyPair } from '../lib/scaleway/operator-identity';
-import type { StackState } from '../lib/stack/bootstrap-stack-state';
 import { nameSubject, rowText } from '../lib/status/check';
-import { checkGroups, groupOf } from '../lib/status/registry';
-import { buildReport } from '../lib/status/session';
+import { inventoryProvider } from '../lib/status/providers/inventory';
+import { buildStatusReport, checkGroups, groupOf, providerChecks } from '../lib/status/registry';
+import { buildSession } from '../lib/status/session';
 import type { Check, CheckStatus, StatusReport } from '../lib/status/types';
 import { checkMark, crossMark, divider, pc, warningMark, withSpinner } from '../lib/utils/cli-output';
-import { inMenuSession } from './session';
+import { inMenuSession, rememberedOperatorKey } from './session';
+import type { InfraContext } from './shared';
 
 const marks: Record<CheckStatus, string> = { ok: checkMark, warn: warningMark, missing: crossMark, error: crossMark, unknown: pc.dim('?') };
 
@@ -110,27 +110,10 @@ export function formatReport(report: StatusReport, refs?: readonly RemoteRef[]):
 export const jsonAsked = (): boolean => process.argv.includes('--json');
 
 /** Menu entry: report status for an already-loaded CLI context. */
-export async function runStatus(context: {
-  environment: string;
-  appConfig: EngineConfig;
-  state: StackState;
-  stackYaml?: string;
-  projectId: string;
-  operatorKey?: KeyPair;
-}): Promise<void> {
+export async function runStatus(context: InfraContext): Promise<void> {
   const recent = recentReport(context.environment);
   const report =
-    recent ??
-    (await withSpinner(`Checking ${context.environment}`, () =>
-      buildReport({
-        mode: context.environment,
-        appConfig: context.appConfig,
-        stackState: context.state,
-        stackYaml: context.stackYaml,
-        projectId: context.projectId || undefined,
-        operatorKey: context.operatorKey,
-      }),
-    ));
+    recent ?? (await withSpinner(`Checking ${context.environment}`, () => buildStatusReport(buildSession(context, rememberedOperatorKey()))));
   if (jsonAsked()) return writeStdout(JSON.stringify(report, null, 2));
   console.info(formatReport(report, await commitRefs()));
 }
@@ -152,16 +135,8 @@ function recentReport(mode: string): StatusReport | undefined {
 }
 
 /** The inventory alone (`inventory.*`), as `rotate-keys` prints it at its end: what remains beside the declared identities and machines. */
-export async function printInventory(context: Parameters<typeof runStatus>[0]): Promise<void> {
-  const report = await buildReport({
-    mode: context.environment,
-    appConfig: context.appConfig,
-    stackState: context.state,
-    stackYaml: context.stackYaml,
-    projectId: context.projectId || undefined,
-    operatorKey: context.operatorKey,
-  });
-  const inventory = report.checks.filter((check) => check.id.startsWith('inventory.'));
+export async function printInventory(context: InfraContext, operatorKey: KeyPair): Promise<void> {
+  const inventory = await providerChecks(inventoryProvider, buildSession(context, operatorKey));
   console.info(`\n${pc.bold('Inventory')} ${pc.dim('(what exists beside what the environment declares)')}`);
   for (const check of inventory) for (const line of checkLines(check)) console.info(line);
 }

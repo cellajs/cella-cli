@@ -153,7 +153,7 @@ describe('nextAction priority (lifecycle order)', () => {
   it('a fresh stack points at the install', () => {
     const report = reportFor(base({ state: { stateBucketExists: false }, secrets: undefined, live: undefined }), {
       stackState: 'fresh',
-      projectId: undefined,
+      projectId: '',
     });
     expect(report.nextAction?.command).toBe('pnpm cella infra');
     expect(find(report.checks, 'config.stackState')?.status).toBe('missing');

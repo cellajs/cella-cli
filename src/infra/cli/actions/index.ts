@@ -11,6 +11,7 @@ import { PromptBack } from '../prompts/back';
 import { afterFirstInstall, backToMenu, keptKeyNote, leaveChoice, leaveRow, type WayOut, whatNow } from '../prompts/what-now';
 import { forgetAnswers, inMenuSession, rememberedOperatorKey } from '../session';
 import { ActionEnded, type InfraContext, releaseHeldLocks } from '../shared';
+import { runStatus } from '../status';
 import { runApply } from './apply';
 import { runExposeDatabase, runUnexposeDatabase } from './db-exposure';
 import { runEnvImport } from './env-import';
@@ -35,8 +36,7 @@ type ActionRunners = Record<OperatorActionId, (context: InfraContext) => Promise
 
 /** The function behind every operator action: the menu and `pnpm cella infra <action>` both run an action through this table. */
 export const actionRunners: ActionRunners = {
-  // The status task reads config while its module loads, so it is imported once the context has loaded the config.
-  status: async (context) => (await import('../status')).runStatus({ ...context, operatorKey: rememberedOperatorKey() }),
+  status: runStatus,
   logs: runRuns,
   preview: runPreview,
   apply: runApply,

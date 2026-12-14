@@ -473,7 +473,7 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
         mainJobVerdict(b, facts.mainJob, facts.applied, (applied) => {
           const { naming, region } = deriveInfra(session.appConfig);
           return declaredMainJob({
-            projectId: session.projectId ?? '',
+            projectId: session.projectId,
             organizationId: facts.organizationId,
             image: engineImageRef(engineImageRepository(region, naming.registryNamespace), applied.imageDigest),
             everyMinutes: scheduleEveryMinutes(session.mode),

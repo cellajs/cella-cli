@@ -42,7 +42,7 @@ export async function runRotateKeys(context: InfraContext): Promise<void> {
   await redeployAfterRotation(context, operatorKey);
   // After a compromise the rotation is followed by a look at what an intruder may have left: the inventory, on the observer key and, for
   // the machines, the operator key.
-  await printInventory({ ...context, operatorKey }).catch((error) =>
+  await printInventory(context, operatorKey).catch((error) =>
     console.warn(`${warningMark} Could not read the inventory (${errorMessage(error)}): ${pointTo('status')} shows it.`),
   );
 }

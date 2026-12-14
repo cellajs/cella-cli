@@ -7,6 +7,7 @@ import { isOperatorActionId, menuPath } from '../lib/operator-actions';
 import { resolveOperatorIdentity } from '../lib/scaleway/operator-identity';
 import type { JobRun } from '../lib/scaleway/serverless-jobs';
 import { rowText } from '../lib/status/check';
+import { buildStatusReport } from '../lib/status/registry';
 import { buildSession } from '../lib/status/session';
 import type { Check, CheckStatus, StatusReport } from '../lib/status/types';
 import { pc, warningMark } from '../lib/utils/cli-output';
@@ -33,15 +34,7 @@ const homeBudgetMs = 12_000;
 
 /** Read everything the home screen shows, in one round of parallel reads on the observer key. */
 export async function collectHome(context: InfraContext): Promise<HomeFacts> {
-  const { buildStatusReport } = await import('../lib/status/registry');
-  const session = buildSession({
-    mode: context.environment,
-    appConfig: context.appConfig,
-    stackState: context.state,
-    stackYaml: context.stackYaml,
-    projectId: context.projectId || undefined,
-    operatorKey: rememberedOperatorKey(),
-  });
+  const session = buildSession(context, rememberedOperatorKey());
   const [report, remote, liveEndpoints] = await Promise.all([
     buildStatusReport(session, { budgetMs: homeBudgetMs }),
     commitRefs(),

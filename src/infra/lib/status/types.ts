@@ -82,7 +82,8 @@ export interface ProbeSession {
   mode: string;
   appConfig: EngineConfig;
   stackState: StackState;
-  projectId?: string;
+  /** The environment's Scaleway project; '' before the install picks one. */
+  projectId: string;
   /** True when a Scaleway key (the observer key, else the process's SCW_* or AWS_* pair) is present for `scaleway`-tier checks. */
   scalewayKeyAvailable: boolean;
   accessKey?: string;
