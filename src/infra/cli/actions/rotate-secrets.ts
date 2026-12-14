@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { commandTitle } from '../../../utils/display';
-import { deriveInfra } from '../../lib/naming';
+import { bootDiagOn } from '../../lib/deploy/boot-diag';
 import {
   databaseRuntimeSecrets,
   generatedRuntimeSecrets,
@@ -11,16 +11,14 @@ import {
 } from '../../lib/runtime-secrets';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
-import { controlActor, makeControlClient, readRotations, recordRotation } from '../../lib/stack/control-store';
+import { controlActor, readRotations, recordRotation } from '../../lib/stack/control-store';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { errorMessage } from '../../lib/utils/errors';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
 import { rememberedOperatorKey } from '../session';
-import { acquireStackLockOrEnd, confirmOrDefault, endsAction, type InfraContext, openStack, pointTo, stackNameFor } from '../shared';
-import { shortDate } from './manage-runtime-secrets';
+import { acquireStackLockOrEnd, confirmOrDefault, environmentSecrets, type InfraContext, openStack, pointTo, stackNameFor } from '../shared';
 import { acquireAdmittedOperatorKey } from './operator-apply';
+import { shortDate } from './secrets-table';
 import { redeployAfterRotation } from './start-deploy';
 
 /**
@@ -29,9 +27,8 @@ import { redeployAfterRotation } from './start-deploy';
  */
 export async function lastSecretsRotation(context: InfraContext, key: KeyPair): Promise<string | null | undefined> {
   try {
-    const state = stateKeyOf(key, context.projectId);
-    const s3 = await makeControlClient(context.appConfig.s3.region, state.accessKey, state.secretKey);
-    const { rotations } = await readRotations(s3, deriveInfra(context.appConfig).naming.bootDiagBucket, stackNameFor(context));
+    const { control, bucket } = await bootDiagOn(context, key);
+    const { rotations } = await readRotations(control, bucket, stackNameFor(context));
     if (!rotations.secrets) return null;
     const { at, by } = rotations.secrets;
     return `${shortDate(at)} by ${by === controlActor() ? 'you' : by.replace(/^operator:/, '')}`;
@@ -40,27 +37,27 @@ export async function lastSecretsRotation(context: InfraContext, key: KeyPair): 
   }
 }
 
-/** `names` joined by commas, in lines of at most `width` characters. */
-function wrapNames(names: readonly string[], width = 60): string[] {
+/** `names` joined by commas, in lines of at most 60 characters. */
+function wrapNames(names: readonly string[]): string[] {
   const lines: string[][] = [];
   for (const name of names) {
     const line = lines.at(-1);
-    if (line && [...line, name].join(', ').length < width) line.push(name);
+    if (line && [...line, name].join(', ').length < 60) line.push(name);
     else lines.push([name]);
   }
   return lines.map((line, index) => `${line.join(', ')}${index < lines.length - 1 ? ',' : ''}`);
 }
 
 /** What a rotation changes and keeps, by env var, under dim headings. */
-function rotationPlan(definitions: readonly RuntimeSecretDefinition[] = runtimeSecrets): string[] {
-  const generated = generatedRuntimeSecrets(definitions);
+function rotationPlan(): string[] {
+  const generated = generatedRuntimeSecrets(runtimeSecrets);
   const rotated = generated.filter((definition) => !definition.derivedFrom && definition.rotatable === true);
   const follows = generated.filter((definition) => rotated.some((source) => source.id === definition.derivedFrom?.secretId));
   const sections: Array<[string, RuntimeSecretDefinition[]]> = [
-    ['Passwords', databaseRuntimeSecrets(definitions)],
+    ['Passwords', databaseRuntimeSecrets(runtimeSecrets)],
     ['Values', rotated],
     ['Follows', follows],
-    ['Kept', definitions.filter(protectsStoredData)],
+    ['Kept', runtimeSecrets.filter(protectsStoredData)],
   ];
   return sections
     .filter(([, members]) => members.length > 0)
@@ -106,10 +103,10 @@ export async function runRotateSecrets(context: InfraContext): Promise<boolean> 
       rotate: true,
       log,
     });
-    const client = createSecretManagerClient({ secretKey: operator.secretKey, region: appConfig.s3.region, projectId });
+    const client = environmentSecrets(context, operator.secretKey);
     const rotated = await ensureSecrets({ client, rotate: true, log });
-    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
-    const rotations = await recordRotation({ s3, bucket: deriveInfra(appConfig).naming.bootDiagBucket, stack, kind: 'secrets', by: controlActor() });
+    const { control, bucket } = await bootDiagOn(context, operator);
+    const rotations = await recordRotation({ s3: control, bucket, stack, kind: 'secrets', by: controlActor() });
     console.info(
       `\n${checkMark} Database role passwords and ${rotated.length} generated secret(s) rotated; rotation ${rotations.counter} recorded. Keys that protect stored data were left as they are.`,
     );
@@ -117,9 +114,6 @@ export async function runRotateSecrets(context: InfraContext): Promise<boolean> 
   } finally {
     await lock.release();
   }
-  await redeployAfterRotation(context, operator).catch((error) => {
-    if (endsAction(error)) throw error;
-    console.warn(`${warningMark} Could not start the deploy (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
-  });
+  await redeployAfterRotation(context, operator);
   return true;
 }

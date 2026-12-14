@@ -2,18 +2,14 @@
 
 import { answersTo } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
-import { createSecretManagerClient, type SecretManagerClient, type SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
+import type { SecretManagerClient, SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { maskedSecret } from '../prompts/masked-secret';
-import { asksPerson, confirmOrDefault, endAction, type InfraContext } from '../shared';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { asksPerson, confirmOrDefault, endAction, environmentSecrets, type InfraContext } from '../shared';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 
 const tokenAdvice = 'Make a fine-grained GitHub token for this repository only, with "Contents: read" and nothing else, and an expiry.';
-
-function runtimeSecretsOn(context: InfraContext, operator: OperatorKey): SecretManagerClient {
-  return createSecretManagerClient({ secretKey: operator.secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
-}
 
 /**
  * Store, replace or remove the read-only key a private repository is fetched with, in the runtime folder of this environment's
@@ -23,7 +19,7 @@ function runtimeSecretsOn(context: InfraContext, operator: OperatorKey): SecretM
  */
 export async function runRepositoryKey(context: InfraContext): Promise<void> {
   console.info(pc.dim(`\nrepository-key: lets a deploy fetch a private repository.\n  ${tokenAdvice}\n`));
-  const secrets = runtimeSecretsOn(context, await acquireOperatorKey(context));
+  const secrets = environmentSecrets(context, (await acquireOperatorKey(context)).secretKey);
   const stored = await secrets.getSecretByName(repositoryKeyName, runtimeFolder);
 
   const key = (await maskedSecret({ message: `Repository read key${stored ? pc.dim(' (empty removes the stored key)') : ''}` })).trim();
@@ -67,7 +63,7 @@ async function storeKey(context: InfraContext, secrets: SecretManagerClient, sto
 export async function settleRepositoryKey(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   const repository = repositoryUrl();
   if ((await answersTo(repository, undefined)) !== false) return true;
-  const secrets = runtimeSecretsOn(context, operator);
+  const secrets = environmentSecrets(context, operator.secretKey);
   const stored = await secrets.getSecretByName(repositoryKeyName, runtimeFolder);
   if ((stored?.version_count ?? 0) > 0) return true;
   const name = repository.replace(/^https:\/\//, '').replace(/\.git$/, '');

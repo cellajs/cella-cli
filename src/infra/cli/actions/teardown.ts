@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { exposureOverlayPath } from '../../lib/db-public-endpoint';
 import { deleteAppliedEngine } from '../../lib/deploy/applied-engine';
+import { bootDiagOn } from '../../lib/deploy/boot-diag';
 import { deleteLiveRecord } from '../../lib/deploy/live-record';
 import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
@@ -13,11 +14,10 @@ import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';
 import { removeMachines } from '../../lib/scaleway/machines';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
-import { deleteApplicationCascade, deleteGroup, listManagedPrincipals, removeBootstrapDnsGrant } from '../../lib/scaleway/scaleway-iam';
+import { deleteApplicationCascade, deleteGroup, listManagedPrincipals } from '../../lib/scaleway/scaleway-iam';
 import { createRdbClient } from '../../lib/scaleway/scaleway-rdb';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
-import { makeControlClient, stateBucket } from '../../lib/stack/control-store';
+import { stateBucket } from '../../lib/stack/control-store';
 import { destroyableState, type KeptResource, keptResources, sweptSecrets } from '../../lib/stack/kept-resources';
 import { holdSignalExit } from '../../lib/stack/stack-lease';
 import { exitCodeOf } from '../../lib/utils/child-exit';
@@ -29,10 +29,9 @@ import { builderPrefix, removeBuilderMachines } from '../../tasks/build-release'
 import { writeFinalDump } from '../../tasks/final-dump';
 import { environmentName } from '../header';
 import { input } from '../prompts/back';
-import { acquireStackLockOrEnd, endAction, type InfraContext, openStack, pointTo } from '../shared';
+import { acquireStackLockOrEnd, endAction, environmentSecrets, type InfraContext, openStack, pointTo } from '../shared';
 import { printLossWarning } from './loss-warning';
-import { acquireIdentityKey } from './operator-unlock';
-import { type OwnerKey, printRevokeReminder } from './owner-key';
+import { acquireOwnerKey, type OwnerKey, printRevokeReminder } from './owner-key';
 
 /** The applications a cleanup may delete, apart from the one the run itself authenticates as: deleting that one revokes the key every later call needs. */
 export function splitOwnApplication<App extends { id: string }>(
@@ -80,7 +79,7 @@ export async function runTeardown(context: InfraContext): Promise<void> {
     return;
   }
 
-  const owner = await acquireIdentityKey(context, 'A teardown deletes the identities of the environment with its resources.');
+  const owner = await acquireOwnerKey(context, 'A teardown deletes the identities of the environment with its resources.');
   if (!(await destroyStack(context, owner, kept))) return;
   await deleteIdentities(context, owner);
   printRevokeReminder();
@@ -99,8 +98,8 @@ async function endOnShutOut(context: InfraContext, owner: OwnerKey): Promise<voi
 }
 
 /**
- * Ready the state for the destroy, whatever an older program recorded in it (lib/stack/kept-resources.ts): the kept resources leave it,
- * every other bucket is emptied on delete, and every protection is lifted. `done` gets each step that held.
+ * Ready the state for the destroy (lib/stack/kept-resources.ts): the kept resources leave it, and every protection is lifted. `done` gets
+ * each step that held.
  */
 function prepareState(stack: string, env: NodeJS.ProcessEnv, kept: readonly KeptResource[], done: string[]): void {
   const run = (args: string[]) =>
@@ -108,13 +107,13 @@ function prepareState(stack: string, env: NodeJS.ProcessEnv, kept: readonly Kept
   const exported = run(['stack', 'export']);
   if (exported.status !== 0) throw new Error(`pulumi stack export failed: ${exported.stderr.trim()}`);
   const ready = destroyableState(JSON.parse(exported.stdout), kept);
-  if (ready.kept.length > 0 || ready.emptied.length > 0) {
+  if (ready.kept.length > 0) {
     const folder = mkdtempSync(join(tmpdir(), 'teardown-'));
     writeFileSync(join(folder, 'before.json'), exported.stdout);
     writeFileSync(join(folder, 'after.json'), JSON.stringify(ready.document));
     const imported = run(['stack', 'import', '--file', join(folder, 'after.json')]);
     if (imported.status !== 0) throw new Error(`pulumi stack import failed: ${imported.stderr.trim()} (the export before is ${folder}/before.json)`);
-    if (ready.kept.length > 0) done.push(`took ${ready.kept.join(', ')} out of the state, where the next install adopts them`);
+    done.push(`took ${ready.kept.join(', ')} out of the state, where the next install adopts them`);
   }
   const unprotected = run(['state', 'unprotect', '--all', '--yes']);
   if (unprotected.status !== 0) throw new Error(`pulumi state unprotect failed: ${unprotected.stderr.trim()}`);
@@ -136,7 +135,7 @@ async function finalDump(context: InfraContext, owner: OwnerKey): Promise<string
   const { naming, region } = deriveInfra(context.appConfig);
   const state = stateKeyOf(owner, context.projectId);
   return writeFinalDump({
-    rdb: createRdbClient({ secretKey: owner.secretKey, region }),
+    rdb: createRdbClient(owner, { region }),
     instanceName: naming.resource('postgres'),
     databaseName: naming.dbName,
     environment: context.environment,
@@ -150,7 +149,7 @@ async function finalDump(context: InfraContext, owner: OwnerKey): Promise<string
 /** Destroy the stack's resources but the kept ones, remove the stack and the swept secrets; true when the destroy completed. */
 async function destroyStack(context: InfraContext, owner: OwnerKey, kept: readonly KeptResource[]): Promise<boolean> {
   const { appConfig, projectId } = context;
-  const { naming, region, zone, zones } = deriveInfra(appConfig);
+  const { naming, zone, zones } = deriveInfra(appConfig);
 
   await endOnShutOut(context, owner);
   const { stack, env } = openStack(context, owner);
@@ -167,19 +166,18 @@ async function destroyStack(context: InfraContext, owner: OwnerKey, kept: readon
     try {
       // No machine is a resource of the program: the deploys made each role's, on a reserved address the destroy releases only once its
       // machine is gone, and a builder's server holds one of the stack's security groups.
-      const builders = await removeBuilderMachines({ secretKey: owner.secretKey, projectId, zones, prefix: builderPrefix(naming.resource) });
+      const builders = await removeBuilderMachines(owner, { projectId, zones, prefix: builderPrefix(naming.resource) });
       if (builders.length > 0) done.push(`deleted the builder machine(s) ${builders.join(', ')}`);
       const machines: string[] = [];
       for (const { role } of machineRoles(appConfig)) {
-        machines.push(...(await removeMachines({ secretKey: owner.secretKey, projectId, zone, prefix: naming.resource(`${role}-`) })));
+        machines.push(...(await removeMachines(owner, { projectId, zone, prefix: naming.resource(`${role}-`) })));
       }
       if (machines.length > 0) done.push(`deleted the machine(s) ${machines.join(', ')}`);
       // The kept boot-diag bucket keeps the rotations. The live record names machines that are gone: the next install's first deploy
       // boots every role anew, and the applied engine an image the registry loses with its namespace.
-      const state = stateKeyOf(owner, projectId);
-      const control = await makeControlClient(region, state.accessKey, state.secretKey);
-      await deleteLiveRecord(control, naming.bootDiagBucket, stack);
-      await deleteAppliedEngine(control, naming.bootDiagBucket, stack);
+      const { control, bucket } = await bootDiagOn(context, owner);
+      await deleteLiveRecord(control, bucket, stack);
+      await deleteAppliedEngine(control, bucket, stack);
       dump = await finalDump(context, owner);
       if (dump) done.push(`wrote the final dump ${naming.bootDiagBucket}/${dump}`);
       prepareState(stack, env, kept, done);
@@ -212,12 +210,12 @@ async function destroyStack(context: InfraContext, owner: OwnerKey, kept: readon
 /** What goes after the destroy, and again on a teardown that finds the stack removed: the swept secrets and the exposure overlay. */
 async function sweepAfterDestroy(context: InfraContext, owner: OwnerKey, kept: readonly KeptResource[], dump?: string): Promise<true> {
   const { appConfig, projectId } = context;
-  const { naming, region } = deriveInfra(appConfig);
+  const { naming } = deriveInfra(appConfig);
   writeEnvValues(resolve(infraDir, `.env.${context.environment}`), { SCW_DEFAULT_PROJECT_ID: projectId });
   rmSync(exposureOverlayPath(context.environment), { force: true });
 
   try {
-    const secrets = createSecretManagerClient({ secretKey: owner.secretKey, region, projectId });
+    const secrets = environmentSecrets(context, owner.secretKey);
     const swept = sweptSecrets(await secrets.listSecrets(), kept);
     for (const secret of swept) await secrets.deleteSecret(secret.id);
     console.info(`${checkMark} Deleted ${swept.length} secret container(s).`);
@@ -236,22 +234,21 @@ async function deleteIdentities(context: InfraContext, ownerKey: OwnerKey): Prom
   const { appConfig } = context;
   const mode = context.environment;
   const group = `${appConfig.slug}-${mode}`;
-  const { secretKey, organizationId, bearer } = ownerKey;
+  const { organizationId, bearer } = ownerKey;
   try {
-    const { applications } = await listManagedPrincipals({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug, mode });
+    const { applications } = await listManagedPrincipals({ auth: ownerKey, organizationId, slug: appConfig.slug, mode });
     if (applications.length === 0) console.info(`${tildeMark} No engine-managed IAM applications found.`);
     // A key that belongs to one of them must not delete its own application: the key dies with it, and every call after that fails.
     const { own, others } = splitOwnApplication(applications, bearer.bearer === 'application' ? bearer.bearerId : undefined);
     for (const app of others) {
-      await deleteApplicationCascade({ callerSecretKey: secretKey, organizationId, applicationId: app.id });
+      await deleteApplicationCascade({ auth: ownerKey, organizationId, applicationId: app.id });
       console.info(`  ${tildeMark} Deleted ${app.name}`);
     }
     if (own) {
       console.warn(`${warningMark} Kept '${own.name}' and group ${group}: this run authenticates as that application. Delete both in the console.`);
       return;
     }
-    await deleteGroup({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug, mode });
-    await removeBootstrapDnsGrant({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug }).catch(() => false);
+    await deleteGroup({ auth: ownerKey, organizationId, slug: appConfig.slug, mode });
     console.info(`${checkMark} Identities deleted.`);
   } catch (error) {
     console.warn(`${warningMark} Identities not all deleted: ${errorMessage(error)}. Delete the rest in the console (group ${group}).`);

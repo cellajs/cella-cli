@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { resolveTrunk } from '../config/load';
+import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import { git } from '../utils/git';
 import { alignmentsDir, grepAlignmentTerms } from './alignments';
@@ -17,7 +17,7 @@ const sourceLocalesDir = 'shared/locales/en';
 type Hit = { file: string; line: number };
 
 /** What the upgrade's own commits tell beyond its alignments, for the range from the trunk's upgrade point to the app's. */
-export interface UpgradeLeads {
+interface UpgradeLeads {
   /** The trunk's upgrade point. */
   from: string;
   /** Commits of the range that changed a reference module, oldest first, those without `!` before the `!` ones. */
@@ -29,7 +29,7 @@ export interface UpgradeLeads {
 /** The upgrade's leads; null on the trunk itself, or before the trunk records an upgrade. */
 export async function readUpgradeLeads(config: RuntimeConfig, ref: string, inFiles: (path: string) => boolean): Promise<UpgradeLeads | null> {
   const { repoRoot } = config;
-  const from = await readUpgradePointAtRef(repoRoot, await resolveTrunkRef(repoRoot, resolveTrunk(config)));
+  const from = await readUpgradePointAtRef(repoRoot, await resolveTrunkRef(repoRoot, defaultBranch));
   if (!from || from === ref) return null;
 
   const log = await git(['log', '--reverse', '--format=%h%x09%s', `${from}..${ref}`, '--', ...referenceModules], repoRoot, { ignoreErrors: true });

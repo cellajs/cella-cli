@@ -1,5 +1,6 @@
 // review:unreviewed
 
+import { z } from 'zod';
 import { scrubSecretLines } from '../../agent/src/diagnostics';
 import type { JobRun } from '../scaleway/serverless-jobs';
 import { checkMark, crossMark } from '../utils/cli-output';
@@ -8,43 +9,43 @@ import { commitName, type RemoteRef } from './target';
 /** Where runs are kept in the environment's diagnostics bucket: one folder per run, `runs/<run>/`. */
 export const runsPrefix = 'runs/';
 
+const runStepSchema = z.object({ title: z.string(), seconds: z.number(), outcome: z.enum(['ok', 'error']) });
+
 /** One step of a run, as the record keeps it. */
-export interface RunStep {
-  title: string;
-  seconds: number;
-  outcome: 'ok' | 'error';
-}
+type RunStep = z.infer<typeof runStepSchema>;
+
+const runOutcomeSchema = z.enum(['running', 'deployed', 'unchanged', 'blocked', 'apply needed', 'failed']);
 
 /**
  * How a run ended; `running` while it runs. Unchanged: every role served the target already, under the same retry counter and rotation.
  * Blocked: a required runtime value is missing, which the operator stores. Apply needed: the target describes the app otherwise than the
  * applied engine, and an apply from it publishes its description. A job run ended either way exits blocked.
  */
-export type RunOutcome = 'running' | 'deployed' | 'unchanged' | 'blocked' | 'apply needed' | 'failed';
+export type RunOutcome = z.infer<typeof runOutcomeSchema>;
+
+const runBootAccountSchema = z.object({ service: z.string(), key: z.string().optional(), failed: z.boolean().optional() });
 
 /** A new machine's account of the run's release: its key under `boot-diag/`, or none when that machine never uploaded one. */
-export interface RunBootAccount {
-  service: string;
-  key?: string;
-  failed?: boolean;
-}
+export type RunBootAccount = z.infer<typeof runBootAccountSchema>;
+
+const runRecordSchema = z.object({
+  run: z.string(),
+  environment: z.string(),
+  target: z.string(),
+  /** The retry counter it deployed the target under; a record from before the counter was kept has none, which reads as 0. */
+  retry: z.number().optional(),
+  startedAt: z.string(),
+  endedAt: z.string().optional(),
+  outcome: runOutcomeSchema,
+  steps: z.array(runStepSchema),
+  failedStep: z.string().optional(),
+  error: z.string().optional(),
+  /** Set when a switch failed: each role's account of the release, which `logs` prints for a failed boot. */
+  boot: z.array(runBootAccountSchema).optional(),
+});
 
 /** One run, one record: what it deployed where, each step with its duration, the step that failed, and how it ended. */
-export interface RunRecord {
-  run: string;
-  environment: string;
-  target: string;
-  /** The retry counter it deployed the target under; a record from before the counter was kept has none, which reads as 0. */
-  retry?: number;
-  startedAt: string;
-  endedAt?: string;
-  outcome: RunOutcome;
-  steps: RunStep[];
-  failedStep?: string;
-  error?: string;
-  /** Set when a switch failed: each role's account of the release, which `logs` prints for a failed boot. */
-  boot?: RunBootAccount[];
-}
+export type RunRecord = z.infer<typeof runRecordSchema>;
 
 /** When a run started, to the second, as its id begins (`20261015T002000Z`). */
 export function runStamp(now: Date): string {
@@ -57,15 +58,6 @@ export function runStamp(now: Date): string {
 /** A run's id: when it started and what it deploys, so ids sort by time and say their target (`20261015T002000Z-21bae33f7c`). */
 export function runId(sha: string, now = new Date()): string {
   return `${runStamp(now)}-${sha.slice(0, 10)}`;
-}
-
-/**
- * The start an id names, to the second: a deploy handed the id of the record its scheduled run opened starts its own record there, so the
- * record grows from the first version. Undefined for an id of another form.
- */
-export function runStartedAt(run: string): Date | undefined {
-  const parts = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-/.exec(run);
-  return parts ? new Date(`${parts[1]}-${parts[2]}-${parts[3]}T${parts[4]}:${parts[5]}:${parts[6]}Z`) : undefined;
 }
 
 /** The record's key in the diagnostics bucket. */
@@ -115,9 +107,9 @@ export class RunRecorder {
   }
 
   /** End the run. */
-  finish(outcome: Exclude<RunOutcome, 'running'>, error?: string, now = new Date()): void {
+  finish(outcome: Exclude<RunOutcome, 'running'>, error?: string): void {
     this.current.outcome = outcome;
-    this.current.endedAt = now.toISOString();
+    this.current.endedAt = new Date().toISOString();
     if (error) this.current.error = scrubSecretLines(error);
   }
 
@@ -141,7 +133,7 @@ export interface StoredVersion<T> {
 }
 
 /** The first version that broke the chain of versions growing from the first: when it was written and what it changed. */
-export interface Rewrite {
+interface Rewrite {
   at: string;
   detail: string;
 }
@@ -180,16 +172,13 @@ export async function readByGrowth<T>(
   return newest === undefined ? undefined : { newest };
 }
 
-/** True for a value with a record's required fields, what a version of `record.json` must parse to before it is compared. */
-export function isRunRecord(value: unknown): value is RunRecord {
-  if (typeof value !== 'object' || value === null) return false;
-  const record = value as Record<string, unknown>;
-  return (
-    ['run', 'environment', 'target', 'startedAt', 'outcome'].every((key) => typeof record[key] === 'string') &&
-    (record.retry === undefined || typeof record.retry === 'number') &&
-    Array.isArray(record.steps) &&
-    record.steps.every((step) => typeof step?.title === 'string' && typeof step.seconds === 'number' && typeof step.outcome === 'string')
-  );
+/** The record a version of `record.json` holds, what it must parse to before it is compared; undefined for a text that holds none. */
+export function parseRunRecord(text: string): RunRecord | undefined {
+  try {
+    return runRecordSchema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

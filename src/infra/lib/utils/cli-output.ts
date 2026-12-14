@@ -65,9 +65,3 @@ export function printFailureHint(message: string, hint: Hint): void {
   if (hint.description) console.error(`  ${pc.dim(hint.description)}`);
   if (hint.command) console.error(`  ${pc.bold('Next:')} ${pc.cyan(hint.command)}`);
 }
-
-/** Print an error plus a recovery command, then exit. Use at CLI and task entry points only: in-process tasks must throw so an orchestrator can catch them. */
-export function failWithHint(message: string, hint: Hint, code = 1): never {
-  printFailureHint(message, hint);
-  process.exit(code);
-}

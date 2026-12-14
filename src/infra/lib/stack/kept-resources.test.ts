@@ -50,7 +50,7 @@ describe('the kept set', () => {
     expect(mod.sweptSecrets(listed, kept).map((secret) => secret.id)).toEqual(['elsewhere', 'cookie', 'below']);
   });
 
-  it('readies a state for the destroy whatever an older program recorded: the kept resources leave it, every other bucket empties on delete', () => {
+  it('readies a state for the destroy: the kept resources leave it, and every other resource stays as exported', () => {
     const keptBucket = kept.find((resource) => adoptedBucket(resource));
     const urn = (type: string, name: string) => `urn:pulumi:production::infra::${type}::${name}`;
     const frontend = { urn: urn('scaleway:object/bucket:Bucket', 'frontend-bucket'), type: 'scaleway:object/bucket:Bucket' };
@@ -59,14 +59,14 @@ describe('the kept set', () => {
         deployment: {
           resources: [
             { urn: urn(keptBucket?.type ?? '', keptBucket?.name ?? ''), type: keptBucket?.type },
-            { ...frontend, inputs: { name: 'f', forceDestroy: false }, outputs: { name: 'f', forceDestroy: false } },
+            { ...frontend, inputs: { name: 'f', forceDestroy: true }, outputs: { name: 'f', forceDestroy: true } },
             { urn: urn('scaleway:databases/instance:Instance', 'main-postgres'), type: 'scaleway:databases/instance:Instance', inputs: {} },
           ],
         },
       },
       kept,
     );
-    expect([ready.kept, ready.emptied]).toEqual([[keptBucket?.name], ['frontend-bucket']]);
+    expect(ready.kept).toEqual([keptBucket?.name]);
     expect(ready.document).toMatchObject({
       deployment: {
         resources: [

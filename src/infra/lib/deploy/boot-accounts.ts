@@ -2,13 +2,27 @@
 
 import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { printable } from '../../../utils/terminal-text';
-import { listObjectEtags } from '../scaleway/s3-client';
+import { isNotFound, listObjectEtags } from '../scaleway/s3-client';
 
 /**
  * A machine's own account of a boot: the agent uploads it at the end of every boot, healthy or not, to the diagnostics
  * bucket as `boot-diag/<service>-<YYYYMMDDThhmmssZ>-boot.log`, headed by `service=`, `release=` and `boot_rc=` lines.
  */
 export const bootAccountsPrefix = 'boot-diag/';
+
+/**
+ * A boot account by its key under the prefix, without it; undefined when there is none, or when it was stored before its key: a lost
+ * deploy key could have written it.
+ */
+export async function readBootAccount(s3: Pick<S3Client, 'send'>, bucket: string, key: string): Promise<string | undefined> {
+  try {
+    const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: `${bootAccountsPrefix}${key}` }));
+    return storedBeforeItsKey(key, object.LastModified) ? undefined : ((await object.Body?.transformToString()) ?? '');
+  } catch (error) {
+    if (isNotFound(error)) return undefined;
+    throw error;
+  }
+}
 
 /** Reads the boot accounts of an environment's diagnostics bucket: keys under the prefix, without it. */
 export interface BootAccountReader {
@@ -23,8 +37,9 @@ export function bucketBootAccountReader(s3: Pick<S3Client, 'send'>, bucket: stri
       return [...(await listObjectEtags(s3, bucket, bootAccountsPrefix)).keys()].map((key) => key.slice(bootAccountsPrefix.length));
     },
     async read(key) {
-      const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: `${bootAccountsPrefix}${key}` }));
-      return (await object.Body?.transformToString()) ?? '';
+      const body = await readBootAccount(s3, bucket, key);
+      if (body === undefined) throw new Error(`${bootAccountsPrefix}${key} is gone, or was stored before its key`);
+      return body;
     },
   };
 }
@@ -42,7 +57,7 @@ export function serviceAccountKeys(keys: readonly string[], service: string): st
  * Whether an account was stored over a minute before the time its key names, when the deploy composed the key: no machine of that deploy
  * wrote it, and a lost deploy key could have. False when the key names no time or the bucket gave none.
  */
-export function storedBeforeItsKey(key: string, modified: Date | undefined): boolean {
+function storedBeforeItsKey(key: string, modified: Date | undefined): boolean {
   const [, year, month, day, hour, minute, second] = /-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-boot\.log$/.exec(key) ?? [];
   if (!second || !modified) return false;
   return modified.getTime() < Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`) - 60_000;
@@ -59,7 +74,7 @@ export function accountFailed(body: string): boolean {
 }
 
 /** One service's account of a release: the newest one, or none, with the newest account of another release named only. */
-export interface ReleaseAccount {
+interface ReleaseAccount {
   service: string;
   account?: { key: string; body: string; failed: boolean };
   newestOther?: { key: string; release?: string };

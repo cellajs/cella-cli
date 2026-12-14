@@ -8,29 +8,21 @@ import { fileURLToPath } from 'node:url';
 /** The infra folder's path from the app root. */
 const infraFolder = join('cella', 'infra');
 
-/** What a refusal of the app root says last: the alignment that moves an app's infra into `cella/infra/`. */
-const alignmentHint =
-  "The template's alignment infra-description (cella/alignments/) moves an app's infra from infra/ to cella/infra/: `pnpm cella align` lists it after the upgrade.";
-
 /**
  * The app root for a working directory: the directory itself when it holds `cella/infra/description.yml`, or two folders up when it is that
  * `cella/infra` folder, where Pulumi runs the program.
- * @throws for the app's `cella` folder, a root on the layout with `infra/description.yml` or `infra/config/`, a root without
- * `cella/infra/description.yml`, or one that holds another description in `cella/infra/cella/infra/`
+ * @throws for the app's `cella` folder, a root without `cella/infra/description.yml`, or one that holds another description in
+ * `cella/infra/cella/infra/`
  */
 export function appRootOf(dir: string): string {
   const here = resolve(dir);
   const up = resolve(here, '..', '..');
-  // The old infra workspace of a checkout named cella ends in cella/infra too: its manifest tells it apart
-  const inFolder = here === join(up, infraFolder) && existsSync(join(here, 'description.yml')) && !existsSync(join(here, 'package.json'));
+  const inFolder = here === join(up, infraFolder) && existsSync(join(here, 'description.yml'));
   const root = inFolder ? up : here;
-  if (basename(root) === 'cella' && existsSync(join(root, 'infra', 'description.yml')) && !existsSync(join(root, 'infra', 'package.json'))) {
+  if (basename(root) === 'cella' && existsSync(join(root, 'infra', 'description.yml'))) {
     throw new Error(`${root} is the app's cella folder: run from the app's root, one folder up.`);
   }
-  if (existsSync(join(root, 'infra', 'description.yml')) || existsSync(join(root, 'infra', 'config'))) {
-    throw new Error(`${root} keeps its infra in infra/, and the engine reads cella/infra/. ${alignmentHint}`);
-  }
-  if (!existsSync(join(root, infraFolder, 'description.yml'))) throw new Error(`${root} has no cella/infra/description.yml. ${alignmentHint}`);
+  if (!existsSync(join(root, infraFolder, 'description.yml'))) throw new Error(`${root} has no cella/infra/description.yml.`);
   const nested = join(root, infraFolder, infraFolder, 'description.yml');
   if (existsSync(nested)) throw new Error(`${nested}: the engine reads the app root's cella/infra/description.yml alone: remove this one.`);
   return root;

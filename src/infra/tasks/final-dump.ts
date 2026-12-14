@@ -13,7 +13,7 @@ export const dumpsPrefix = 'dumps/';
 /** A backup and an export of a large database take longer than a reset's backup. */
 const dumpTimeoutMs = 30 * 60_000;
 
-export interface FinalDumpOptions {
+interface FinalDumpOptions {
   rdb: Pick<RdbClient, 'findInstance' | 'listDatabases' | 'createBackup' | 'getBackup' | 'exportBackup' | 'deleteBackup'>;
   instanceName: string;
   databaseName: string;
@@ -23,8 +23,6 @@ export interface FinalDumpOptions {
   /** The boot-diag bucket, which every environment has and a teardown keeps, written with a client whose key its policy admits. */
   bucket: string;
   s3: S3Client;
-  download?: typeof fetch;
-  now?: Date;
   log: (message: string) => void;
 }
 
@@ -44,7 +42,7 @@ export async function writeFinalDump(opts: FinalDumpOptions): Promise<string | u
     opts.log(`${opts.instanceName} holds no database ${opts.databaseName}: nothing to dump.`);
     return undefined;
   }
-  const now = opts.now ?? new Date();
+  const now = new Date();
   const stamp = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   opts.log(`Backing up ${opts.databaseName} on ${opts.instanceName}...`);
   const created = await opts.rdb.createBackup({
@@ -61,7 +59,7 @@ export async function writeFinalDump(opts: FinalDumpOptions): Promise<string | u
     const exported = await waitForBackupReady(opts.rdb, created.id, { timeoutMs: dumpTimeoutMs, downloadable: true });
     const url = exported.download_url ?? '';
 
-    const response = await (opts.download ?? fetch)(url);
+    const response = await fetch(url);
     const length = Number(response.headers.get('content-length'));
     if (!response.ok || !response.body || !(length > 0)) {
       throw new Error(`the backup's download link answered ${response.status}${response.ok ? ' without a length' : ''}`);

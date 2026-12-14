@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   logGrows,
   type RunRecord,
@@ -10,17 +10,16 @@ import {
   runId,
   runLogKey,
   runRecordKey,
-  runStartedAt,
   runSummaryLine,
   type StoredVersion,
 } from './run-record';
 
 describe('a run record', () => {
-  it("must not read as rewritten when a deploy takes over the record its scheduled run opened: the deploy starts it at its id's second", () => {
+  it('must not read as rewritten when a deploy takes over the record its scheduled run opened: the deploy starts it at the same second', () => {
     const started = new Date('2026-11-06T12:00:07.000Z');
     const run = runId('a'.repeat(40), started);
     const opened = new RunRecorder({ run, environment: 'production', target: 'a'.repeat(40), retry: 1, now: started }).record();
-    const deploy = new RunRecorder({ run, environment: 'production', target: 'a'.repeat(40), retry: 1, now: runStartedAt(run) });
+    const deploy = new RunRecorder({ run, environment: 'production', target: 'a'.repeat(40), retry: 1, now: started });
     deploy.step('Acquire the lease', 1, 'ok');
     expect(recordGrows(opened, deploy.record())).toBeUndefined();
   });
@@ -38,7 +37,9 @@ describe('a run record', () => {
     recorder.step('Switch machines', 30, 'error');
     recorder.step('Reap', 1, 'error');
     recorder.line('DATABASE_URL=postgres://user:pw@db');
-    recorder.finish('failed', 'boot failed: SECRET_KEY=abc', new Date('2026-10-15T00:02:31Z'));
+    vi.setSystemTime(new Date('2026-10-15T00:02:31Z'));
+    recorder.finish('failed', 'boot failed: SECRET_KEY=abc');
+    vi.useRealTimers();
     const record = recorder.record();
     expect(record.failedStep).toBe('Switch machines');
     expect(record.error).not.toContain('abc');

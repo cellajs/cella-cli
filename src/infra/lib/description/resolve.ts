@@ -2,36 +2,31 @@
 
 import { posix } from 'node:path';
 import type { z } from 'zod';
-import { validateServices } from '../../compose/infrastructure';
-import { agentProfile, agentService, validateAgentPorts } from '../../compose/machine';
-import type { AppServiceConfig } from '../../compose/types';
-import { postgresManaged } from '../../resources/stores/catalog';
-import type { PostgresLoginConfig } from '../../resources/stores/postgres-managed';
-import {
-  type AppBucketConfig,
-  appBucketName,
-  bucketAccessApplication,
-  bucketAccessSuffix,
-  bucketKeySecretNames,
-  maxBucketAccesses,
-} from '../app-buckets';
+import { agentPortOffset, agentProfile, agentService } from '../../compose/machine';
+import { databaseSecrets } from '../../resources/stores/postgres-managed';
+import { appBucketName, bucketAccessApplication, bucketAccessSuffix, bucketKeySecretNames } from '../app-buckets';
 import { frontendProxyDockerfile } from '../builder/builder-machine';
 import { repositoryKeyName } from '../deploy/repository-key';
 import { engineVariableSetter, proxyEnvNames } from '../env-suppliers';
-import { type GeneralConfig, validateGeneral } from '../general-config';
-import type { ManagedKeyConfig, MintedKeyField } from '../managed-keys-config';
 import { type RuntimeSecretConfig, secretIdOf, storedNameOf, uploadsKeySecrets } from '../runtime-secrets-config';
 import { principalSuffixes } from '../scaleway/principals';
-import { databaseRoles, postgresRoleNames, type StoreProvisioner } from '../stores';
+import { databaseRoles, postgresRoleNames } from '../stores';
 import { errorMessage } from '../utils/errors';
 import { descriptionFiles, keyPath, prototypeKeys } from './merge';
 import {
-  type DescribedEngineConfig,
+  type AppBucketConfig,
+  type AppServiceConfig,
+  type DatabaseConfig,
   type DescriptionFile,
   descriptionSchema,
+  type EngineConfig,
   engineConfigSchema,
+  type GeneralConfig,
+  type ManagedKeyConfig,
+  type MintedKeyField,
   type ProxyHeaders,
   proxyHeadersSchema,
+  strictKebab,
 } from './schema';
 
 /**
@@ -48,15 +43,15 @@ export interface FileRegistries {
   generalConfig: GeneralConfig;
   runtimeSecretsConfig: Readonly<Record<string, RuntimeSecretConfig>>;
   managedKeysConfig: Readonly<Record<string, ManagedKeyConfig>>;
-  appStores: Readonly<Record<string, StoreProvisioner>>;
+  databaseConfig: DatabaseConfig;
   appBuckets: Readonly<Record<string, AppBucketConfig>>;
   /** The engine proxy's `headers` reference, which the app stage reads; undefined when no service runs the engine's proxy. */
   proxyHeadersReference: string | undefined;
 }
 
 /** What the mode's `appConfig` adds to the file registries, once checked against them. */
-export interface AppRegistries {
-  engineConfig: DescribedEngineConfig;
+interface AppRegistries {
+  engineConfig: EngineConfig;
   /** The path of each `lbRoute: path` service's `appConfig` URL, by its slug: the load balancer and the host's ingress route it there. */
   pathPrefixes: ReadonlyMap<string, string>;
   /** Undefined when no service runs the engine's proxy. */
@@ -96,9 +91,6 @@ function conditionalCollision(slug: string, entry: DescriptionFile['services'][s
   if (slug === 'apex' && entry.lbRoute === 'default') return "the zone apex's DNS record and certificate, apex-dns and apex-cert";
   return undefined;
 }
-
-/** Kebab-case with no leading, trailing or doubled hyphen: what a stored name the engine derives must be. */
-const strictKebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 function refuse(path: string, message: string): never {
   throw new Error(`${fileName}: ${path}: ${message}`);
@@ -189,6 +181,33 @@ function dockerfileOf(dockerfile: string | undefined, path: string): string | un
   return posix.normalize(dockerfile);
 }
 
+/**
+ * Refuses a port two listeners share. An internal listener on a public one's port would let the public LB pool reach the server-to-server
+ * routes, and the single-process host publishes every service's ports beside its agent's.
+ * @throws for an internal port or agent port another service holds, and an agent port outside the port range
+ */
+export function refusePortCollisions(services: Readonly<Record<string, AppServiceConfig>>): void {
+  const owners = new Map<number, string>();
+  for (const [slug, { port }] of Object.entries(services)) owners.set(port, slug);
+  for (const [slug, { internalPort }] of Object.entries(services)) {
+    if (internalPort === undefined) continue;
+    const owner = owners.get(internalPort);
+    if (owner)
+      refuse('services', `'${slug}' internalPort ${internalPort} is also the port of '${owner}': an internal listener needs a port of its own.`);
+    owners.set(internalPort, slug);
+  }
+  for (const [slug, { port }] of Object.entries(services)) {
+    const agentPort = port + agentPortOffset;
+    const owner = owners.get(agentPort);
+    if (agentPort > 65535 || owner) {
+      refuse(
+        'services',
+        `'${slug}' port ${port} puts its agent port on ${agentPort}, ${owner ? `the port of '${owner}'` : 'outside the port range'}.`,
+      );
+    }
+  }
+}
+
 function resolveServices(
   file: DescriptionFile,
   secretVariables: ReadonlySet<string>,
@@ -220,12 +239,7 @@ function resolveServices(
       ...envOf(env, proxy),
     };
   }
-  try {
-    validateServices(services);
-    validateAgentPorts(services);
-  } catch (error) {
-    refuse('services', errorMessage(error));
-  }
+  refusePortCollisions(services);
   return { services, proxyHeadersReference };
 }
 
@@ -234,9 +248,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
   for (const [variable, entry] of Object.entries(file.runtimeSecrets)) {
     const path = `runtimeSecrets.${variable}`;
     const { secretName = storedNameOf(variable), required, generation, rotatable, derivedFrom, group, description, services, secret } = entry;
-    services.forEach((slug, index) => {
-      if (!Object.hasOwn(file.services, slug)) refuse(`${path}.services.${index}`, `names no service '${slug}'`);
-    });
+    refuseUnknownServices(file, `${path}.services`, services);
     if (generation === 'random' && entry.secretName === undefined) {
       refuse(`${path}.secretName`, 'a generated secret states its stored name: another name makes a new container with a new value');
     }
@@ -338,18 +350,17 @@ function takeVariable(
 }
 
 /**
- * Checks one store's logins: a name no engine role takes, services the description declares, and a variable whose stored name and
+ * Checks the database's logins: a name no engine role takes, services the description declares, and a variable whose stored name and
  * variable no other secret holds. Each login's stored name and variable are then taken.
  */
 function validateLogins(
   file: DescriptionFile,
-  storeId: string,
-  logins: Readonly<Record<string, PostgresLoginConfig>>,
+  logins: NonNullable<DatabaseConfig['logins']>,
   storedNames: Map<string, string>,
   secretVariables: Set<string>,
 ): void {
   for (const [name, { variable, services }] of Object.entries(logins)) {
-    const path = `stores.${storeId}.logins.${name}`;
+    const path = `database.logins.${name}`;
     if (engineLoginNames.has(name) || name.startsWith('pg_')) refuse(path, `'${name}' is a role the engine or PostgreSQL keeps`);
     refuseUnknownServices(file, `${path}.services`, services);
     takeVariable(file, `${path}.variable`, { variable, secretName: storedNameOf(variable) }, storedNames, secretVariables);
@@ -360,8 +371,8 @@ function validateLogins(
 const engineBucketIds = new Set(['frontend', 'boot-diag', 'pulumi-state']);
 
 /**
- * Checks the app's buckets: an id and access names that make valid names, at most one access per statement a bucket policy has left,
- * services the description declares, one application per access, and variables no other secret holds, which are then taken.
+ * Checks the app's buckets: an id none of the engine's buckets takes, services the description declares, one application per access, and
+ * variables no other secret holds, which are then taken.
  */
 function resolveBuckets(file: DescriptionFile, storedNames: Map<string, string>, secretVariables: Set<string>): Record<string, AppBucketConfig> {
   const buckets: Record<string, AppBucketConfig> = {};
@@ -369,18 +380,13 @@ function resolveBuckets(file: DescriptionFile, storedNames: Map<string, string>,
   const applications = new Map<string, string>();
   for (const [id, { versioned = false, path, access }] of Object.entries(file.buckets ?? {})) {
     const at = `buckets.${id}`;
-    if (!strictKebab.test(id)) refuse(at, 'takes a kebab-case id with no hyphen at its end or doubled: a bucket name ends in it');
     if (engineBucketIds.has(id)) refuse(at, `'${id}' gives the name of one of the engine's buckets`);
-    if (Object.keys(access).length > maxBucketAccesses) {
-      refuse(`${at}.access`, `takes at most ${maxBucketAccesses} accesses: a bucket policy holds ten statements, one of them the operators'`);
-    }
     if (path) {
       refuseUnknownServices(file, `${at}.path.services`, path.services);
       takeVariable(file, `${at}.path.variable`, { variable: path.variable, secretName: storedNameOf(path.variable) }, storedNames, secretVariables);
     }
     for (const [name, entry] of Object.entries(access)) {
       const accessPath = `${at}.access.${name}`;
-      if (!strictKebab.test(name)) refuse(accessPath, 'takes a kebab-case name with no hyphen at its end or doubled');
       const application = bucketAccessSuffix(id, name);
       const other = applications.get(application);
       if (other) refuse(accessPath, `gives the application name of ${other}`);
@@ -406,28 +412,19 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
   refusePrototypeKeys(file);
   const description = parse(descriptionSchema, file, fileName);
 
-  // The runtime folder's containers and the env file's variables beside the description's own: the engine's and the stores'
+  // The runtime folder's containers and the env file's variables beside the description's own: the engine's and the database's
   const storedNames = new Map<string, string>([
     [repositoryKeyName, 'the repository read key'],
     ...uploadsKeySecrets.map(({ secretName }) => [secretName, 'the uploads key'] as const),
   ]);
   const secretVariables = new Set<string>([...Object.keys(description.runtimeSecrets), ...uploadsKeySecrets.map(({ envVar }) => envVar)]);
-  const appStores: Record<string, StoreProvisioner> = {};
-  for (const [id, { secretConsumers, logins }] of Object.entries(description.stores)) {
-    for (const secret of postgresManaged({ secretConsumers }).secrets?.() ?? []) {
-      storedNames.set(secret.secretName, `store '${id}'`);
-      secretVariables.add(secret.envVar);
-    }
-    if (logins !== undefined) validateLogins(description, id, logins, storedNames, secretVariables);
-    appStores[id] = postgresManaged({ secretConsumers, ...(logins !== undefined && { logins }) });
+  const { secretConsumers, logins } = description.database;
+  for (const secret of databaseSecrets({ secretConsumers })) {
+    storedNames.set(secret.secretName, 'the database');
+    secretVariables.add(secret.envVar);
   }
+  if (logins !== undefined) validateLogins(description, logins, storedNames, secretVariables);
   const appBuckets = resolveBuckets(description, storedNames, secretVariables);
-
-  try {
-    validateGeneral(description.general);
-  } catch (error) {
-    refuse('general.schedule.everyMinutes', errorMessage(error));
-  }
 
   const { services, proxyHeadersReference } = resolveServices(description, secretVariables);
   return {
@@ -436,7 +433,7 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
     generalConfig: description.general,
     runtimeSecretsConfig: resolveSecrets(description, storedNames, importExport),
     managedKeysConfig: resolveManagedKeys(description),
-    appStores,
+    databaseConfig: description.database,
     appBuckets,
     proxyHeadersReference,
   };
@@ -448,7 +445,7 @@ const maxBucketName = 63;
 const maxIamName = 64;
 
 /** Refuses an app bucket whose name, or an access whose policy's name, the mode's slug makes too long, and a bucket named as an upload bucket. */
-function checkBucketNames(buckets: FileRegistries['appBuckets'], config: DescribedEngineConfig): void {
+function validateBucketNames(buckets: FileRegistries['appBuckets'], config: EngineConfig): void {
   for (const [id, bucket] of Object.entries(buckets)) {
     const name = appBucketName(config.slug, id);
     if (name.length > maxBucketName) refuse(`buckets.${id}`, `makes the bucket name '${name}', over the ${maxBucketName} characters one takes`);
@@ -476,7 +473,7 @@ const routedPath = /^\/[a-z0-9-]+$/;
  * the app's host: the load balancer would send that path to the proxy.
  * @returns the path of each `lbRoute: path` service, by its slug
  */
-function resolveEndpoints(services: FileRegistries['appServices'], config: DescribedEngineConfig): Map<string, string> {
+function resolveEndpoints(services: FileRegistries['appServices'], config: EngineConfig): Map<string, string> {
   const appHost = URL.parse(config.frontendUrl)?.host;
   const pathPrefixes = new Map<string, string>();
   for (const [slug, service] of Object.entries(services)) {
@@ -532,7 +529,7 @@ export async function resolveApp(
     );
   }
   const pathPrefixes = resolveEndpoints(files.appServices, engineConfig);
-  checkBucketNames(files.appBuckets, engineConfig);
+  validateBucketNames(files.appBuckets, engineConfig);
 
   let proxyHeaders: ProxyHeaders | undefined;
   const { proxyHeadersReference: headers } = files;

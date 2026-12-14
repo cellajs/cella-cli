@@ -3,7 +3,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { leakableDsn } from '../../tests/helpers/fake-secrets';
 import { scrubSecretLines, type UploadBootDiagnosticsOptions, uploadBootDiagnostics } from './diagnostics';
 import { createSecretRedactor } from './secret-redactor';
@@ -13,6 +13,7 @@ let tempDir: string | undefined;
 const accountLink = 'https://cella-boot-diag.s3.nl-ams.scw.cloud/boot-diag/backend-20260619T120000Z-boot.log?X-Amz-Signature=00';
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   if (tempDir) await rm(tempDir, { recursive: true, force: true });
   tempDir = undefined;
 });
@@ -31,6 +32,10 @@ async function bootLog(content: string): Promise<string> {
  */
 async function upload(overrides: Partial<UploadBootDiagnosticsOptions> = {}) {
   const requests: { url: string; method?: string; body: string; auth?: string }[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: { method?: string; body?: string; headers?: Record<string, string> } = {}) => {
+    requests.push({ url, method: init.method, body: init.body ?? '', auth: init.headers?.Authorization });
+    return new Response('');
+  });
   await uploadBootDiagnostics({
     url: accountLink,
     service: 'backend',
@@ -38,10 +43,6 @@ async function upload(overrides: Partial<UploadBootDiagnosticsOptions> = {}) {
     bootRc: 1,
     logFile: '/missing/log',
     redact: createSecretRedactor().redact,
-    fetchImpl: async (url, init) => {
-      requests.push({ url, method: init?.method, body: init?.body ?? '', auth: init?.headers?.Authorization });
-      return { ok: true, status: 200, text: async () => '' };
-    },
     ...overrides,
   });
   return { requests, bodies: requests.map((request) => request.body) };

@@ -1,10 +1,6 @@
 // review:unreviewed
 
 /**
- * Error helpers for the CLI.
- */
-
-/**
  * The message of an unknown thrown value: an Error's message and its cause's, anything else via String(). The cause
  * carries what `fetch failed` leaves out, such as the refused address.
  */

@@ -1,63 +1,32 @@
 // review:unreviewed
 
 import { spawnSync } from 'node:child_process';
-import { isUpgradeBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import {
-  createSpinner,
-  type NextStep,
-  plural,
-  printNextSteps,
-  printStep,
-  spinnerFail,
-  spinnerSuccess,
-  spinnerText,
-  warningMark,
-} from '../utils/display';
-import { commitSquash, getConflictedFiles, getCurrentBranch, isClean, mergeInProgress, stageAll } from '../utils/git';
+import { createSpinner, plural, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
+import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress } from '../utils/git';
+import { upgradeAlignmentsStep } from './align';
 import { applyDirectMerge, settleMerge } from './apply';
 import { classifiedResult, classifyUpgrade } from './classify';
-import {
-  assertAheadOfUpgradePoint,
-  assertCliVersion,
-  assertUpstreamConfigFollowed,
-  BehindUpgradePointError,
-  UpstreamConfigChangedError,
-} from './gates';
+import { BehindUpgradePointError, openUpgradeRange, requireUpstreamConfigFollowed, UpstreamConfigChangedError } from './gates';
 import type { MergeResult } from './model';
 import { runPackages } from './package-json-merge';
 import { buildUpgradeCommitMessage, guardAgainstOpenUpgradePr, shipUpgradeBranch } from './pull-requests';
-import {
-  printCheckoutStep,
-  printEngineReports,
-  printUpgradeComplete,
-  printUpstreamOverrideChanges,
-  printUpstreamStep,
-  readUpstreamReports,
-  upgradeAlignmentsStep,
-} from './report';
-import {
-  existingUpgradeReviewPage,
-  listRunChanges,
-  printRunChanges,
-  type ReviewPageReport,
-  type RunChange,
-  reportReviewPage,
-  reviewStep,
-} from './review-page';
+import { type NextStep, printEngineReports, printNextSteps, printUpgradeComplete, printUpstreamOverrideChanges, readUpstreamReports } from './report';
+import { existingUpgradeReviewPage, type ReviewPageReport, reportReviewPage, reviewStep } from './review-page';
+import { listRunChanges, printRunChanges, type RunChange } from './run-changes';
 import {
   clearReviewStop,
   cutUpgradeBranch,
   discardUnusedUpgradeBranch,
   discardUpgradeBranch,
+  isUpgradeBranch,
   recordReviewStop,
   reviewStopShown,
   undoUnfinishedMerge,
   upgradeFinishedMerge,
 } from './upgrade-branch';
-import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange, recordUpgrade } from './upgrade-point';
-import { fetchUpstream, resolveUpstreamRef } from './upstream-ref';
+import { recordUpgrade } from './upgrade-point';
 
 /** An upgrade's merge result, with what arrived that decides what runs and the review page the run wrote. */
 interface UpgradeRunResult extends MergeResult {
@@ -122,22 +91,13 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
 
   let result: MergeResult;
   try {
-    await printCheckoutStep(repoRoot);
-    await fetchUpstream(config);
-    const pick = await resolveUpstreamRef(config);
-    await ensureUpgradePoint(repoRoot, 'HEAD', pick.ref);
-    const upstream = await readUpgradeRange(config, pick);
-    await printUpstreamStep(config, upstream);
+    const { upstream, alignments } = await openUpgradeRange(config);
+    await requireUpstreamConfigFollowed(config, upstream);
 
-    await assertCliVersion(repoRoot, upstream.ref);
-    await assertAheadOfUpgradePoint(config, upstream);
-    await assertUpstreamConfigFollowed(config, upstream);
-
-    const alignments = await readAlignmentsInRange(repoRoot, upstream);
     const files = await classifyUpgrade(config, upstream);
-    const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files, spinnerText);
+    const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files);
     const staged = await settleMerge(repoRoot, files, applied);
-    if (config.packageJsonKeys !== false) await runPackages(config, upstream, applied.remainingConflicts);
+    await runPackages(config, upstream, applied.remainingConflicts);
 
     const open = [...new Set([...alignments.open, ...alignments.arrived])];
     if (staged) await recordUpgrade(repoRoot, upstream, open);
@@ -268,7 +228,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
   }
 
   // Stage resolved conflicts and manual edits before tooling that may fail, so they are recorded.
-  await stageAll(repoRoot);
+  await git(['add', '-A'], repoRoot);
 
   if (stops) {
     printStep('review', `the merge is staged on '${branch}': nothing it brought has run yet`, warningMark);
@@ -307,7 +267,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
 
   // The subject reads MERGE_HEAD, which commitSquash clears; re-stage what install/check touched.
   const message = await buildUpgradeCommitMessage(repoRoot, 'MERGE_HEAD');
-  await stageAll(repoRoot);
+  await git(['add', '-A'], repoRoot);
   await commitSquash(repoRoot, message);
   await clearReviewStop(repoRoot);
   console.info();

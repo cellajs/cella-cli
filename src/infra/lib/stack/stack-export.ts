@@ -18,12 +18,6 @@ export function urnsOf(exported: unknown): string[] {
     .filter((urn): urn is string => typeof urn === 'string');
 }
 
-/** A stack export with `edit` applied to each of its resources; everything else is kept as exported. */
-export function withResources(exported: unknown, edit: (resource: Record<string, unknown>) => Record<string, unknown>): unknown {
-  const deployment = deploymentOf(exported);
-  return { ...(exported as Record<string, unknown>), deployment: { ...deployment, resources: resourcesOf(deployment).map(edit) } };
-}
-
 /**
  * A stack export without the given resources, and without any mention of them in the other resources. Everything else is kept as exported.
  * A resource taken out of the state, and not out of Scaleway, stays live when the stack is destroyed.

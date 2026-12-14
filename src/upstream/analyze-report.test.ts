@@ -9,8 +9,8 @@
  * golden test the later refactors run against.
  */
 import { stripVTControlCharacters } from 'node:util';
-import { describe, expect, it } from 'vitest';
-import { captureInfo, analyzedFile as file } from '../../tests/helpers/test-env';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { captureInfo, emptySummary, analyzedFile as file } from '../../tests/helpers/test-env';
 import { type AnalyzeReportOptions, printAnalysisFileGroups } from './analyze-report';
 import type { AnalyzedFile, MergeResult } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
@@ -21,7 +21,6 @@ const hour = 3600;
 const day = 86400;
 
 const upstream = 'https://github.com/cellajs/cella';
-const app = 'https://github.com/cellajs/raak';
 const sha = 'b374861b9a0c';
 
 const ignored = ['backend/drizzle', 'locales/en', 'frontend/src/modules/marketing', 'sdk/gen'];
@@ -132,31 +131,28 @@ function fixture(): MergeResult {
   ];
   return {
     files,
-    summary: {
-      managed: 0,
-      identical: 0,
-      ahead: 0,
-      local: 0,
-      drifted: 0,
-      behind: 0,
-      diverged: 0,
-      pinned: 0,
-      ignored: 0,
-      deleted: 0,
-      renamed: 0,
-    },
+    summary: emptySummary(),
     conflicts: [],
     ignoredUpstreamChanges: groupIgnoredUpstreamChanges(files, ignored),
   };
 }
 
 const options: AnalyzeReportOptions = {
-  links: { upstreamGitHubUrl: upstream, upstreamSha: sha, appGitHubUrl: app },
+  links: { upstreamGitHubUrl: upstream, upstreamSha: sha },
   ignored,
   pinned,
-  columns: 80,
-  nowMs,
 };
+
+vi.mock('../utils/layout', async (original) => ({ ...(await original<typeof import('../utils/layout')>()), terminalColumns: () => 80 }));
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(nowMs);
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 /** The printed lines without colors or link targets. */
 function report(result: MergeResult, extra: Partial<AnalyzeReportOptions> = {}): string[] {
@@ -262,25 +258,8 @@ describe('printAnalysisFileGroups', () => {
 });
 
 describe('analyze row links', () => {
-  it("links app-side rows to the app's commits, upstream-side rows to upstream's", () => {
+  it('links files at the analyzed upstream commit, and not at all when upstream deleted them', () => {
     const out = raw(fixture(), { all: true });
-
-    expect(out).toContain(`${app}/commit/f2`);
-    expect(out).toContain(`${app}/commit/f1`);
-    expect(out).toContain(`${upstream}/commit/u1`);
-    expect(out).toContain(`${upstream}/commit/u3`);
-    expect(out).not.toContain(`${upstream}/commit/f`);
-  });
-
-  it('leaves app commits unlinked without a GitHub origin', () => {
-    const out = raw(fixture(), { all: true, links: { ...options.links, appGitHubUrl: undefined } });
-
-    expect(out).not.toContain('/commit/f');
-    expect(out).toContain(`${upstream}/commit/u1`);
-  });
-
-  it('links files at the analyzed upstream commit in file mode, and not at all when upstream deleted them', () => {
-    const out = raw(fixture(), { all: true, links: { ...options.links, fileLinkMode: 'file' } });
 
     expect(out).toContain(`${upstream}/blob/${sha}/shared/scripts/check-style.ts`);
     expect(out).not.toContain('/blob/main/');

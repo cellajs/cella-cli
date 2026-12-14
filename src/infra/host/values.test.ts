@@ -29,12 +29,14 @@ describe('valuesSecretClient', () => {
   it('lets ensureSecrets make the generated and derived values once, and leaves the operator and the database theirs', async () => {
     const values = new Map([['SMTP_PASSWORD', 'operator-set']]);
     const first = valuesSecretClient(values, definitions);
-    const made = await ensureSecrets({ client: first, secrets: definitions, generate: () => 'fresh', log: () => {} });
+    const made = await ensureSecrets({ client: first, secrets: definitions, log: () => {} });
     expect(made).toEqual(['signing-key', 'signing-public-key']);
+    const signingKey = first.written().get('SIGNING_KEY');
+    expect(signingKey).toMatch(/^[\w-]{32}$/);
     expect(first.written()).toEqual(
       new Map([
-        ['SIGNING_KEY', 'fresh'],
-        ['SIGNING_PUBLIC_KEY', 'public-of:fresh'],
+        ['SIGNING_KEY', signingKey],
+        ['SIGNING_PUBLIC_KEY', `public-of:${signingKey}`],
       ]),
     );
     expect(values.get('SMTP_PASSWORD')).toBe('operator-set');

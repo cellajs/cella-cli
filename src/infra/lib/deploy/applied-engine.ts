@@ -2,10 +2,11 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { z } from 'zod';
 import { scwRegistryHost } from '../scaleway/scw-fetch';
-import { conditionOn, controlPrefix, putJsonObject, readObjectText, type S3Like } from '../stack/control-store';
+import { conditionOn, controlPrefix, deleteObject, putJsonObject, readObjectText, type S3Like } from '../stack/control-store';
 import { ExitCodeError } from '../utils/errors';
-import { isRecord, parseJson } from '../utils/guards';
+import { parseStored } from '../utils/stored';
 import { mainJobExit } from './main-job';
 import { fullCommitPattern } from './target';
 
@@ -80,38 +81,27 @@ export function engineImageRef(repository: string, digest: string): string {
   return `${repository}@${digest}`;
 }
 
-/** `control/<mode>/applied.json`: what the last apply published, written on the operator key alone and read by the next apply and the observer. */
-export interface AppliedEngine {
+const appliedEngineSchema = z.object({
   /** The hash of the description the apply applied, which its engine image carries. */
-  descriptionHash: string;
+  descriptionHash: z.string().regex(sha256HexPattern),
   /** The engine image's digest in the registry, `sha256:<hex>`. */
-  imageDigest: string;
+  imageDigest: z.string().regex(sha256DigestPattern),
   /** The commit the operator's checkout stood at. */
-  commit: string;
-  appliedAt: string;
+  commit: z.string().regex(fullCommitPattern),
+  appliedAt: z.string(),
   /** The description the hash is taken of, as {@link canonicalJson} orders it; none in a record an apply wrote before it was kept. */
-  describes?: Record<string, unknown>;
-}
+  describes: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** `control/<mode>/applied.json`: what the last apply published, written on the operator key alone and read by the next apply and the observer. */
+export type AppliedEngine = z.infer<typeof appliedEngineSchema>;
 
 const appliedEngineKey = (stack: string): string => `${controlPrefix(stack)}applied.json`;
-
-/** Parse the applied engine, refusing one whose hash, digest or commit has another form, or whose description is no object. */
-function parseAppliedEngine(text: string): AppliedEngine {
-  const raw = parseJson(text, 'applied engine');
-  if (!isRecord(raw)) throw new Error('applied engine: not an object');
-  const { descriptionHash: hash, imageDigest, commit, appliedAt, describes } = raw;
-  if (typeof hash !== 'string' || !sha256HexPattern.test(hash)) throw new Error('applied engine: descriptionHash is no sha256');
-  if (typeof imageDigest !== 'string' || !sha256DigestPattern.test(imageDigest)) throw new Error('applied engine: imageDigest is no sha256 digest');
-  if (typeof commit !== 'string' || !fullCommitPattern.test(commit)) throw new Error('applied engine: commit is no commit id');
-  if (typeof appliedAt !== 'string') throw new Error('applied engine: appliedAt is missing');
-  if (describes !== undefined && !isRecord(describes)) throw new Error('applied engine: describes is no object');
-  return { descriptionHash: hash, imageDigest, commit, appliedAt, ...(describes === undefined ? {} : { describes }) };
-}
 
 /** Read the applied engine; undefined before the first apply that published one. */
 export async function readAppliedEngine(s3: S3Like, bucket: string, stack: string): Promise<AppliedEngine | undefined> {
   const { body } = await readObjectText(s3, bucket, appliedEngineKey(stack));
-  return body ? parseAppliedEngine(body) : undefined;
+  return body ? parseStored(appliedEngineSchema, body, 'applied engine') : undefined;
 }
 
 /** Write the applied engine, conditional on the version read just before: two applies at once fail one loudly. */
@@ -122,28 +112,23 @@ export async function writeAppliedEngine(s3: S3Like, bucket: string, stack: stri
 
 /** Delete the applied engine, as a teardown does with the image it names. */
 export async function deleteAppliedEngine(s3: S3Like, bucket: string, stack: string): Promise<void> {
-  const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: appliedEngineKey(stack) }));
+  await deleteObject(s3, bucket, appliedEngineKey(stack));
 }
 
+const engineStampSchema = z.object({ mode: z.string(), descriptionHash: z.string().regex(sha256HexPattern) });
+
 /** What the engine image's build wrote for its runs: the environment it was built for and the hash of the description it carries. */
-export interface EngineStamp {
-  mode: string;
-  descriptionHash: string;
-}
+export type EngineStamp = z.infer<typeof engineStampSchema>;
 
 /**
  * The stamp of the engine image this process runs in; undefined outside one. A start call sets values, never files, so what the stamp says
  * holds for every run of the image.
  * @throws for a stamp that does not parse: the image is broken, and no run of it may guess
  */
-export function readEngineStamp(path = engineStampPath): EngineStamp | undefined {
+export function readEngineStamp(): EngineStamp | undefined {
+  const path = engineStampPath;
   if (!existsSync(path)) return undefined;
-  const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
-  if (!isRecord(raw) || typeof raw.mode !== 'string' || typeof raw.descriptionHash !== 'string' || !sha256HexPattern.test(raw.descriptionHash)) {
-    throw new Error(`the engine stamp ${path} is no { mode, descriptionHash }`);
-  }
-  return { mode: raw.mode, descriptionHash: raw.descriptionHash };
+  return parseStored(engineStampSchema, readFileSync(path, 'utf8'), `the engine stamp ${path}`);
 }
 
 /**
@@ -160,11 +145,14 @@ export class ApplyNeededError extends ExitCodeError {
   }
 }
 
-/** Why this run's engine may deploy nothing, before any build: it started from no engine image, or from one built for another environment. */
-export function engineMismatch(stamp: EngineStamp | undefined, mode: string): ApplyNeededError | undefined {
-  if (!stamp) return new ApplyNeededError('this run did not start from the engine image an apply publishes', 'apply');
-  if (stamp.mode !== mode) return new ApplyNeededError(`the engine image was built for ${stamp.mode}, not ${mode}`, 'apply');
-  return undefined;
+/**
+ * The stamp of the engine image the run started from, built for the run's environment.
+ * @throws ApplyNeededError outside an engine image, or for one built for another environment
+ */
+export function requireEngineStamp(stamp: EngineStamp | undefined, mode: string): EngineStamp {
+  if (!stamp) throw new ApplyNeededError('this run did not start from the engine image an apply publishes', 'apply');
+  if (stamp.mode !== mode) throw new ApplyNeededError(`the engine image was built for ${stamp.mode}, not ${mode}`, 'apply');
+  return stamp;
 }
 
 /**
@@ -176,7 +164,7 @@ export function descriptionMismatch(
   stamp: EngineStamp,
   sha: string,
   description: string | undefined,
-  changes: readonly string[] = [],
+  changes: readonly string[],
 ): ApplyNeededError | undefined {
   const release = sha.slice(0, 10);
   if (!description) {

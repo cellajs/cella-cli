@@ -6,7 +6,6 @@ import type { InfraContext } from '../shared';
 
 const maskedSecret = vi.fn();
 const input = vi.fn();
-const acquireOwnerKey = vi.fn();
 
 // The terminal prompts and the Owner key's own action: the effects a person answers. Scaleway is the fake below, behind fetch.
 // The key prompt as the person answers it: the access key, then the secret key, as the two fakes resolve them.
@@ -17,9 +16,8 @@ vi.mock('../prompts/key-pair', () => ({
     return { accessKey, secretKey: ((await maskedSecret(opts)) as string).trim() };
   },
 }));
-vi.mock('./owner-key', () => ({ acquireOwnerKey: (...args: unknown[]) => acquireOwnerKey(...args) }));
 
-const { acquireIdentityKey, acquireOperatorKey, refusalLines } = await import('./operator-unlock');
+const { acquireOperatorKey } = await import('./operator-key');
 const { actionCommand } = await import('../../lib/operator-actions');
 const { forgetSession, rememberedOperatorKey, rememberOperatorKey } = await import('../session');
 
@@ -40,7 +38,7 @@ const keyReads: Array<{ accessKey: string; secretKey: string }> = [];
 
 /** A fake Scaleway: the IAM reads that tell a key's bearer, its end and the operators group. */
 async function fakeScaleway(url: string, init?: { headers?: Record<string, string> }) {
-  const answer = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const { pathname, searchParams } = new URL(url);
   const keyRead = pathname.match(/\/api-keys\/([^/]+)$/);
   if (keyRead?.[1]) {
@@ -83,24 +81,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetAllMocks();
-});
-
-describe('refusalLines', () => {
-  it('calls a 401 a key Scaleway does not know, and says where a one-day key is made', () => {
-    const lines = refusalLines({ status: 401, detail: 'x', names });
-    expect(lines[0]).toBe('Scaleway does not know that secret key.');
-    expect(lines[1]).toContain("IAM → API keys → Generate, with 'cella-operator' as its bearer");
-  });
-
-  it('must not leave a 403 unexplained: a key that reads no IAM is neither the operator application nor a member, and the Owner makes both', () => {
-    const lines = refusalLines({ status: 403, detail: 'x', names });
-    expect(lines[0]).toContain("no key of 'cella-operator' and none of a member of 'cella-operators'");
-    expect(lines[1]).toContain(actionCommand('operators'));
-  });
-
-  it('passes on what Scaleway said for any other failure', () => {
-    expect(refusalLines({ status: 500, detail: 'boom', names })).toEqual(['Scaleway did not take the key: boom']);
-  });
 });
 
 describe('acquireOperatorKey', () => {
@@ -241,17 +221,5 @@ describe('acquireOperatorKey with the key an install minted', () => {
     expect(keyReads).toHaveLength(7);
     expect(errorsPrinted()).toContain('Scaleway does not know that secret key.');
     expect(rememberedOperatorKey()).toBeUndefined();
-  });
-});
-
-describe('acquireIdentityKey', () => {
-  it('must not write IAM with the operator key: an identity change takes an Owner API key, whatever the stack has', async () => {
-    acquireOwnerKey.mockResolvedValue({ accessKey: 'SCWOWNER' });
-
-    const key = await acquireIdentityKey(stack, 'A teardown deletes the identities.');
-
-    expect(key.accessKey).toBe('SCWOWNER');
-    expect(input).not.toHaveBeenCalled();
-    expect(acquireOwnerKey).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', slug: 'cella', mode: 'production' }));
   });
 });

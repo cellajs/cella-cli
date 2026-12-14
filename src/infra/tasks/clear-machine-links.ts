@@ -1,12 +1,11 @@
 // review:unreviewed
 
-import { readFile } from 'node:fs/promises';
-import { deriveInfra } from '../lib/naming';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { RunConfig } from '../lib/deploy/run-config';
 import { getUserData, setUserData } from '../lib/scaleway/machines';
 import { withoutLinks } from '../lib/scaleway/presign';
-import { deployS3Key, isNotFound, makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
+import { isNotFound } from '../lib/scaleway/s3-client';
 import { errorMessage } from '../lib/utils/errors';
-import { sleep } from '../lib/utils/sleep';
 import type { MachineEnv } from './compose-env';
 
 /** A machine a deploy made, by its role; `kept` when a failed stop-first switch left it, as a late boot may still serve. */
@@ -17,7 +16,7 @@ export interface MadeMachine {
 }
 
 /** What clearing a release's links does outside this module, so a test passes its own. */
-export interface ClearLinksEffects {
+interface ClearLinksEffects {
   /** True once the machine's boot account is in the bucket. */
   accountArrived(key: string): Promise<boolean>;
   userData(serverId: string): Promise<string>;
@@ -39,7 +38,7 @@ export async function clearMachineLinks(
   envs: readonly MachineEnv[],
   machines: readonly MadeMachine[],
   fx: ClearLinksEffects,
-  opts: { waitMs: number; pollMs?: number },
+  opts: { waitMs: number },
 ): Promise<string[]> {
   const cleared: string[] = [];
   const deadline = Date.now() + opts.waitMs;
@@ -50,7 +49,7 @@ export async function clearMachineLinks(
     }
     const made = machines.filter((entry) => entry.role === env.service);
     while (made.length > 0 && opts.waitMs > 0 && Date.now() < deadline && !(await fx.accountArrived(env.bootAccount).catch(() => false))) {
-      await fx.sleep(opts.pollMs ?? 5_000);
+      await fx.sleep(5_000);
     }
     for (const { machine } of made) {
       try {
@@ -67,41 +66,31 @@ export async function clearMachineLinks(
   return cleared;
 }
 
-/** What the deploy hands the step: the compose step's output and the machines the switches made, as files. */
-export interface ClearMachineLinksStep {
-  envsFile: string;
-  machinesFile: string;
-  /** False at the end of a run, where a machine that never reported loses its links all the same. */
-  wait: boolean;
-}
-
-/** The deploy's step after the switches, and its last act. */
-export async function main({ envsFile, machinesFile, wait }: ClearMachineLinksStep): Promise<void> {
-  const projectId = process.env.SCW_DEFAULT_PROJECT_ID;
-  const { accessKey, secretKey } = deployS3Key();
-  if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY, SCW_DEFAULT_PROJECT_ID');
-  const envs = JSON.parse(await readFile(envsFile, 'utf8')) as MachineEnv[];
-  const machines = JSON.parse(await readFile(machinesFile, 'utf8').catch(() => '[]')) as MadeMachine[];
-  const { engineConfig } = await import('../lib/description/app');
-  const { naming, region, zone } = deriveInfra(engineConfig);
+/**
+ * The deploy's step after the switches, and its last act: the links off the machines the switches made, and the env objects the compose step
+ * wrote deleted. With `wait` false, at the end of a run, a machine that never reported loses its links all the same.
+ */
+export async function takeLinksOff(
+  run: RunConfig,
+  { envs, machines, wait }: { envs: readonly MachineEnv[]; machines: readonly MadeMachine[]; wait: boolean },
+): Promise<void> {
   const { DeleteObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3');
-  const s3 = await makeS3Client(region, projectAccessKey(accessKey, projectId), secretKey);
-  const auth = { secretKey };
+  const bucket = run.naming.bootDiagBucket;
   await clearMachineLinks(
     envs,
     machines,
     {
       accountArrived: (key) =>
-        s3.send(new HeadObjectCommand({ Bucket: naming.bootDiagBucket, Key: key })).then(
+        run.s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key })).then(
           () => true,
           () => false,
         ),
-      userData: (serverId) => getUserData(auth, zone, serverId, 'cloud-init'),
-      setUserData: (serverId, text) => setUserData(auth, zone, serverId, 'cloud-init', text),
+      userData: (serverId) => getUserData(run.key, run.zone, serverId, 'cloud-init'),
+      setUserData: (serverId, text) => setUserData(run.key, run.zone, serverId, 'cloud-init', text),
       // A version an earlier attempt deleted is gone as asked.
       deleteEnv: async (env) => {
         const version = env.envVersion ? { VersionId: env.envVersion } : {};
-        await s3.send(new DeleteObjectCommand({ Bucket: naming.bootDiagBucket, Key: env.env, ...version })).catch((error: unknown) => {
+        await run.s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: env.env, ...version })).catch((error: unknown) => {
           if (!isNotFound(error)) throw error;
         });
       },

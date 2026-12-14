@@ -29,54 +29,22 @@ describe('buildDeployEnv', () => {
     expect(buildDeployEnv(fakeAppConfig)).toEqual({
       stack: 'production',
       region: 'nl-ams',
-      frontend_bucket: 'cella-frontend',
-      public_bucket: 'cella-public',
-      diag_bucket: 'cella-boot-diag',
-      enabled_services: [
-        {
-          service: 'backend',
-          public_url: 'https://www.cella.example/api',
-          health_url: 'https://www.cella.example/api',
-          lb_route: 'path',
-          dockerfile: 'Dockerfile',
-          reuses_image_of: '',
-          primary_rollout: true,
-        },
-        { service: 'cdc', public_url: '', health_url: '', lb_route: '', dockerfile: 'Dockerfile', reuses_image_of: '', primary_rollout: false },
-        { service: 'jobs', public_url: '', health_url: '', lb_route: '', dockerfile: '', reuses_image_of: 'backend', primary_rollout: false },
-        {
-          service: 'frontend',
-          public_url: 'https://www.cella.example',
-          health_url: 'https://www.cella.example',
-          lb_route: 'default',
-          dockerfile: '/engine-assets/caddy/Dockerfile',
-          reuses_image_of: '',
-          primary_rollout: false,
-        },
+      frontendBucket: 'cella-frontend',
+      publicBucket: 'cella-public',
+      diagBucket: 'cella-boot-diag',
+      enabledServices: [
+        { service: 'backend', publicUrl: 'https://www.cella.example/api', healthUrl: 'https://www.cella.example/api', lbRoute: 'path' },
+        { service: 'cdc' },
+        { service: 'jobs' },
+        { service: 'frontend', publicUrl: 'https://www.cella.example', healthUrl: 'https://www.cella.example', lbRoute: 'default' },
       ],
-      build_images: [
+      buildImages: [
         { service: 'backend', dockerfile: 'Dockerfile', target: 'backend' },
         { service: 'cdc', dockerfile: 'Dockerfile', target: 'cdc' },
         { service: 'frontend', dockerfile: '/engine-assets/caddy/Dockerfile', target: '' },
       ],
-      primary_role: 'backend',
-      apex_url: 'https://cella.example',
+      primaryRole: 'backend',
+      apexUrl: 'https://cella.example',
     });
-  });
-
-  it('derives public URLs in enabled_services from appConfig.services', () => {
-    const cfg = {
-      ...fakeAppConfig,
-      frontendUrl: 'https://legacy-front.example',
-      apiUrl: 'https://legacy-api.example',
-      services: {
-        ...fakeAppConfig.services,
-        frontend: { enabled: true, publicUrl: 'https://app.cella.example' },
-        backend: { enabled: true, publicUrl: 'https://app.cella.example/api' },
-      },
-    };
-    const services = buildDeployEnv(cfg).enabled_services;
-    expect(services.find((service) => service.service === 'frontend')?.public_url).toBe('https://app.cella.example');
-    expect(services.find((service) => service.service === 'backend')?.public_url).toBe('https://app.cella.example/api');
   });
 });

@@ -1,36 +1,34 @@
 // review:unreviewed
 
+import type { MintedKeyField } from '../lib/description/schema';
 import type { ManagedKeyDefinition } from '../lib/managed-keys';
-import type { MintedKeyField } from '../lib/managed-keys-config';
 import { actionCommand } from '../lib/operator-actions';
 import { type RuntimeSecretDefinition, runtimeSecrets } from '../lib/runtime-secrets';
 import { provisionScopedKey } from '../lib/scaleway/scaleway-iam';
 import { createSecretManagerClient, type SecretManagerSecret } from '../lib/scaleway/scaleway-secret-manager';
+import type { ScwAuth } from '../lib/scaleway/scw-fetch';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { checkMark } from '../lib/utils/cli-output';
 
-export interface ProvisionManagedKeyOptions {
+interface ProvisionManagedKeyOptions {
   /** The managed key to mint (from `managedKeys`). */
   definition: ManagedKeyDefinition;
   /** IAM-capable caller key: needs IAMManager to create the app/policy + key. */
-  callerSecretKey: string;
+  auth: ScwAuth;
   organizationId: string;
   projectId: string;
   region: string;
   slug: string;
   /** Deploy mode: per-mode app naming and grouping. */
   mode: string;
-  log?: (message: string) => void;
 }
 
-export interface ProvisionManagedKeyResult {
+interface ProvisionManagedKeyResult {
   /** The `<slug>-<mode>-<suffix>` IAM application the key belongs to. */
   applicationId: string;
   /** secretName → written revision, one per assigned half. */
   seeded: Record<string, number>;
 }
-
-const defaultLog = (message: string) => console.info(message);
 
 function runtimeSecretById(id: string): RuntimeSecretDefinition {
   const secret = runtimeSecrets.find((entry) => entry.id === id);
@@ -47,8 +45,7 @@ function runtimeSecretById(id: string): RuntimeSecretDefinition {
  */
 export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Promise<ProvisionManagedKeyResult> {
   const { definition } = opts;
-  const log = opts.log ?? defaultLog;
-  const client = createSecretManagerClient({ secretKey: opts.callerSecretKey, region: opts.region, projectId: opts.projectId });
+  const client = createSecretManagerClient(opts.auth, { region: opts.region, projectId: opts.projectId });
 
   const targets = (Object.entries(definition.assign) as [MintedKeyField, string][]).map(([field, secretId]) => ({
     field,
@@ -70,7 +67,7 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
   }
 
   const minted = await provisionScopedKey(
-    { callerSecretKey: opts.callerSecretKey, organizationId: opts.organizationId, projectId: opts.projectId, slug: opts.slug, mode: opts.mode, log },
+    { auth: opts.auth, organizationId: opts.organizationId, projectId: opts.projectId, slug: opts.slug, mode: opts.mode },
     {
       suffix: definition.suffix,
       appDescription: definition.appDescription,
@@ -91,7 +88,7 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
       disablePrevious: true,
     });
     seeded[secret.secretName] = revision;
-    log(`  ${checkMark} Wrote ${secret.secretName} (${secret.envVar}) → revision ${revision}`);
+    console.info(`  ${checkMark} Wrote ${secret.secretName} (${secret.envVar}) → revision ${revision}`);
   }
 
   return { applicationId: minted.applicationId, seeded };

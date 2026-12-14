@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { execFile } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { BenchPool } from './seeds';
 
@@ -9,7 +10,7 @@ const run = promisify(execFile);
 type TableCounters = { ins: number; upd: number; del: number; scans: number };
 
 /** pg_stat counters of the bench database at one moment; differences between two give the database's work. */
-export interface DbCounters {
+interface DbCounters {
   /** Epoch ms of the read. */
   at: number;
   commits: number;
@@ -48,7 +49,7 @@ export interface WindowSummary {
   waitProfile: Record<string, number>;
 }
 
-export interface StackSampler {
+interface StackSampler {
   counters(): Promise<DbCounters>;
   /** Summarizes the samples taken between `from` and `to` (epoch ms). */
   summarize(from: number, to: number): WindowSummary;
@@ -261,7 +262,7 @@ export async function startStackSampler(
       while (!stopped) {
         const started = Date.now();
         await fn().catch(() => undefined);
-        await new Promise((r) => setTimeout(r, Math.max(0, ms - (Date.now() - started))));
+        await sleep(Math.max(0, ms - (Date.now() - started)));
       }
     })();
 

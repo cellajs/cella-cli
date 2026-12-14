@@ -3,15 +3,14 @@
 import { spawnSync } from 'node:child_process';
 import select from '@inquirer/select';
 import semver from 'semver';
-import { resolveTrunk, upgradeBranchPrefix } from '../config/load';
+import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, type NextStep, printNextSteps, warningMark } from '../utils/display';
+import { checkMark, hyperlink, plural, warningMark } from '../utils/display';
 import { errorMessage } from '../utils/errors';
 import {
   type CommitRangeEntry,
   countCommitsBetween,
-  deleteBranch,
   flattenBranch,
   getMergeBase,
   getShortSha,
@@ -24,10 +23,11 @@ import {
   readRemoteUrl,
 } from '../utils/git';
 import { printable } from '../utils/terminal-text';
+import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
-import { upgradeAlignmentsStep } from './report';
-import { listRunChanges, printRunChanges } from './review-page';
-import { resolveTrunkRef, returnToTrunk } from './upgrade-branch';
+import { type NextStep, printNextSteps } from './report';
+import { listRunChanges, printRunChanges } from './run-changes';
+import { resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
 import { readManifest, readManifestAtRef, readUpgradePointAtRef } from './upgrade-point';
 
 /** An open pull request, as returned by `gh pr list --json`. */
@@ -134,7 +134,7 @@ function mergePrSquash(cwd: string, ref: string | number, options: { deleteBranc
   return runGh(cwd, ['pr', 'merge', String(ref), '--squash', ...(options.deleteBranch ? ['--delete-branch'] : [])]);
 }
 
-/** Close a PR without merging (used to discard superseded upgrade PRs). */
+/** Close a PR without merging, as the upgrade does to a superseded upgrade PR. */
 function closePr(cwd: string, ref: string | number): GhResult {
   return runGh(cwd, ['pr', 'close', String(ref)]);
 }
@@ -222,8 +222,8 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
 
   if (totalCount > 0 && fromSha) {
     const compare = githubUrl ? ` ([compare](${githubUrl}/compare/${short(fromSha)}...${short(toSha)}))` : '';
-    lines.push('', `**${totalCount} upstream commit${totalCount === 1 ? '' : 's'} since the last upgrade**${compare}:`, '');
-    if (totalCount > commits.length) lines.push(`- …${totalCount - commits.length} earlier commit(s) not shown`);
+    lines.push('', `**${plural(totalCount, 'upstream commit')} since the last upgrade**${compare}:`, '');
+    if (totalCount > commits.length) lines.push(`- …${plural(totalCount - commits.length, 'earlier commit')} not shown`);
     for (const commit of commits) {
       lines.push(`- ${commitRef(commit.hash)} ${codeSpan(qualifyPrRefs(commit.message, repoSlug))}`);
     }
@@ -293,7 +293,7 @@ async function flattenUpgradeBranch(repoRoot: string, branch: string, trunk: str
   // The most recent merge's second parent is the upstream tip that was merged in.
   const message = await buildUpgradeCommitMessage(repoRoot, `${mergeCommits[0]}^2`);
 
-  console.info(pc.yellow(`'${branch}' contains ${mergeCommits.length} merge commit(s): the PR would list the entire upstream history.`));
+  console.info(pc.yellow(`'${branch}' contains ${plural(mergeCommits.length, 'merge commit')}: the PR would list the entire upstream history.`));
   console.info(pc.dim(`flattening '${branch}' to a single commit (same content)...`));
   await flattenBranch(repoRoot, trunk, message);
   return true;
@@ -314,7 +314,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
     return 1;
   }
 
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   // The PR targets `trunk`; its commits and body are read against the trunk the branch was cut from.
   const trunkRef = await resolveTrunkRef(repoRoot, trunk);
 
@@ -322,9 +322,9 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
   let prUrl: string | undefined;
   let prOpened = false;
 
-  // The PR title is the versioned upgrade commit subject, rebuilt from the manifest rather than read
-  // from HEAD: drift-triage commits may sit on top of the upgrade commit (release-please only needs
-  // the prefix).
+  // The PR title is the versioned upgrade commit subject, rebuilt from the manifest: drift-triage
+  // commits may sit on top of the upgrade commit, and HEAD is then another commit (release-please
+  // only needs the prefix).
   const upstreamCommit = (await readManifest(repoRoot))?.upstream.commit;
   const prTitle = upstreamCommit ? await buildUpgradeCommitMessage(repoRoot, upstreamCommit) : upgradePrTitle;
 
@@ -391,7 +391,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
  */
 async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[]): Promise<'continue' | 'refused'> {
   const { repoRoot } = config;
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   const [newest, ...superseded] = open;
 
   console.info();
@@ -406,12 +406,12 @@ async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[])
   }
   console.info(`${checkMark} merged #${newest.number}`);
   // Drop the stale local branch that tracked the merged PR (the remote one went with --delete-branch).
-  await deleteBranch(repoRoot, newest.headRefName);
+  await git(['branch', '-D', newest.headRefName], repoRoot, { ignoreErrors: true });
 
   for (const pr of superseded) {
     console.info(pc.dim(`closing #${pr.number}: its changes are included in #${newest.number}...`));
     closePr(repoRoot, pr.number);
-    await deleteBranch(repoRoot, pr.headRefName);
+    await git(['branch', '-D', pr.headRefName], repoRoot, { ignoreErrors: true });
   }
 
   return 'continue';

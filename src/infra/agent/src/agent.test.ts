@@ -1,9 +1,22 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
-import { type AgentEffects, runAgent } from './agent';
-import { healthAnswer } from './health';
-import type { Manifest } from './manifest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { runAgent } from './agent';
+import { boot } from './boot';
+import { mustExec } from './exec';
+import { type AgentState, healthAnswer, serveHealth } from './health';
+import { type Manifest, readManifest } from './manifest';
+import { supportedImageContract } from './plan';
+
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
+vi.mock('./boot', async (importOriginal) => ({ ...(await importOriginal<typeof import('./boot')>()), boot: vi.fn() }));
+vi.mock('./exec', async (importOriginal) => ({ ...(await importOriginal<typeof import('./exec')>()), mustExec: vi.fn() }));
+vi.mock('./health', async (importOriginal) => ({ ...(await importOriginal<typeof import('./health')>()), serveHealth: vi.fn() }));
+vi.mock('./manifest', () => ({ readManifest: vi.fn() }));
 
 const release = 'c'.repeat(40);
 const up = { status: 204, version: release };
@@ -23,57 +36,77 @@ describe("the agent's answer to the load balancer", () => {
   });
 });
 
-function fake(manifests: Array<Manifest | Error>, opts: { bootFails?: boolean } = {}) {
+const planPath = join(mkdtempSync(join(tmpdir(), 'agent-')), 'boot-plan.json');
+const link = (object: string) => `https://app-boot-diag.s3.nl-ams.scw.cloud/${object}?X-Amz-Expires=900&X-Amz-Signature=${'f'.repeat(64)}`;
+
+/** The agent's modules answer as given: each read takes the next manifest, the last one again once they run out. */
+function arrange(manifests: Array<Manifest | Error>, opts: { drainSeconds: number; bootFails?: boolean }) {
   const ops: string[] = [];
   let read = 0;
-  let state: (() => { booted: boolean; draining: boolean }) | undefined;
-  const fx: AgentEffects = {
-    boot: async () => {
-      ops.push('boot');
-      if (opts.bootFails) throw new Error('compose up failed');
-    },
-    readManifest: async () => {
-      const next = manifests[Math.min(read++, manifests.length - 1)];
-      if (!next || next instanceof Error) throw next ?? new Error('none');
-      return next;
-    },
-    stopServices: async () => {
-      ops.push('stop');
-    },
-    serve: (current) => {
-      state = current;
-      ops.push('serve');
-    },
-    sleep: async (ms) => {
-      ops.push(`sleep ${ms}`);
-    },
-    readContainers: async () => [],
-    restartContainer: async () => {},
-    now: () => 0,
-    log: () => {},
-  };
-  return { fx, ops, state: () => state?.() };
+  let state: (() => AgentState) | undefined;
+  writeFileSync(
+    planPath,
+    JSON.stringify({
+      schemaVersion: 3,
+      service: 'backend',
+      profile: 'backend',
+      services: ['backend'],
+      releaseSha: release,
+      imageContract: supportedImageContract,
+      links: { env: link('env/backend.env'), bootAccount: link('boot-diag/backend-20261103T120000Z-boot.log'), archives: [] },
+      bootDiagnostics: { logFile: '/var/log/infra-boot.log' },
+      docker: { composeFile: '/opt/app/compose.yml' },
+      agent: { ports: [], drainSeconds: opts.drainSeconds },
+      timeouts: { privateNetworkSeconds: 5, fetchAttempts: 1, fetchRetrySeconds: 1, composeWaitSeconds: 240 },
+    }),
+  );
+  vi.mocked(boot).mockImplementation(async () => {
+    ops.push('boot');
+    if (opts.bootFails) throw new Error('compose up failed');
+  });
+  vi.mocked(readManifest).mockImplementation(async () => {
+    const next = manifests[Math.min(read++, manifests.length - 1)];
+    if (!next || next instanceof Error) throw next ?? new Error('none');
+    return next;
+  });
+  vi.mocked(mustExec).mockImplementation(async (_exec, _command, args) => {
+    if (args.includes('stop')) ops.push('stop');
+    return { code: 0, stdout: '', stderr: '' };
+  });
+  vi.mocked(serveHealth).mockImplementation((health) => {
+    state = health.state;
+    ops.push('serve');
+  });
+  vi.mocked(sleep).mockImplementation(async (ms) => {
+    ops.push(`sleep ${ms}`);
+  });
+  return { ops, state: () => state?.() };
 }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+});
 
 const manifest = (drain: boolean): Manifest => ({ role: 'backend', release, drain });
 
 describe("the agent's life", () => {
   it('answers before it boots, and on a drain order answers 503, keeps connections for the drain seconds, then stops the containers', async () => {
-    const { fx, ops, state } = fake([manifest(false), manifest(false), new Error('metadata busy'), manifest(true)]);
-    const end = await runAgent(fx, { drainSeconds: 10, pollMs: 2_000 });
+    const { ops, state } = arrange([manifest(false), manifest(false), new Error('metadata busy'), manifest(true)], { drainSeconds: 10 });
+    const end = await runAgent(planPath);
     expect(ops).toEqual(['serve', 'boot', 'sleep 2000', 'sleep 2000', 'sleep 2000', 'sleep 10000', 'stop']);
     expect(end).toEqual({ booted: true, draining: true });
     expect(state()).toEqual({ booted: true, draining: true });
   });
 
   it('starts nothing on a machine whose manifest already says drain, as after a reboot of a drained machine', async () => {
-    const { fx, ops } = fake([manifest(true)]);
-    expect(await runAgent(fx, { drainSeconds: 5 })).toEqual({ booted: false, draining: true });
+    const { ops } = arrange([manifest(true)], { drainSeconds: 5 });
+    expect(await runAgent(planPath)).toEqual({ booted: false, draining: true });
     expect(ops).toEqual(['serve', 'sleep 5000', 'stop']);
   });
 
   it('keeps answering 503 after a failed boot, until the deploy deletes the machine', async () => {
-    const { fx } = fake([manifest(false)], { bootFails: true });
-    expect(await runAgent(fx, { drainSeconds: 0, rounds: 3 })).toEqual({ booted: false, draining: false });
+    arrange([manifest(false), manifest(false), manifest(false), manifest(true)], { drainSeconds: 0, bootFails: true });
+    expect(await runAgent(planPath)).toEqual({ booted: false, draining: true });
   });
 });

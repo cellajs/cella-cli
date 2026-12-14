@@ -243,7 +243,7 @@ function publishReport(
     report: { edition: ledger.edition, date: ledger.auditedAt, pdfUrl: publicPath.replace('frontend/public', '') },
   };
   console.info(
-    `Published ${publicPath}${unconfirmed ? ' as a draft' : ''}.\nPut this in frontend/src/modules/auth/legal/legal-config.ts, and shorten each description for the statement's reader:\n`,
+    `Published ${publicPath}${unconfirmed ? ' as a draft' : ''}.\nPut this in frontend/src/modules/legal/legal-config.app.ts, and shorten each description for the statement's reader:\n`,
   );
   console.info(`export const accessibilityReview: AccessibilityReview = ${JSON.stringify(review, null, 2)};\n`);
 }

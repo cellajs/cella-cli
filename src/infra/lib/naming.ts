@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { EngineConfig } from './engine-config';
+import type { EngineConfig } from './description/schema';
 import { enabledServices } from './services';
 import { stateBucket } from './stack/control-store';
 

@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { EngineConfig } from '../../lib/engine-config';
+import type { EngineConfig } from '../../lib/description/schema';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { makeS3Client } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
@@ -34,7 +34,7 @@ export async function adoptKept(opts: {
       const { ListBucketsCommand } = await import('@aws-sdk/client-s3');
       return ((await s3.send(new ListBucketsCommand({}))).Buckets ?? []).flatMap((bucket) => (bucket.Name ? [bucket.Name] : []));
     }),
-    createSecretManagerClient({ secretKey: opts.secretKey, region, projectId: opts.projectId }).listSecrets(runtimeFolder),
+    createSecretManagerClient({ secretKey: opts.secretKey }, { region, projectId: opts.projectId }).listSecrets(runtimeFolder),
   ]).catch((error) => {
     console.warn(`  ${warningMark} Could not list what a teardown may have kept (${errorMessage(error)}).`);
     return undefined;

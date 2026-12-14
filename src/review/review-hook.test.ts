@@ -51,7 +51,7 @@ describe('runReviewHook', () => {
     write('Dockerfile', '# syntax=docker/dockerfile:1\n# check=skip=InvalidDefaultArgInFrom\nFROM node\n');
     write('app/.env.example', 'A=1\n');
     exec('git add -A');
-    expect(await runReviewHook(repo, [])).toBe(0);
+    expect(await runReviewHook(repo, ['a.ts', 'b.css', 'c.md', 'd.sh', 'e.json', 'Dockerfile', 'app/.env.example'])).toBe(0);
 
     expect(read('a.ts')).toBe("// review:unreviewed\n\nimport x from 'x';\n");
     expect(firstLine('b.css')).toBe('/* review:unreviewed */');

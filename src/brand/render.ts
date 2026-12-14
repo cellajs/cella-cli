@@ -81,7 +81,7 @@ async function screenshot(page: Page, { html, width, height }: { html: string; w
 }
 
 /** An ICO file that holds each PNG as it is, the way every browser reads a favicon.ico. */
-export function packIco(images: { size: number; png: Buffer }[]): Buffer {
+function packIco(images: { size: number; png: Buffer }[]): Buffer {
   const header = Buffer.alloc(6 + 16 * images.length);
   header.writeUInt16LE(0, 0);
   header.writeUInt16LE(1, 2);

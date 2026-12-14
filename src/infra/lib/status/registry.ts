@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { within } from '../utils/retry';
+import { needsPerson } from './check';
 import { componentsProvider } from './providers/components';
 import { databaseProvider } from './providers/database';
 import { dnsProvider } from './providers/dns';
@@ -71,13 +72,10 @@ export function groupOf(id: string): { label: string; rank: number } | undefined
   return rank < 0 ? undefined : { label: groupKeys[rank]?.label ?? '', rank };
 }
 
-/** A check contributes a top-level action only when it actually needs doing. */
-const actionable: ReadonlySet<CheckStatus> = new Set<CheckStatus>(['error', 'missing', 'warn']);
-
 function pickNextAction(checks: Check[]): NextAction | undefined {
   for (const key of nextActionPriority) {
     const match = checks.find((c) => matches(key, c.id));
-    if (match?.nextAction && actionable.has(match.status)) return match.nextAction;
+    if (match?.nextAction && needsPerson(match)) return match.nextAction;
   }
   return undefined;
 }
@@ -95,19 +93,14 @@ export function assembleReport(session: Pick<ProbeSession, 'mode' | 'stackState'
   };
 }
 
-/**
- * Gather every provider in parallel and assemble the report. A gather failure, or one that gives no answer within `budgetMs`, degrades
- * that domain to its undefined-facts evaluation.
- */
+/** One provider's checks. A gather failure, or one that gives no answer within `budgetMs`, degrades the domain to its undefined-facts evaluation. */
+export async function providerChecks<F>(provider: StatusProvider<F>, session: ProbeSession, budgetMs?: number): Promise<Check[]> {
+  const gather = provider.gather(session).catch(() => undefined);
+  return provider.evaluate(budgetMs ? await within(budgetMs, gather) : await gather, session);
+}
+
+/** Gather every provider in parallel and assemble the report. */
 export async function buildStatusReport(session: ProbeSession, opts: { budgetMs?: number } = {}): Promise<StatusReport> {
-  const checks = (
-    await Promise.all(
-      statusProviders.map(async (provider) => {
-        const gather = provider.gather(session).catch(() => undefined);
-        const facts = opts.budgetMs ? await within(opts.budgetMs, gather) : await gather;
-        return provider.evaluate(facts, session);
-      }),
-    )
-  ).flat();
+  const checks = (await Promise.all(statusProviders.map((provider) => providerChecks(provider, session, opts.budgetMs)))).flat();
   return { ...assembleReport(session, checks), generatedAt: new Date().toISOString() };
 }

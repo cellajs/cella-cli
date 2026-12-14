@@ -1,7 +1,5 @@
 // review:unreviewed
 
-import type { CellaCliConfig } from './config/types';
-
 /** A command's `--help` heading and menu place; a gate shows in `--help` only, since scripts and CI run it. */
 export type CommandGroup = 'develop' | 'security' | 'operate' | 'upstream' | 'gate';
 
@@ -18,7 +16,12 @@ export interface MenuContext {
   hasInfra: boolean;
 }
 
-interface CommandBase<Options, Job extends string | undefined> {
+/**
+ * A command of the CLI: it declares its jobs, operands and options and parses them into its own shape. `run` returns the
+ * exit code: 0 when the run is done or a plain rerun advances it, 1 when a check failed or a person must act before it
+ * can go on. A thrown error and a usage error exit 2.
+ */
+export interface Command<Options = unknown, Job extends string | undefined = string | undefined> {
   name: string;
   group: CommandGroup;
   /** Its line in `--help`. */
@@ -55,16 +58,5 @@ interface CommandBase<Options, Job extends string | undefined> {
   machineOutput?: string[];
   /** `menu` is true when the menu picked the command. */
   parse(input: { job: Job; operands: string[]; opts: Record<string, unknown>; passthrough: string[]; menu?: boolean }): Options;
+  run(repoRoot: string, options: Options): Promise<number>;
 }
-
-/**
- * A command of the CLI: it declares its jobs, operands and options and parses them into its own shape. `run` returns the
- * exit code: 0 when the run is done or a plain rerun advances it, 1 when a check failed or a person must act before it
- * can go on. A thrown error and a usage error exit 2. A command that reads the app's `cella/cella.config.ts` sets
- * `needsConfig`, and the entry loads the config for its `run`.
- */
-export type Command<Options = unknown, Job extends string | undefined = string | undefined> = CommandBase<Options, Job> &
-  (
-    | { needsConfig?: undefined; run(repoRoot: string, options: Options): Promise<number> }
-    | { needsConfig: true; run(repoRoot: string, options: Options, config: CellaCliConfig): Promise<number> }
-  );

@@ -22,8 +22,7 @@ export const privateUploadsBucketName = program.privateUploadsBucketName;
 export const privateUploadsBucketEndpoint = program.privateUploadsBucketEndpoint;
 export const bootDiagBucketName = program.bootDiagBucketName;
 export const bootDiagBucketEndpoint = program.bootDiagBucketEndpoint;
-// Per-store outputs: `storeOutputs.<storeId>.<key>`.
-export const storeOutputs = program.storeOutputs;
+export const database = program.database;
 export const serviceDomainUrls = program.serviceDomainUrls;
 export const lbId = program.lbId;
 export const lbBackendIds = program.lbBackendIds;

@@ -1,12 +1,12 @@
 // review:unreviewed
 
-import process from 'node:process';
 import { stripVTControlCharacters } from 'node:util';
 import pc from '../utils/colors';
+import { plural } from '../utils/display';
 import { padVisible } from '../utils/layout';
 import { type Baseline, type BaselineEntry, compareBaseline, runnerEpoch } from './baseline';
 import type { Distribution } from './metrics';
-import type { RunSummary } from './run';
+import type { RunSummary } from './types';
 
 /** Where a run prints: stdout, or a stand-in with the same three members. */
 export interface Output {
@@ -34,7 +34,7 @@ export class LiveDisplay {
 
   constructor(
     private readonly tty: boolean,
-    private readonly out: Output = process.stdout,
+    private readonly out: Output,
   ) {}
 
   render(lines: string[]): void {
@@ -202,7 +202,7 @@ export function summaryLines(view: SummaryView): string[] {
       const stack = view.current.stack === 'testbed' ? ' · testbed' : '';
       lines.push(pc.dim(`  no comparable baseline: first ${runnerEpoch} run${stack}${rttText(view.rttMs)}${older}`));
     }
-    if (view.saved !== null) lines.push(pc.dim(`  baseline saved (${view.saved} run${view.saved === 1 ? '' : 's'})`));
+    if (view.saved !== null) lines.push(pc.dim(`  baseline saved (${plural(view.saved, 'run')})`));
   }
   lines.push(pc.dim(`  log ${view.logFile}`));
   return lines;
@@ -225,7 +225,7 @@ export interface SuiteRow {
   current: BaselineEntry;
   baseline: BaselineEntry | null;
   disturbed: boolean;
-  /** The app's own cells by column, such as how long the CDC worker needed after the run. */
+  /** The app's own cells by column, such as how long CDC needed after the run. */
   columns: Record<string, string>;
 }
 

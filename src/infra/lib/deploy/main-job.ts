@@ -1,14 +1,12 @@
 // review:unreviewed
 
-import { rootPackage } from '../../../utils/app';
 import { generalConfig } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { resolvePerMode } from '../general-config';
 import { engineFolder } from '../scaleway/secret-paths';
-import { findJobDefinition } from '../scaleway/serverless-jobs';
+import { findJobDefinition, type JobRun, startJobRun } from '../scaleway/serverless-jobs';
 import { isEnvironment } from '../stack/environment';
 import { engineTaskCommand } from '../utils/engine-task';
-import { repoRoot } from '../utils/paths';
 
 /** The deploy key's copy the main job's definition references: `{ accessKey, secretKey }`, written when the key is made or replaced. */
 const deployKeySecretName = 'deploy-key';
@@ -40,16 +38,11 @@ export function mainJobOutcome(run: { state: string; exit_code?: number | null }
 }
 
 /** The id of the environment's main job definition, read with `key`; undefined before an apply made it. */
-export async function findMainJob(scope: { appConfig: EngineConfig; projectId: string }, key: { secretKey: string }): Promise<string | undefined> {
+export async function findMainJob(location: { appConfig: EngineConfig; projectId: string }, key: { secretKey: string }): Promise<string | undefined> {
   // Lazy: naming loads the description's service registry.
   const { deriveInfra } = await import('../naming');
-  const { naming, region } = deriveInfra(scope.appConfig);
-  return findJobDefinition({ secretKey: key.secretKey }, { region, projectId: scope.projectId, name: naming.resource('main') });
-}
-
-/** The root `package.json`'s `engines.node`: the Node every run of the engine starts on. */
-export function rootNodeVersion(root = repoRoot): string {
-  return (rootPackage(root) as { engines: { node: string } }).engines.node;
+  const { naming, region } = deriveInfra(location.appConfig);
+  return findJobDefinition(key, { region, projectId: location.projectId, name: naming.resource('main') });
 }
 
 /**
@@ -58,6 +51,16 @@ export function rootNodeVersion(root = repoRoot): string {
  * Node, git or the release check.
  */
 export const mainJobEnvNames = ['TARGET_SHA', 'RETRY', 'DEPLOY_KEY_JSON', 'SCW_DEFAULT_PROJECT_ID', 'SCW_DEFAULT_ORGANIZATION_ID'] as const;
+
+/** Start a run of the main job for one commit under its retry counter, the two values a start by hand sets. */
+export function startTargetRun(
+  key: { secretKey: string },
+  region: string,
+  definitionId: string,
+  target: { sha: string; retry: number },
+): Promise<JobRun> {
+  return startJobRun(key, { region, definitionId, values: { TARGET_SHA: target.sha, RETRY: String(target.retry) } });
+}
 
 /**
  * The run's first program, in the engine image an apply published: it hands over to the image's own `main-job` task with an environment
@@ -72,7 +75,7 @@ exec /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/root ${mainJobEnvNa
 export const mainJobTimeLimitHours = 1;
 
 /** When Scaleway starts a run by itself: a cron expression and the canonical time zone it is read in. */
-export interface MainJobSchedule {
+interface MainJobSchedule {
   schedule: string;
   timezone: string;
 }

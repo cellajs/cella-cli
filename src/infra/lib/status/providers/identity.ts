@@ -8,7 +8,7 @@ import { check, installAction, probed } from '../check';
 import type { StatusProvider } from '../types';
 
 /** One key's age, by the application that bears it. */
-export interface KeyAge {
+interface KeyAge {
   application: string;
   createdAt: string;
 }
@@ -19,19 +19,19 @@ export interface KeyAge {
  */
 export type IdentityFacts = { observerAppId: string | null; keyAges: KeyAge[] };
 
-const ageInDays = (createdAt: string, now: number) => Math.max(0, Math.floor((now - Date.parse(createdAt)) / 86_400_000));
+const ageInDays = (createdAt: string) => Math.max(0, Math.floor((Date.now() - Date.parse(createdAt)) / 86_400_000));
 
 /** The keys' ages as one line, oldest first, in days. No age is a deadline: the line only says how old each key is. */
-export function keyAgesLine(ages: readonly KeyAge[], now = Date.now()): string {
+export function keyAgesLine(ages: readonly KeyAge[]): string {
   return [...ages]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((age) => `${age.application} ${ageInDays(age.createdAt, now)} d`)
+    .map((age) => `${age.application} ${ageInDays(age.createdAt)} d`)
     .join(', ');
 }
 
 /** The keys as a count and the oldest one's age: `24 API keys, oldest 19 d`. */
-function keyAgesHeadline(ages: readonly KeyAge[], now = Date.now()): string {
-  const oldest = Math.max(...ages.map((age) => ageInDays(age.createdAt, now)));
+function keyAgesHeadline(ages: readonly KeyAge[]): string {
+  const oldest = Math.max(...ages.map((age) => ageInDays(age.createdAt)));
   return `${ages.length} API key${ages.length === 1 ? '' : 's'}, oldest ${oldest} d`;
 }
 
@@ -43,24 +43,21 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
   domain: 'identity',
   async gather(session) {
     if (session.stackState !== 'bootstrapped') return undefined;
-    if (!session.scalewayKeyAvailable || !session.accessKey || !session.secretKey || !session.projectId) return undefined;
-    try {
-      // An application key learns its organization from IAM; an unresolvable one degrades the check to unknown, never an error.
-      const organizationId = await organizationIdOfKey({ accessKey: session.accessKey, secretKey: session.secretKey }, session.projectId);
-      const auth = { secretKey: session.secretKey };
-      const names = allPrincipalNames(session.appConfig, session.mode);
-      const observerAppId = await resolveApplicationIdByName(auth, organizationId, names.observer);
-      const applications = [names.operator, names.observer, names.ciDeploy, names.uploads, names.transloadit];
-      const keyAges: KeyAge[] = [];
-      for (const application of applications) {
-        const id = application === names.observer ? observerAppId : await resolveApplicationIdByName(auth, organizationId, application);
-        if (!id) continue;
-        for (const key of await listApiKeys(auth, organizationId, id)) if (key.created_at) keyAges.push({ application, createdAt: key.created_at });
-      }
-      return { observerAppId, keyAges };
-    } catch {
-      return undefined;
+    const { key } = session;
+    if (!key || !session.projectId) return undefined;
+    // An application key learns its organization from IAM; an unresolvable one degrades the check to unknown, never an error.
+    const organizationId = await organizationIdOfKey(key, session.projectId);
+    const names = allPrincipalNames(session.appConfig, session.mode);
+    const observerAppId = await resolveApplicationIdByName(key, organizationId, names.observer);
+    const applications = [names.operator, names.observer, names.ciDeploy, names.uploads, names.transloadit];
+    const keyAges: KeyAge[] = [];
+    for (const application of applications) {
+      const id = application === names.observer ? observerAppId : await resolveApplicationIdByName(key, organizationId, application);
+      if (!id) continue;
+      for (const apiKey of await listApiKeys(key, organizationId, id))
+        if (apiKey.created_at) keyAges.push({ application, createdAt: apiKey.created_at });
     }
+    return { observerAppId, keyAges };
   },
   evaluate(facts, session) {
     const project = check('identity.project', 'Project');
@@ -70,12 +67,12 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
         ? project.missing(`cella/infra/Pulumi.${session.mode}.yaml names no project; the install picks or creates one`, installAction)
         : own.status === 'shared'
           ? project.error(`${session.projectId} is also the project of ${own.sharedWith}: every environment needs a project of its own`)
-          : { ...project.ok(session.projectId ?? ''), headline: `project ${(session.projectId ?? '').slice(0, 8)}-…` },
+          : { ...project.ok(session.projectId), headline: `project ${session.projectId.slice(0, 8)}-…` },
     ];
     if (session.stackState === 'bootstrapped') {
-      const ages = check('identity.keyAges', 'Key ages', 'scaleway');
+      const ages = check('identity.keyAges', 'Key ages');
       checks.push(
-        probed(ages, session.scalewayKeyAvailable, facts, 'could not read the keys', ({ keyAges }) =>
+        probed(ages, session, facts, 'could not read the keys', ({ keyAges }) =>
           keyAges.length > 0 ? { ...ages.ok(keyAgesLine(keyAges)), headline: keyAgesHeadline(keyAges) } : ages.ok('no key found'),
         ),
       );

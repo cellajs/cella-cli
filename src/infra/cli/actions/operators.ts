@@ -5,10 +5,10 @@ import { allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/princip
 import { projectsOfOtherModes } from '../../lib/stack/project-per-mode';
 import { checkMark, crossMark, pc } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
-import { type OperatorsResult, setupOperators } from '../../tasks/setup-operators';
+import { setupOperators } from '../../tasks/setup-operators';
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext } from '../shared';
-import { operatorKeyHowto } from './operator-unlock';
+import { operatorKeyHowto } from './operator-key';
 import { acquireOwnerKey, type OwnerKey, printRevokeReminder } from './owner-key';
 
 /** The environments the operators reach: the one the action runs for, then every other environment that has a project on this machine. */
@@ -20,15 +20,11 @@ export function operatorReach(mode: string, projectId: string, others: ReadonlyM
  * Write the app's operators with an Owner key the caller holds: the operator application, the operators group and the group's policy, over
  * `reach` and every project that policy reaches today, one that no environment file on this machine names included.
  */
-async function writeOperators(
-  context: InfraContext,
-  ownerKey: OwnerKey,
-  reach: ReadonlyArray<{ mode: string; projectId: string }>,
-): Promise<OperatorsResult> {
+async function writeOperators(context: InfraContext, ownerKey: OwnerKey, reach: ReadonlyArray<{ mode: string; projectId: string }>): Promise<void> {
   const { appConfig, projectId } = context;
   try {
-    return await setupOperators({
-      callerSecretKey: ownerKey.secretKey,
+    await setupOperators({
+      auth: ownerKey,
       organizationId: ownerKey.organizationId,
       projectId,
       projectIds: reach.map((entry) => entry.projectId),
@@ -58,7 +54,7 @@ export async function runOperators(context: InfraContext): Promise<void> {
     console.info('Aborted; nothing changed.');
     return;
   }
-  const ownerKey = await acquireOwnerKey({ names, projectId, slug: appConfig.slug, mode });
+  const ownerKey = await acquireOwnerKey(context);
   await writeOperators(context, ownerKey, reach);
   console.info(`\n${checkMark} ${pc.bold('The CLI asks for an operator key once per session, and again once it ends.')} ${operatorKeyHowto(names)}`);
   console.info(pc.dim(`  Members join '${names.operators}' in the console: IAM → Groups → ${names.operators} → Members.`));

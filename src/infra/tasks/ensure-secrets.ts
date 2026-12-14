@@ -24,13 +24,11 @@ function generateSecretValue(): string {
 export async function ensureSecrets(opts: {
   client: EnsureSecretsClient;
   secrets?: readonly RuntimeSecretDefinition[];
-  generate?: () => string;
   /** Rotate: a fresh value for every rotatable secret, the ones derived from it recomputed; connection strings are ensure-database's. */
   rotate?: boolean;
   log?: (message: string) => void;
 }): Promise<string[]> {
   const log = opts.log ?? ((message) => console.info(message));
-  const generate = opts.generate ?? generateSecretValue;
   const all = opts.secrets ?? runtimeSecrets;
   const values = new Map<string, string>();
   // A derived value follows its source; anything else rotates only when it says it may.
@@ -60,7 +58,7 @@ export async function ensureSecrets(opts: {
       const sourceValue = await resolveValue(source);
       value = sourceValue === undefined ? undefined : await derive(sourceValue);
     } else {
-      value = generate();
+      value = generateSecretValue();
     }
     if (value === undefined) return undefined;
     if (!container) {

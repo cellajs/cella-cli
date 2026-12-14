@@ -19,16 +19,14 @@ const appSecrets: Record<string, Omit<RuntimeSecretDefinition, 'id'>> = {
 };
 const knownServices: ReadonlySet<string> = new Set(['api', 'worker']);
 
-/** A store that declares one operator-filled URL for `services`. */
-const urlStore = (services: readonly string[]) => ({
-  secrets: (): StoreSecretContribution[] => [
-    { id: 'queueUrl', secretName: 'queue-url', envVar: 'QUEUE_URL', description: 'Queue URL', required: true, valueSource: 'operator', services },
-  ],
-});
+/** A database declaration of one operator-filled URL for `services`. */
+const urlStore = (services: readonly string[]): StoreSecretContribution[] => [
+  { id: 'queueUrl', secretName: 'queue-url', envVar: 'QUEUE_URL', description: 'Queue URL', required: true, valueSource: 'operator', services },
+];
 
 describe('buildRuntimeSecrets with store contributions', () => {
   it('a store contributes its secret ahead of app entries', () => {
-    const secrets = buildRuntimeSecrets({ primary: urlStore(['api']) }, appSecrets);
+    const secrets = buildRuntimeSecrets(urlStore(['api']), appSecrets);
     expect(secrets.map((secret) => secret.id)).toEqual(['queueUrl', 'adminEmail']);
     expect(secrets[0]).toMatchObject({ envVar: 'QUEUE_URL', valueSource: 'operator', generation: 'manual' });
     expect(() => validateRuntimeSecrets(secrets, knownServices)).not.toThrow();
@@ -36,12 +34,12 @@ describe('buildRuntimeSecrets with store contributions', () => {
 
   it('rejects a store contribution clashing with an app-config id', () => {
     const clashing = { ...appSecrets, queueUrl: { ...appSecrets.adminEmail!, secretName: 'queue-url-2', envVar: 'QUEUE_URL_2' } };
-    const secrets = buildRuntimeSecrets({ primary: urlStore(['api']) }, clashing);
+    const secrets = buildRuntimeSecrets(urlStore(['api']), clashing);
     expect(() => validateRuntimeSecrets(secrets, knownServices)).toThrow(/duplicate secret id 'queueUrl'/);
   });
 
   it('rejects a contribution targeting an unknown service', () => {
-    const secrets = buildRuntimeSecrets({ primary: urlStore(['nope']) }, {});
+    const secrets = buildRuntimeSecrets(urlStore(['nope']), {});
     expect(() => validateRuntimeSecrets(secrets, knownServices)).toThrow(/unknown service 'nope'/);
   });
 });
@@ -72,7 +70,7 @@ describe('derived runtime secrets', () => {
   });
 
   it('accepts a pulumi-owned secret derived from a pulumi-owned source (positive control)', () => {
-    const secrets = buildRuntimeSecrets({}, { signingKey, publicKey: publicKey() });
+    const secrets = buildRuntimeSecrets([], { signingKey, publicKey: publicKey() });
     expect(() => validateRuntimeSecrets(secrets, knownServices)).not.toThrow();
   });
 
@@ -85,7 +83,7 @@ describe('derived runtime secrets', () => {
         { signingKey, publicKey: publicKey({ derivedFrom: { secretId: 'missing', reference: 'shared/key.ts#publicKey', derive } }) },
       ],
     ] as const) {
-      const secrets = buildRuntimeSecrets({}, entries);
+      const secrets = buildRuntimeSecrets([], entries);
       expect(() => validateRuntimeSecrets(secrets, knownServices), label).toThrow(/must be pulumi-owned/);
     }
   });

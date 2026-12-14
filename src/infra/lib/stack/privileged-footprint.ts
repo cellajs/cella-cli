@@ -12,7 +12,7 @@ export interface PrivilegedFootprint {
 }
 
 /** What merging a change owes in one environment: an Owner moment for its identities, an apply for its privileged resources. */
-export interface OwedWork {
+interface OwedWork {
   environment: string;
   /** Applications and policies that are new, gone or changed: `identities`, with an Owner API key. */
   ownerMoment: string[];

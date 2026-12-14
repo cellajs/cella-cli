@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { appPrincipalNames, principalNames } from '../lib/scaleway/principals';
 import { checkpointKey } from '../lib/stack/pending-operations';
 import { installPulumiMocks, type MockHarness } from '../tests/helpers/pulumi-mock';

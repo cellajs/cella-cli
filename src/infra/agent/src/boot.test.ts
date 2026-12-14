@@ -1,14 +1,20 @@
 // review:unreviewed
 
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { leakableDsn } from '../../tests/helpers/fake-secrets';
-import { boot, waitForPrivateNetwork } from './boot';
-import type { ExecFn, ExecResult } from './exec';
-import { supportedImageContract } from './plan';
+import { boot } from './boot';
+import { type ExecFn, type ExecResult, execCommand } from './exec';
+import { parseBootPlanJson, supportedImageContract } from './plan';
+
+vi.mock('./exec', async (importOriginal) => ({ ...(await importOriginal<typeof import('./exec')>()), execCommand: vi.fn() }));
+
+// An archive's bytes go nowhere: its digest is taken on the way to the file.
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+  createWriteStream: () => new Writable({ write: (_chunk, _encoding, done) => done() }),
+}));
 
 /** The machine's files: the plan cloud-init writes, plus whatever boot writes itself. */
 const files = vi.hoisted(() => new Map<string, string>());
@@ -22,13 +28,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (content === undefined) throw Object.assign(new Error(`ENOENT: ${String(path)}`), { code: 'ENOENT' });
       return content;
     }),
+    writeFile: vi.fn(async (path: unknown, content: unknown) => {
+      files.set(String(path), String(content));
+    }),
+    mkdir: vi.fn(async () => undefined),
+    rm: vi.fn(async () => undefined),
   };
 });
-vi.mock('./fs-utils', () => ({
-  writeFileMode: vi.fn(async (path: string, content: string) => {
-    files.set(path, content);
-  }),
-}));
 
 const link = (object: string) => `https://app-boot-diag.s3.nl-ams.scw.cloud/${object}?X-Amz-Expires=900&X-Amz-Signature=${'f'.repeat(64)}`;
 const envLink = link('env/backend-abc123.env');
@@ -36,9 +42,8 @@ const accountLink = link('boot-diag/backend-20261103T120000Z-boot.log');
 const archiveLink = link('releases/abc123/images/backend.tar');
 const archiveBody = 'the backend image archive';
 
-function writePlan(overrides: Record<string, unknown> = {}): void {
-  files.set(
-    '/etc/app/boot-plan.json',
+function bootPlan(overrides: Record<string, unknown> = {}) {
+  return parseBootPlanJson(
     JSON.stringify({
       schemaVersion: 3,
       service: 'backend',
@@ -59,6 +64,7 @@ function writePlan(overrides: Record<string, unknown> = {}): void {
       timeouts: { privateNetworkSeconds: 5, fetchAttempts: 1, fetchRetrySeconds: 1, composeWaitSeconds: 240 },
       ...overrides,
     }),
+    '/etc/app/boot-plan.json',
   );
 }
 
@@ -79,35 +85,6 @@ function stubNetwork(opts: { env: string; archive?: string }) {
 
 const ok = (stdout = ''): ExecResult => ({ code: 0, stdout, stderr: '' });
 const isUp = (line: string) => line.startsWith('docker compose') && line.includes(' up ');
-const archiveDir = () => mkdtempSync(join(tmpdir(), 'archives-'));
-
-describe('waitForPrivateNetwork', () => {
-  it('retries until route and private address are available', async () => {
-    const calls: string[] = [];
-    let routeAttempts = 0;
-    const exec: ExecFn = async (command, args) => {
-      calls.push([command, ...args].join(' '));
-      if (args.join(' ') === 'route get 10.0.0.1') {
-        routeAttempts += 1;
-        return { code: routeAttempts === 1 ? 1 : 0, stdout: '', stderr: '' };
-      }
-      return { code: 0, stdout: '2: ens2    inet 10.0.0.12/24 brd 10.0.0.255 scope global ens2', stderr: '' };
-    };
-
-    await waitForPrivateNetwork({ exec, timeoutSeconds: 1, retryDelayMs: 1 });
-
-    expect(calls).toEqual(['ip route get 10.0.0.1', 'ip route get 10.0.0.1', 'ip -4 addr show']);
-  });
-
-  it('fails when the private address never appears', async () => {
-    const exec: ExecFn = async (_command, args) => {
-      if (args.join(' ') === 'route get 10.0.0.1') return { code: 0, stdout: '', stderr: '' };
-      return { code: 0, stdout: '2: ens2    inet 192.0.2.12/24 scope global ens2', stderr: '' };
-    };
-
-    await expect(waitForPrivateNetwork({ exec, timeoutSeconds: 0.001, retryDelayMs: 1 })).rejects.toThrow(/private network did not become ready/);
-  });
-});
 
 describe('boot', () => {
   afterEach(() => {
@@ -119,7 +96,6 @@ describe('boot', () => {
   it('must not upload or print a secret or a link via a failed release companion', async () => {
     const { password: dbPassword, dsn } = leakableDsn();
     const cookieSecret = 'ck-8888bbbbdd';
-    writePlan();
     // The host boot log, mounted into the agent: cloud-init's script and earlier output, a secret among it without its name.
     files.set('/var/log/infra-boot.log', `::cella:: boot start\nlauncher saw ${cookieSecret}\nDATABASE_URL=${dsn}\n`);
     const sent = stubNetwork({ env: `DATABASE_URL=${dsn}\nCOOKIE_SECRET=${cookieSecret}\n` });
@@ -142,7 +118,8 @@ describe('boot', () => {
       return ok();
     };
 
-    const error = await boot({ planPath: '/etc/app/boot-plan.json', exec, archiveDir: archiveDir() }).catch((err: unknown) => err);
+    vi.mocked(execCommand).mockImplementation(exec);
+    const error = await boot(bootPlan()).catch((err: unknown) => err);
 
     // Positive control: the boot failed at the start, kept its env file, and every channel still carried the diagnosis.
     expect((error as Error).message).toContain('failed with exit 1');
@@ -158,7 +135,6 @@ describe('boot', () => {
   });
 
   it("must not load an archive that differs from its digest: whoever replaces it in the bucket cannot choose the machine's code", async () => {
-    writePlan();
     const sent = stubNetwork({ env: 'COOKIE_SECRET=ck-12345678\n', archive: 'an image someone else built' });
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const calls: string[] = [];
@@ -170,7 +146,8 @@ describe('boot', () => {
       return ok();
     };
 
-    const error = await boot({ planPath: '/etc/app/boot-plan.json', exec, archiveDir: archiveDir() }).catch((err: unknown) => err);
+    vi.mocked(execCommand).mockImplementation(exec);
+    const error = await boot(bootPlan()).catch((err: unknown) => err);
 
     expect((error as Error).message).toMatch(/differs from its digest/);
     expect(calls.some((line) => line.startsWith('docker load'))).toBe(false);
@@ -179,7 +156,6 @@ describe('boot', () => {
   });
 
   it('boots again after a reboot without a link: the env file is kept and the images are loaded', async () => {
-    writePlan();
     files.set('/opt/app/.env.runtime', 'COOKIE_SECRET=ck-12345678\n');
     vi.stubGlobal(
       'fetch',
@@ -195,7 +171,8 @@ describe('boot', () => {
       return command === 'ip' ? ok('inet 10.0.0.12/24 scope global ens2') : ok();
     };
 
-    await boot({ planPath: '/etc/app/boot-plan.json', exec, archiveDir: archiveDir() });
+    vi.mocked(execCommand).mockImplementation(exec);
+    await boot(bootPlan());
 
     expect(calls.filter(isUp)).toEqual(['docker compose --profile backend up -d --wait --wait-timeout 240 backend']);
   });

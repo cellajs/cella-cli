@@ -1,28 +1,26 @@
 // review:unreviewed
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { machineEnvEntries, requiredWithoutValue } from '../../lib/deploy/machine-env';
-import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
+import { deploysReleasesOnly, environmentsFile, localEnvironmentsText, parseEnvironmentsFile } from '../../lib/deploy/target';
 import { byMaker, runtimeSecrets } from '../../lib/runtime-secrets';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { changeMark, checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
 import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
 import { input } from '../prompts/back';
-import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
+import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
 import { defaultBranch, environmentsTarget, gitFileState, newestReleaseTag, printLaunchChecklist } from './install-checklist';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { settleRepositoryKey } from './repository-key';
 import { runStartDeploy } from './start-deploy';
 
 /** Give an environment that deploys a branch its line in the environments file, unless it has one or the file does not parse. */
 function addEnvironmentsLine(environment: string, branch: string): void {
-  if (defaultRule(environment)) return;
-  const path = join(repoRoot, environmentsFile);
-  const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  if (deploysReleasesOnly(environment)) return;
+  const text = localEnvironmentsText(repoRoot);
   try {
     if (parseEnvironmentsFile(text).has(environment)) return;
   } catch (error) {
@@ -30,7 +28,7 @@ function addEnvironmentsLine(environment: string, branch: string): void {
     return;
   }
   const line = `${environment} branch:${branch}`;
-  writeFileSync(path, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${line}\n`);
+  writeFileSync(join(repoRoot, environmentsFile), `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${line}\n`);
   console.info(`  ${changeMark} ${environmentsFile}: ${line}`);
 }
 
@@ -45,7 +43,7 @@ export function printConnectStep(environment: string): void {
   if (state === 'pushed' || state === 'missing') return;
   const base = defaultBranch();
   addEnvironmentsLine(environment, base);
-  const files = [stackFile, ...(defaultRule(environment) ? [] : [environmentsFile])].filter(
+  const files = [stackFile, ...(deploysReleasesOnly(environment) ? [] : [environmentsFile])].filter(
     (file) => !['pushed', 'missing'].includes(gitFileState(file)),
   );
   console.info(`\n${changeMark} Connect: commit ${files.join(' and ')} to ${base}, through a pull request where ${base} is protected.`);
@@ -76,7 +74,7 @@ export async function askAdminEmail(): Promise<string> {
 async function settleRequiredValues(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   const { appConfig, projectId } = context;
   const region = appConfig.s3.region;
-  const secrets = createSecretManagerClient({ secretKey: operator.secretKey, region, projectId });
+  const secrets = environmentSecrets(context, operator.secretKey);
   const unset = async () => requiredWithoutValue(machineEnvEntries(appConfig), await secrets.listSecretsUnder(runtimeFolder));
   let missing = await unset();
   const admin = runtimeSecrets.find((secret) => secret.id === 'adminEmail');
@@ -101,7 +99,7 @@ export async function offerFirstDeploy(context: InfraContext): Promise<void> {
   const { environment } = context;
   const operator = await acquireOperatorKey(context);
   const ready = (await settleRepositoryKey(context, operator)) && (await settleRequiredValues(context, operator));
-  const releases = defaultRule(environment)?.kind === 'releases';
+  const releases = deploysReleasesOnly(environment);
   const target = releases ? await newestReleaseTag() : environmentsTarget(environment)?.replace(/^branch:/, '');
   if (!ready) {
     console.info(pc.dim(`  The first deploy waits until then: ${pointTo('deploy-now')} starts it.`));

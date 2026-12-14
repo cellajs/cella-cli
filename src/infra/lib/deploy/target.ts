@@ -1,5 +1,8 @@
 // review:unreviewed
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import semver from 'semver';
 import { errorMessage } from '../utils/errors';
 
 /**
@@ -10,10 +13,10 @@ import { errorMessage } from '../utils/errors';
 export const environmentsFile = 'cella/infra/environments';
 
 /** How an environment's target is found. */
-export type TargetRule = { kind: 'branch'; branch: string } | { kind: 'releases' } | { kind: 'pin'; ref: string };
+type TargetRule = { kind: 'branch'; branch: string } | { kind: 'releases' } | { kind: 'pin'; ref: string };
 
 /** One environment's line: its rule, and the retry counter a person raises to have the same target deployed again. */
-export interface EnvironmentLine {
+interface EnvironmentLine {
   environment: string;
   rule: TargetRule;
   retry: number;
@@ -69,7 +72,7 @@ export function parseEnvironmentsFile(text: string): Map<string, EnvironmentLine
       throw new Error(`${where}: ${errorMessage(error)}`);
     }
     // Merging a line is not publishing a release: an environment that follows the releases takes no commit and no branch from a line.
-    if (defaultRule(environment)?.kind === 'releases' && (rule.kind === 'branch' || (rule.kind === 'pin' && !releaseTag.test(rule.ref)))) {
+    if (deploysReleasesOnly(environment) && (rule.kind === 'branch' || (rule.kind === 'pin' && !releaseTag.test(rule.ref)))) {
       throw new Error(`${where}: ${environment} deploys releases only: write releases or a release tag such as 0.18.1, got '${target}'`);
     }
     lines.set(environment, { environment, rule, retry });
@@ -77,17 +80,21 @@ export function parseEnvironmentsFile(text: string): Map<string, EnvironmentLine
   return lines;
 }
 
+/** The environments file of the checkout at `root`; '' without one. */
+export function localEnvironmentsText(root: string): string {
+  const file = join(root, environmentsFile);
+  return existsSync(file) ? readFileSync(file, 'utf8') : '';
+}
+
 /** The rule of an environment without a line: production follows the releases, and any other environment has none, so it deploys nothing. */
 export function defaultRule(environment: string): TargetRule | undefined {
   return environment === 'production' ? { kind: 'releases' } : undefined;
 }
 
-const semverParts = (tag: string) => tag.split('.').map(Number) as [number, number, number];
-const newer = (a: string, b: string) => {
-  const [x, y] = [semverParts(a), semverParts(b)];
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return (x[i] ?? 0) > (y[i] ?? 0);
-  return false;
-};
+/** Whether the environment deploys releases only, whatever its line says: one whose default follows the releases. */
+export function deploysReleasesOnly(environment: string): boolean {
+  return defaultRule(environment)?.kind === 'releases';
+}
 
 /** The commit a tag points to: the `^{}` line of an annotated tag, else the tag's own line. */
 function tagCommit(refs: readonly RemoteRef[], tag: string): string | undefined {
@@ -98,7 +105,7 @@ function tagCommit(refs: readonly RemoteRef[], tag: string): string | undefined 
  * Whether a release names the commit: a tag of the form `X.Y.Z` that points to it, an annotated tag by the commit on its peeled line. The
  * tag object of an annotated tag is no release commit.
  */
-export function isReleaseCommit(refs: readonly RemoteRef[], sha: string): boolean {
+function isReleaseCommit(refs: readonly RemoteRef[], sha: string): boolean {
   return releaseTags(refs).some((tag) => tagCommit(refs, tag) === sha);
 }
 
@@ -109,8 +116,9 @@ function releaseTags(refs: readonly RemoteRef[]): string[] {
 
 /** The release tags the refs name with the commit each points to, newest version first. */
 export function sortedReleases(refs: readonly RemoteRef[]): Array<{ tag: string; sha: string }> {
+  // Loose: a tag such as 2024.01.05, which the release pattern takes, has leading zeros that a strict compare refuses.
   return releaseTags(refs)
-    .sort((a, b) => (newer(a, b) ? -1 : newer(b, a) ? 1 : 0))
+    .sort((a, b) => semver.rcompare(a, b, true))
     .flatMap((tag) => {
       const sha = tagCommit(refs, tag);
       return sha ? [{ tag, sha }] : [];
@@ -148,23 +156,22 @@ export async function releaseRefusal(opts: {
   return `${environment} deploys releases of the default branch only, which does not contain ${commitName(refs, sha)} (${sha})`;
 }
 
-/** An environment that follows the releases, in a repository that has published none yet: it has nothing to deploy. */
-export class NoReleaseError extends Error {}
-
 interface TargetQuery {
   environment: string;
   line?: EnvironmentLine;
   listRemote: (patterns: string[]) => Promise<RemoteRef[]>;
 }
 
+/** An environment that follows the releases, in a repository that has published none yet: it has nothing to deploy. */
+type NoRelease = { none: 'no release yet' };
+
 /**
  * Find an environment's target from its line, or production's default, and the repository's refs: none for an environment other than
- * production without a line.
- * @throws NoReleaseError when the environment follows the releases and the repository has none
+ * production without a line, and {@link NoRelease} for one that follows the releases where the repository has none.
  */
-export function resolveTarget(opts: TargetQuery & { line: EnvironmentLine }): Promise<Target>;
-export function resolveTarget(opts: TargetQuery): Promise<Target | undefined>;
-export async function resolveTarget(opts: TargetQuery): Promise<Target | undefined> {
+export function resolveTarget(opts: TargetQuery & { line: EnvironmentLine }): Promise<Target | NoRelease>;
+export function resolveTarget(opts: TargetQuery): Promise<Target | NoRelease | undefined>;
+export async function resolveTarget(opts: TargetQuery): Promise<Target | NoRelease | undefined> {
   const retry = opts.line?.retry ?? 0;
   const of = (sha: string, source: string): Target => ({ environment: opts.environment, sha, retry, source });
   const rule = opts.line?.rule ?? defaultRule(opts.environment);
@@ -176,7 +183,7 @@ export async function resolveTarget(opts: TargetQuery): Promise<Target | undefin
   }
   if (rule.kind === 'releases') {
     const [newest] = sortedReleases(await opts.listRemote(['refs/tags/*']));
-    if (!newest) throw new NoReleaseError(`${opts.environment} follows the releases, and the repository has none`);
+    if (!newest) return { none: 'no release yet' };
     return of(newest.sha, `release ${newest.tag}`);
   }
   if (fullCommitPattern.test(rule.ref)) return of(rule.ref, `pinned commit ${rule.ref.slice(0, 10)}`);

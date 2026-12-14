@@ -4,15 +4,20 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseAclInput } from '../../lib/db-exposure-acl';
-import { closePublicEndpoints, endpointAddress, exposureOverlayPath, openPublicEndpoint, publicEndpoints } from '../../lib/db-public-endpoint';
+import {
+  closePublicEndpoints,
+  endpointAddress,
+  exposureOverlayPath,
+  openPublicEndpoint,
+  parseAclInput,
+  publicEndpoints,
+} from '../../lib/db-public-endpoint';
 import { deriveInfra } from '../../lib/naming';
 import { formatPostgresUrl } from '../../lib/postgres-url';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { createRdbClient, type RdbEndpoint } from '../../lib/scaleway/scaleway-rdb';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { engineFolder } from '../../lib/scaleway/secret-paths';
-import { pulumiConfigRm, pulumiConfigSet } from '../../lib/stack/pulumi-up';
+import { pulumiConfigSet } from '../../lib/stack/pulumi-up';
 import { readDatabaseOutputs } from '../../lib/stack/store-outputs';
 import { postgresRoleNames } from '../../lib/stores';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -21,14 +26,14 @@ import { hardenPublicDsn } from '../../lib/utils/public-dsn';
 import { within } from '../../lib/utils/retry';
 import { rolePasswordSecretName } from '../../tasks/ensure-database';
 import { confirm, input, steps } from '../prompts/back';
-import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
-import { type OperatorApplyOptions, runOperatorApply } from './operator-apply';
-import { acquireOperatorKey } from './operator-unlock';
+import { endAction, endsAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
+import { endOnIdentityChanges } from './identity';
+import { acquireAdmittedOperatorKey, type OperatorApplyOptions, runOperatorApply } from './operator-apply';
+import { acquireOperatorKey } from './operator-key';
 
-// Pulumi config keys consumed by resources/stores/postgres-managed.ts and the outputs it exports.
-const dbEndpointKey = 'infra:dbPublicEndpoint';
+// Pulumi config key consumed by resources/database.ts and the outputs it exports.
 const dbAclKey = 'infra:dbPublicAcl';
-// Key within the database store's outputs.
+// Key within the database's outputs.
 const dbCaOutput = 'caCertificate';
 
 /**
@@ -71,7 +76,7 @@ export async function readPublicDsn(
   const { databaseName } = readDatabaseOutputs(env, stack);
   const host = endpoint.hostname || endpoint.ip;
   if (!host || !endpoint.port || !databaseName) return '';
-  const secrets = createSecretManagerClient({ secretKey: convergeSecretKey(env), region: context.appConfig.s3.region, projectId: context.projectId });
+  const secrets = environmentSecrets(context, convergeSecretKey(env));
   const kept = await secrets.getSecretByName(rolePasswordSecretName('admin'), engineFolder);
   if (!kept) return '';
   return formatPostgresUrl(postgresRoleNames.admin, await secrets.accessLatestValue(kept.id), host, String(endpoint.port), databaseName);
@@ -104,7 +109,7 @@ function convergeSecretKey(env: NodeJS.ProcessEnv): string {
 /** The managed PostgreSQL instance, looked up by its name over the RDB API; `instanceId` is undefined before it exists. */
 async function lookupDbInstance(context: InfraContext, secretKey: string) {
   const { naming, region } = deriveInfra(context.appConfig);
-  const client = createRdbClient({ secretKey, region });
+  const client = createRdbClient({ secretKey }, { region });
   const name = naming.resource('postgres');
   const instance = await client.findInstance(name);
   return { client, instanceId: instance?.id, name, region };
@@ -130,22 +135,21 @@ export async function openDbEndpoints(context: InfraContext, secretKey: string):
   return instanceId ? publicEndpoints(await client.getInstance(instanceId)).map(endpointAddress) : [];
 }
 
-/** The live public endpoints, read with the observer key within `budgetMs`. Undefined without that key, without an answer in time and on any error, so the menu falls back to the config. */
-export async function liveDbEndpoints(context: InfraContext, budgetMs = 4_000): Promise<string[] | undefined> {
+/** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error: the menu then falls back to the config. */
+export async function liveDbEndpoints(context: InfraContext): Promise<string[] | undefined> {
   const { observer } = resolveOperatorIdentity();
   if (!observer) return undefined;
   const read = readDbExposure(context, observer.secretKey).then(
     (exposure) => exposure.endpoints.map(endpointAddress),
     () => undefined,
   );
-  return within(budgetMs, read);
+  return within(4_000, read);
 }
 
 /** The converge `prepare` of every expose: the overlay whose config makes the `up` apply the ACL. {@link openEndpoint} then makes the endpoint. */
 export function prepareExpose(context: InfraContext, acl: string): NonNullable<OperatorApplyOptions['prepare']> {
   return (env, stack) => {
     const overlay = writeExposureOverlay(context.stackPath, context.environment);
-    pulumiConfigSet(env, stack, dbEndpointKey, 'true', { configFile: overlay });
     // Encrypt the ACL: it records the operator's source IP and must not sit in plaintext in the overlay.
     pulumiConfigSet(env, stack, dbAclKey, acl, { secret: true, configFile: overlay });
     return overlay;
@@ -157,16 +161,9 @@ export function prepareExpose(context: InfraContext, acl: string): NonNullable<O
  * `up` after it removes the ACL.
  */
 export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOptions['prepare']> {
-  return async (env, stack) => {
-    // Compat: stacks predating the overlay hold the exposure keys in the committed config.
-    if (context.stackYaml?.includes(dbEndpointKey)) pulumiConfigRm(env, stack, dbEndpointKey);
-    if (context.stackYaml?.includes(dbAclKey)) pulumiConfigRm(env, stack, dbAclKey);
+  return async (env) => {
     const { client, instanceId } = await findDbInstance(context, convergeSecretKey(env));
-    const { deleted } = await closePublicEndpoints({
-      getInstance: () => client.getInstance(instanceId),
-      deleteEndpoint: (endpointId) => client.deleteEndpoint(endpointId),
-      log: (line) => console.info(pc.dim(`  ${line}`)),
-    });
+    const { deleted } = await closePublicEndpoints(client, instanceId, (line) => console.info(pc.dim(`  ${line}`)));
     console.info(
       deleted.length > 0 ? `${checkMark} Deleted public endpoint ${deleted.join(', ')}.` : pc.dim('  The instance has no public endpoint.'),
     );
@@ -181,12 +178,7 @@ export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOp
  */
 export async function openEndpoint(context: InfraContext, env: NodeJS.ProcessEnv): Promise<RdbEndpoint> {
   const { client, instanceId } = await findDbInstance(context, convergeSecretKey(env));
-  const { endpoint, created } = await openPublicEndpoint({
-    getInstance: () => client.getInstance(instanceId),
-    listAclRules: () => client.listAclRules(instanceId),
-    createEndpoint: () => client.createLoadBalancerEndpoint(instanceId),
-    log: (line) => console.info(pc.dim(`  ${line}`)),
-  });
+  const { endpoint, created } = await openPublicEndpoint(client, instanceId, (line) => console.info(pc.dim(`  ${line}`)));
   if (created) console.info(`${checkMark} Made public endpoint ${endpointAddress(endpoint)}.`);
   return endpoint;
 }
@@ -195,11 +187,13 @@ export async function openEndpoint(context: InfraContext, env: NodeJS.ProcessEnv
 async function convergeOrEnd(
   context: InfraContext,
   operation: string,
-  hooks: Pick<OperatorApplyOptions, 'prepare' | 'afterUp'>,
+  prepare: NonNullable<OperatorApplyOptions['prepare']>,
 ): Promise<{ env: NodeJS.ProcessEnv; stack: string }> {
+  const operator = await acquireAdmittedOperatorKey(context);
+  await endOnIdentityChanges(context, operator);
   let result: Awaited<ReturnType<typeof runOperatorApply>>;
   try {
-    result = await runOperatorApply(context, { operation, ...hooks });
+    result = await runOperatorApply(context, operator, { operation, prepare });
   } catch (error) {
     if (endsAction(error)) throw error;
     console.error(`${crossMark} ${operation} stopped: ${errorMessage(error)}`);
@@ -251,7 +245,7 @@ export async function runExposeDatabase(context: InfraContext): Promise<void> {
     },
   ]);
 
-  const { env, stack } = await convergeOrEnd(context, 'expose-db', { prepare: prepareExpose(context, acl) });
+  const { env, stack } = await convergeOrEnd(context, 'expose-db', prepareExpose(context, acl));
   const endpoint = await openEndpoint(context, env).catch((error: unknown) => {
     console.error(`${crossMark} db-open stopped: ${errorMessage(error)}. Run ${pointTo('db-close')} to undo the ACL.`);
     return endAction(1);
@@ -264,23 +258,27 @@ export async function runExposeDatabase(context: InfraContext): Promise<void> {
     endAction(1);
   }
   console.info(`${checkMark} Public endpoint ${endpointAddress(endpoint)} is open to ${aclRules.join(', ') || 'no address'}.`);
-  const dsn = await readPublicDsn(env, stack, context, endpoint);
-  if (!dsn) {
-    console.warn(`${warningMark} No admin connection string: the stack has no database output, or the engine folder no admin password.`);
-  } else {
-    // The printed DSN carries no password: another account on the machine reads a process's arguments, not its environment.
-    const url = new URL(dsn);
-    const password = decodeURIComponent(url.password);
-    url.password = '';
-    // Verified TLS for the printed DSN, which carries the admin role and travels over the open endpoint.
-    const caPath = writeDbCaFile(env, stack);
-    const shownDsn = caPath ? hardenPublicDsn(url.href, caPath) : url.href;
-    console.info(`\n${checkMark} ${pc.bold('Database exposed.')} Admin connection string, which holds no password:\n\n    ${pc.cyan(shownDsn)}\n`);
-    const quotedPassword = `'${password.replaceAll("'", `'\\''`)}'`;
-    console.info(`  ${pc.dim('Example, setting the password for this one command:')} PGPASSWORD=${quotedPassword} psql "${shownDsn}"`);
-    if (!caPath) console.warn(`  ${warningMark} CA output unavailable; DSN left encrypt-only (sslmode=require). Re-run to pick up the CA.`);
+  // The endpoint is open from here: a failed read of the stack's outputs below still ends on the way to close it.
+  try {
+    const dsn = await readPublicDsn(env, stack, context, endpoint);
+    if (!dsn) {
+      console.warn(`${warningMark} No admin connection string: the stack has no database output, or the engine folder no admin password.`);
+    } else {
+      // The printed DSN carries no password: another account on the machine reads a process's arguments, not its environment.
+      const url = new URL(dsn);
+      const password = decodeURIComponent(url.password);
+      url.password = '';
+      // Verified TLS for the printed DSN, which carries the admin role and travels over the open endpoint.
+      const caPath = writeDbCaFile(env, stack);
+      const shownDsn = caPath ? hardenPublicDsn(url.href, caPath) : url.href;
+      console.info(`\n${checkMark} ${pc.bold('Database exposed.')} Admin connection string, which holds no password:\n\n    ${pc.cyan(shownDsn)}\n`);
+      const quotedPassword = `'${password.replaceAll("'", `'\\''`)}'`;
+      console.info(`  ${pc.dim('Example, setting the password for this one command:')} PGPASSWORD=${quotedPassword} psql "${shownDsn}"`);
+      if (!caPath) console.warn(`  ${warningMark} CA output unavailable; DSN left encrypt-only (sslmode=require). Re-run to pick up the CA.`);
+    }
+  } finally {
+    console.info(`\n  ${pc.bold(`When finished, run ${pointTo('db-close')}: a deploy does not close it.`)}`);
   }
-  console.info(`\n  ${pc.bold(`When finished, run ${pointTo('db-close')}: a deploy does not close it.`)}`);
 }
 
 /** Close the database's public endpoint: delete it over the RDB API, converge without the exposure config, and confirm the instance has none left. */
@@ -291,13 +289,14 @@ export async function runUnexposeDatabase(context: InfraContext): Promise<void> 
     return;
   }
 
-  let left: RdbEndpoint[] | undefined;
-  await convergeOrEnd(context, 'unexpose-db', {
-    prepare: prepareClose(context),
-    afterUp: async (env) => {
-      left = (await readDbExposure(context, convergeSecretKey(env))).endpoints;
+  const { env } = await convergeOrEnd(context, 'unexpose-db', prepareClose(context));
+  const left = await readDbExposure(context, convergeSecretKey(env)).then(
+    (exposure) => exposure.endpoints,
+    (error: unknown) => {
+      console.warn(`${warningMark} ${errorMessage(error)}`);
+      return undefined;
     },
-  });
+  );
   removeExposureOverlay(context.environment);
 
   if (!left) {

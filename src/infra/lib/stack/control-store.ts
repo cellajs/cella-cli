@@ -1,34 +1,34 @@
 // review:unreviewed
 
 import { randomUUID } from 'node:crypto';
-import { actionCommand } from '../operator-actions';
+import { z } from 'zod';
 import { isNotFound, isPreconditionFailed, makeS3Client } from '../scaleway/s3-client';
-import { warningMark } from '../utils/cli-output';
-import { isRecord, parseJson } from '../utils/guards';
+import { parseStored } from '../utils/stored';
+
+const rotationRecordSchema = z.object({ at: z.string(), by: z.string() });
 
 /** One rotation: when, and who ran it. */
-export interface RotationRecord {
-  at: string;
-  by: string;
-}
+type RotationRecord = z.infer<typeof rotationRecordSchema>;
+
+const rotationsSchema = z.object({
+  counter: z.int().min(0),
+  /** The last rotation of Scaleway API keys, at an Owner moment. */
+  keys: rotationRecordSchema.optional(),
+  /** The last rotation of the secrets the engine checks: database role passwords and generated values. */
+  secrets: rotationRecordSchema.optional(),
+  /** The last change of an operator value, in `env` or by an import: it rotates nothing, only replaces the machines. */
+  values: rotationRecordSchema.optional(),
+});
 
 /**
  * The rotations of an environment. `counter` rises with every rotation, and the live record keeps the counter each machine was booted
  * under, so the next deploy replaces every machine and none keeps a key or a value from before. No date is a deadline: the CLI shows
  * the last of each kind.
  */
-export interface Rotations {
-  counter: number;
-  /** The last rotation of Scaleway API keys, at an Owner moment. */
-  keys?: RotationRecord;
-  /** The last rotation of the secrets the engine checks: database role passwords and generated values. */
-  secrets?: RotationRecord;
-  /** The last change of an operator value, in `env` or by an import: it rotates nothing, only replaces the machines. */
-  values?: RotationRecord;
-}
+export type Rotations = z.infer<typeof rotationsSchema>;
 
 /** What a rotation rotated, each kind with its own last record. */
-export type RotationKind = 'keys' | 'secrets' | 'values';
+type RotationKind = 'keys' | 'secrets' | 'values';
 
 /** One version or delete marker of an object, as `ListObjectVersions` lists it, newest first. */
 interface ObjectVersion {
@@ -58,7 +58,7 @@ export interface ConditionalWrite {
 }
 
 /** What one GET of an object returns. `modified` is the time Object Storage stored it, on the storage clock. */
-export interface ObjectText {
+interface ObjectText {
   body?: string;
   etag?: string;
   modified?: Date;
@@ -74,6 +74,12 @@ export async function readObjectText(s3: S3Like, bucket: string, key: string): P
     if (isNotFound(err)) return {};
     throw err;
   }
+}
+
+/** Delete an object. */
+export async function deleteObject(s3: S3Like, bucket: string, key: string): Promise<void> {
+  const { DeleteObjectCommand } = await s3sdk();
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }
 
 /** HEAD an object for its etag, without its body; null when the object does not exist. */
@@ -152,31 +158,12 @@ export const lockKey = (stack: string): string => `${controlPrefix(stack)}lock.j
 /** The rotations an operator records. */
 export const rotationsKey = (stack: string): string => `${controlPrefix(stack)}rotations.json`;
 
-/** A rotations record holds a counter below this: far above any count of rotations, and the next rotation's counter still parses. */
-const maxRotationCounter = 1_000_000;
-
 /** What the operator does about a rotations record that does not parse. */
-const replaceRotations = `run \`${actionCommand('rotate-keys')}\`, which replaces it`;
-
-function parseRotationRecord(kind: string, value: unknown): RotationRecord {
-  if (!isRecord(value) || typeof value.at !== 'string' || typeof value.by !== 'string') {
-    throw new Error(`rotations: ${kind} must be { at, by } strings; ${replaceRotations}`);
-  }
-  return { at: value.at, by: value.by };
-}
+const replaceRotations = 'delete control/<mode>/rotations.json from the boot-diagnostics bucket in the console: the next rotation writes it anew';
 
 /** Parse the rotations object. A malformed one fails loudly: the deploy reads its counter. */
 export function parseRotations(text: string): Rotations {
-  const raw = parseJson(text, 'rotations', replaceRotations);
-  const counter = isRecord(raw) ? raw.counter : undefined;
-  if (!isRecord(raw) || typeof counter !== 'number' || !Number.isInteger(counter) || counter < 0 || counter >= maxRotationCounter) {
-    throw new Error(`rotations: counter must be a whole number from 0 and below ${maxRotationCounter}; ${replaceRotations}`);
-  }
-  const rotations: Rotations = { counter };
-  if (raw.keys !== undefined) rotations.keys = parseRotationRecord('keys', raw.keys);
-  if (raw.secrets !== undefined) rotations.secrets = parseRotationRecord('secrets', raw.secrets);
-  if (raw.values !== undefined) rotations.values = parseRotationRecord('values', raw.values);
-  return rotations;
+  return parseStored(rotationsSchema, text, 'rotations', replaceRotations);
 }
 
 /** Read the rotations; `{ counter: 0 }` before the first one. */
@@ -192,7 +179,7 @@ export function withRotation(rotations: Rotations, kind: RotationKind, record: R
 
 /**
  * Record a rotation. The caller holds the lease; the write is conditional on the object it read, so a write that raced it fails loudly and
- * nothing is lost. A key rotation replaces a stored record that does not parse with its own, counter 1; any other kind throws on one.
+ * nothing is lost. A stored record that does not parse throws.
  */
 export async function recordRotation(opts: {
   s3: S3Like;
@@ -203,14 +190,7 @@ export async function recordRotation(opts: {
   now?: Date;
 }): Promise<Rotations> {
   const { body, etag } = await readObjectText(opts.s3, opts.bucket, rotationsKey(opts.stack));
-  let rotations: Rotations = { counter: 0 };
-  try {
-    if (body) rotations = parseRotations(body);
-  } catch (err) {
-    // A lost deploy key could have written the record, and only a key rotation ends what that key wrote.
-    if (opts.kind !== 'keys') throw err;
-    console.warn(`${warningMark} The stored rotations could not be read: this key rotation replaces them.`);
-  }
+  const rotations: Rotations = body ? parseRotations(body) : { counter: 0 };
   const next = withRotation(rotations, opts.kind, { at: (opts.now ?? new Date()).toISOString(), by: opts.by });
   await putJsonObject(opts.s3, opts.bucket, rotationsKey(opts.stack), `${JSON.stringify(next, null, 2)}\n`, conditionOn(etag));
   return next;
@@ -237,7 +217,7 @@ export function leaseOwnerOfRun(run: string): string {
   return `run:${run}`;
 }
 
-/** The lease's operation while a run deploys, the one that makes and deletes machines; a scheduled run that only looks holds another. */
+/** The lease's operation while a run deploys, the one that makes and deletes machines, a scheduled run's second look for its target included. */
 export const deployOperation = 'deploy';
 
 /** True for a lease a deploy holds: a run's, under the deploy operation. */
@@ -251,8 +231,8 @@ export function leaseLive(info: Partial<Pick<LockInfo, 'expiresAt'>>, now = Date
 }
 
 /** True while a deploy holds a live lease under this run: its record that says running is deploying, and interrupted otherwise. */
-export function leaseHeldByRun(lock: { owner?: string; operation?: string; expiresAt?: string } | undefined, run: string, now = Date.now()): boolean {
-  return lock?.owner === leaseOwnerOfRun(run) && lock.operation === deployOperation && leaseLive(lock, now);
+export function leaseHeldByRun(lock: { owner?: string; operation?: string; expiresAt?: string } | undefined, run: string): boolean {
+  return lock?.owner === leaseOwnerOfRun(run) && lock.operation === deployOperation && leaseLive(lock);
 }
 
 /** Who holds a lease, as a person reads it: `run <id>` for a deploy, else the holder and its operation. */
@@ -260,18 +240,20 @@ export function leaseHolder(info: Pick<LockInfo, 'owner' | 'operation'>): string
   return info.owner.startsWith('run:') ? `run ${info.owner.slice('run:'.length)}` : `${info.owner} (${info.operation})`;
 }
 
-/** Metadata for the conditional-write lock that serializes changes to an environment. */
-export interface LockInfo {
-  owner: string;
-  operation: string;
-  acquiredAt: string;
-  expiresAt: string;
+const lockInfoSchema = z.object({
+  owner: z.string(),
+  operation: z.string(),
+  acquiredAt: z.string(),
+  expiresAt: z.string(),
   /** Random per acquire, which tells two holders under one owner apart. Absent on a lock an engine without tokens wrote. */
-  token?: string;
-}
+  token: z.string().optional(),
+});
+
+/** Metadata for the conditional-write lock that serializes changes to an environment. */
+export type LockInfo = z.infer<typeof lockInfoSchema>;
 
 /** Who asks for a lock as its own: the owner alone names a lease by its run, as a job names its child's. */
-export type LockHolder = Pick<LockInfo, 'owner' | 'token'>;
+type LockHolder = Pick<LockInfo, 'owner' | 'token'>;
 
 const heldBy = (info: LockInfo, holder: LockHolder): boolean =>
   info.owner === holder.owner && (holder.token === undefined || info.token === holder.token);
@@ -284,21 +266,14 @@ const unreadableLock: LockInfo = {
   expiresAt: '9999-12-31T23:59:59.000Z',
 };
 
-export type AcquireResult = { acquired: true; info: LockInfo } | { acquired: false; held: LockInfo };
+type AcquireResult = { acquired: true; info: LockInfo } | { acquired: false; held: LockInfo };
 
 function parseLockInfo(text: string): LockInfo {
-  let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    return lockInfoSchema.safeParse(JSON.parse(text)).data ?? unreadableLock;
   } catch {
     return unreadableLock;
   }
-  if (!isRecord(raw)) return unreadableLock;
-  const { owner, operation, acquiredAt, expiresAt, token } = raw;
-  if (typeof owner !== 'string' || typeof operation !== 'string' || typeof acquiredAt !== 'string' || typeof expiresAt !== 'string') {
-    return unreadableLock;
-  }
-  return { owner, operation, acquiredAt, expiresAt, ...(typeof token === 'string' ? { token } : {}) };
 }
 
 async function readLock(s3: S3Like, bucket: string, key: string): Promise<{ info?: LockInfo; etag?: string }> {
@@ -317,15 +292,15 @@ export async function peekLock(s3: S3Like, bucket: string, key: string): Promise
 
 /**
  * Acquire the lock. Returns `{acquired:false, held}` when a live lock is held by someone else; breaks and takes an expired lock. With
- * `adopt`, a lock held under the same owner is taken over: a process hands its lease to the child it starts, under the child's run.
+ * `adopt`, a lock held under the same owner is taken over: a deploy takes the lease its scheduled run took under the deploy's run.
  */
 export async function acquireLock(
   s3: S3Like,
   bucket: string,
   key: string,
-  opts: { owner: string; operation: string; ttlMs: number; now?: number; adopt?: boolean },
+  opts: { owner: string; operation: string; ttlMs: number; adopt?: boolean },
 ): Promise<AcquireResult> {
-  const now = opts.now ?? Date.now();
+  const now = Date.now();
   const info: LockInfo = {
     owner: opts.owner,
     operation: opts.operation,
@@ -354,19 +329,19 @@ export async function acquireLock(
 
 /** Release the lock only when it is still the holder's: a lock broken and taken again by someone else is left alone. */
 export async function releaseLock(s3: S3Like, bucket: string, key: string, holder: LockHolder): Promise<void> {
-  const { DeleteObjectCommand } = await s3sdk();
   const { info } = await readLock(s3, bucket, key);
   if (!info || !heldBy(info, holder)) return;
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  await deleteObject(s3, bucket, key);
 }
 
-export type RenewResult = { renewed: true; info: LockInfo } | { renewed: false; held?: LockInfo };
+type RenewResult = { renewed: true; info: LockInfo } | { renewed: false; held?: LockInfo };
 
 /**
  * Extend the holder's own lock under `If-Match`: a live holder keeps a short lease alive, and a dead one lets it lapse within one TTL.
  * A lock that is missing, another holder's, or replaced between read and write is reported as not renewed and never overwritten.
  */
-export async function renewLock(s3: S3Like, bucket: string, key: string, holder: LockHolder, ttlMs: number, now = Date.now()): Promise<RenewResult> {
+export async function renewLock(s3: S3Like, bucket: string, key: string, holder: LockHolder, ttlMs: number): Promise<RenewResult> {
+  const now = Date.now();
   const { info, etag } = await readLock(s3, bucket, key);
   if (!info || !heldBy(info, holder)) return { renewed: false, held: info };
   const next: LockInfo = { ...info, expiresAt: new Date(now + ttlMs).toISOString() };
@@ -380,38 +355,10 @@ export async function renewLock(s3: S3Like, bucket: string, key: string, holder:
   }
 }
 
-/**
- * Give our own lock to another owner and operation under `If-Match`, with a fresh expiry: false when it is no longer ours, or was replaced
- * between read and write.
- */
-export async function handOverLock(
-  s3: S3Like,
-  bucket: string,
-  key: string,
-  opts: { from: string; to: string; operation: string; ttlMs: number; now?: number },
-): Promise<boolean> {
-  const { info, etag } = await readLock(s3, bucket, key);
-  if (!info || info.owner !== opts.from) return false;
-  const next: LockInfo = {
-    ...info,
-    owner: opts.to,
-    operation: opts.operation,
-    expiresAt: new Date((opts.now ?? Date.now()) + opts.ttlMs).toISOString(),
-  };
-  try {
-    await putLock(s3, bucket, key, next, conditionOn(etag));
-    return true;
-  } catch (err) {
-    if (isPreconditionFailed(err)) return false;
-    throw err;
-  }
-}
-
 /** Unconditionally remove the lock (the `infra unlock` escape hatch). */
 export async function forceUnlock(s3: S3Like, bucket: string, key: string): Promise<LockInfo | undefined> {
-  const { DeleteObjectCommand } = await s3sdk();
   const { info } = await readLock(s3, bucket, key);
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  await deleteObject(s3, bucket, key);
   return info;
 }
 

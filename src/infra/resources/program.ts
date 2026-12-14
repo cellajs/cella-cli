@@ -3,9 +3,9 @@
 import * as storage from './storage';
 import './app-buckets';
 import './dns';
+import * as databaseResources from './database';
 import * as network from './network';
 import * as registry from './registry';
-import * as stores from './stores';
 import './secrets';
 import './state-bucket-policy';
 import './identities';
@@ -35,8 +35,7 @@ export const privateUploadsBucketEndpoint = storage.privateUploadsBucketEndpoint
 export const bootDiagBucketName = storage.bootDiagBucketName;
 export const bootDiagBucketEndpoint = storage.bootDiagBucketEndpoint;
 
-// Generic store outputs addressed `storeOutputs.<storeId>.<key>`; the database actions and ensure-database read the database store's keys from here.
-export const storeOutputs = stores.allStoreOutputs;
+export const database = databaseResources.database;
 
 export const serviceDomainUrls = lb.serviceDomainUrls;
 export const lbId = lb.lbId;

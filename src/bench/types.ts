@@ -1,22 +1,21 @@
 // review:unreviewed
 
 import type { IncomingHttpHeaders } from 'node:http';
+import type { runnerEpoch } from './baseline';
+import type { Distribution, EndpointSummary } from './metrics';
 
-/** A stretch of load: `arrivalRate` new VUs per second (ramping to `rampTo`), or `arrivalCount` VUs spread over `duration` seconds. */
-export interface Phase {
-  name: string;
-  duration: number;
-  arrivalRate?: number;
-  rampTo?: number;
-  arrivalCount?: number;
-}
+/** A stretch of load: `arrivalRate` new VUs per second, or `arrivalCount` VUs spread over `duration` seconds. */
+export type Phase = { name: string; duration: number } & (
+  | { arrivalRate: number; arrivalCount?: never }
+  | { arrivalCount: number; arrivalRate?: never }
+);
 
 /** The statistics a threshold or a primary latency names after a histogram's name. */
 const stats = ['p50', 'p95', 'p99', 'max', 'min', 'mean'] as const;
-export type Stat = (typeof stats)[number];
+type Stat = (typeof stats)[number];
 export type BuiltinHistogram = 'http.response_time' | 'http.total_time' | 'sse.connect_time';
 /** A histogram statistic by name, such as `http.response_time.p95`. */
-export type MetricKey<H extends string> = `${BuiltinHistogram | H}.${Stat}`;
+type MetricKey<H extends string> = `${BuiltinHistogram | H}.${Stat}`;
 
 /** The requests per second of a run's busiest full interval, as a primary. */
 export const peakRateKey = 'http.peak_rate';
@@ -108,7 +107,7 @@ export interface Vu<C extends string = string, H extends string = string> extend
 
 export type VuFn<C extends string, H extends string> = (vu: Vu<C, H>) => Promise<void>;
 
-export interface Role<C extends string, H extends string> {
+interface Role<C extends string, H extends string> {
   name: string;
   weight: number;
   vu: VuFn<C, H>;
@@ -156,4 +155,27 @@ export interface RunOutcome {
   /** More responses than `maxRejectedShare` allows were other than 2xx: the run timed rejections, which the app's checks may skip. */
   rejected: boolean;
   short: boolean;
+}
+
+export interface RunSummary {
+  type: 'summary';
+  runner: typeof runnerEpoch;
+  scenario: string;
+  startedAt: string;
+  durationS: number;
+  short: boolean;
+  rttMs: number;
+  vus: { created: number; completed: number; failed: number };
+  requests: number;
+  requestRate: number;
+  http: Distribution | null;
+  endpoints: Record<string, EndpointSummary>;
+  histograms: Record<string, Distribution>;
+  counters: Record<string, number>;
+  errors: Record<string, { count: number; message: string }>;
+  checks: CheckResult[];
+  generatorLagP99MaxMs: number;
+  /** The most of all cores in use over one interval, in percent; 0 for a run shorter than an interval. */
+  machineBusyMaxPct: number;
+  attachments: Record<string, unknown>;
 }

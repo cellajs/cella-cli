@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import pc from '../utils/colors';
 import { checkMark, plural, warningMark, writeStdout } from '../utils/display';
 import { isOpenPattern, listCodeFiles, patternTest, scanCode } from './key-uses';
-import { type LocaleFile, type Locales, type RawEntry, readLocales, withPluralForms, writeLocaleFile } from './locales';
+import { type LocaleFile, type Locales, pluralCategories, type RawEntry, readLocales, withPluralForms, writeLocaleFile } from './locales';
 
 export interface RenameOptions {
   from: string;
@@ -87,7 +87,7 @@ function renameInLocales(
 
 /** Rewrites every `'ns:old'` literal, plural forms included, in the app's code. */
 function renameInCode(repoRoot: string, from: string, to: string): { file: string; literals: number }[] {
-  const literal = new RegExp(`(['"\`])${RegExp.escape(from)}((?:_(?:ordinal_)?(?:zero|one|two|few|many|other))?)(?=\\1)`, 'g');
+  const literal = new RegExp(`(['"\`])${RegExp.escape(from)}((?:_(?:ordinal_)?(?:${pluralCategories.join('|')}))?)(?=\\1)`, 'g');
   const changed: { file: string; literals: number }[] = [];
   for (const file of listCodeFiles(repoRoot)) {
     const path = join(repoRoot, file);

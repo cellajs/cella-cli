@@ -1,31 +1,25 @@
 // review:unreviewed
 
-import { spawn } from 'node:child_process';
-import { rerunReleaseCheck } from '../../lib/deploy/release-gate';
 import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';
 import { describeKey } from '../../lib/scaleway/operator-identity';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { makeControlClient, readObjectEtag, stateBucket } from '../../lib/stack/control-store';
 import { appBucketResources } from '../../lib/stack/kept-resources';
 import { checkpointKey } from '../../lib/stack/pending-operations';
 import { parseOrphanedDeletes, pruneOrphanedDeletes, runPulumiUpWithHint } from '../../lib/stack/pulumi-up';
-import { exitCodeOf } from '../../lib/utils/child-exit';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { engineTaskCommand } from '../../lib/utils/engine-task';
 import { errorMessage } from '../../lib/utils/errors';
-import { debugFile, repoRoot } from '../../lib/utils/paths';
+import { debugFile } from '../../lib/utils/paths';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
 import { type PublishedEngine, pruneEngines, recordAppliedEngine } from '../../tasks/publish-engine';
-import { verifyAfterApply } from '../../tasks/verify-after-apply';
+import { repairCerts } from '../../tasks/repair-certs';
 import { confirm } from '../prompts/back';
 import { forgetOperatorKey } from '../session';
-import { acquireStackLockOrEnd, endAction, type InfraContext, openStack, pointTo } from '../shared';
+import { acquireStackLockOrEnd, endAction, environmentSecrets, type InfraContext, openStack } from '../shared';
 import { adoptKept } from './adopt-kept';
-import { endOnIdentityChanges } from './identity';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { askToApply, type ReviewedPlan, showPlan } from './plan';
 
 export interface OperatorApplyOptions {
@@ -46,49 +40,34 @@ export interface OperatorApplyOptions {
    * question for as long as the state it was computed from stands; a state that changed since is planned and confirmed again under the lock.
    */
   reviewed?: ReviewedPlan;
-  /** After a completed `up`, prove the live database privileges match what the program declares; the outcome lands in `verified`. */
-  verifyAfter?: boolean;
-  /** Capture the engine and provider log of the `up` under cella/infra/.debug/, for an update Pulumi reports but the provider never sent. */
-  debugProvider?: boolean;
-  /** Read-only check after a completed `up`, while the run's privileged key is still valid; a throw is reported as a warning. */
-  afterUp?: (env: NodeJS.ProcessEnv) => Promise<void>;
   /** The engine image this apply published: the `up` points the main job at it, and `applied.json` records it once the `up` completed. */
   engine?: PublishedEngine;
 }
 
-export interface OperatorApplyResult {
+interface OperatorApplyResult {
   env: NodeJS.ProcessEnv;
   stack: string;
   /** False when the operator declined the retry loop before `up` converged. */
   completed: boolean;
   /** True when the operator declined the plan under the lock, before any `up` ran. */
   declined?: boolean;
-  /** Set only with `verifyAfter`: false when the live database privileges still differ from the program after a completed `up`. */
-  verified?: boolean;
-}
-
-/** One infra task under the lock, as a child that leaves the event loop free, so the stack lease keeps renewing while it runs. */
-async function infraTask(env: NodeJS.ProcessEnv, task: string, words: string[]): Promise<{ status: number }> {
-  const [command, ...args] = engineTaskCommand(repoRoot, task, words);
-  return { status: await exitCodeOf(spawn(command, args, { cwd: repoRoot, env, stdio: 'inherit' })) };
+  /** True when, after a completed `up`, the database roles could not be made or one holds a privilege outside its level. */
+  databaseFailed: boolean;
 }
 
 /**
- * The operator apply shared by `apply`, the DB access actions, and seeding, in order: take the
- * operator key and the lease, apply the caller's config mutation, hold the plan against what the operator confirmed, then `pulumi up` with
- * an orphan-prune/retry loop.
+ * The operator apply shared by `apply`, the DB access actions, and seeding, on the operator key the caller holds, in order: take the
+ * lease, apply the caller's config mutation, hold the plan against what the operator confirmed, then `pulumi up` with an orphan-prune/retry
+ * loop. The caller checks the identities before: an `up` would fail on one that differs halfway.
  * Returns the provider env and stack for reading outputs after the lock releases, and exits the process on hard failures before the `up` loop.
  */
-export async function runOperatorApply(context: InfraContext, opts: OperatorApplyOptions): Promise<OperatorApplyResult> {
+export async function runOperatorApply(context: InfraContext, operator: OperatorKey, opts: OperatorApplyOptions): Promise<OperatorApplyResult> {
   const { projectId, appConfig } = context;
 
-  const operator = await acquireAdmittedOperatorKey(context);
-  const { organizationId } = operator;
   const { stack, env } = openStack(context, operator);
   if (opts.engine) env.INFRA_ENGINE_IMAGE = opts.engine.image;
 
-  // Lock the stack through the control bucket to exclude concurrent operators and CI.
-  // Every exit path must release. The hard-failure paths release before they print and end the action; a second release does nothing.
+  // Lock the stack through the control bucket to exclude concurrent operators and CI. The finally below releases it on every exit path.
   // The state side names this project: the operator key is made in one environment's project and serves them all.
   const stateKey = stateKeyOf(operator, projectId);
   const stateS3 = await makeControlClient(appConfig.s3.region, stateKey.accessKey, stateKey.secretKey);
@@ -99,7 +78,6 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
     stack,
     operation: opts.operation,
   });
-  const releaseLock = () => stackLock.release();
 
   /** Why a plan confirmed before the lock may no longer hold; empty when the state it was computed from stands. A state that cannot be compared counts as changed. */
   const changesSinceReview = async (reviewed: ReviewedPlan): Promise<string[]> => {
@@ -113,18 +91,15 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
   };
 
   let completed = false;
-  let verified: boolean | undefined;
+  let databaseFailed = false;
   try {
-    // Identities are IAM, which the operator key writes none of: one that differs from the declared ones stops the run before its `up`.
-    await endOnIdentityChanges(context, { secretKey: operator.secretKey, organizationId }, releaseLock);
-
     // An errored certificate leaves the state and Scaleway here. The `up` makes it anew behind its DNS gate; certificates are the apply's.
     console.info(pc.dim('\n→ Clearing errored load balancer certificates (repair-certs)…'));
-    const repair = await infraTask(env, 'repair-certs', ['--stack', stack]);
-    if (repair.status !== 0) {
-      await releaseLock();
-      console.error(`${warningMark} repair-certs failed (exit ${repair.status}). Nothing applied.`);
-      endAction(repair.status ?? 1);
+    try {
+      await repairCerts(env, stack, operator);
+    } catch (error) {
+      console.error(`${warningMark} repair-certs failed (${errorMessage(error)}). Nothing applied.`);
+      endAction(1);
     }
 
     // An app bucket made by hand under its declared name joins the stack here, where the `up` would fail to make it again.
@@ -139,7 +114,6 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
         kept: appBucketResources(appConfig),
       });
     } catch (error) {
-      await releaseLock();
       console.error(`${warningMark} Could not adopt the app's buckets (${errorMessage(error)}). Nothing applied.`);
       endAction(1);
     }
@@ -155,21 +129,22 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
         if (outdated) console.warn(`\n${warningMark} The confirmed plan may no longer hold: ${outdated.join(' and ')}. The plan as it stands now:`);
         const status = showPlan(env, stack, configFile);
         if (status !== 0) {
-          await releaseLock();
           console.error(`${warningMark} pulumi preview exited ${status}; nothing applied.`);
           endAction(status);
         }
         if (!(await askToApply(context.environment))) {
           console.info('Declined; nothing applied.');
-          return { env, stack, completed: false, declined: true };
+          return { env, stack, completed: false, declined: true, databaseFailed };
         }
       }
     }
 
-    const debugLogPath = opts.debugProvider ? debugFile(opts.operation, 'log') : undefined;
+    // `pnpm cella infra --debug-provider` (or INFRA_DEBUG_PROVIDER=true) keeps the engine and provider log of the up under cella/infra/.debug/
+    // for a post-mortem.
+    const debugProvider = process.argv.includes('--debug-provider') || process.env.INFRA_DEBUG_PROVIDER === 'true';
+    const debugLogPath = debugProvider ? debugFile(opts.operation, 'log') : undefined;
 
     if (stackLock.lost) {
-      await releaseLock();
       console.error(
         `${warningMark} This run no longer holds the lease (another run took it, or it ended unrenewed); nothing applied. Run "${opts.operation}" again.`,
       );
@@ -212,7 +187,6 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
         if (stackLock.lost) throw new Error('this run no longer holds the lease');
         await recordAppliedEngine({ appConfig, stack, projectId, key: operator, engine });
       } catch (error) {
-        await releaseLock();
         console.error(
           `${warningMark} The main job runs the engine of ${engine.commit.slice(0, 10)}, and applied.json could not record it (${errorMessage(error)}). Run "${opts.operation}" again.`,
         );
@@ -225,58 +199,34 @@ export async function runOperatorApply(context: InfraContext, opts: OperatorAppl
     }
 
     if (completed) {
-      const client = createSecretManagerClient({ secretKey: operator.secretKey, region: appConfig.s3.region, projectId });
+      const client = environmentSecrets(context, operator.secretKey);
       // The database roles and connection strings, then the generated and derived values: made outside the state, after the `up` made any
       // new secret's containers, and under the lease, as a rotation of secrets that ran between would see its passwords overwritten.
-      await ensureDatabaseForStack({
+      const mismatches = await ensureDatabaseForStack({
         env,
         stack,
         region: appConfig.s3.region,
         projectId,
         secretKey: operator.secretKey,
         log: (message) => console.info(pc.dim(message)),
-      }).catch((error) => console.warn(`${warningMark} Could not make the database roles and connection strings (${errorMessage(error)}).`));
+      }).catch((error) => {
+        console.warn(`${warningMark} Could not make or check the database roles and connection strings (${errorMessage(error)}).`);
+        return undefined;
+      });
+      if (mismatches && mismatches.length > 0) {
+        console.error(
+          `\n${warningMark} The database roles hold privileges outside their level:\n${mismatches.map((line) => `  ✗ ${line}`).join('\n')}`,
+        );
+      }
+      databaseFailed = mismatches === undefined || mismatches.length > 0;
       await ensureSecrets({ client, log: (message) => console.info(pc.dim(message)) }).catch((error) =>
         console.warn(`${warningMark} Could not make the generated secrets (${errorMessage(error)}); run the apply again.`),
       );
     }
   } finally {
-    await releaseLock();
+    await stackLock.release();
   }
-
-  if (completed && opts.verifyAfter) {
-    const result = await verifyAfterApply({ appConfig, secretKey: operator.secretKey, log: (msg) => console.info(pc.dim(msg)) });
-    verified = result.ok;
-    if (result.errors.length > 0) {
-      console.error(
-        `\n${warningMark} could not verify the live infrastructure after the up:\n${result.errors.map((error) => `  ✗ ${error}`).join('\n')}`,
-      );
-      console.error(pc.dim(`  Nothing is known to be wrong: run ${pointTo('preview')}.`));
-    }
-    if (result.problems.length > 0) {
-      console.error(
-        `\n${warningMark} pulumi reported success, but the live infrastructure still differs from the program:\n${result.problems.map((problem) => `  ✗ ${problem}`).join('\n')}`,
-      );
-      console.error(pc.dim('  Re-run with --debug-provider to capture the API calls.'));
-    } else if (result.errors.length === 0) {
-      console.info(`${checkMark} Database privileges verified.`);
-    }
-    for (const notice of result.notices) {
-      console.warn(`${warningMark} ${notice}`);
-      console.warn(
-        pc.dim(
-          '  A PostgreSQL minor version arrives only through a maintenance: Scaleway console → Databases → the instance → Apply maintenance now.',
-        ),
-      );
-    }
-  }
-  if (completed && opts.afterUp) {
-    await opts.afterUp(env).catch((error) => console.warn(`${warningMark} ${errorMessage(error)}`));
-  }
-  // Last, as it may wait minutes for the release PR's CI run to end.
-  if (completed && opts.engine) await rerunReleaseCheck();
-
-  return { env, stack, completed, verified };
+  return { env, stack, completed, databaseFailed };
 }
 
 /**

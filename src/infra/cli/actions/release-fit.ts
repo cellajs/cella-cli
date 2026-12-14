@@ -1,12 +1,12 @@
 // review:unreviewed
 
 import { readAppliedEngine } from '../../lib/deploy/applied-engine';
+import type { BootDiag } from '../../lib/deploy/boot-diag';
 import { git } from '../../lib/deploy/git-remote';
 import { parseReleaseManifest, type ReleaseManifest, releaseManifestKey } from '../../lib/deploy/release-archives';
 import { readObjectText, readRotations, storedBeforeKeyRotation } from '../../lib/stack/control-store';
 import { repoRoot } from '../../lib/utils/paths';
 import { type InfraContext, stackNameFor } from '../shared';
-import type { BootDiag } from './deploy-follow';
 
 /**
  * A release's manifest with the time Object Storage stored it, which the deploy reuses with its archives; undefined once the bucket let it

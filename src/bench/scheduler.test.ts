@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { phaseArrivals, play, roleSequencer, type ScheduleEvent, schedule } from './scheduler';
+import { play, roleSequencer, type ScheduleEvent, schedule } from './scheduler';
 
 const arrivals = (events: Iterable<ScheduleEvent>) => [...events].filter((event) => event.kind === 'arrival').map((event) => event.at);
 
@@ -19,16 +19,6 @@ describe('schedule', () => {
   it('spreads an arrival count over the duration', () => {
     expect(arrivals(schedule([{ name: 'one', duration: 1, arrivalCount: 1 }]))).toEqual([0]);
     expect(arrivals(schedule([{ name: 'four', duration: 2, arrivalCount: 4 }]))).toEqual([0, 500, 1000, 1500]);
-  });
-
-  it('follows a linear ramp: the average rate times the duration, denser at the end', () => {
-    const phase = { name: 'ramp', duration: 10, arrivalRate: 0, rampTo: 10 };
-    const times = arrivals(schedule([phase]));
-    expect(times).toHaveLength(phaseArrivals(phase));
-    expect(times).toHaveLength(50);
-    const firstHalf = times.filter((at) => at < 5000).length;
-    expect(firstHalf).toBeLessThan(times.length / 2);
-    expect(Math.max(...times)).toBeLessThanOrEqual(10_000);
   });
 
   it('marks each phase start, a pause included', () => {

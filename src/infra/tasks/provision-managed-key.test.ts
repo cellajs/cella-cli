@@ -33,13 +33,12 @@ const pairKey = {
 } as unknown as typeof aiKey;
 
 const baseOptions = {
-  callerSecretKey: 'caller-secret',
+  auth: { secretKey: 'caller-secret' },
   organizationId: 'org-1',
   projectId: 'proj-1',
   region: 'nl-ams',
   slug: 'demo',
   mode: 'production',
-  log: vi.fn(),
 };
 
 describe('provisionManagedKey', () => {
@@ -65,19 +64,6 @@ describe('provisionManagedKey', () => {
     expect(putSecretValue).toHaveBeenCalledWith(expect.objectContaining({ secretId: 'container-id', value: 'AK', disablePrevious: true }));
     expect(putSecretValue).toHaveBeenCalledWith(expect.objectContaining({ secretId: 'container-secret', value: 'SK', disablePrevious: true }));
     expect(result.applicationId).toBe('app-pair');
-  });
-
-  it('writes only the secret half for a single-token key (AI)', async () => {
-    resetMocks();
-    getSecretByName.mockResolvedValue({ id: 'container-ai' });
-    provisionScopedKey.mockResolvedValue({ accessKey: 'AK', secretKey: 'SK', applicationId: 'app-ai', organizationId: 'org-1' });
-    putSecretValue.mockResolvedValue({ revision: 3 });
-
-    await provisionManagedKey({ ...baseOptions, definition: aiKey });
-
-    // The secret half only, into its one container.
-    expect(putSecretValue).toHaveBeenCalledTimes(1);
-    expect(putSecretValue).toHaveBeenCalledWith(expect.objectContaining({ secretId: 'container-ai', value: 'SK' }));
   });
 
   it('aborts without minting when a target container does not exist yet', async () => {

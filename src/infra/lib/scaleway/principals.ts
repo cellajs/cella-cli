@@ -35,13 +35,17 @@ export const principalSuffixes = {
   transloadit: 'transloadit',
 } as const;
 
+/** The name of one environment's principal with this suffix. */
+export function environmentPrincipalName(slug: string, mode: string, suffix: string): string {
+  return `${slug}-${mode}-${suffix}`;
+}
+
 /** Derive the principal names of one environment. */
 export function principalNames(slug: string, mode: string): PrincipalNames {
-  const prefix = `${slug}-${mode}`;
   return {
-    group: prefix,
-    ciDeploy: `${prefix}-${principalSuffixes.ciDeploy}`,
-    uploads: `${prefix}-${principalSuffixes.uploads}`,
+    group: `${slug}-${mode}`,
+    ciDeploy: environmentPrincipalName(slug, mode, principalSuffixes.ciDeploy),
+    uploads: environmentPrincipalName(slug, mode, principalSuffixes.uploads),
   };
 }
 

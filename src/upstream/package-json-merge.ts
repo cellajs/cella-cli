@@ -2,27 +2,17 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { defaultPackageJsonKeys } from '../config/load';
-import type { PackageJsonKey, RuntimeConfig } from '../config/types';
+import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { createSpinner, plural, spinnerSuccess, spinnerText, warningMark } from '../utils/display';
 import { errorMessage } from '../utils/errors';
-import { assertRealFolder, git } from '../utils/git';
+import { git, requireRealFolder } from '../utils/git';
 import { compareVersions, parseComparableVersion } from '../utils/versions';
 import type { UpstreamContext } from './model';
 import { type AppUsage, loadAppUsage } from './package-usage';
 import { isIgnored } from './protection';
 
-/** A parsed package.json: only `pnpm` is typed, the merged keys are read through the index signature. */
-interface PackageJson {
-  pnpm?: {
-    overrides?: Record<string, string>;
-    patchedDependencies?: Record<string, string>;
-    packageExtensions?: Record<string, Record<string, unknown>>;
-    [key: string]: unknown;
-  };
-  [key: string]: unknown;
-}
+type PackageJson = Record<string, unknown>;
 
 /**
  * Whether the upstream version is strictly higher than the app's; never downgrades.
@@ -54,12 +44,15 @@ interface RecordMergeOptions {
   bumpHigher?: boolean;
   /** Where the app still uses an entry, so upstream dropping it does not remove it */
   findUse?: (name: string) => string | undefined;
-  /** Order entries as upstream does instead of alphabetically (scripts, which are grouped by hand) */
+  /** Order entries as upstream does (scripts, which are grouped by hand); without it they sort alphabetically */
   upstreamOrder?: boolean;
 }
 
+/** The package.json keys that merge from upstream, beside `type` (see mergeModuleType). */
+const mergedKeys = ['dependencies', 'devDependencies', 'scripts', 'overrides', 'exports', 'engines', 'packageManager'];
+
 /** Keys whose entries are packages the code imports or whose CLIs it runs. */
-const dependencyKeys: readonly PackageJsonKey[] = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+const dependencyKeys = ['dependencies', 'devDependencies'];
 
 /**
  * Three-way merge for a Record<string, string> key (dependencies, scripts, overrides, ...).
@@ -177,65 +170,8 @@ function safeMergeExports(
 }
 
 /**
- * Merge for the `pnpm` key: `overrides` and `patchedDependencies` merge three-way like any
- * record; `packageExtensions` and other sub-keys are add-only.
- */
-function safeMergePnpm(
-  appPnpm: PackageJson['pnpm'],
-  upstreamPnpm: PackageJson['pnpm'],
-  basePnpm: PackageJson['pnpm'],
-): { merged: PackageJson['pnpm']; changed: boolean } | undefined {
-  if (!upstreamPnpm) return undefined;
-
-  const merged: NonNullable<PackageJson['pnpm']> = { ...(appPnpm || {}) };
-  let changed = false;
-
-  // overrides add, follow and bump like dependencies; patch paths carry no version to compare
-  for (const sub of ['overrides', 'patchedDependencies'] as const) {
-    const result = mergeRecord(merged[sub], upstreamPnpm[sub], basePnpm?.[sub], { bumpHigher: sub === 'overrides' });
-    if (result?.changed) {
-      merged[sub] = result.merged;
-      changed = true;
-    }
-  }
-
-  // pnpm.packageExtensions: new packages and new sub-keys are added, never removed
-  if (upstreamPnpm.packageExtensions) {
-    const appExts = (merged.packageExtensions || {}) as Record<string, Record<string, unknown>>;
-    const upstreamExts = upstreamPnpm.packageExtensions as Record<string, Record<string, unknown>>;
-
-    for (const [pkg, upstreamExt] of Object.entries(upstreamExts)) {
-      if (!Object.hasOwn(appExts, pkg)) {
-        appExts[pkg] = upstreamExt;
-        changed = true;
-      } else {
-        for (const [subKey, subValue] of Object.entries(upstreamExt)) {
-          if (!Object.hasOwn(appExts[pkg], subKey)) {
-            appExts[pkg][subKey] = subValue;
-            changed = true;
-          }
-        }
-      }
-    }
-
-    merged.packageExtensions = appExts;
-  }
-
-  // Other pnpm sub-keys are added when missing in the app.
-  for (const [key, value] of Object.entries(upstreamPnpm)) {
-    if (['overrides', 'patchedDependencies', 'packageExtensions'].includes(key)) continue;
-    if (!(key in merged)) {
-      merged[key] = value;
-      changed = true;
-    }
-  }
-
-  return { merged, changed };
-}
-
-/**
  * Three-way merge for `type`, which decides how Node loads the package's `.js` files, so it merges
- * whatever `packageJsonKeys` lists. Follows upstream where the app still has the merge-base value
+ * beside the merged keys. Follows upstream where the app still has the merge-base value
  * (an update or a removal alike) and keeps a value the app set itself; never version-bumped.
  * An app without `type` gets upstream's even when the base had one: `type` never merged before,
  * so a missing one is a missed upstream change, not a removal (to opt out, set "commonjs").
@@ -321,14 +257,13 @@ async function mergePackageJson(
   upstream: Pick<UpstreamContext, 'ref' | 'mergeBase'>,
   usage: AppUsage,
   relativePath: string,
-  keysToMerge: PackageJsonKey[],
 ): Promise<{ updated: boolean; changes: string[]; kept: string[] }> {
   const { repoRoot } = config;
   const changes: string[] = [];
   const kept: string[] = [];
   const pkgRelPath = packageJsonPath(relativePath);
   const pkgPath = join(repoRoot, pkgRelPath);
-  await assertRealFolder(repoRoot, pkgRelPath);
+  await requireRealFolder(repoRoot, pkgRelPath);
 
   const appPkg = readPackageJson(pkgPath);
   const upstreamFile = await readPackageJsonAtRef(repoRoot, upstream.ref, relativePath);
@@ -354,17 +289,7 @@ async function mergePackageJson(
     changes.push(`type: ${type.change}`);
   }
 
-  for (const key of keysToMerge) {
-    if (key === 'pnpm') {
-      const result = safeMergePnpm(appPkg.pnpm, upstreamPkg.pnpm, basePkg?.pnpm);
-      if (result?.changed) {
-        appPkg.pnpm = result.merged;
-        updated = true;
-        changes.push('pnpm: merged');
-      }
-      continue;
-    }
-
+  for (const key of mergedKeys) {
     if (key === 'packageManager') {
       // A string, merged as a one-entry record: it adds, follows and bumps like a dependency
       const asRecord = (pkg?: PackageJson) => (pkg?.[key] ? { [key]: String(pkg[key]) } : undefined);
@@ -421,7 +346,7 @@ async function mergePackageJson(
 }
 
 /**
- * Merge the configured keys of every package.json upstream has into the app's, three-way against
+ * Merge {@link mergedKeys} of every package.json upstream has into the app's, three-way against
  * the merge base's package.json (upstream as of the previous upgrade):
  * - Add: entries that are new upstream are added
  * - Follow: an entry the app never touched (still equal to its base value) follows upstream,
@@ -430,8 +355,7 @@ async function mergePackageJson(
  *   version still bumps it; an entry the app removed is not re-added
  * - Still used: a dependency or script upstream dropped stays while app-authored code still
  *   imports it, runs its CLI or runs the script (see package-usage.ts)
- * - Supports nested `pnpm` key (overrides, patchedDependencies, packageExtensions)
- * - `type` always merges, whatever `packageJsonKeys` lists (see mergeModuleType)
+ * - `type` merges too (see mergeModuleType)
  * - A workspace package.json upstream added since the base arrives verbatim
  * Where the base has no such package.json, every upstream entry is added or bumped and nothing is
  * removed. A package.json in `conflictedFiles` (the upgrade merge left it unmerged) is skipped so its
@@ -440,11 +364,10 @@ async function mergePackageJson(
 export async function runPackages(
   config: RuntimeConfig,
   upstream: Pick<UpstreamContext, 'ref' | 'mergeBase'>,
-  conflictedFiles: string[] = [],
+  conflictedFiles: string[],
 ): Promise<void> {
   createSpinner('merging package.json files...');
 
-  const keysToMerge = config.packageJsonKeys || defaultPackageJsonKeys;
   const conflictedSet = new Set(conflictedFiles);
 
   // Before any package.json is rewritten: the app-authored scripts are judged on the app's own copy
@@ -465,7 +388,7 @@ export async function runPackages(
 
     spinnerText(`merging ${location || 'root'}/package.json...`);
 
-    const { updated, changes, kept } = await mergePackageJson(config, upstream, usage, location, keysToMerge);
+    const { updated, changes, kept } = await mergePackageJson(config, upstream, usage, location);
     if (updated || kept.length > 0) reports.push({ path: pkgRelPath, changes, kept });
   }
 
@@ -483,7 +406,7 @@ export async function runPackages(
   const them = kept.length === 1 ? 'it' : 'them';
   printWarnList(`kept ${plural(kept.length, 'entry', 'entries')} upstream dropped, the app still uses ${them}:`, kept);
   printWarnList(
-    `skipped ${skipped.length} conflicted package.json file(s): resolve the conflicts, commit the merge, then rerun \`pnpm cella upgrade\`:`,
+    `skipped ${plural(skipped.length, 'conflicted package.json file')}, whose keys were not merged: resolve the conflicts, merge their keys by hand against upstream's package.json, then rerun \`pnpm cella upgrade\`:`,
     skipped,
   );
 }

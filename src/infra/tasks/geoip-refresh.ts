@@ -6,8 +6,8 @@ import { deployS3Key, makeS3Client } from '../lib/scaleway/s3-client';
 import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 
-export type GeoipKind = 'country' | 'asn';
-export const geoipKinds: readonly GeoipKind[] = ['country', 'asn'];
+type GeoipKind = 'country' | 'asn';
+const geoipKinds: readonly GeoipKind[] = ['country', 'asn'];
 const defaultPrefix = 'geoip';
 
 /** What the prefix holds: the backend never reads it, operators and the staleness gate do. */
@@ -21,20 +21,17 @@ export interface GeoipManifest {
 /**
  * Publishing the DB-IP Lite GeoIP databases (CC BY 4.0) to the `geoip/` prefix of the app's public bucket, where every
  * API process downloads them from at boot and daily (backend/src/lib/geoip.ts). Effects are injected like
- * reset-database, so unit tests assert the order and every guard; `main` supplies the live ones for the deploy, which runs it staleness-gated.
+ * reset-database: unit tests check every guard. `refreshGeoip` supplies the live ones for the deploy, which runs it staleness-gated.
  */
 export interface GeoipRefreshPlan {
   bucket: string;
   prefix: string;
   /** Target DB-IP release, `YYYY-MM`. The previous month is the fallback when this one is not published yet. */
   month: string;
-  /** Publish even when the manifest already carries `month`. */
-  force: boolean;
   /** Skip when the manifest is younger than this many days (the deploy pipeline's gate). */
   maxAgeDays?: number;
   /** The last key rotation: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and is due. */
   keysRotatedAt?: Date;
-  kinds: readonly GeoipKind[];
 
   // Injected effects
   fetchDatabase: (url: string) => Promise<{ status: number; body: Uint8Array | null }>;
@@ -45,17 +42,17 @@ export interface GeoipRefreshPlan {
   log: (message: string) => void;
 }
 
-export type GeoipRefreshResult =
+type GeoipRefreshResult =
   | { published: false; skipped: 'up-to-date' | 'fresh'; manifest: GeoipManifest }
   | { published: true; manifest: GeoipManifest };
 
-export const databaseUrl = (kind: GeoipKind, month: string): string => `https://download.db-ip.com/free/dbip-${kind}-lite-${month}.mmdb.gz`;
+const databaseUrl = (kind: GeoipKind, month: string): string => `https://download.db-ip.com/free/dbip-${kind}-lite-${month}.mmdb.gz`;
 
-export const objectKey = (prefix: string, kind: GeoipKind): string => `${prefix}/dbip-${kind}-lite.mmdb.gz`;
-export const manifestKey = (prefix: string): string => `${prefix}/manifest.json`;
+const objectKey = (prefix: string, kind: GeoipKind): string => `${prefix}/dbip-${kind}-lite.mmdb.gz`;
+const manifestKey = (prefix: string): string => `${prefix}/manifest.json`;
 
 /** `YYYY-MM` in UTC for a date, optionally shifted by whole months. */
-export const monthOf = (date: Date, shiftMonths = 0): string => {
+const monthOf = (date: Date, shiftMonths = 0): string => {
   const shifted = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + shiftMonths, 1));
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}`;
 };
@@ -93,7 +90,7 @@ export async function sequenceGeoipRefresh(plan: GeoipRefreshPlan): Promise<Geoi
   // A date in the future would keep the manifest younger than any age.
   const due = existing !== undefined && (stale || new Date(existing.publishedAt).getTime() > plan.now().getTime());
   if (due) plan.log('The GeoIP manifest was stored before the last key rotation, or is dated in the future: publishing again.');
-  if (existing && !plan.force && !due) {
+  if (existing && !due) {
     if (existing.month === plan.month) {
       plan.log(`GeoIP data for ${plan.month} already published (${printable(existing.publishedAt)}); nothing to do.`);
       return { published: false, skipped: 'up-to-date', manifest: existing };
@@ -106,7 +103,7 @@ export async function sequenceGeoipRefresh(plan: GeoipRefreshPlan): Promise<Geoi
 
   const fallbackMonth = monthOf(new Date(`${plan.month}-01T00:00:00Z`), -1);
   const downloaded: Array<{ kind: GeoipKind; month: string; archive: Uint8Array }> = [];
-  for (const kind of plan.kinds) {
+  for (const kind of geoipKinds) {
     let month = plan.month;
     let response = await plan.fetchDatabase(databaseUrl(kind, month));
     if (response.status === 404) {
@@ -141,7 +138,7 @@ export async function sequenceGeoipRefresh(plan: GeoipRefreshPlan): Promise<Geoi
 }
 
 /** Live effects: DB-IP over HTTPS, the bucket over the S3 API with the deploy key in the environment. */
-export async function liveEffects(opts: { bucket: string; region: string; prefix: string }) {
+async function liveEffects(opts: { bucket: string; region: string; prefix: string }) {
   const { GetObjectCommand, PutObjectCommand } = await import('@aws-sdk/client-s3');
   const { accessKey, secretKey } = deployS3Key();
   const s3 = await makeS3Client(opts.region, accessKey, secretKey);
@@ -181,7 +178,7 @@ export async function liveEffects(opts: { bucket: string; region: string; prefix
 }
 
 /** What the deploy hands its GeoIP step. */
-export interface GeoipRefreshStep {
+interface GeoipRefreshStep {
   bucket: string;
   region: string;
   /** A month's data published fewer days ago than this is left as is. */
@@ -191,17 +188,15 @@ export interface GeoipRefreshStep {
 }
 
 /** The deploy's GeoIP step, this month's data under the default prefix. Needs SCW_ACCESS_KEY / SCW_SECRET_KEY (or AWS_*) with write access to the bucket. */
-export async function main({ bucket, region, maxAgeDays, keysRotatedAt }: GeoipRefreshStep): Promise<void> {
+export async function refreshGeoip({ bucket, region, maxAgeDays, keysRotatedAt }: GeoipRefreshStep): Promise<void> {
   const prefix = defaultPrefix;
   const effects = await liveEffects({ bucket, region, prefix });
   const result = await sequenceGeoipRefresh({
     bucket,
     prefix,
     month: monthOf(new Date()),
-    force: false,
     maxAgeDays,
     keysRotatedAt: keysRotatedAt ? new Date(keysRotatedAt) : undefined,
-    kinds: geoipKinds,
     ...effects,
     now: () => new Date(),
     log: (message) => process.stdout.write(`  ${message}\n`),

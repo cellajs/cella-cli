@@ -2,7 +2,8 @@
 
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isRunRecord, type RunRecord } from '../lib/deploy/run-record';
+import { isAlive } from '../../utils/process-group';
+import { parseRunRecord, type RunRecord } from '../lib/deploy/run-record';
 import { ExitCodeError } from '../lib/utils/errors';
 import { machineDir } from '../lib/utils/paths';
 
@@ -34,11 +35,7 @@ export interface HostPaths {
 
 /** The host's files of the app whose mode's slug is given, in this machine's folder for it. */
 export function hostPaths(slug: string): HostPaths {
-  return hostPathsIn(join(machineDir(slug), 'host'));
-}
-
-/** The host's files in the folder given. */
-export function hostPathsIn(dir: string): HostPaths {
+  const dir = join(machineDir(slug), 'host');
   return {
     dir,
     values: join(dir, 'values.env'),
@@ -57,17 +54,6 @@ export function hostPathsIn(dir: string): HostPaths {
 
 const errorCode = (err: unknown): unknown => (err instanceof Error && 'code' in err ? err.code : undefined);
 
-/** True while a process with the pid runs; EPERM is a process of another user. */
-function isAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return errorCode(err) === 'EPERM';
-  }
-}
-
 /** The id of this boot on Linux, '' elsewhere: a pid written before a reboot names no process of this one. */
 function bootId(): string {
   try {
@@ -80,8 +66,10 @@ function bootId(): string {
 /** The pid of the live deploy a lock file names; undefined for no file, a process that is gone or one of another boot. */
 export function lockHolder(lock: string): number | undefined {
   if (!existsSync(lock)) return undefined;
-  const [pid, boot = ''] = readFileSync(lock, 'utf8').trim().split(' ');
-  return boot === bootId() && isAlive(Number(pid)) ? Number(pid) : undefined;
+  const [text, boot = ''] = readFileSync(lock, 'utf8').trim().split(' ');
+  const pid = Number(text);
+  // A negative pid would ask process-group's isAlive about a group
+  return boot === bootId() && Number.isInteger(pid) && pid > 0 && isAlive(pid) ? pid : undefined;
 }
 
 /** Link `file` as `to`, which never replaces a file. @returns false when `to` exists */
@@ -145,24 +133,13 @@ export async function withHostLock<T>(paths: HostPaths, work: () => Promise<T>):
   }
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 /** The host's run records, oldest first; a file that is no record is passed over, and an absent folder is no records. */
 export function readRunRecords(paths: HostPaths): RunRecord[] {
   if (!existsSync(paths.runs)) return [];
   return readdirSync(paths.runs)
     .filter((name) => name.endsWith('.json'))
     .sort()
-    .flatMap((name) => {
-      const parsed = parseJson(readFileSync(join(paths.runs, name), 'utf8'));
-      return isRunRecord(parsed) ? [parsed] : [];
-    });
+    .flatMap((name) => parseRunRecord(readFileSync(join(paths.runs, name), 'utf8')) ?? []);
 }
 
 /** Write a run's record as `runs/<run>.json`, whole at once: a reader beside the deploy never sees half a record. */

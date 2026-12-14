@@ -36,7 +36,7 @@ function problemsOf(read: () => unknown): string[] {
 
 describe('readTokens', () => {
   it("reads cella's own token file", () => {
-    expect(problemsOf(() => readTokens(tokens))).toEqual([]);
+    expect(problemsOf(() => readTokens(tokens, 'brand/tokens.app.json'))).toEqual([]);
   });
 
   const black = { colorSpace: 'srgb', components: [0, 0, 0] };
@@ -78,7 +78,7 @@ describe('readTokens', () => {
       /gradient\.glow: a color is asked for, and \{lockup\.gap\} is a number/,
     ],
   ])('refuses %s, by the token', (_, path, value, problem) => {
-    expect(problemsOf(() => readTokens(edited(path, value)))).toContainEqual(expect.stringMatching(problem));
+    expect(problemsOf(() => readTokens(edited(path, value), 'brand/tokens.app.json'))).toContainEqual(expect.stringMatching(problem));
   });
 });
 

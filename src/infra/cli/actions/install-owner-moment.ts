@@ -1,13 +1,13 @@
 // review:unreviewed
 
-import type { OperatorActionId } from '../../lib/operator-actions';
 import { keyedApplications } from '../../lib/scaleway/declared-identities';
 import { createApiKey, deleteApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
-import { allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
+import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { createProject, listProjects } from '../../lib/scaleway/scaleway-account';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
+import type { ScwAuth } from '../../lib/scaleway/scw-fetch';
 import type { Environment } from '../../lib/stack/environment';
 import { projectChoices, projectsOfOtherModes } from '../../lib/stack/project-per-mode';
 import { changeMark, checkMark, pc, warningMark, withSpinner } from '../../lib/utils/cli-output';
@@ -23,10 +23,8 @@ import { ensureObserverForEnvironment } from './observer-key';
 import { ensureOperatorForEnvironment } from './operators';
 import { acquireOwnerKey } from './owner-key';
 
-export type InstallMode = Extract<OperatorActionId, 'resume' | 'rotate-keys'>;
-
 /** Result of the CI-deploy-key phase; empty strings when nothing was minted. */
-export interface CiKeyResult {
+interface CiKeyResult {
   accessKey: string;
   secretKey: string;
   /** Set when the Owner key may not list the deploy application's keys: the ones made before this key still work. */
@@ -43,13 +41,13 @@ export interface OwnerMomentResult {
 
 /** Mint (or rotate) the deploy key, retrying on operator confirm. */
 async function mintCiKey(
-  ownerSecretKey: string,
+  auth: ScwAuth,
   opts: { projectId: string; organizationId: string; appConfig: InfraContext['appConfig']; mode: string },
 ): Promise<CiKeyResult> {
   while (true) {
     try {
       const key = await setupCiKey({
-        callerSecretKey: ownerSecretKey,
+        auth,
         organizationId: opts.organizationId,
         projectId: opts.projectId,
         slug: opts.appConfig.slug,
@@ -76,8 +74,7 @@ const installKeyHours = 23;
  * Mint the one-day operator key the rest of the install runs on, with the Owner key: nobody makes one in the console. A failure is a
  * warning: the operator part then asks for a key.
  */
-async function mintInstallOperatorKey(ownerSecretKey: string, opts: { organizationId: string; projectId: string; appSlug: string }): Promise<void> {
-  const auth = { secretKey: ownerSecretKey };
+async function mintInstallOperatorKey(auth: ScwAuth, opts: { organizationId: string; projectId: string; appSlug: string }): Promise<void> {
   const { operator } = appPrincipalNames(opts.appSlug);
   try {
     const applicationId = await resolveApplicationIdByName(auth, opts.organizationId, operator);
@@ -111,7 +108,7 @@ async function offerOwnerKeyRevoke(pair: KeyPair): Promise<void> {
     return;
   }
   try {
-    await withSpinner('Revoking the Owner API key', () => deleteApiKey({ secretKey: pair.secretKey }, pair.accessKey));
+    await withSpinner('Revoking the Owner API key', () => deleteApiKey(pair, pair.accessKey));
     forgetOwnerKey();
     console.info(`${checkMark} Owner key revoked.`);
   } catch (error) {
@@ -125,9 +122,9 @@ async function offerOwnerKeyRevoke(pair: KeyPair): Promise<void> {
  * Pick or create this environment's Scaleway project when it has none yet, using the Owner API key. Every environment has a project of its own:
  * the project of another environment is listed and cannot be taken. The stack file gets the chosen id once the stack exists, later in this run.
  */
-async function ensureProjectId(opts: { slug: string; mode: Environment; secretKey: string; organizationId: string }): Promise<string> {
+async function ensureProjectId(auth: ScwAuth, opts: { slug: string; mode: Environment; organizationId: string }): Promise<string> {
   const { organizationId } = opts;
-  const projects = await withSpinner('Loading Scaleway projects', () => listProjects(opts.secretKey, organizationId));
+  const projects = await withSpinner('Loading Scaleway projects', () => listProjects(auth, organizationId));
   const createChoice = '__create__';
   const offered = projectChoices(projects, opts.slug, projectsOfOtherModes(opts.mode), createChoice);
   const choice = await select<string>({
@@ -139,7 +136,7 @@ async function ensureProjectId(opts: { slug: string; mode: Environment; secretKe
   let projectId = choice;
   if (choice === createChoice) {
     const name = await inputOrDefault({ message: 'New project name', default: opts.slug });
-    const project = await createProject(opts.secretKey, { organizationId, name, description: 'Created by the infra CLI install wizard' });
+    const project = await createProject(auth, { organizationId, name, description: 'Created by the infra CLI install wizard' });
     console.info(`  ${changeMark} Created project ${project.name} (${project.id})`);
     projectId = project.id;
   }
@@ -147,32 +144,33 @@ async function ensureProjectId(opts: { slug: string; mode: Environment; secretKe
   return projectId;
 }
 
+/** What one Owner moment does beyond the identities every one writes: an install's or a rotation's. */
+interface OwnerMomentSteps {
+  /** What the sign-in line says the moment does. */
+  does: string;
+  /** Asked once the project is known; a no ends the moment before it writes anything. */
+  confirm?: string;
+  /** Make every key of the keyed applications anew, as a rotation does. */
+  remakeKeys?: boolean;
+  /** Mint the one-day operator key the rest of an install runs on. */
+  mintOperatorKey?: boolean;
+}
+
 /**
- * The Owner moment of an install: the project and every identity, written with an Owner API key typed at the prompt and checked as every Owner
- * action checks one, and nothing else runs on it (no Pulumi, no state, no value of the app's). The uploads application with its policy and
- * key (in the runtime folder), the deploy key (its copy for the main job), and the app's operators and observer: created when the app has
- * none, else given this environment's project in place; the observer's key goes to this machine's env files. An install also mints the
- * one-day operator key its operator part runs on. A rotation replaces the deploy key, the uploads key and the bucket keys. Undefined when declined.
+ * An Owner moment: the project and every identity, written with an Owner API key typed at the prompt and checked as every Owner action
+ * checks one, and nothing else runs on it (no Pulumi, no state, no value of the app's). The uploads application with its policy and key
+ * (in the runtime folder), the deploy key (its copy for the main job), and the app's operators and observer: created when the app has
+ * none, else given this environment's project in place; the observer's key goes to this machine's env files. Undefined when declined.
  */
-export async function runOwnerMoment(context: InfraContext, mode: InstallMode): Promise<OwnerMomentResult | undefined> {
+export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSteps): Promise<OwnerMomentResult | undefined> {
   const { appConfig } = context;
   const environment = context.environment;
-  console.info(
-    pc.dim(
-      `\n→ Account owner sign-in: ${mode === 'rotate-keys' ? 'replaces the deploy, uploads and bucket keys' : 'creates the project and the deploy keys'}.`,
-    ),
-  );
-  const ownerKey = await acquireOwnerKey({
-    names: allPrincipalNames(appConfig, environment),
-    projectId: context.projectId || undefined,
-    slug: appConfig.slug,
-    mode: environment,
-  });
+  console.info(pc.dim(`\n→ Account owner sign-in: ${steps.does}.`));
+  const ownerKey = await acquireOwnerKey(context);
   const { organizationId } = ownerKey;
   const pair: KeyPair = { accessKey: ownerKey.accessKey, secretKey: ownerKey.secretKey };
-  const projectId =
-    context.projectId || (await ensureProjectId({ slug: appConfig.slug, mode: environment, secretKey: pair.secretKey, organizationId }));
-  if (mode === 'rotate-keys' && !(await confirmOrDefault({ message: `Rotate the keys of ${environment}?`, default: true }))) return undefined;
+  const projectId = context.projectId || (await ensureProjectId(pair, { slug: appConfig.slug, mode: environment, organizationId }));
+  if (steps.confirm && !(await confirmOrDefault({ message: steps.confirm, default: true }))) return undefined;
 
   // The uploads and bucket keys go to the runtime folder, where the deploy composes them into the env files; a rotation makes them anew.
   let keysKept = false;
@@ -180,13 +178,12 @@ export async function runOwnerMoment(context: InfraContext, mode: InstallMode): 
   for (const keyed of keyedApplications({ ...registry, projectId })) {
     console.info(`\n→ ${keyed.key.label}`);
     try {
-      const auth = { secretKey: pair.secretKey };
-      await ensureApplication({ ...registry, callerSecretKey: pair.secretKey, projectId, organizationId }, keyed);
-      await writeDeclaredPolicies(auth, organizationId, [keyed.policy]);
-      const secrets = createSecretManagerClient({ secretKey: pair.secretKey, region: appConfig.s3.region, projectId });
-      const planned = await planApplicationKey({ auth, secrets, organizationId, key: keyed.key });
-      const step = mode === 'rotate-keys' ? { ...planned, change: 'make' as const } : planned;
-      await writeApplicationKey({ auth, secrets, organizationId, projectId, step });
+      await ensureApplication({ ...registry, auth: pair, projectId, organizationId }, keyed);
+      await writeDeclaredPolicies(pair, organizationId, [keyed.policy]);
+      const secrets = createSecretManagerClient(pair, { region: appConfig.s3.region, projectId });
+      const planned = await planApplicationKey({ auth: pair, secrets, organizationId, key: keyed.key });
+      const step = steps.remakeKeys ? { ...planned, change: 'make' as const } : planned;
+      await writeApplicationKey({ auth: pair, secrets, organizationId, projectId, step });
     } catch (error) {
       keysKept = true;
       console.warn(`${warningMark} ${keyed.key.label} incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`);
@@ -194,10 +191,10 @@ export async function runOwnerMoment(context: InfraContext, mode: InstallMode): 
   }
 
   console.info('\n→ Deploy key');
-  const ciKey = await mintCiKey(pair.secretKey, { projectId, organizationId, appConfig, mode: environment });
+  const ciKey = await mintCiKey(pair, { projectId, organizationId, appConfig, mode: environment });
   console.info('\n→ Operators');
   await ensureOperatorForEnvironment({ ...context, projectId }, ownerKey, projectId);
-  if (mode !== 'rotate-keys') await mintInstallOperatorKey(pair.secretKey, { organizationId, projectId, appSlug: appConfig.appSlug });
+  if (steps.mintOperatorKey) await mintInstallOperatorKey(pair, { organizationId, projectId, appSlug: appConfig.appSlug });
 
   // A new observer reaches the projects the operator does, so it follows the operator.
   console.info('\n→ Observer');
@@ -205,7 +202,7 @@ export async function runOwnerMoment(context: InfraContext, mode: InstallMode): 
     console.warn(`${warningMark} Observer incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`),
   );
 
-  printSummary({ rotated: mode === 'rotate-keys', ciAccessKey: ciKey.accessKey, keptKeys: keysKept || Boolean(ciKey.purgeSkipped) });
+  printSummary({ rotated: Boolean(steps.remakeKeys), ciAccessKey: ciKey.accessKey, keptKeys: keysKept || Boolean(ciKey.purgeSkipped) });
   // Revoking is the moment's last call: a key may delete itself, and nothing after this needs it.
   await offerOwnerKeyRevoke(pair);
   return { projectId, ciKey, ...(keysKept ? { keysKept: true as const } : {}) };

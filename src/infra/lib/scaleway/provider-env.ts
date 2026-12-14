@@ -7,7 +7,7 @@ import { projectAccessKey } from './s3-client';
 const scwConfigPathNone = (infraDir: string): string => resolve(infraDir, '.scw-config-none');
 
 /** Inputs for {@link buildProviderEnv}. */
-export interface ProviderEnvInput {
+interface ProviderEnvInput {
   /** The key the Scaleway provider authenticates with (`SCW_ACCESS_KEY` / `SCW_SECRET_KEY`, the names the provider reads). */
   accessKey: string;
   secretKey: string;

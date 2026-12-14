@@ -11,19 +11,19 @@ import { mintSession, type Session, signOut } from './drive';
 import { onShutdown } from './signals';
 
 /** Brings the signed-in user into the state the pages expect, before the first page. */
-export type Prepare = (user: Session) => Promise<void>;
+type Prepare = (user: Session) => Promise<void>;
 
 /**
  * Values for the `{name}` placeholders of the paths, by name, read as the signed-in user before the first page. A
  * resolver that finds nothing returns null, and a path that needs its value then fails with a message naming it.
  */
-export type Placeholders = Record<string, (user: Session) => Promise<string | null>>;
+type Placeholders = Record<string, (user: Session) => Promise<string | null>>;
 
 /** A step on a page that has loaded, such as opening a dialog. */
 export type Opener = (page: Page) => Promise<void>;
 
 /** UI that shows once per user, marked seen in the persisted UI store before the first page. */
-export interface Suppress {
+interface Suppress {
   /** `publicAlertsSeen` ids, such as the dev banner. */
   alerts?: string[];
   /** `hintsSeen` ids, such as a first-visit menu hint. */

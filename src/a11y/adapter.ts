@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { type Opener, openerSchema, pathSchema, type SignInFields, signInShape } from '../utils/app-adapter';
 
 /** A form probe a state runs on its page. */
-export type FormCheck =
+type FormCheck =
   /** Submitting the form empty identifies each error in text (3.3.1). */
   | 'required'
   /** Inputs for the user's own details declare their purpose (1.3.5). */
@@ -29,7 +29,7 @@ export interface A11yState {
 }
 
 /** `cella/a11y.ts`: the template's scope, kept in step with the UI it describes. */
-export interface A11yBase extends SignInFields {
+interface A11yBase extends SignInFields {
   /** What the code checks search, as `git grep` pathspecs from the app's root. */
   sources: string[];
   /** The sample of pages and states the audit covers (WCAG-EM steps 2 and 3), in report order. */
@@ -37,7 +37,7 @@ export interface A11yBase extends SignInFields {
 }
 
 /** `cella/a11y.app.ts`, optional: what an app adds to the base, removes from it or overrides. */
-export interface A11yApp extends SignInFields {
+interface A11yApp extends SignInFields {
   /** Base state ids the app does not have. */
   remove?: string[];
   /** States of the app's own; one with a base state's id replaces it in place. */

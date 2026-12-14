@@ -20,7 +20,6 @@ import {
   fileExists,
   makeCommit,
   readRepoFile,
-  resetApp,
   type TestEnv,
 } from '../helpers/test-env';
 
@@ -47,7 +46,6 @@ describe('alignments e2e', () => {
   });
 
   afterEach(() => {
-    resetApp(env.repoRoot);
     env.cleanup();
   });
 
@@ -65,7 +63,7 @@ describe('alignments e2e', () => {
 
     expect(fileExists(env.repoRoot, 'feature.ts')).toBe(true);
     expect(fileExists(env.repoRoot, 'cella/alignments')).toBe(false);
-    expect(pending(env.repoRoot)).toEqual({ pending: [newId] });
+    expect(pending(env.repoRoot)).toEqual({ pending: [newId], marks: {} });
     expect(result.alignments).toEqual({ total: 1, arrived: [newId], open: [newId] });
   });
 
@@ -117,7 +115,7 @@ describe('alignments e2e', () => {
       expect(git('diff --name-only --diff-filter=U')).toBe('README.md');
       expect(fileExists(env.repoRoot, 'cella/alignments')).toBe(false);
       expect(git('ls-files cella/alignments')).toBe('');
-      expect(pending(env.repoRoot)).toEqual({ pending: [newId] });
+      expect(pending(env.repoRoot)).toEqual({ pending: [newId], marks: {} });
       // It ends on what to do: resolve the conflict, let a rerun commit, and the alignment that arrived
       const stopped = printed();
       expect(stopped).toMatch(/next steps\n─+\n\n {2}1 resolve {2}1 conflict in your editor, then stage them\n {13}README\.md\n/);
@@ -144,7 +142,7 @@ describe('alignments e2e', () => {
       expect(git('status --porcelain')).toBe('');
       expect(git('ls-tree -r --name-only HEAD -- cella/alignments')).toBe('');
       expect(fileExists(env.repoRoot, 'cella/alignments')).toBe(false);
-      expect(JSON.parse(git('show HEAD:cella/cella.alignments.json'))).toEqual({ pending: [newId] });
+      expect(JSON.parse(git('show HEAD:cella/cella.alignments.json'))).toEqual({ pending: [newId], marks: {} });
     } finally {
       info.mockRestore();
     }
@@ -161,7 +159,7 @@ describe('alignments e2e', () => {
     const info = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
       lines.push(args.map(String).join(' '));
     });
-    const result = await runAnalyze(buildRuntimeConfig(env)).finally(() => info.mockRestore());
+    const result = await runAnalyze(buildRuntimeConfig(env), {}).finally(() => info.mockRestore());
 
     expect(result.alignments).toEqual({ total: 1, arrived: [newId], open: [] });
     expect(pending(env.repoRoot)).toBeNull();

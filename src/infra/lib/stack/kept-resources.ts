@@ -3,13 +3,13 @@
 import type { ImportResource } from '@pulumi/pulumi/automation';
 import { appBucketName } from '../app-buckets';
 import { appBuckets } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { deriveInfra } from '../naming';
 import { protectsStoredData, runtimeSecrets } from '../runtime-secrets';
 import type { SecretManagerSecret } from '../scaleway/scaleway-secret-manager';
 import { engineFolder, runtimeFolder } from '../scaleway/secret-paths';
 import { appStorageNeeds, services } from '../services';
-import { urnsOf, withoutUrns, withResources } from './stack-export';
+import { urnsOf, withoutUrns } from './stack-export';
 
 const bucketType = 'scaleway:object/bucket:Bucket';
 const bucketPolicyType = 'scaleway:object/bucketPolicy:BucketPolicy';
@@ -69,23 +69,11 @@ function keptContainer(listed: readonly ListedSecret[], name: string): ListedSec
   return listed.find((secret) => secret.name === name && trimSlashes(secret.path) === trimSlashes(runtimeFolder));
 }
 
-/**
- * A stack export ready for a teardown's destroy: without the kept resources, which so stay live, and with every other bucket emptied on
- * delete, as a state an older program wrote records `forceDestroy: false` for a bucket the destroy would then fail on. `kept` and
- * `emptied` name the resources each edit touched.
- */
-export function destroyableState(exported: unknown, kept: readonly KeptResource[]): { document: unknown; kept: string[]; emptied: string[] } {
+/** A stack export ready for a teardown's destroy: without the kept resources, which so stay live. `kept` names the resources it took out. */
+export function destroyableState(exported: unknown, kept: readonly KeptResource[]): { document: unknown; kept: string[] } {
   const keys = new Set(kept.map(keyOf));
   const urns = urnsOf(exported).filter((urn) => keys.has(urnKey(urn)));
-  const emptied: string[] = [];
-  const forced = (properties: unknown) =>
-    typeof properties === 'object' && properties !== null ? { ...properties, forceDestroy: true } : properties;
-  const document = withResources(withoutUrns(exported, urns), (resource) => {
-    if (resource.type !== bucketType) return resource;
-    emptied.push(urnKey(String(resource.urn)).split('::')[1] ?? '');
-    return { ...resource, inputs: forced(resource.inputs), outputs: forced(resource.outputs) };
-  });
-  return { document, kept: urns.map((urn) => urnKey(urn).split('::')[1] ?? urn), emptied };
+  return { document: withoutUrns(exported, urns), kept: urns.map((urn) => urnKey(urn).split('::')[1] ?? urn) };
 }
 
 /** The folders a teardown empties. A container outside them is none of the engine's. */

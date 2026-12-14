@@ -2,16 +2,16 @@
 
 import { spawnSync } from 'node:child_process';
 import { escaped, menuSelect, rule } from '../../../utils/menu';
-import { appDescription } from '../../lib/deploy/app-description';
-import { type AppliedEngine, applyNeeded, descriptionHash, readAppliedEngine } from '../../lib/deploy/applied-engine';
+import { type AppliedEngine, applyNeeded, readAppliedEngine } from '../../lib/deploy/applied-engine';
+import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { describeChanges } from '../../lib/deploy/description-diff';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { findMainJob } from '../../lib/deploy/main-job';
 import type { ReleaseManifest } from '../../lib/deploy/release-archives';
 import { type RunRecord, runOutcomeText } from '../../lib/deploy/run-record';
 import type { RunStore } from '../../lib/deploy/run-store';
-import { commitName, environmentsFile, type RemoteRef, sortedReleases } from '../../lib/deploy/target';
-import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { environmentsFile, type RemoteRef, sortedReleases } from '../../lib/deploy/target';
+import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { isAccessDenied } from '../../lib/scaleway/s3-client';
 import { readRotations, storedBeforeKeyRotation } from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -19,10 +19,9 @@ import { repoRoot } from '../../lib/utils/paths';
 import { backChoice } from '../menu';
 import { PromptBack } from '../prompts/back';
 import { asksPerson, confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
-import { bootDiagOn, deployAndFollow, deployFixes, liveCommit } from './deploy-follow';
-import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
-import { checkoutIsPast, readManifest, reusedManifest } from './release-fit';
-import { environmentTarget } from './start-deploy';
+import { deployAndFollow, deployFixes } from './deploy-follow';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
+import { readManifest } from './release-fit';
 
 const listedReleases = 10;
 /** How many of the newest runs are searched for a release's deploys. */
@@ -181,55 +180,4 @@ export async function runReleases(context: InfraContext): Promise<void> {
   }
   const outcome = await deployAndFollow(context, operator, definitionId, { sha: picked.sha, retry: 0 }, 'Started');
   if (outcome !== 'deployed') endAction(1, { fix: deployFixes(outcome) });
-}
-
-/** The target the newest run left waiting on an apply, with the description its manifest holds; none when it ended otherwise or has none. */
-async function waitingRelease(
-  context: InfraContext,
-  key: KeyPair,
-): Promise<{ sha: string; hash: string; describes: Record<string, unknown> } | undefined> {
-  const diag = await bootDiagOn(context, key);
-  const [run] = await diag.store.listRuns(1);
-  const record = run ? await diag.store.currentRecord(run) : undefined;
-  if (record?.outcome !== applyNeeded) return undefined;
-  const manifest = await reusedManifest(context, diag, record.target);
-  return manifest?.description && manifest.describes ? { sha: record.target, hash: manifest.description, describes: manifest.describes } : undefined;
-}
-
-/**
- * Before an apply builds its engine: when the newest run ended apply needed and its target's manifest holds the description, say whether
- * this checkout describes the app as the target does. When it does not, the target would wait again: a checkout past the target goes on, as
- * its apply serves a later release, and any other ends the action. Nothing is said when any of it cannot be read.
- */
-export async function checkWaitingRelease(context: InfraContext, key: KeyPair): Promise<void> {
-  const waiting = await waitingRelease(context, key).catch(() => undefined);
-  if (!waiting) return;
-  const refs = await commitRefs();
-  const name = commitName(refs, waiting.sha);
-  // The schedule deploys the environment's target: a release that waited and was overtaken by a newer target is no longer what this apply serves.
-  const target = await environmentTarget(context).catch(() => undefined);
-  if (target && target.sha !== waiting.sha) {
-    console.info(
-      pc.dim(
-        `${name} waited for an apply, and the target moved on to ${commitName(refs, target.sha)}: this apply publishes this checkout's description.`,
-      ),
-    );
-    return;
-  }
-  const here = await appDescription();
-  if (descriptionHash(here) === waiting.hash) {
-    console.info(`${checkMark} This checkout describes the app as ${name} does: this apply publishes it and starts ${name} again.`);
-    return;
-  }
-  const ref = sortedReleases(refs ?? []).find((release) => release.sha === waiting.sha)?.tag ?? waiting.sha;
-  if (await checkoutIsPast(waiting.sha)) {
-    console.info(`This checkout is past ${name}, which waits for an apply: this one serves the next release, and ${name} stays waiting.`);
-    console.info(pc.dim(`  To deploy ${name} itself, apply from it: git switch --detach ${ref}`));
-    return;
-  }
-  console.error(`${crossMark} ${name} waits for an apply, and this checkout describes the app otherwise than it does:`);
-  console.error(`    ${describeChanges(here, waiting.describes).join(', ')}`);
-  console.error(`  Check out ${ref} first: git switch --detach ${ref}, then apply from there.`);
-  if (await confirmOrDefault({ message: 'Apply from this checkout anyway?', default: false })) return;
-  return endAction(1);
 }

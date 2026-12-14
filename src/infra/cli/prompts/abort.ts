@@ -51,26 +51,6 @@ export async function shieldInterrupt<T>(run: () => T): Promise<T> {
   }
 }
 
-/** What ends a run whose prompt was aborted; the process state it reads and the calls it makes, replaceable in a test. */
-export interface PromptAbortEffects {
-  /** The run has a terminal, so the abort was the operator's Ctrl-C. */
-  isTerminal: boolean;
-  /** A held stack lease listens for SIGINT and releases the lock before it ends the process. */
-  leaseHeld: boolean;
-  log: (line: string) => void;
-  /** Send this process the interrupt the lease listens for. */
-  interrupt: () => void;
-  exit: (code: number) => void;
-}
-
-const liveEffects = (): PromptAbortEffects => ({
-  isTerminal: Boolean(process.stdin.isTTY),
-  leaseHeld: process.listenerCount('SIGINT') > 0,
-  log: (line) => console.info(line),
-  interrupt: () => process.kill(process.pid, 'SIGINT'),
-  exit: (code) => process.exit(code),
-});
-
 /**
  * End a run whose prompt was aborted. Inquirer holds the terminal in raw mode, so a Ctrl-C at a prompt sends no signal and reaches the
  * process as a rejected prompt.
@@ -78,19 +58,19 @@ const liveEffects = (): PromptAbortEffects => ({
  *   releases the way it does for a Ctrl-C between prompts and the process exits 130.
  * - Without a terminal nobody pressed a key: the prompt had no input to read. That is a failed run, so it says what to do and exits 1.
  */
-export function endOnPromptAbort(overrides: Partial<PromptAbortEffects> = {}): void {
-  const fx = { ...liveEffects(), ...overrides };
-  if (!fx.isTerminal) {
-    fx.log(
+export function endOnPromptAbort(): void {
+  if (!process.stdin.isTTY) {
+    console.info(
       `\n${crossMark} A prompt needed an answer and this run has no terminal to ask on.\n` +
         `  ${pc.dim('Run `pnpm cella infra` in a terminal: it changes infrastructure only with a person at the prompt.')}`,
     );
-    fx.exit(1);
+    process.exit(1);
     return;
   }
-  fx.log(pc.dim('\nCancelled.'));
-  if (fx.leaseHeld) fx.interrupt();
-  else fx.exit(0);
+  console.info(pc.dim('\nCancelled.'));
+  // A held stack lease is what listens for SIGINT.
+  if (process.listenerCount('SIGINT') > 0) process.kill(process.pid, 'SIGINT');
+  else process.exit(0);
 }
 
 /** End the run through {@link endOnPromptAbort} for a prompt abort, or an Esc nothing stepped back from. False for any other error. */

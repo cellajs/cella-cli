@@ -6,7 +6,6 @@ import { iamBase } from '../../lib/scaleway/iam-client';
 import { organizationIdOfKey, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { type ScwAuth, scwSend } from '../../lib/scaleway/scw-fetch';
 import { changeMark, checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
@@ -15,10 +14,9 @@ import { planDeclaredPolicies, writeDeclaredPolicies } from '../../tasks/declare
 import { type IdentityChanges, identityChangeLines, planIdentityChanges } from '../../tasks/identity-plan';
 import { declaredObserverPolicy } from '../../tasks/setup-observer-app';
 import { planTransloadit, type TransloaditStep, writeTransloadit } from '../../tasks/transloadit-key';
-import { confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
+import { confirmOrDefault, endAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
 import { ensureObserverForEnvironment, type ObserverStep, observerStep } from './observer-key';
-import { acquireIdentityKey } from './operator-unlock';
-import { printRevokeReminder } from './owner-key';
+import { acquireOwnerKey, printRevokeReminder } from './owner-key';
 
 /**
  * What an identity update would change: the identity plan with the policies of the app's observer and Transloadit application among its
@@ -63,39 +61,32 @@ function identityPlanLines(plan: IdentityPlan, names: Pick<AppPrincipalNames, 'o
   ];
 }
 
-/** A Secret Manager client in the environment's project. */
-function secretsFor(context: Pick<InfraContext, 'appConfig' | 'projectId'>, secretKey: string) {
-  return createSecretManagerClient({ secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
-}
-
-/** The identity plan of the environment, read with `secretKey`. */
-function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>, secretKey: string, organizationId: string) {
+/** The identity plan of the environment, read with `auth`. */
+function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>, auth: ScwAuth, organizationId: string) {
   return planIdentityChanges({
-    auth: { secretKey },
+    auth,
     organizationId,
     projectId: context.projectId,
     slug: context.appConfig.slug,
     mode: context.environment,
-    secrets: secretsFor(context, secretKey),
+    secrets: environmentSecrets(context, auth.secretKey),
   });
 }
 
 /**
  * End a run on the operator key when the identities differ from the declared ones: they are IAM, which that key cannot write, and an `up`
- * would fail on them halfway. `release` lets go of what the run holds first.
+ * would fail on them halfway.
  */
 export async function endOnIdentityChanges(
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
   key: { secretKey: string; organizationId: string },
-  release?: () => Promise<void>,
 ): Promise<void> {
-  const plan = await planChanges(context, key.secretKey, key.organizationId).catch((error) => {
+  const plan = await planChanges(context, key, key.organizationId).catch((error) => {
     console.warn(`${warningMark} Could not read the identities (${errorMessage(error)}).`);
     return undefined;
   });
   const changes = plan ? identityChangeLines(plan) : [];
   if (changes.length === 0) return;
-  await release?.();
   console.error(`${warningMark} The identities of ${context.environment} differ from the declared ones:`);
   for (const line of changes) console.error(`  ${tildeMark} ${line}`);
   console.error(`  ${pointTo('identities')} writes them. Nothing applied.`);
@@ -120,11 +111,11 @@ async function planIdentities(
   organizationId: string,
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
 ): Promise<IdentityPlan> {
-  const changes = await planChanges(context, auth.secretKey, organizationId);
+  const changes = await planChanges(context, auth, organizationId);
   const observer = await observerPolicies(auth, organizationId, context);
   const transloadit = await planTransloadit({
     auth,
-    secrets: secretsFor(context, auth.secretKey),
+    secrets: environmentSecrets(context, auth.secretKey),
     organizationId,
     projectId: context.projectId,
     slug: context.appConfig.appSlug,
@@ -185,36 +176,40 @@ export async function runIdentity(context: InfraContext): Promise<void> {
   let plan: IdentityPlan | undefined;
   if (observer) {
     const organizationId = await organizationIdOfKey(observer, projectId);
-    const auth = { secretKey: observer.secretKey };
-    plan = await planIdentities(auth, organizationId, context);
+    plan = await planIdentities(observer, organizationId, context);
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them with your Owner API key?', default: false }))) return;
   }
 
-  const ownerKey = await acquireIdentityKey(context, 'Updating identities writes applications and policies.');
-  const auth = { secretKey: ownerKey.secretKey };
+  const ownerKey = await acquireOwnerKey(context, 'Updating identities writes applications and policies.');
   if (!plan) {
-    plan = await planIdentities(auth, ownerKey.organizationId, context);
+    plan = await planIdentities(ownerKey, ownerKey.organizationId, context);
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them?', default: false }))) return;
   }
   // The install makes the deploy application with its key; an update makes a missing keyed one as the install does.
+  const made: string[] = [];
   for (const keyed of keyedApplications({ ...registry, projectId })) {
     if (!plan.missingApplications.includes(keyed.key.application)) continue;
-    await ensureApplication({ ...registry, callerSecretKey: ownerKey.secretKey, projectId, organizationId: ownerKey.organizationId }, keyed);
+    await ensureApplication({ ...registry, auth: ownerKey, projectId, organizationId: ownerKey.organizationId }, keyed);
+    made.push(keyed.key.application);
   }
-  await writeDeclaredPolicies(auth, ownerKey.organizationId, [
-    ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies,
-    ...(await observerPolicies(auth, ownerKey.organizationId, context)),
+  // A policy of an application still missing cannot be written: the deploy application comes with rotate-keys.
+  const stillMissing = plan.missingApplications.filter((name) => !made.includes(name));
+  await writeDeclaredPolicies(ownerKey, ownerKey.organizationId, [
+    ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies.filter(
+      (policy) => !stillMissing.includes(policy.applicationName),
+    ),
+    ...(await observerPolicies(ownerKey, ownerKey.organizationId, context)),
   ]);
-  const secrets = secretsFor(context, ownerKey.secretKey);
-  for (const step of plan.keys) await writeApplicationKey({ auth, secrets, organizationId: ownerKey.organizationId, projectId, step });
+  const secrets = environmentSecrets(context, ownerKey.secretKey);
+  for (const step of plan.keys) await writeApplicationKey({ auth: ownerKey, secrets, organizationId: ownerKey.organizationId, projectId, step });
   for (const policy of plan.extraPolicies) {
-    await scwSend(auth, 'DELETE', `${iamBase}/policies/${policy.id}`);
+    await scwSend(ownerKey, 'DELETE', `${iamBase}/policies/${policy.id}`);
     console.info(`  ${changeMark} Deleted ${policy.name} from ${policy.application}.`);
   }
   if (plan.observer !== 'none') await ensureObserverForEnvironment(context, ownerKey, projectId);
-  if (plan.transloadit) await ensureTransloaditForEnvironment(context, auth, ownerKey.organizationId);
+  if (plan.transloadit) await ensureTransloaditForEnvironment(context, ownerKey, ownerKey.organizationId);
   console.info(`${checkMark} The identities of ${context.environment} are written.`);
   printRevokeReminder();
 }

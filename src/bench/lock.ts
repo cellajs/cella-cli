@@ -3,6 +3,7 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
+import { isAlive } from '../utils/process-group';
 
 interface LockInfo {
   pid: number;
@@ -10,15 +11,6 @@ interface LockInfo {
   startedAt: string;
   target: string;
 }
-
-const isAlive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-};
 
 const readLock = (file: string): LockInfo | null => {
   try {
@@ -28,7 +20,7 @@ const readLock = (file: string): LockInfo | null => {
   }
 };
 
-export interface Lock {
+interface Lock {
   /** Names the scenario now running, for a run that waits on this one. */
   update(scenario: string): void;
   release(): void;

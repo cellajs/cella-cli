@@ -170,7 +170,7 @@ export interface Trees {
  * Read the trees {@link classifyFiles} compares, with git plumbing on refs only, never the working tree.
  * `followHistory` also reads upstream's moves commit by commit, for a base that is upstream's own commit.
  */
-async function readTrees(repoRoot: string, appRef: string, upstreamRef: string, baseRef: string, followHistory = false): Promise<Trees> {
+async function readTrees(repoRoot: string, appRef: string, upstreamRef: string, baseRef: string, followHistory: boolean): Promise<Trees> {
   // Changes between base and each tip; rename detection runs at -M90%.
   const [base, app, upstream, appChanges, upstreamChanges, upstreamHistoryMoves] = await Promise.all([
     getFileHashesAtRef(repoRoot, baseRef),
@@ -455,7 +455,7 @@ async function classifyRefs(
   upstreamRef: string,
   baseRef: string,
   protection: Protection,
-  followHistory = false,
+  followHistory: boolean,
 ): Promise<ClassifiedRun> {
   const [trees, appMoved] = await Promise.all([
     readTrees(repoRoot, appRef, upstreamRef, baseRef, followHistory),
@@ -473,9 +473,8 @@ export async function analyzeRefs(
   upstreamRef: string,
   baseRef: string,
   protection: Protection,
-  followHistory = false,
 ): Promise<AnalyzedFile[]> {
-  return refuseCaseCollisions(await classifyRefs(repoRoot, appRef, upstreamRef, baseRef, protection, followHistory));
+  return refuseCaseCollisions(await classifyRefs(repoRoot, appRef, upstreamRef, baseRef, protection, false));
 }
 
 /**

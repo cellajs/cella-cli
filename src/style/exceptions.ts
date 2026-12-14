@@ -36,8 +36,6 @@ export const templateExceptions: StyleExceptions = {
     'raw-color': [
       // Syntax, HTTP method and status colors
       'frontend/src/modules/docs/',
-      // Syntax colors of the JSON viewer
-      'frontend/src/modules/common/json-viewer/theme.ts',
       // Syntax colors of the code on the hero phone, an editor that stays dark in both modes
       'frontend/src/modules/marketing/about/hero-stack.tsx',
       // Device bezels and buttons take hardware colors, in the mockups and on the thumbnail page
@@ -52,7 +50,6 @@ export const templateExceptions: StyleExceptions = {
     ],
     // Class constants a primitive's or component's contract shares across files
     'class-constant': [
-      'frontend/src/modules/attachment/attachments-carousel.tsx',
       'frontend/src/modules/common/data-grid/utils/style-utils.ts',
       'frontend/src/modules/common/page/tab-nav-shell.tsx',
       'frontend/src/modules/common/resizable-panels/resizable-panels.tsx',

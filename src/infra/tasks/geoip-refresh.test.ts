@@ -2,7 +2,7 @@
 
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
-import { type GeoipManifest, type GeoipRefreshPlan, monthOf, sequenceGeoipRefresh, verifyMmdbArchive } from './geoip-refresh';
+import { type GeoipManifest, type GeoipRefreshPlan, sequenceGeoipRefresh, verifyMmdbArchive } from './geoip-refresh';
 
 const now = new Date('2026-09-23T10:00:00Z');
 /** The smallest payload the verifier accepts: anything ending in the MMDB metadata marker. */
@@ -10,58 +10,29 @@ const mmdb = gzipSync(Buffer.concat([Buffer.from('tree-and-data'), Buffer.from('
 
 const manifest: GeoipManifest = { month: '2026-08', publishedAt: '2026-08-02T06:00:00Z', months: { country: '2026-08', asn: '2026-08' } };
 
-/** A plan whose effects all succeed for the target month, recording call order into `calls`. */
+/** A plan whose effects all succeed for the target month. */
 function makePlan(overrides: Partial<GeoipRefreshPlan> = {}) {
-  const calls: string[] = [];
   const plan: GeoipRefreshPlan = {
     bucket: 'cella-public',
     prefix: 'geoip',
     month: '2026-09',
-    force: false,
-    kinds: ['country', 'asn'],
-    fetchDatabase: vi.fn(async (url: string) => {
-      calls.push(`fetch ${url}`);
-      return { status: 200, body: new Uint8Array(mmdb) };
-    }),
-    readManifest: vi.fn(async () => {
-      calls.push('readManifest');
-      return { manifest: manifest };
-    }),
-    putObject: vi.fn(async (key: string) => {
-      calls.push(`put ${key}`);
-    }),
+    fetchDatabase: vi.fn(async () => ({ status: 200, body: new Uint8Array(mmdb) })),
+    readManifest: vi.fn(async () => ({ manifest: manifest })),
+    putObject: vi.fn(async () => {}),
     now: () => now,
     log: () => {},
     ...overrides,
   };
-  return { plan, calls };
+  return { plan };
 }
 
 describe('sequenceGeoipRefresh', () => {
-  it('downloads, verifies and uploads both databases before the manifest', async () => {
-    const { plan, calls } = makePlan();
-    const result = await sequenceGeoipRefresh(plan);
-
-    expect(result.published).toBe(true);
-    expect(calls).toEqual([
-      'readManifest',
-      'fetch https://download.db-ip.com/free/dbip-country-lite-2026-09.mmdb.gz',
-      'fetch https://download.db-ip.com/free/dbip-asn-lite-2026-09.mmdb.gz',
-      'put geoip/dbip-country-lite.mmdb.gz',
-      'put geoip/dbip-asn-lite.mmdb.gz',
-      'put geoip/manifest.json',
-    ]);
-    expect(result.manifest.month).toBe('2026-09');
-    expect(result.manifest.publishedAt).toBe(now.toISOString());
-    expect(result.manifest.months).toEqual({ country: '2026-09', asn: '2026-09' });
-  });
-
   it('is a no-op when the manifest already carries the target month', async () => {
-    const { plan, calls } = makePlan({ readManifest: async () => ({ manifest: { ...manifest, month: '2026-09' } }) });
+    const { plan } = makePlan({ readManifest: async () => ({ manifest: { ...manifest, month: '2026-09' } }) });
     const result = await sequenceGeoipRefresh(plan);
 
     expect(result).toMatchObject({ published: false, skipped: 'up-to-date' });
-    expect(calls).toEqual([]);
+    expect(plan.fetchDatabase).not.toHaveBeenCalled();
     expect(plan.putObject).not.toHaveBeenCalled();
   });
 
@@ -84,24 +55,18 @@ describe('sequenceGeoipRefresh', () => {
     expect((await sequenceGeoipRefresh(plan)).published).toBe(true);
   });
 
-  it('force republishes an up-to-date month', async () => {
-    const { plan } = makePlan({ force: true, readManifest: async () => ({ manifest: { ...manifest, month: '2026-09' } }) });
-    expect((await sequenceGeoipRefresh(plan)).published).toBe(true);
-  });
-
   it('falls back to the previous month when DB-IP has not published the target yet', async () => {
-    const { plan, calls } = makePlan({
-      fetchDatabase: vi.fn(async (url: string) => {
-        calls.push(`fetch ${url}`);
-        return url.includes('2026-09') ? { status: 404, body: null } : { status: 200, body: new Uint8Array(mmdb) };
-      }),
+    const { plan } = makePlan({
+      fetchDatabase: vi.fn(async (url: string) =>
+        url.includes('2026-09') ? { status: 404, body: null } : { status: 200, body: new Uint8Array(mmdb) },
+      ),
     });
     const result = await sequenceGeoipRefresh(plan);
 
     expect(result.published).toBe(true);
     expect(result.manifest.month).toBe('2026-08');
     expect(result.manifest.months.asn).toBe('2026-08');
-    expect(calls.filter((c) => c.startsWith('fetch'))).toHaveLength(4);
+    expect(plan.fetchDatabase).toHaveBeenCalledTimes(4);
   });
 
   it('uploads nothing when a download fails or an archive does not verify', async () => {
@@ -124,12 +89,5 @@ describe('verifyMmdbArchive', () => {
   it('accepts a gzipped MMDB and refuses plain bytes', () => {
     expect(verifyMmdbArchive(new Uint8Array(mmdb))).toMatchObject({ ok: true });
     expect(verifyMmdbArchive(new Uint8Array([1, 2, 3]))).toMatchObject({ ok: false, reason: expect.stringMatching(/gzip/) });
-  });
-});
-
-describe('monthOf', () => {
-  it('formats UTC months and shifts across year boundaries', () => {
-    expect(monthOf(new Date('2026-09-23T10:00:00Z'))).toBe('2026-09');
-    expect(monthOf(new Date('2026-01-15T00:00:00Z'), -1)).toBe('2025-12');
   });
 });

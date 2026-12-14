@@ -9,9 +9,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildUpgradePrBody, type GhPullRequest, ownUpgradePrs, readPackageVersionAtRef } from '../../src/upstream/pull-requests';
-import { readManifestAtRef, readUpgradePointAtRef } from '../../src/upstream/upgrade-point';
-import { createManifestRepo, exec } from '../helpers/test-env';
+import { createManifestRepo, exec } from '../../tests/helpers/test-env';
+import { buildUpgradePrBody, type GhPullRequest, ownUpgradePrs, readPackageVersionAtRef } from './pull-requests';
+import { readManifestAtRef, readUpgradePointAtRef } from './upgrade-point';
 
 const shaA = 'a'.repeat(40);
 const shaB = 'b'.repeat(40);
@@ -61,7 +61,7 @@ describe('buildUpgradePrBody', () => {
       commits: [{ hash: shaB, message: 'feat: latest', date: 'today' }],
     });
     expect(body).toContain('**60 upstream commits since the last upgrade**');
-    expect(body).toContain('- …59 earlier commit(s) not shown');
+    expect(body).toContain('- …59 earlier commits not shown');
   });
 
   it('omits the commit section when the range is unknown', () => {

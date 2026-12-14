@@ -1,12 +1,13 @@
 // review:unreviewed
 
 import { spawnSync } from 'node:child_process';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { deriveInfra } from '../lib/naming';
 import { actionCommand, menuPath, type OperatorActionId } from '../lib/operator-actions';
 import type { KeyPair } from '../lib/scaleway/operator-identity';
 import { allPrincipalNames } from '../lib/scaleway/principals';
 import { buildProviderEnv } from '../lib/scaleway/provider-env';
+import { createSecretManagerClient, type SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { controlActor, lockKey, makeControlClient, pruneLockVersions, stateBackendUrl, stateBucket } from '../lib/stack/control-store';
 import type { StackContext } from '../lib/stack/stack-context';
 import { acquireLease, installSignalRelease } from '../lib/stack/stack-lease';
@@ -18,12 +19,15 @@ import { confirm, input, PromptBack } from './prompts/back';
 import { inMenuSession, runEnvironment } from './session';
 
 /** Stack information and state, passed to every CLI action handler. */
-export interface InfraContext extends StackContext {
-  hasCiKey: boolean;
+export type InfraContext = StackContext;
+
+/** A Secret Manager client in the environment's region and project, read and written with `secretKey`. */
+export function environmentSecrets(context: Pick<InfraContext, 'appConfig' | 'projectId'>, secretKey: string): SecretManagerClient {
+  return createSecretManagerClient({ secretKey }, { region: context.appConfig.s3.region, projectId: context.projectId });
 }
 
 /** What a failed action offers after it printed its failure. */
-export interface EndOptions {
+interface EndOptions {
   /** The actions that fix the failure: a menu session offers each by its menu name, a single-action run prints its command. */
   fix?: OperatorActionId | readonly OperatorActionId[];
   /** The retry row's words, for a retry that does more than run the action again. */
@@ -136,7 +140,7 @@ export function openStack(
 }
 
 /** Handle to a held stack lease; `release` logs failures, never throws, and does nothing on a second call. */
-export interface StackLockHandle {
+interface StackLockHandle {
   release: () => Promise<void>;
   /** True once a renewal found the lock taken by another run: nothing may change after that. */
   readonly lost: boolean;
@@ -174,7 +178,6 @@ export async function acquireStackLockOrEnd(opts: {
   secretKey: string;
   stack: string;
   operation: string;
-  ttlMs?: number;
   /** What a refusal says has become of the action, for one that changed something before it took the lease; "Nothing was changed." by default. */
   refusal?: string;
 }): Promise<StackLockHandle> {
@@ -194,7 +197,6 @@ export async function acquireStackLockOrEnd(opts: {
     key,
     owner: controlActor(),
     operation: opts.operation,
-    ttlMs: opts.ttlMs,
     waitMs: operatorLockWaitMs,
     onWait: (held, remainingMs) => {
       if (Date.now() - lastWaitLine < 30_000) return;

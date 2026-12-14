@@ -72,7 +72,7 @@ describe('the outputs the template reads', () => {
         ],
       },
     };
-    const css = brandCss(readTokens(JSON.stringify(tree)));
+    const css = brandCss(readTokens(JSON.stringify(tree), 'brand/tokens.app.json'));
 
     const theme = block(css, '@theme');
     expect(theme).toContain('--font-sans:\n    "Inter Variable", "Inter Fallback", system-ui,');

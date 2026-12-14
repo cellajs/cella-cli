@@ -7,7 +7,6 @@ import { loadConfig } from '../config/load';
 import { configFile } from '../upstream/managed-files';
 import pc from '../utils/colors';
 import { checkMark, createSpinner, plural, spinnerSuccess, warningMark, writeStdout } from '../utils/display';
-import { errorMessage } from '../utils/errors';
 import { type CodeScan, type DynamicSite, isOpenPattern, patternTest, type Site, scanCode } from './key-uses';
 import { type Locales, lineOf, namespaceTexts, pluralForm, readLocales, sourceLanguage, withPluralForms } from './locales';
 
@@ -75,7 +74,7 @@ function definedKeys(locales: Locales): Map<string, Site> {
 }
 
 /** How each defined key is used across the scanned repositories. */
-function classify(defined: Map<string, Site>, scans: CodeScan[]): Map<string, KeyUse> {
+function classify(defined: Map<string, Site>, bareKeys: Map<string, string[]>, scans: CodeScan[]): Map<string, KeyUse> {
   const uses = new Map<string, KeyUse>();
   const use = (key: string) => {
     let entry = uses.get(key);
@@ -97,12 +96,6 @@ function classify(defined: Map<string, Site>, scans: CodeScan[]): Map<string, Ke
     }
   };
   const withContext = (sites: Site[]) => sites.some((site) => site.context);
-  // A key without its namespace, from a bare literal or a template that names none, may be in any namespace
-  const bareKeys = new Map<string, string[]>();
-  for (const key of defined.keys()) {
-    const bare = key.slice(key.indexOf(':') + 1);
-    bareKeys.set(bare, [...(bareKeys.get(bare) ?? []), key]);
-  }
 
   for (const scan of scans) {
     for (const [key, sites] of scan.literals) markExact(key, scan.repo, withContext(sites));
@@ -134,24 +127,30 @@ async function buildUnused(repoRoot: string): Promise<UnusedReport> {
   const defined = definedKeys(locales);
   const { repos, missingForks } = await reposToScan(repoRoot);
   const namespaces = [...locales.namespaces.keys()];
-  const bareKeys = new Set([...defined.keys()].map((key) => key.slice(key.indexOf(':') + 1)));
+  // A key without its namespace, from a bare literal or a template that names none, may be in any namespace
+  const bareKeys = new Map<string, string[]>();
+  for (const key of defined.keys()) {
+    const bare = key.slice(key.indexOf(':') + 1);
+    bareKeys.set(bare, [...(bareKeys.get(bare) ?? []), key]);
+  }
   // Plural forms are found through their base, so a literal of the base alone counts
-  for (const key of [...bareKeys]) {
+  const scanned = new Set(bareKeys.keys());
+  for (const key of bareKeys.keys()) {
     const form = pluralForm(key);
-    if (form) bareKeys.add(form.base);
+    if (form) scanned.add(form.base);
   }
 
   const scans: CodeScan[] = [];
   for (const repo of repos) {
     const spinner = createSpinner(`scanning ${repo.name}`);
     try {
-      scans.push(scanCode(repo.path, repo.name, namespaces, bareKeys));
+      scans.push(scanCode(repo.path, repo.name, namespaces, scanned));
     } finally {
       spinner.stop();
     }
   }
 
-  const uses = classify(defined, scans);
+  const uses = classify(defined, bareKeys, scans);
   const [here] = repos;
   const report: UnusedReport = {
     repos: scans.map(({ repo, files, ms }) => ({ name: repo, files, ms })),
@@ -219,12 +218,7 @@ function printUnused(report: UnusedReport): void {
 
 /** `cella i18n unused`: keys no code names, in this app and in the forks the config names. */
 export async function runUnused(repoRoot: string, json: boolean): Promise<number> {
-  let report: UnusedReport;
-  try {
-    report = await buildUnused(repoRoot);
-  } catch (error) {
-    throw new Error(`i18n unused: ${errorMessage(error)}`);
-  }
+  const report = await buildUnused(repoRoot);
   if (json) writeStdout(JSON.stringify(report, null, 2));
   else printUnused(report);
   return 0;

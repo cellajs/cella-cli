@@ -75,17 +75,6 @@ export async function getCurrentBranch(cwd: string): Promise<string> {
   return git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
 }
 
-export async function switchBranch(cwd: string, branch: string): Promise<void> {
-  await git(['switch', branch], cwd);
-}
-
-/**
- * Detach HEAD at a commit or ref (`git switch --detach`), holding no branch.
- */
-export async function switchDetached(cwd: string, ref: string): Promise<void> {
-  await git(['switch', '--detach', ref], cwd);
-}
-
 /**
  * Create and check out a new branch from a specific start point (branch/ref).
  *
@@ -125,16 +114,6 @@ export async function getBranchWorktree(cwd: string, branch: string): Promise<st
  */
 export async function fastForwardBranch(cwd: string, branch: string, ref: string): Promise<void> {
   await git(['fetch', '--quiet', '.', `${ref}:refs/heads/${branch}`], cwd);
-}
-
-/** Delete a local branch (force). No-op if it doesn't exist. */
-export async function deleteBranch(cwd: string, branch: string): Promise<void> {
-  await git(['branch', '-D', branch], cwd, { ignoreErrors: true });
-}
-
-/** Fast-forward the current branch from its upstream tracking branch. */
-export async function pullFastForward(cwd: string): Promise<void> {
-  await git(['pull', '--ff-only'], cwd, { skipEditor: true });
 }
 
 /** How the current branch compares to its upstream tracking branch. */
@@ -237,13 +216,6 @@ export async function gitPath(cwd: string, file: string): Promise<string> {
 }
 
 /**
- * Stage every change in the working tree (`git add -A`), including untracked and deleted files.
- */
-export async function stageAll(cwd: string): Promise<void> {
-  await git(['add', '-A'], cwd);
-}
-
-/**
  * Whether a merge is currently in progress (MERGE_HEAD present), in a linked worktree too.
  */
 export async function mergeInProgress(cwd: string): Promise<boolean> {
@@ -274,10 +246,6 @@ export async function ensureRemote(cwd: string, remoteName: string, url: string)
   await git(['remote', 'add', remoteName, url], cwd, { ignoreErrors: true });
   await git(['remote', 'set-url', remoteName, url], cwd);
   await git(['config', `remote.${remoteName}.tagopt`, '--no-tags'], cwd);
-}
-
-export async function fetchRemote(cwd: string, remoteName: string): Promise<void> {
-  await git(['fetch', remoteName], cwd);
 }
 
 /** A remote's URL, empty when the repository has no such remote. */
@@ -386,16 +354,12 @@ export async function isClean(cwd: string): Promise<boolean> {
  * Always uses --no-ff to prevent fast-forward, ensuring HEAD stays in place
  * and MERGE_HEAD is created for proper merge state tracking.
  */
-export async function merge(cwd: string, ref: string): Promise<{ success: boolean; conflicts: string[] }> {
+export async function merge(cwd: string, ref: string): Promise<void> {
   try {
     await git(['merge', '--no-ff', '--no-commit', '--no-edit', ref], cwd, { skipEditor: true });
-    return { success: true, conflicts: [] };
   } catch (error) {
-    const conflicts = await getConflictedFiles(cwd);
-    if (conflicts.length > 0) {
-      return { success: false, conflicts };
-    }
-    throw error;
+    // A merge that stops on conflicts leaves them for the caller; any other failure throws
+    if ((await getConflictedFiles(cwd)).length === 0) throw error;
   }
 }
 
@@ -403,10 +367,6 @@ export async function getConflictedFiles(cwd: string): Promise<string[]> {
   const output = await git(['diff', '--name-only', '--diff-filter=U'], cwd);
   if (!output) return [];
   return output.split('\n').filter(Boolean);
-}
-
-export async function mergeAbort(cwd: string): Promise<void> {
-  await git(['merge', '--abort'], cwd);
 }
 
 export async function fileExistsAtRef(cwd: string, ref: string, filePath: string): Promise<boolean> {
@@ -423,15 +383,10 @@ export async function checkoutFromRef(cwd: string, ref: string, paths: string[])
 }
 
 /**
- * Restore a path from a ref into the working tree only, leaving the index untouched,
- * so adopted changes remain unstaged for review.
+ * Restore paths from a ref into the working tree only, in batches, leaving the index untouched: adopted changes
+ * remain unstaged for review.
  */
-export async function restoreWorktreeFromRef(cwd: string, ref: string, filePath: string): Promise<void> {
-  await git(['restore', `--source=${ref}`, '--worktree', '--', filePath], cwd);
-}
-
-/** Restore paths from a ref into the working tree only, in batches, leaving the index untouched. */
-export async function batchRestoreWorktreeFromRef(cwd: string, ref: string, filePaths: string[]): Promise<void> {
+export async function restoreWorktreeFromRef(cwd: string, ref: string, filePaths: string[]): Promise<void> {
   const batchSize = 200;
   for (let i = 0; i < filePaths.length; i += batchSize) {
     const batch = filePaths.slice(i, i + batchSize);
@@ -603,7 +558,7 @@ export async function gitRm(cwd: string, paths: string[], options: { cached?: bo
 export async function moveFromRef(cwd: string, ref: string, from: string, to: string): Promise<void> {
   const [mode, , blob] = (await git(['ls-tree', ref, '--', from], cwd)).split(/\s+/);
   if (!blob) throw new Error(`${ref} holds no ${from}`);
-  await assertRealFolder(cwd, to);
+  await requireRealFolder(cwd, to);
   await removeFilesFully(cwd, [from]);
   await gitRm(cwd, [to], { cached: true });
   await git(['update-index', '--add', '--cacheinfo', `${mode},${blob},${to}`], cwd);
@@ -616,7 +571,7 @@ export async function moveFromRef(cwd: string, ref: string, from: string, to: st
  * repository does not name. A folder stored in another letter case or composition is the same folder and passes.
  * @throws naming the path and the symlinked folder
  */
-export async function assertRealFolder(cwd: string, path: string): Promise<void> {
+export async function requireRealFolder(cwd: string, path: string): Promise<void> {
   const parts = dirname(path).split('/');
   for (let depth = 1; depth <= parts.length && parts[0] !== '.'; depth++) {
     const folder = parts.slice(0, depth).join('/');
@@ -631,10 +586,10 @@ export async function assertRealFolder(cwd: string, path: string): Promise<void>
 
 /**
  * Remove a file from the worktree filesystem if it exists: what git rm leaves behind, such as after a squash merge.
- * @throws when its folder resolves elsewhere ({@link assertRealFolder})
+ * @throws when its folder resolves elsewhere ({@link requireRealFolder})
  */
 export async function removeFileFromWorktree(cwd: string, filePath: string): Promise<void> {
-  await assertRealFolder(cwd, filePath);
+  await requireRealFolder(cwd, filePath);
   const fullPath = join(cwd, filePath);
   try {
     await unlink(fullPath);
@@ -649,7 +604,7 @@ export async function removeFileFromWorktree(cwd: string, filePath: string): Pro
  * for cases git rm leaves behind (e.g. during a merge), including empty parent dirs.
  */
 export async function removeFilesFully(cwd: string, paths: string[]): Promise<void> {
-  for (const path of paths) await assertRealFolder(cwd, path);
+  for (const path of paths) await requireRealFolder(cwd, path);
   await gitRm(cwd, paths);
   for (const path of paths) await removeFileFromWorktree(cwd, path);
 }
@@ -671,11 +626,6 @@ async function cleanupEmptyParentDirs(cwd: string, relativePath: string): Promis
   } catch {
     // Directory missing, not empty, or not removable: stop
   }
-}
-
-/** Stage a single path (git add). Best-effort: never throws. */
-export async function stagePath(cwd: string, path: string): Promise<void> {
-  await git(['add', '--', path], cwd, { ignoreErrors: true });
 }
 
 /**

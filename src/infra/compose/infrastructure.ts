@@ -1,26 +1,8 @@
 // review:unreviewed
 
+import type { AppServiceConfig, AppServices } from '../lib/description/schema';
 import { healthContract } from '../lib/health-contract';
-import type { AppServiceConfig, AppServices, ComposeFile, ComposeService, HealthCheck, ServiceMeta } from './types';
-
-/**
- * Checks a service registry's internal ports, which the description loader runs on the services it resolved. An internal listener must be
- * a port of its own: sharing one with a public listener would let the public LB pool reach the server-to-server routes, and a singleVM
- * host publishes every service's ports side by side.
- * @throws for an internal port that is no port or that another service holds
- */
-export function validateServices(services: AppServices): void {
-  const owners = new Map<number, string>();
-  for (const [slug, cfg] of Object.entries(services)) owners.set(cfg.port, slug);
-  for (const [slug, cfg] of Object.entries(services)) {
-    const port = cfg.internalPort;
-    if (port === undefined) continue;
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`'${slug}' internalPort ${port} is not a valid port.`);
-    const owner = owners.get(port);
-    if (owner) throw new Error(`'${slug}' internalPort ${port} is also the port of '${owner}': an internal listener needs a port of its own.`);
-    owners.set(port, slug);
-  }
-}
+import type { ComposeFile, ComposeService, HealthCheck } from './types';
 
 /** The static env, then the runtime one: optional, as a machine on Scaleway starts its agent before that file exists. */
 const envFiles = ['.env', { path: '.env.runtime', required: false as const }];
@@ -39,31 +21,6 @@ function healthcheck(port: number, startPeriod: string): HealthCheck {
   };
 }
 
-/** Build the `x-service` deploy metadata from an app service entry (omit absent optionals). */
-function metaFrom(slug: string, cfg: AppServiceConfig): ServiceMeta {
-  const meta: ServiceMeta = {
-    slug,
-    healthPort: cfg.port,
-    runRelease: cfg.release !== undefined,
-    replacementStrategy: cfg.replacementStrategy,
-    drainSeconds: cfg.drainSeconds ?? 0,
-    instanceType: cfg.instanceType,
-  };
-  if (cfg.primaryRollout) meta.primaryRollout = true;
-  if (cfg.drainPolicy) meta.drainPolicy = cfg.drainPolicy;
-  if (cfg.lbRoute) meta.lbRoute = cfg.lbRoute;
-  if (cfg.lbWebsockets) meta.lbWebsockets = true;
-  if (cfg.internalPort !== undefined) meta.internalPort = cfg.internalPort;
-  if (cfg.reusesImageOf) meta.reusesImageOf = cfg.reusesImageOf;
-  if (cfg.dockerfile) meta.dockerfile = cfg.dockerfile;
-  if (cfg.target) meta.target = cfg.target;
-  if (cfg.coHosted) meta.coHosted = true;
-  if (cfg.placement) meta.placement = cfg.placement;
-  if (cfg.s3Access) meta.s3Access = true;
-  if (cfg.bindings) meta.bindings = cfg.bindings;
-  return meta;
-}
-
 /** A container of an app service keeps only the capabilities it declares, and no exec grants it more. */
 function privileges(cfg: AppServiceConfig): Pick<ComposeService, 'cap_drop' | 'cap_add' | 'security_opt'> {
   return {
@@ -79,7 +36,7 @@ function appBlock(slug: string, cfg: AppServiceConfig): ComposeService {
     ...(cfg.includeStandardEnv === false ? {} : standardEnv),
     ...(cfg.env ?? {}),
   };
-  const block: ComposeService = {
+  return {
     image: cfg.image,
     pull_policy: 'never',
     profiles: [slug],
@@ -93,8 +50,6 @@ function appBlock(slug: string, cfg: AppServiceConfig): ComposeService {
     environment,
     healthcheck: healthcheck(cfg.port, cfg.startPeriod),
   };
-  block['x-service'] = metaFrom(slug, cfg);
-  return block;
 }
 
 /** The one-shot release companion's compose service name (and its own profile). */
@@ -125,16 +80,15 @@ function releaseBlock(slug: string, cfg: AppServiceConfig): ComposeService {
  * where its ports reach; zero-downtime overlap happens at the load balancer between two machines, not inside one.
  * A `release` step additionally emits a one-shot companion run at the new machine's boot before the app starts.
  * `processIdentityEnv` names the env keys selecting a container's process identity (which service);
- * they are never folded from a co-hosted worker into the singleVM host.
+ * they are never folded from a co-hosted service into the singleVM host.
  */
-export function assembleCompose(appServices: AppServices, options: { processIdentityEnv?: readonly string[] } = {}): ComposeFile {
-  const processIdentityEnv = new Set(options.processIdentityEnv ?? []);
+export function assembleCompose(appServices: AppServices, processIdentityEnv: readonly string[]): ComposeFile {
   const services: Record<string, ComposeService> = {};
   for (const [slug, cfg] of Object.entries(appServices)) {
     services[slug] = appBlock(slug, cfg);
     if (cfg.release) services[releaseServiceName(slug)] = releaseBlock(slug, cfg);
   }
-  publishCoHostedEnv(appServices, services, processIdentityEnv);
+  publishCoHostedEnv(appServices, services, new Set(processIdentityEnv));
   return { services };
 }
 
@@ -146,8 +100,8 @@ function singleVmHost(appServices: AppServices, blocks: Record<string, ComposeSe
 }
 
 /**
- * Fold co-hosted service environments into the singleVM host block, which supplies their placeholders because worker blocks do not start.
- * Equal collisions are accepted, conflicting values fail synthesis, and process-identity keys are skipped (folded workers boot under the host's identity).
+ * Fold co-hosted service environments into the singleVM host block, which supplies their placeholders because co-hosted blocks do not start.
+ * Equal collisions are accepted, conflicting values fail synthesis, and process-identity keys are skipped (folded services boot under the host's identity).
  */
 function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, ComposeService>, processIdentityEnv: ReadonlySet<string>): void {
   const host = singleVmHost(appServices, blocks);

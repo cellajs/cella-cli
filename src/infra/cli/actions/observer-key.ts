@@ -39,28 +39,27 @@ export async function ensureObserverForEnvironment(context: InfraContext, ownerK
   const mode = context.environment;
   const slug = context.appConfig.appSlug;
   const names = appPrincipalNames(slug);
-  const auth = { secretKey: ownerKey.secretKey };
   const { organizationId } = ownerKey;
-  const reach = await observerReach(auth, organizationId, slug);
+  const reach = await observerReach(ownerKey, organizationId, slug);
 
   if (!reach) {
-    const operators = await readPolicy(auth, organizationId, `${names.operators}-policy`);
+    const operators = await readPolicy(ownerKey, organizationId, `${names.operators}-policy`);
     const projectIds = [...new Set([...(operators ? operatorPolicyReach(operators.rules).projectIds : []), projectId])];
-    const key = await setupObserverApp({ callerSecretKey: ownerKey.secretKey, organizationId, projectId, projectIds, slug });
+    const key = await setupObserverApp({ auth: ownerKey, organizationId, projectId, projectIds, slug });
     console.info(`  ${changeMark} '${names.observer}' created.`);
     storeObserverKey(slug, key);
     return;
   }
 
   const policy = observerPolicy({ slug, organizationId, projectIds: [...reach.projectIds, projectId] });
-  const [written] = await writeDeclaredPolicies(auth, organizationId, [policy], () => undefined);
+  const [written] = await writeDeclaredPolicies(ownerKey, organizationId, [policy], () => undefined);
   if (written?.change === 'update') console.info(`  ${changeMark} The rules of ${policy.name} are replaced; its keys are unchanged.`);
   else console.info(`  ${checkMark} '${names.observer}' reaches ${mode} as declared.`);
 
   if (storedObserverKey(slug)) return;
-  const applicationId = await resolveApplicationIdByName(auth, organizationId, names.observer);
+  const applicationId = await resolveApplicationIdByName(ownerKey, organizationId, names.observer);
   if (!applicationId) throw new Error(`'${names.observer}' has a policy but no application`);
-  const created = await createApiKey(auth, {
+  const created = await createApiKey(ownerKey, {
     applicationId,
     description: `observer: ${hostname()} ${new Date().toISOString().slice(0, 10)}`,
     defaultProjectId: projectId,

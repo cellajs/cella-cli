@@ -2,7 +2,7 @@
 
 import pc from '../utils/colors';
 import { checkMark, plural, warningMark } from '../utils/display';
-import type { VulnerabilitySeverity } from '../utils/pnpm';
+import type { VulnerabilitySeverity } from './pnpm';
 
 const dots: Record<VulnerabilitySeverity, string> = {
   critical: pc.red('●'),

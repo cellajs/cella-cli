@@ -89,8 +89,6 @@ import { defineConfig } from '@cellajs/cli/config';
 
 export default defineConfig({
   upstreamUrl: 'https://github.com/cellajs/cella.git',
-  trunk: 'main',
-  packageJsonKeys: ['dependencies', 'devDependencies', 'scripts'],
   ignored: ['README.md', 'shared/config'],
   pinned: ['backend/src/modules.ts'],
 });
@@ -144,32 +142,32 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 
 <!-- review-count -->
 <details>
-<summary>Reviewed so far: 0 files fully and 0 partly out of about 660 (0%)</summary>
+<summary>Reviewed so far: 0 files fully and 0 partly out of about 650 (0%)</summary>
 
 | Folder | Files | Reviewed | Partly | Share |
 | :-- | --: | --: | --: | --: |
-| src/infra | 410 | 0 | 0 | 0% |
-| src/upstream | 40 | 0 | 0 | 0% |
+| src/infra | 400 | 0 | 0 | 0% |
+| src/upstream | 43 | 0 | 0 | 0% |
 | src/style | 29 | 0 | 0 | 0% |
-| src/utils | 26 | 0 | 0 | 0% |
-| tests | 21 | 0 | 0 | 0% |
+| src/utils | 24 | 0 | 0 | 0% |
 | src/a11y | 20 | 0 | 0 | 0% |
 | src/bench | 20 | 0 | 0 | 0% |
-| src/audit | 14 | 0 | 0 | 0% |
+| src/audit | 18 | 0 | 0 | 0% |
+| tests | 16 | 0 | 0 | 0% |
 | src/pentest | 12 | 0 | 0 | 0% |
 | (root) | 11 | 0 | 0 | 0% |
 | src/i18n | 9 | 0 | 0 | 0% |
 | src/brand | 8 | 0 | 0 | 0% |
 | src/exports | 8 | 0 | 0 | 0% |
-| src/config | 6 | 0 | 0 | 0% |
 | src/stats | 6 | 0 | 0 | 0% |
+| src/config | 5 | 0 | 0 | 0% |
 | src/review | 5 | 0 | 0 | 0% |
 | src | 4 | 0 | 0 | 0% |
 | src/screenshots | 3 | 0 | 0 | 0% |
 | .github | 2 | 0 | 0 | 0% |
 | scripts | 1 | 0 | 0 | 0% |
 | src/testbed | 1 | 0 | 0 | 0% |
-| **total** | **660** | **0** | **0** | **0%** |
+| **total** | **650** | **0** | **0** | **0%** |
 
 </details>
 <!-- /review-count -->

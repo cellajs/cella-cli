@@ -12,7 +12,7 @@ import type { Command } from '../command';
 import { loadAppConfig, loadLocalDatabases, toolDir, withFormerKey } from '../utils/app';
 import pc from '../utils/colors';
 import { createSpinner, printStep, spinnerFail } from '../utils/display';
-import { endGroup, isAlive, killGroup } from '../utils/process-group';
+import { endGroup, isAlive } from '../utils/process-group';
 import { onShutdown } from '../utils/signals';
 
 /** Above the checkout's own ports, clear of `pnpm dev` and of a second stack at offset 50 or 60. */
@@ -51,18 +51,14 @@ type TestbedData = 'seed' | 'showcase';
 
 /** The app's showcase, relative to its root. */
 const showcaseFile = 'backend/scripts/seeds/showcase.app.json';
-/** Its name before the template gave app files an `.app.` name, read until 1.0. */
-const showcaseFileBefore = 'backend/scripts/seeds/showcase.json';
-const showcasePath = (repoRoot: string) => [showcaseFile, showcaseFileBefore].map((file) => join(repoRoot, file)).find((path) => existsSync(path));
 
 /** Whether the app keeps a showcase for its screenshots. */
-export const hasShowcase = (repoRoot: string) => showcasePath(repoRoot) !== undefined;
+export const hasShowcase = (repoRoot: string) => existsSync(join(repoRoot, showcaseFile));
 
 /** The user the showcase seed creates as its admin, and the one a command signs in as. */
 function showcaseAdmin(repoRoot: string): string {
-  const path = showcasePath(repoRoot);
-  if (!path) throw new Error(`this app keeps no ${showcaseFile}`);
-  const { admin } = JSON.parse(readFileSync(path, 'utf8'));
+  if (!hasShowcase(repoRoot)) throw new Error(`this app keeps no ${showcaseFile}`);
+  const { admin } = JSON.parse(readFileSync(join(repoRoot, showcaseFile), 'utf8'));
   if (typeof admin?.email !== 'string') throw new Error(`${showcaseFile} names no admin email`);
   return admin.email;
 }
@@ -108,8 +104,7 @@ interface Lock {
   repoRoot: string;
   frontendUrl: string;
   data: TestbedData;
-  /** Absent in a lock an older CLI wrote, which counts as not measured. */
-  measured?: boolean;
+  measured: boolean;
 }
 
 const shiftPort = (url: string) => {
@@ -186,6 +181,28 @@ function readLock(testbed: Testbed): Lock | undefined {
     return isAlive(lock.pid) ? lock : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Claims `lock.json` for this process with an exclusive create, taking over the lock of a process that has exited.
+ * @throws when a live process holds it
+ */
+function claimLock(testbed: Testbed): void {
+  const { repoRoot, frontendUrl, data, measured } = testbed;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      writeFileSync(lockPath(testbed), JSON.stringify({ pid: process.pid, repoRoot, frontendUrl, data, measured } satisfies Lock), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt > 1) throw error;
+      const holder = readLock(testbed);
+      if (holder) throw new Error(`a testbed of ${holder.repoRoot} already runs at ${holder.frontendUrl}: \`pnpm testbed stop\` ends it`);
+      rmSync(lockPath(testbed), { force: true });
+    }
   }
 }
 
@@ -268,18 +285,8 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
   mkdirSync(testbed.stateDir, { recursive: true });
   // The log holds what the servers print, a session or a key among it
   chmodSync(testbed.stateDir, 0o700);
-  // Written before the database starts, so a second start during the seed finds it
-  writeFileSync(
-    lockPath(testbed),
-    JSON.stringify({
-      pid: process.pid,
-      repoRoot: testbed.repoRoot,
-      frontendUrl: testbed.frontendUrl,
-      data: testbed.data,
-      measured: testbed.measured,
-    } satisfies Lock),
-    { mode: 0o600 },
-  );
+  // Claimed before the database starts, so a second start during the seed finds it
+  claimLock(testbed);
   const log = openSync(logPath(testbed), 'w', 0o600);
   let stack: ChildProcess | undefined;
   let stopped = false;
@@ -288,21 +295,16 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     if (stopped) return;
     stopped = true;
     const spinner = createSpinner('stopping the testbed');
-    const pid = stack?.pid;
-    if (pid !== undefined && stack?.exitCode === null) {
-      const exited = new Promise((done) => stack?.once('exit', done));
-      killGroup(pid, 'SIGTERM');
-      if (!(await Promise.race([exited.then(() => true), sleep(stopTimeoutMs).then(() => false)]))) {
-        killGroup(pid, 'SIGKILL');
-      }
-    }
+    // The group outlives its shell: a relay started beside `pnpm offline` runs on when that one exits
+    if (stack?.pid !== undefined) await endGroup(stack.pid, stopTimeoutMs);
     if (drop) removeDatabase(testbed);
     else compose(testbed, ['stop', databaseService]);
-    rmSync(lockPath(testbed), { force: true });
+    if (readLock(testbed)?.pid === process.pid) rmSync(lockPath(testbed), { force: true });
     closeSync(log);
     spinner.stop();
     const database = drop ? 'removed, the next start seeds a new one' : 'kept for the next start';
     printStep('stopped', pc.dim(`database container ${testbed.container} ${database}`));
+    forget();
   };
   const forget = onShutdown(stop);
 
@@ -334,7 +336,7 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     stack = spawn('sh', ['-c', `${relay}pnpm offline`], {
       cwd: testbed.repoRoot,
       env: testbed.env,
-      // Its own process group, so one signal stops the servers, the workers and the frontend preview together
+      // Its own process group: one signal stops the API, CDC, the Yjs relay and the frontend preview together
       detached: true,
       stdio: ['ignore', log, log],
     });
@@ -349,16 +351,12 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     printStep('servers', `${testbed.frontendUrl}, ports shifted by ${testbed.portOffset}`);
   } catch (error) {
     await stop();
-    forget();
     throw error;
   }
 
   const running = stack;
   return {
-    stop: async () => {
-      await stop();
-      forget();
-    },
+    stop,
     // A stop ends the servers too; only an exit nobody asked for settles this
     exited: new Promise((done) => running.once('exit', () => !stopped && done())),
   };
@@ -423,18 +421,13 @@ export async function withTestbed<T>(
 ): Promise<T> {
   const testbed = await resolveTestbed(repoRoot, data, blankEnv, measured);
   const lock = ownLock(testbed);
-  if (lock && destructive) {
-    throw new Error(`a testbed runs at ${lock.frontendUrl}: this command needs one of its own, so stop that one first (\`pnpm testbed stop\`)`);
-  }
-  if (lock && lock.data !== data) {
-    throw new Error(
-      `a testbed with ${describeData(lock.data)} runs at ${lock.frontendUrl}: this command needs ${describeData(data)}, so stop that one first (\`pnpm testbed stop\`)`,
-    );
-  }
-  if (lock && measured && !lock.measured) {
-    throw new Error(
-      `the testbed at ${lock.frontendUrl} checks every answer as development does: this command measures the app without those checks, so stop that one first (\`pnpm testbed stop\`)`,
-    );
+  if (lock && (destructive || lock.data !== data || (measured && !lock.measured))) {
+    const needs = destructive
+      ? 'one of its own'
+      : lock.data !== data
+        ? `${describeData(data)}, and that one holds ${describeData(lock.data)}`
+        : 'servers without the checks development makes on every answer';
+    throw new Error(`a testbed runs at ${lock.frontendUrl}: this command needs ${needs}, so stop that one first (\`pnpm testbed stop\`)`);
   }
   if (lock) {
     await untilAnswering(

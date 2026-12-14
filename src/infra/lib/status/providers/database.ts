@@ -23,9 +23,9 @@ const applies = (session: ProbeSession): boolean => session.stackState === 'boot
 export const databaseProvider: StatusProvider<DbEndpointFacts> = {
   domain: 'db',
   async gather(session) {
-    if (!applies(session) || !session.scalewayKeyAvailable || !session.secretKey) return undefined;
+    if (!applies(session) || !session.key) return undefined;
     const { naming, region } = deriveInfra(session.appConfig);
-    const client = createRdbClient({ secretKey: session.secretKey, region });
+    const client = createRdbClient(session.key, { region });
     const name = naming.resource('postgres');
     const found = await client.findInstance(name);
     if (!found) return { instance: name, found: false, endpoints: [] };
@@ -35,9 +35,9 @@ export const databaseProvider: StatusProvider<DbEndpointFacts> = {
   },
   evaluate(facts, session) {
     if (!applies(session)) return [];
-    const endpoint = check('db.publicEndpoint', 'Database', 'scaleway');
+    const endpoint = check('db.publicEndpoint', 'Database');
     return [
-      probed(endpoint, session.scalewayKeyAvailable, facts, 'could not read the database instance', (live) => {
+      probed(endpoint, session, facts, 'could not read the database instance', (live) => {
         if (!live.found) return endpoint.unknown(`no database instance named ${live.instance}`);
         const open = live.endpoints.join(', ');
         const rules = `${live.allowed?.length ?? '?'} ACL rule(s)`;

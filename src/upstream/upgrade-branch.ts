@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { buildUpgradeBranchName, resolveTrunk } from '../config/load';
+import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { plural } from '../utils/display';
@@ -9,26 +9,37 @@ import {
   branchExists,
   countCommitsBetween,
   createBranchFrom,
-  deleteBranch,
   fastForwardBranch,
-  fetchRemote,
   getBranchWorktree,
   getCommitInfo,
   getCurrentBranch,
   getMergeBase,
   getTrackingBranch,
   getTrackingStatus,
+  git,
   gitPath,
   isAncestor,
   isClean,
-  mergeAbort,
   mergeInProgress,
-  pullFastForward,
   revParse,
-  switchBranch,
-  switchDetached,
 } from '../utils/git';
 import { readUpgradePoint, readUpgradePointAtRef } from './upgrade-point';
+
+/** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
+export const upgradeBranchPrefix = 'cella/upgrade';
+
+/** Whether `branch` is one of the temporary integration branches `cella upgrade` cuts. */
+export function isUpgradeBranch(branch: string): boolean {
+  return branch.startsWith(`${upgradeBranchPrefix}/`);
+}
+
+/** A new branch per upgrade run, so each PR holds that upgrade's upstream changes alone. */
+function buildUpgradeBranchName(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `${upgradeBranchPrefix}/${stamp}`;
+}
 
 /** The temporary branch an upgrade cycle runs on. */
 interface UpgradeBranch {
@@ -50,7 +61,7 @@ interface UpgradeBranch {
 async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch: string): Promise<string> {
   // No local trunk branch to compare: cut from origin's, which `git switch` would have created it from.
   if (!(await branchExists(repoRoot, trunk))) {
-    await fetchRemote(repoRoot, 'origin').catch(() => {});
+    await git(['fetch', 'origin'], repoRoot).catch(() => {});
     console.info(pc.dim(`'${trunk}' has no local branch: cutting from 'origin/${trunk}'.`));
     return `origin/${trunk}`;
   }
@@ -63,7 +74,7 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
 
   console.info(pc.dim(`comparing '${trunk}' with '${tracking}'...`));
   // Best-effort, so an offline run compares with what is already local.
-  await fetchRemote(repoRoot, tracking.split('/')[0]).catch(() => {});
+  await git(['fetch', tracking.split('/')[0]], repoRoot).catch(() => {});
   const { ahead, behind } = await getTrackingStatus(repoRoot, trunk);
 
   if (ahead > 0 && behind > 0) {
@@ -80,13 +91,13 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
       return tracking;
     }
     console.info(pc.dim(`fast-forwarding '${trunk}' to '${tracking}' (${behind} behind)...`));
-    if (currentBranch === trunk) await pullFastForward(repoRoot);
+    if (currentBranch === trunk) await git(['pull', '--ff-only'], repoRoot, { skipEditor: true });
     else await fastForwardBranch(repoRoot, trunk, tracking);
     return trunk;
   }
 
   if (ahead > 0) {
-    console.info(pc.dim(`'${trunk}' is ${ahead} commit(s) ahead of '${tracking}' (unpushed); continuing.`));
+    console.info(pc.dim(`'${trunk}' is ${plural(ahead, 'commit')} ahead of '${tracking}' (unpushed); continuing.`));
   }
   return trunk;
 }
@@ -98,7 +109,7 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
  */
 export async function cutUpgradeBranch(config: RuntimeConfig): Promise<UpgradeBranch> {
   const { repoRoot } = config;
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   const startBranch = await getCurrentBranch(repoRoot);
   const startCommit = (await getCommitInfo(repoRoot, 'HEAD')).hash;
 
@@ -138,13 +149,13 @@ export async function returnToTrunk(repoRoot: string, trunk: string): Promise<st
   const worktree = await getBranchWorktree(repoRoot, trunk);
   if (worktree) {
     console.info(pc.dim(`'${trunk}' is checked out at ${worktree}; detaching at the pushed tip here...`));
-    await switchDetached(repoRoot, 'HEAD');
+    await git(['switch', '--detach', 'HEAD'], repoRoot);
     return 'detached at the pushed tip';
   }
 
   console.info(pc.dim(`switching back to '${trunk}'...`));
-  await switchBranch(repoRoot, trunk);
-  await pullFastForward(repoRoot).catch(() => {});
+  await git(['switch', trunk], repoRoot);
+  await git(['pull', '--ff-only'], repoRoot, { skipEditor: true }).catch(() => {});
   return `back on '${trunk}'`;
 }
 
@@ -153,9 +164,9 @@ export async function returnToTrunk(repoRoot: string, trunk: string): Promise<st
  * nothing: an up-to-date run, or one that stopped before the merge.
  */
 export async function discardUpgradeBranch(repoRoot: string, branch: UpgradeBranch): Promise<void> {
-  if (branch.startBranch === 'HEAD') await switchDetached(repoRoot, branch.startCommit);
-  else await switchBranch(repoRoot, branch.startBranch);
-  await deleteBranch(repoRoot, branch.name);
+  if (branch.startBranch === 'HEAD') await git(['switch', '--detach', branch.startCommit], repoRoot);
+  else await git(['switch', branch.startBranch], repoRoot);
+  await git(['branch', '-D', branch.name], repoRoot, { ignoreErrors: true });
 }
 
 /**
@@ -215,7 +226,7 @@ export async function clearReviewStop(repoRoot: string): Promise<void> {
  */
 export async function undoUnfinishedMerge(config: RuntimeConfig, branch: string): Promise<number> {
   const { repoRoot } = config;
-  const trunk = resolveTrunk(config);
+  const trunk = defaultBranch;
   const cutPoint = await getMergeBase(repoRoot, 'HEAD', await resolveTrunkRef(repoRoot, trunk));
   const [committed, atCut] = await Promise.all([readUpgradePointAtRef(repoRoot, 'HEAD'), readUpgradePointAtRef(repoRoot, cutPoint)]);
 
@@ -226,9 +237,9 @@ export async function undoUnfinishedMerge(config: RuntimeConfig, branch: string)
     return 1;
   }
 
-  await mergeAbort(repoRoot);
+  await git(['merge', '--abort'], repoRoot);
   const position = await returnToTrunk(repoRoot, trunk);
-  await deleteBranch(repoRoot, branch);
+  await git(['branch', '-D', branch], repoRoot, { ignoreErrors: true });
   console.info(pc.yellow(`an earlier run stopped before it finished the merge on '${branch}': undid it and removed the branch.`));
   console.info(pc.dim(`${position}: run \`pnpm cella upgrade\` again to start a fresh upgrade.`));
   return 0;

@@ -14,13 +14,13 @@ import { resolveModuleFolders } from './app-modules';
 
 let repoPath: string;
 
-/** Write a `*-module.ts` file declaring the given maintainer, under `key`. */
-function writeModule(scope: 'backend' | 'frontend', name: string, maintainer: 'app' | 'cella', key = 'maintainer'): void {
+/** Write a `*-module.ts` file declaring the given maintainer. */
+function writeModule(scope: 'backend' | 'frontend', name: string, maintainer: 'app' | 'cella'): void {
   const dir = join(repoPath, scope, 'src', 'modules', name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, `${name}-module.ts`),
-    `import { registerModule } from 'shared/module-registry';\n\nregisterModule({\n  name: '${name}',\n  ${key}: '${maintainer}',\n  scope: ['frontend', 'backend'],\n  description: 'test',\n});\n`,
+    `import { defineBackendModule } from '#/lib/module';\n\nexport default defineBackendModule({\n  name: '${name}',\n  maintainer: '${maintainer}',\n  description: 'test',\n});\n`,
   );
 }
 
@@ -61,14 +61,6 @@ describe('resolveModuleFolders', () => {
     expect(resolveModuleFolders(repoPath, 'app')).toEqual(['frontend/src/modules/marketing']);
   });
 
-  it('reads the maintainer under its former name owner', () => {
-    writeModule('backend', 'projects', 'app', 'owner');
-    writeModule('frontend', 'page', 'cella', 'owner');
-
-    expect(resolveModuleFolders(repoPath, 'app')).toEqual(['backend/src/modules/projects']);
-    expect(resolveModuleFolders(repoPath, 'cella')).toEqual(['frontend/src/modules/page']);
-  });
-
   it('returns an empty array when no app modules exist', () => {
     writeModule('backend', 'attachment', 'cella');
     writeModule('frontend', 'page', 'cella');
@@ -86,11 +78,10 @@ describe('resolveModuleFolders', () => {
     writeFileSync(
       join(dir, 'tasks-module.ts'),
       [
-        "import { registerModule } from 'shared/module-registry';",
+        "import { defineBackendModule } from '#/lib/module';",
         '',
         '// app-specific module',
-        'registerModule({',
-        "  scope: ['frontend', 'backend'],",
+        'export default defineBackendModule({',
         "  name: 'tasks',",
         "  description: 'multi',",
         "  maintainer: 'app', // maintained by the app",

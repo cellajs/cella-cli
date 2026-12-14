@@ -8,7 +8,7 @@ export interface ComponentIssue {
 }
 
 /** How a set of component issues should surface: `warn` keeps a run green with an annotation, `error` fails it. */
-export type ComponentSeverity = 'warn' | 'error';
+type ComponentSeverity = 'warn' | 'error';
 
 /**
  * Every non-healthy component in the primary service's aggregate `/health?depth=full` body. A malformed response yields a synthetic issue.

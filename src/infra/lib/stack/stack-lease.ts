@@ -1,13 +1,13 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '../utils/errors';
-import { sleep as defaultSleep } from '../utils/sleep';
 import { acquireLock, type LockInfo, releaseLock, renewLock, type S3Like } from './control-store';
 
 /** Default lease lifetime: long enough to ride out a slow renewal, short enough that a dead run frees the stack within minutes. */
 const defaultLeaseTtlMs = 3 * 60_000;
 
-export interface LeaseOptions {
+interface LeaseOptions {
   s3: S3Like;
   bucket: string;
   key: string;
@@ -21,25 +21,22 @@ export interface LeaseOptions {
   waitMs?: number;
   /** Poll cadence while waiting. */
   pollMs?: number;
-  /** Take over a lock held under `owner` itself, as a child takes the lease its parent handed it. */
+  /** Take over a lock held under `owner` itself, as a deploy takes the lease its scheduled run took under the deploy's run. */
   adopt?: boolean;
   /** Called on every poll while waiting, with the holder and the time left before giving up. */
   onWait?: (held: LockInfo, remainingMs: number) => void;
   /** Called when a renewal fails (network) or finds the lock taken by someone else. */
   onRenewFailed?: (reason: string, lost: boolean) => void;
-  /** Injected for tests. */
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
 }
 
 /** A held lease: release it exactly once. `lost` is true once a renewal found the lock another holder's or gone, and while its own end has passed unrenewed. */
-export interface StackLease {
+interface StackLease {
   readonly info: LockInfo;
   readonly lost: boolean;
   release(): Promise<void>;
 }
 
-export type LeaseResult = { acquired: true; lease: StackLease } | { acquired: false; held: LockInfo };
+type LeaseResult = { acquired: true; lease: StackLease } | { acquired: false; held: LockInfo };
 
 /**
  * Take the lease as a renewed lease. The holder extends the expiry every `renewEveryMs`, so an interrupted run's lock lapses on its own within one
@@ -48,18 +45,16 @@ export type LeaseResult = { acquired: true; lease: StackLease } | { acquired: fa
 export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
   const ttlMs = opts.ttlMs ?? defaultLeaseTtlMs;
   const renewEveryMs = opts.renewEveryMs ?? Math.max(1_000, Math.floor(ttlMs / 4));
-  const now = opts.now ?? Date.now;
-  const sleep = opts.sleep ?? defaultSleep;
-  const deadline = now() + (opts.waitMs ?? 0);
+  const deadline = Date.now() + (opts.waitMs ?? 0);
   const lockOpts = { owner: opts.owner, operation: opts.operation, ttlMs, adopt: opts.adopt };
 
-  let result = await acquireLock(opts.s3, opts.bucket, opts.key, { ...lockOpts, now: now() });
+  let result = await acquireLock(opts.s3, opts.bucket, opts.key, lockOpts);
   while (!result.acquired) {
-    const remainingMs = deadline - now();
+    const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) return { acquired: false, held: result.held };
     opts.onWait?.(result.held, remainingMs);
     await sleep(Math.min(opts.pollMs ?? 10_000, remainingMs));
-    result = await acquireLock(opts.s3, opts.bucket, opts.key, { ...lockOpts, now: now() });
+    result = await acquireLock(opts.s3, opts.bucket, opts.key, lockOpts);
   }
 
   let info = result.info;
@@ -68,7 +63,7 @@ export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
   const timer = setInterval(async () => {
     if (released || lost) return;
     try {
-      const renewal = await renewLock(opts.s3, opts.bucket, opts.key, info, ttlMs, now());
+      const renewal = await renewLock(opts.s3, opts.bucket, opts.key, info, ttlMs);
       if (renewal.renewed) info = renewal.info;
       else {
         lost = true;
@@ -88,7 +83,7 @@ export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
     },
     get lost() {
       // Past its own end another run may hold the lease, whatever the last renewal answered: a machine that slept, or renewals that threw.
-      return lost || now() >= Date.parse(info.expiresAt);
+      return lost || Date.now() >= Date.parse(info.expiresAt);
     },
     async release() {
       if (released) return;
@@ -120,16 +115,15 @@ export async function holdSignalExit<T>(running: Promise<T>): Promise<T> {
  * Release the lease on SIGINT/SIGTERM before exiting, so a Ctrl-C at a prompt does not leave the environment leased for a full lifetime.
  * Returns the uninstaller; call it after a normal release.
  */
-export function installSignalRelease(lease: StackLease, opts: { exit?: (code: number) => void; log?: (msg: string) => void } = {}): () => void {
-  const exit = opts.exit ?? ((code: number) => process.exit(code));
+export function installSignalRelease(lease: StackLease, opts: { log: (msg: string) => void }): () => void {
   const handlers = new Map<NodeJS.Signals, () => void>();
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     const handler = () => {
       const wait = heldExits.size > 0 ? 'waiting for the running Pulumi command to end its cancel, then ' : '';
-      opts.log?.(`received ${signal}: ${wait}releasing the lease`);
+      opts.log(`received ${signal}: ${wait}releasing the lease`);
       void Promise.allSettled([...heldExits])
         .then(() => lease.release())
-        .finally(() => exit(signal === 'SIGINT' ? 130 : 143));
+        .finally(() => process.exit(signal === 'SIGINT' ? 130 : 143));
     };
     handlers.set(signal, handler);
     process.once(signal, handler);

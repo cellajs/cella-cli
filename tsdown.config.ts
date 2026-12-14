@@ -48,7 +48,7 @@ export default defineConfig([
       { from: ['src/infra/agent/Dockerfile', 'src/infra/agent/docker.asc'], to: 'dist/infra-assets/agent' },
       { from: ['src/infra/caddy/Dockerfile', 'src/infra/caddy/Caddyfile'], to: 'dist/infra-assets/caddy' },
     ],
-    // The JSON Schemas an app's editor validates cella/infra/description.yml and description.app.yml with (the exports ./infra/*.schema.json)
+    // The JSON Schemas an app's editor validates cella/infra/description.yml and description.app.yml with, which their first line names
     onSuccess: () => {
       const schema = z.toJSONSchema(descriptionSchema);
       writeSchema('infra-description.schema.json', schema);

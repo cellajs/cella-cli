@@ -17,7 +17,7 @@ it("reads the other repository's ignored list without running its config", async
           "import { writeFileSync } from 'node:fs';",
           `writeFileSync(${JSON.stringify(marker)}, 'ran');`,
           "throw new Error('the config ran');",
-          "export default { ignored: ['own'] };",
+          "export default defineConfig({ ignored: ['own'] });",
         ].join('\n'),
         'own/secret.ts': 'export const s = 1;\n',
         'backend/src/index.ts': 'export const backend = 2;\n',

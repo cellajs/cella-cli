@@ -87,7 +87,7 @@ export async function readJobDefinition(auth: ScwAuth, opts: { region: string; d
 }
 
 /** One secret a definition references: the Secret Manager id, and the env var or file it lands in. */
-export interface JobSecretReference {
+interface JobSecretReference {
   secretId: string;
   env?: string;
   file?: string;

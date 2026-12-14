@@ -2,8 +2,9 @@
 
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../../health-components';
 import { healthContract } from '../../health-contract';
-import { createFetchGet } from '../../health-probes';
-import { deployedServices, serviceEndpoints } from '../../services';
+import { httpGet } from '../../health-probes';
+import { machineRoles } from '../../machine-roles';
+import { serviceEndpoints } from '../../services';
 import { check, diagAction } from '../check';
 import type { Check, StatusProvider } from '../types';
 
@@ -34,18 +35,13 @@ export const componentsProvider: StatusProvider<ComponentsFact> = {
   domain: 'components',
   async gather(session) {
     const cfg = session.appConfig;
-    let endpoint: { slug: string; url: string } | undefined;
-    try {
-      const primary = deployedServices(cfg.services, cfg.singleVM).find((s) => s.primaryRollout);
-      endpoint = serviceEndpoints(cfg).find((e) => e.slug === primary?.slug);
-    } catch {
-      return undefined;
-    }
+    const primary = machineRoles(cfg).find((role) => role.primary);
+    const endpoint = serviceEndpoints(cfg).find((e) => e.slug === primary?.role);
     if (!endpoint) return undefined;
     const url = `${endpoint.url.replace(/\/$/, '')}${healthContract.path}?depth=full`;
     try {
       // Same short timeout as the live version probe: status is a snapshot, not a deploy gate.
-      const res = await createFetchGet(3000)(url);
+      const res = await httpGet(url, 3000);
       return { slug: endpoint.slug, url, httpStatus: res.status, issues: unhealthyComponents(res.body) };
     } catch {
       return { slug: endpoint.slug, url };

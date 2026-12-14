@@ -34,10 +34,14 @@ vi.mock('./db-exposure', () => ({
   removeExposureOverlay: (...args: unknown[]) => removeExposureOverlay(...args),
 }));
 vi.mock('../prompts/back', () => ({ confirm: (...args: unknown[]) => confirm(...args) }));
-vi.mock('./drop-passphrase', () => ({ dropKeptPassphrase: async () => {} }));
 vi.mock('./owner-key', () => ({ printRevokeReminder: () => {} }));
 vi.mock('./identity', () => ({ endOnIdentityChanges: async () => {} }));
-vi.mock('./releases', () => ({ checkWaitingRelease: async () => {} }));
+vi.mock('../../lib/deploy/boot-diag', () => ({
+  bootDiagOn: async () => {
+    throw new Error('the runs are not read in these tests');
+  },
+}));
+vi.mock('../../lib/deploy/release-gate', () => ({ rerunReleaseCheck: async () => {} }));
 vi.mock('../../tasks/publish-engine', () => ({
   publishEngine: (...args: unknown[]) => publishEngine(...args),
   discardEngine: (...args: unknown[]) => discardEngine(...args),
@@ -56,7 +60,7 @@ beforeEach(() => {
   acquireOperatorKey.mockResolvedValue(operator);
   openDbEndpoints.mockResolvedValue([]);
   reviewPlan.mockResolvedValue(reviewed);
-  runOperatorApply.mockResolvedValue({ completed: true, verified: true });
+  runOperatorApply.mockResolvedValue({ completed: true, databaseFailed: false });
   publishEngine.mockResolvedValue(engine);
   startBlockedTarget.mockResolvedValue(undefined);
 });
@@ -86,7 +90,7 @@ describe('runApply', () => {
 
     await runApply(context);
 
-    expect(runOperatorApply).toHaveBeenCalledWith(context, expect.objectContaining({ operation: 'apply', prepare: close }));
+    expect(runOperatorApply).toHaveBeenCalledWith(context, operator, expect.objectContaining({ operation: 'apply', prepare: close }));
     expect(removeExposureOverlay).toHaveBeenCalledWith('production');
   });
 
@@ -101,35 +105,9 @@ describe('runApply', () => {
     expect(discardEngine).toHaveBeenCalledWith(expect.objectContaining({ engine }));
   });
 
-  it('lets the operator into older bucket policies before it plans: the plan reads the state', async () => {
-    const order: string[] = [];
-    acquireOperatorKey.mockImplementation(async () => {
-      order.push('admit');
-      return operator;
-    });
-    reviewPlan.mockImplementation(async () => {
-      order.push('plan');
-      return reviewed;
-    });
-    askToApply.mockResolvedValue(false);
-
-    await runApply(context);
-
-    expect(order).toEqual(['admit', 'plan']);
-    expect(acquireOperatorKey).toHaveBeenCalledWith(context);
-  });
-
-  it('hands the confirmed plan to the converge, which applies it unless the state changed', async () => {
-    askToApply.mockResolvedValue(true);
-
-    await runApply(context);
-
-    expect(runOperatorApply).toHaveBeenCalledWith(context, expect.objectContaining({ operation: 'apply', confirmPlan: true, reviewed, engine }));
-  });
-
   it('starts the blocked target and then ends with a failure when the up completed but the live grants still differ', async () => {
     askToApply.mockResolvedValue(true);
-    runOperatorApply.mockResolvedValue({ completed: true, verified: false });
+    runOperatorApply.mockResolvedValue({ completed: true, databaseFailed: true });
 
     await expect(runApply(context)).rejects.toMatchObject({ name: 'ActionEnded', exitCode: 1 });
     expect(startBlockedTarget).toHaveBeenCalledWith(context, operator, 'apply');

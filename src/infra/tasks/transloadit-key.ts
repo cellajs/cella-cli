@@ -13,7 +13,7 @@ import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { writeDeclaredPolicies } from './declared-policies';
 
 /** The Secret Manager read the Transloadit plan needs, so a test passes its own. */
-export interface TransloaditSecrets {
+interface TransloaditSecrets {
   getSecretByName(name: string, path: string): Promise<Pick<SecretManagerSecret, 'version_count'> | undefined>;
 }
 
@@ -21,7 +21,7 @@ export interface TransloaditSecrets {
 export type TransloaditStep = 'create' | 'key' | 'none';
 
 /** The Transloadit application for one environment as an identity update reads it. */
-export interface TransloaditPlan {
+interface TransloaditPlan {
   step: TransloaditStep;
   /** The policy as declared for the environment; absent while the app has no application, as its creation writes it. */
   policy?: DeclaredPolicy;
@@ -85,14 +85,13 @@ export async function writeTransloadit(opts: {
   projectId: string;
   /** The app's own slug (`appSlug`). */
   slug: string;
-  log?: (message: string) => void;
 }): Promise<ScwApiKey | undefined> {
-  const { auth, organizationId, projectId, slug, log } = opts;
+  const { auth, organizationId, projectId, slug } = opts;
   const application = await ensureApplication(
-    { callerSecretKey: auth.secretKey, organizationId, projectId, slug, log },
+    { auth, organizationId, projectId, slug },
     { suffix: principalSuffixes.transloadit, description: "Transloadit's key: stores uploaded files in the upload buckets, and reads none" },
   );
-  await writeDeclaredPolicies(auth, organizationId, [await declaredTransloaditPolicy(auth, organizationId, slug, projectId)], log);
+  await writeDeclaredPolicies(auth, organizationId, [await declaredTransloaditPolicy(auth, organizationId, slug, projectId)]);
   if ((await listApiKeys(auth, organizationId, application.id)).length > 0) return undefined;
   return createApiKey(auth, { applicationId: application.id, description: 'Transloadit key', defaultProjectId: projectId });
 }

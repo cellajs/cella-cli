@@ -1,26 +1,7 @@
 // review:unreviewed
 
-import type { RuntimeSecretDefinition } from './runtime-secrets';
-import { secretIdOf, storedNameOf } from './runtime-secrets-config';
-
-/** What an access may do with its bucket's objects. `read` lists them too. */
-export const bucketRights = ['read', 'write', 'delete'] as const;
-export type BucketRight = (typeof bucketRights)[number];
-
-/** One access of an app bucket: an application of its own, whose key's halves fill two variables of the services named. */
-export interface BucketAccessConfig {
-  rights: readonly BucketRight[];
-  services: readonly string[];
-  variables: { accessKey: string; secretKey: string };
-}
-
-/** An app bucket as `buckets` of the description declares it, keyed by its id. */
-export interface AppBucketConfig {
-  versioned: boolean;
-  /** The runtime secret that holds the bucket as an `s3://` path. Absent when no service reads it. */
-  path?: { variable: string; services: readonly string[] };
-  access: Readonly<Record<string, BucketAccessConfig>>;
-}
+import { type AppBucketConfig, type BucketRight, bucketRights } from './description/schema';
+import { type RuntimeSecretDefinition, secretIdOf, storedNameOf } from './runtime-secrets-config';
 
 /**
  * The project-wide permission set of each right. A set reaches every bucket of the project that has no policy of its own: the bucket
@@ -38,9 +19,6 @@ const rightActions: Record<BucketRight, readonly string[]> = {
   write: ['s3:PutObject', 's3:ListBucketMultipartUploads', 's3:ListMultipartUploadParts'],
   delete: ['s3:DeleteObject', 's3:AbortMultipartUpload'],
 };
-
-/** A bucket policy holds at most ten statements: the operators' one, and one per access. */
-export const maxBucketAccesses = 9;
 
 /** The bucket's name: the environment's slug, then its id. */
 export const appBucketName = (slug: string, id: string): string => `${slug}-${id}`;
@@ -64,7 +42,7 @@ export function bucketAccessSets(rights: readonly BucketRight[]): string[] {
 }
 
 /** One statement of a bucket policy, as Scaleway reads it. */
-export interface BucketPolicyStatement {
+interface BucketPolicyStatement {
   Sid: string;
   Effect: 'Allow';
   Principal: { SCW: string | string[] };

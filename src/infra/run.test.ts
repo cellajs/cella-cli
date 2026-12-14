@@ -25,15 +25,12 @@ it('names no task by the id of an operator action', () => {
 
 describe('runTask', () => {
   afterEach(() => {
-    process.exitCode = undefined;
     vi.restoreAllMocks();
   });
 
-  // The release check sets the exit code when an apply is owed: through `cella infra` it ended 0, and CI passed a release that owed one
-  it('ends with the exit code a task set without throwing', async () => {
-    const owes = async () => {
-      process.exitCode = 1;
-    };
+  // The release check fails without throwing when an apply is owed: through `cella infra` it ended 0, and CI passed a release that owed one
+  it('ends with the exit code a task answered without throwing', async () => {
+    const owes = async () => 1;
     expect(await runTask(owes, [])).toBe(1);
   });
 

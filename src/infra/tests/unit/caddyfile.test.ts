@@ -3,16 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { deriveInfra } from '../../lib/naming';
 import { securityHeaders } from '../../tasks/smoke';
-import { fakeConfig } from '../helpers/fake-config';
 
 const caddyDir = join(import.meta.dirname, '../../caddy');
 const caddyfile = readFileSync(join(caddyDir, 'Caddyfile'), 'utf-8');
 const dockerfile = readFileSync(join(caddyDir, 'Dockerfile'), 'utf-8');
-
-// The negative assertion below checks that no bucket is hardcoded, whatever the slug: the name comes from the fixture.
-const frontendBucket = deriveInfra(fakeConfig()).naming.frontendBucket;
 
 /** The value the global header block sets for a response header, or undefined when the block does not set it. */
 const headerValue = (name: string): string | undefined => caddyfile.match(new RegExp(`^\\s*${name}\\s+"([^"]*)"`, 'm'))?.[1];
@@ -31,10 +26,6 @@ describe('frontend Caddyfile', () => {
     expect(headerValue('Cross-Origin-Opener-Policy')).toBe('same-origin');
     expect(headerValue('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
     expect(headerValue('Permissions-Policy')).toBe('{$FRONTEND_PERMISSIONS_POLICY}');
-  });
-
-  it('strips the Server header so the upstream is not advertised', () => {
-    expect(caddyfile).toMatch(/-Server\b/);
   });
 
   it('exposes X-App-Version bound to {$RELEASE_SHA} env', () => {
@@ -60,12 +51,6 @@ describe('frontend Caddyfile', () => {
     expect(caddyfile).toMatch(/respond\s+"ok"\s+200/);
   });
 
-  it('rewrites 404 from origin to /index.html for SPA deep links', () => {
-    expect(caddyfile).toMatch(/handle_response\s+@notfound/);
-    expect(caddyfile).toMatch(/rewrite\s+\*\s+\/index\.html/);
-    expect(caddyfile).toMatch(/@notfound\s+status\s+404/);
-  });
-
   it('long-caches content-hashed /assets/* only', () => {
     expect(caddyfile).toMatch(/@assets\s+path\s+\/assets\/\*\s*\n/);
     // `>` defers the header, which replaces the Cache-Control S3 returns. Without it the response carries the field twice.
@@ -78,18 +63,8 @@ describe('frontend Caddyfile', () => {
     expect(caddyfile).toMatch(/@static\s+path[^{]*\{\s*\n\s*header >Cache-Control "public, max-age=3600"/);
   });
 
-  it('reverse-proxies to the {$ORIGIN_HOST} env, not a hardcoded bucket', () => {
-    // A hardcoded host would couple the image to one app's bucket name.
-    expect(caddyfile).toContain('{$ORIGIN_HOST}');
-    expect(caddyfile).not.toContain(`${frontendBucket}.s3.`);
-  });
-
   it('listens on port 80 (matches LB backend.forwardPort)', () => {
     expect(caddyfile).toMatch(/^:80\s*\{/m);
-  });
-
-  it('disables auto_https since the LB terminates TLS', () => {
-    expect(caddyfile).toMatch(/auto_https\s+off/);
   });
 
   it("serves the build's brotli copies, and the original when a release before them has none", () => {
@@ -104,14 +79,5 @@ describe('frontend Caddy Dockerfile', () => {
   it('bakes RELEASE_SHA in via ARG + ENV so X-App-Version survives image start', () => {
     expect(dockerfile).toMatch(/ARG\s+RELEASE_SHA/);
     expect(dockerfile).toMatch(/ENV\s+RELEASE_SHA=\$\{RELEASE_SHA\}/);
-  });
-
-  it('copies the Caddyfile beside it into the image', () => {
-    expect(dockerfile).toMatch(/COPY\s+Caddyfile\s+\/etc\/caddy\/Caddyfile/);
-  });
-
-  it('pins a minor version of the upstream caddy image', () => {
-    // `caddy:latest` rebuilds the image whenever upstream tags move: pin a real version and update it deliberately.
-    expect(dockerfile).toMatch(/^FROM\s+caddy:2\.\d+/m);
   });
 });

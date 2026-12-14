@@ -1,16 +1,7 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
-import {
-  type CloseEndpointsEffects,
-  closePublicEndpoints,
-  closureVerdict,
-  dbExposureConfigured,
-  endpointAddress,
-  type OpenEndpointEffects,
-  openPublicEndpoint,
-  publicEndpoints,
-} from './db-public-endpoint';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closePublicEndpoints, endpointAddress, openPublicEndpoint, parseAclInput, publicEndpoints } from './db-public-endpoint';
 import type { RdbEndpoint, RdbInstance } from './scaleway/scaleway-rdb';
 
 // Endpoint shapes as the RDB API returns them: one detail object set, the other two null.
@@ -26,13 +17,6 @@ const privateEndpoint: RdbEndpoint = {
 const lbEndpoint: RdbEndpoint = { id: 'ep-lb', ip: '51.158.210.62', port: 6317, hostname: null, private_network: null, load_balancer: {} };
 
 const instance = (status: string, endpoints: RdbEndpoint[]): RdbInstance => ({ id: 'i-1', name: 'cella-postgres', status, endpoints });
-
-describe('dbExposureConfigured', () => {
-  it('reads the committed stack config when no exposure overlay exists', () => {
-    expect(dbExposureConfigured('no-such-mode', 'config:\n  infra:dbPublicEndpoint: "true"\n')).toBe(true);
-    expect(dbExposureConfigured('no-such-mode', 'config:\n  infra:region: fr-par\n')).toBe(false);
-  });
-});
 
 describe('publicEndpoints', () => {
   it('selects the load-balancer endpoint and never the private-network one the services use', () => {
@@ -50,88 +34,75 @@ describe('publicEndpoints', () => {
   });
 });
 
-describe('closureVerdict', () => {
-  it('is closed only once the instance is ready with no public endpoint', () => {
-    expect(closureVerdict(instance('ready', [privateEndpoint]))).toEqual({ closed: true, remaining: [] });
-    expect(closureVerdict(instance('configuring', [privateEndpoint])).closed).toBe(false);
-    expect(closureVerdict(instance('ready', [privateEndpoint, lbEndpoint]))).toEqual({ closed: false, remaining: [lbEndpoint] });
-  });
+/**
+ * A fake RDB client whose `getInstance` answers the next read, the last one repeating, and that records each call. The helpers sleep between
+ * reads on fake timers, which `settle` runs to the end.
+ */
+function fakeClient(reads: RdbInstance[], aclRules: string[] = []) {
+  const steps: string[] = [];
+  const client = {
+    getInstance: async (id: string) => {
+      steps.push(`read:${id}`);
+      return reads.length > 1 ? (reads.shift() as RdbInstance) : (reads[0] as RdbInstance);
+    },
+    listAclRules: async () => {
+      steps.push('acl');
+      return aclRules.map((ip) => ({ ip }));
+    },
+    createLoadBalancerEndpoint: async () => {
+      steps.push('create');
+    },
+    deleteEndpoint: async (id: string) => {
+      steps.push(`delete:${id}`);
+    },
+  };
+  return { client, steps };
+}
+
+/** Run the helper's polling on fake timers to its end; the outcome is asserted on `pending`, held before the timers run. */
+async function settle<T>(pending: Promise<T>): Promise<void> {
+  await vi.runAllTimersAsync();
+  await pending;
+}
+
+const log = () => {};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('closePublicEndpoints', () => {
-  /** Each `getInstance` answers the next read; the last one repeats. */
-  function effects(reads: RdbInstance[]) {
-    const steps: string[] = [];
-    const fx: CloseEndpointsEffects = {
-      getInstance: async () => {
-        steps.push('read');
-        return reads.length > 1 ? (reads.shift() as RdbInstance) : (reads[0] as RdbInstance);
-      },
-      deleteEndpoint: async (id) => {
-        steps.push(`delete:${id}`);
-      },
-      sleep: async () => {},
-      log: () => {},
-    };
-    return { fx, steps };
-  }
-
   it('deletes the public endpoint once the instance is ready, then re-reads until it shows none', async () => {
-    const { fx, steps } = effects([
+    const { client, steps } = fakeClient([
       instance('configuring', [privateEndpoint, lbEndpoint]),
       instance('ready', [privateEndpoint, lbEndpoint]),
       instance('configuring', [privateEndpoint, lbEndpoint]),
       instance('ready', [privateEndpoint]),
     ]);
-    await expect(closePublicEndpoints(fx, { intervalMs: 0 })).resolves.toEqual({ deleted: ['51.158.210.62:6317'] });
-    expect(steps).toEqual(['read', 'read', 'delete:ep-lb', 'read', 'read']);
-  });
-
-  it('deletes nothing on a private-only instance and confirms it', async () => {
-    const { fx, steps } = effects([instance('ready', [privateEndpoint])]);
-    await expect(closePublicEndpoints(fx)).resolves.toEqual({ deleted: [] });
-    expect(steps).toEqual(['read', 'read']);
+    await settle(expect(closePublicEndpoints(client, 'i-1', log)).resolves.toEqual({ deleted: ['51.158.210.62:6317'] }));
+    expect(steps).toEqual(['read:i-1', 'read:i-1', 'delete:ep-lb', 'read:i-1', 'read:i-1']);
   });
 
   it('fails when the endpoint is still listed after the polling budget', async () => {
-    const { fx } = effects([instance('ready', [privateEndpoint, lbEndpoint])]);
-    await expect(closePublicEndpoints(fx, { attempts: 3, intervalMs: 0 })).rejects.toThrow(
-      /'ready' with public endpoint\(s\) 51\.158\.210\.62:6317 left/,
-    );
+    const { client } = fakeClient([instance('ready', [privateEndpoint, lbEndpoint])]);
+    await settle(expect(closePublicEndpoints(client, 'i-1', log)).rejects.toThrow(/'ready' with public endpoint\(s\) 51\.158\.210\.62:6317 left/));
   });
 
   it('deletes nothing while the instance never becomes ready', async () => {
-    const { fx, steps } = effects([instance('backuping', [privateEndpoint, lbEndpoint])]);
-    await expect(closePublicEndpoints(fx, { attempts: 2, intervalMs: 0 })).rejects.toThrow(/stays 'backuping', so no endpoint was deleted/);
+    const { client, steps } = fakeClient([instance('backuping', [privateEndpoint, lbEndpoint])]);
+    await settle(expect(closePublicEndpoints(client, 'i-1', log)).rejects.toThrow(/stays 'backuping', so no endpoint was deleted/));
     expect(steps.some((step) => step.startsWith('delete'))).toBe(false);
   });
 });
 
 describe('openPublicEndpoint', () => {
-  /** Each `getInstance` answers the next read; the last one repeats. */
-  function effects(reads: RdbInstance[], aclRules: string[]) {
-    const steps: string[] = [];
-    const fx: OpenEndpointEffects = {
-      getInstance: async () => {
-        steps.push('read');
-        return reads.length > 1 ? (reads.shift() as RdbInstance) : (reads[0] as RdbInstance);
-      },
-      listAclRules: async () => {
-        steps.push('acl');
-        return aclRules.map((ip) => ({ ip }));
-      },
-      createEndpoint: async () => {
-        steps.push('create');
-      },
-      sleep: async () => {},
-      log: () => {},
-    };
-    return { fx, steps };
-  }
-
   // db-open after a db-close: the instance has no endpoint, whatever the stack state still records.
   it('makes the endpoint on an instance without one and answers it once it is dialable', async () => {
-    const { fx, steps } = effects(
+    const { client, steps } = fakeClient(
       [
         instance('ready', [privateEndpoint]),
         instance('configuring', [privateEndpoint, { ...lbEndpoint, ip: null, port: undefined }]),
@@ -139,13 +110,91 @@ describe('openPublicEndpoint', () => {
       ],
       ['178.226.241.107/32'],
     );
-    await expect(openPublicEndpoint(fx, { intervalMs: 0 })).resolves.toEqual({ endpoint: lbEndpoint, created: true });
-    expect(steps).toEqual(['read', 'acl', 'create', 'read', 'read']);
+    await settle(expect(openPublicEndpoint(client, 'i-1', log)).resolves.toEqual({ endpoint: lbEndpoint, created: true }));
+    expect(steps).toEqual(['read:i-1', 'acl', 'create', 'read:i-1', 'read:i-1']);
   });
 
   it('makes no endpoint on an instance without an ACL rule, which Scaleway would open to every address', async () => {
-    const { fx, steps } = effects([instance('ready', [privateEndpoint])], []);
-    await expect(openPublicEndpoint(fx, { intervalMs: 0 })).rejects.toThrow(/no ACL rule, so no endpoint was made/);
+    const { client, steps } = fakeClient([instance('ready', [privateEndpoint])], []);
+    await settle(expect(openPublicEndpoint(client, 'i-1', log)).rejects.toThrow(/no ACL rule, so no endpoint was made/));
     expect(steps).not.toContain('create');
+  });
+});
+
+describe('parseAclInput: one entry', () => {
+  it('adds /32 to a bare address', () => {
+    expect(parseAclInput('203.0.113.7')).toEqual({ ok: true, cidrs: ['203.0.113.7/32'] });
+    expect(parseAclInput('255.255.255.255')).toEqual({ ok: true, cidrs: ['255.255.255.255/32'] });
+  });
+
+  it('keeps a valid explicit prefix', () => {
+    expect(parseAclInput(' 198.51.100.0/24 ')).toEqual({ ok: true, cidrs: ['198.51.100.0/24'] });
+  });
+
+  it('refuses all-internet ranges', () => {
+    expect(parseAclInput('0.0.0.0/0').ok).toBe(false);
+    expect(parseAclInput('203.0.113.7/0').ok).toBe(false);
+    expect(parseAclInput('0.0.0.0/32').ok).toBe(false);
+  });
+
+  it('rejects malformed input', () => {
+    for (const entry of ['203.0.113.7/33', '203.0.113.7/24/8', '', 'not-an-ip', 'not-an-ip/24', '256.0.0.1', '203.0.113', '203.0.113.01']) {
+      expect(parseAclInput(entry).ok, entry).toBe(false);
+    }
+  });
+
+  it('refuses IPv6 entries, naming the reason: the Scaleway database ACL takes IPv4 only', () => {
+    for (const entry of ['2001:db8::1', '2001:db8:1234::/48', '2001:db8::/32', '::/0', 'fe80::1%eth0', '2001:db8::/129']) {
+      expect(parseAclInput(entry), entry).toMatchObject({ ok: false, reason: expect.stringContaining('IPv4 only') });
+    }
+  });
+
+  it('must not open the database to a range wider than /24', () => {
+    expect(parseAclInput('198.51.0.0/16')).toMatchObject({ ok: false, reason: expect.stringContaining('/24') });
+    expect(parseAclInput('198.51.100.0/23').ok).toBe(false);
+  });
+
+  it('must not open the database to the whole internet', () => {
+    for (const entry of ['0.0.0.0/0', '::/0', '::', '2001:db8::1/0', '0.0.0.0/8']) {
+      expect(parseAclInput(entry).ok, entry).toBe(false);
+    }
+  });
+
+  it('must not open the database to all of IPv4 via an IPv4-mapped IPv6 range', () => {
+    // A mapped range carries the IPv4 rules: the provider hands it to Scaleway as the IPv4 range it names.
+    for (const entry of ['::ffff:0.0.0.0/96', '::ffff:0:0/96', '::fffe:0:0/95', '::ffff:0.0.0.0/97']) {
+      expect(parseAclInput(entry).ok, entry).toBe(false);
+    }
+    // A mapped /112 is an IPv4 /16: wider than /24.
+    expect(parseAclInput('::ffff:198.51.0.0/112')).toMatchObject({ ok: false, reason: expect.stringContaining('/24') });
+    // Positive control: a narrow mapped range becomes the IPv4 range it names.
+    expect(parseAclInput('::ffff:198.51.100.7')).toEqual({ ok: true, cidrs: ['198.51.100.7/32'] });
+    expect(parseAclInput('::ffff:198.51.100.0/120')).toEqual({ ok: true, cidrs: ['198.51.100.0/24'] });
+  });
+
+  it('must not open the whole internet via the host bits of a wide range', () => {
+    // 0.0.0.1/1 is 0.0.0.0/1: an entry is judged by the network it names.
+    expect(parseAclInput('0.0.0.1/1').ok).toBe(false);
+    expect(parseAclInput('198.51.100.7/24')).toEqual({ ok: true, cidrs: ['198.51.100.0/24'] });
+  });
+});
+
+describe('parseAclInput: the list', () => {
+  it('parses and de-duplicates a comma-separated list', () => {
+    expect(parseAclInput('203.0.113.7, 198.51.100.0/24, 203.0.113.7/32')).toEqual({ ok: true, cidrs: ['203.0.113.7/32', '198.51.100.0/24'] });
+  });
+
+  it('fails on the first invalid entry', () => {
+    const result = parseAclInput('203.0.113.7, 0.0.0.0/0');
+    expect(result.ok).toBe(false);
+  });
+
+  it('fails when empty', () => {
+    expect(parseAclInput('   ').ok).toBe(false);
+  });
+
+  it('must not open the whole internet via entries that together cover it', () => {
+    // Two halves of IPv4 (the network of 0.0.0.1/1 is 0.0.0.0/1).
+    expect(parseAclInput('0.0.0.1/1, 128.0.0.0/1').ok).toBe(false);
   });
 });

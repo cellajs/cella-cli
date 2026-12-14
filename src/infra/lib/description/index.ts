@@ -66,7 +66,7 @@ export const {
   generalConfig,
   runtimeSecretsConfig,
   managedKeysConfig,
-  appStores,
+  databaseConfig,
   appBuckets,
   proxyHeadersReference,
 } = resolveDescription();

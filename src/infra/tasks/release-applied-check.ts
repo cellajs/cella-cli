@@ -41,8 +41,9 @@ function releaseLine(mode: string, release: string, applied: unknown): { line: s
  * The release PR's check, which needs no key: for every environment that follows the releases, the head's description of the app against
  * the hash that environment's last apply published to the repository's variables. Equal, merging deploys. Otherwise the deploy would end
  * apply needed: the check fails until the apply from main publishes the hash and runs it again (lib/deploy/release-gate.ts).
+ * @returns 1 when an environment owes an apply
  */
-export async function main(): Promise<void> {
+export async function main(): Promise<number> {
   const variables = repositoryVariables();
   const lines: string[] = ['### Merging this release', ''];
   let owes = false;
@@ -57,5 +58,5 @@ export async function main(): Promise<void> {
   const text = `${lines.join('\n')}\n`;
   process.stdout.write(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-  if (owes) process.exitCode = 1;
+  return owes ? 1 : 0;
 }

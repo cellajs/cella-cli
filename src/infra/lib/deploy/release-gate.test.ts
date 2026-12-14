@@ -25,7 +25,6 @@ describe('the release check after an apply', () => {
   beforeEach(() => {
     writeFileSync(join(dir, 'gh'), fakeGh);
     chmodSync(join(dir, 'gh'), 0o755);
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ repository: 'https://github.com/acme/app' }));
     writeFileSync(log, '');
     process.env.PATH = `${dir}:${path}`;
     process.env.GH_LOG = log;
@@ -40,22 +39,23 @@ describe('the release check after an apply', () => {
   });
 
   it('runs the failed check again only once the release PR run has ended', async () => {
-    const done = rerunReleaseCheck(dir);
+    const done = rerunReleaseCheck();
     await vi.advanceTimersByTimeAsync(15_000);
     expect(readFileSync(log, 'utf8')).not.toContain('run rerun');
     await vi.advanceTimersByTimeAsync(15_000);
     await done;
     const calls = readFileSync(log, 'utf8').trim().split('\n');
     expect(calls.filter((call) => call.startsWith('run view 1 --json status'))).toHaveLength(2);
-    expect(calls.at(-1)).toBe('run rerun --job 7 --repo acme/app');
+    // The repository the fixture app's package.json names.
+    expect(calls.at(-1)).toBe('run rerun --job 7 --repo cellajs/cella');
   });
 });
 
 // The environments file is app-owned, so an upgrade never brings it.
 describe('which environments follow the releases', () => {
   it('reads the defaults in an app without an environments file', () => {
-    const root = mkdtempSync(join(tmpdir(), 'release-gate-'));
-    expect(followsReleases('production', root)).toBe(true);
-    expect(followsReleases('staging', root)).toBe(false);
+    // The fixture app holds none.
+    expect(followsReleases('production')).toBe(true);
+    expect(followsReleases('staging')).toBe(false);
   });
 });

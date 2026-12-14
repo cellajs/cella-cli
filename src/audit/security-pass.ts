@@ -8,10 +8,10 @@ import select from '@inquirer/select';
 import semver from 'semver';
 import pc from '../utils/colors';
 import { checkMark, createSpinner, divider, plural, spinnerText, warningMark } from '../utils/display';
-import { fetchPublishTimes, runPnpm, runPnpmAudit, runPnpmJson } from '../utils/pnpm';
+import { runPnpm } from '../utils/pnpm';
 import { confirm } from '../utils/prompts';
-import { type AuditSettings, readAuditSettings, readPatchFiles, writeAuditSettings } from '../utils/workspace-yaml';
 import { formatDependents, installedVerdict, middleTruncate, printAdvisoryRows } from './format';
+import { fetchPublishTimes, runPnpmAudit, runPnpmJson } from './pnpm';
 import {
   type Advisory,
   advisoriesFromAudit,
@@ -24,6 +24,7 @@ import {
   type SecurityItem,
   standingOverrides,
 } from './security-plan';
+import { type AuditSettings, readAuditSettings, readPatchFiles, writeAuditSettings } from './workspace-yaml';
 
 const workspaceFile = 'pnpm-workspace.yaml';
 const lockFile = 'pnpm-lock.yaml';

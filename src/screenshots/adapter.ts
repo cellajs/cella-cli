@@ -31,7 +31,7 @@ export interface Shot {
 }
 
 /** `cella/screenshots.ts`: the template's shots, kept in step with the UI they show. */
-export interface ScreenshotsBase extends SignInFields {
+interface ScreenshotsBase extends SignInFields {
   /** The file type of every shot without a `format` of its own. */
   format: Format;
   devices: Record<string, Device>;
@@ -39,7 +39,7 @@ export interface ScreenshotsBase extends SignInFields {
 }
 
 /** `cella/screenshots.app.ts`, optional: what an app adds to the base, removes from it or overrides. */
-export interface ScreenshotsApp extends SignInFields {
+interface ScreenshotsApp extends SignInFields {
   format?: Format;
   /** Join the base's; a name in both takes this one. */
   devices?: Record<string, Device>;

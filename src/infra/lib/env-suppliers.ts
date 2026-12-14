@@ -1,13 +1,11 @@
 // review:unreviewed
 
-import type { ProxyHeaders } from './description/schema';
-import type { EngineConfig } from './engine-config';
-import type { InfraDerivations } from './naming';
+import type { EngineConfig, ProxyHeaders } from './description/schema';
 
 /** What a supplier may read: the environment's engine config, names, region and mode, and each public service's URL. */
 export interface EnvSupplierContext {
   config: EngineConfig;
-  naming: InfraDerivations['naming'];
+  naming: { frontendBucket: string };
   region: string;
   mode: string;
   /** Full public URL of a service that declares an LB route; throws for an internal one. */

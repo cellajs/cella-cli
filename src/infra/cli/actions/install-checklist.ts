@@ -5,17 +5,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { answersTo, commitRefs } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
-import { defaultRule, environmentsFile, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
+import { deploysReleasesOnly, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { detectComputeDeferred, detectStackState, type StackState } from '../../lib/stack/bootstrap-stack-state';
 import { checkMark, pc } from '../../lib/utils/cli-output';
 import { repoRoot } from '../../lib/utils/paths';
 import { installedPulumiVersion } from '../../lib/utils/pulumi-version';
 import { rememberedOperatorKey } from '../session';
-import { type InfraContext, pointTo } from '../shared';
+import { environmentSecrets, type InfraContext, pointTo } from '../shared';
 
 /** What the launch checklist ticks, read from this checkout, this machine and, with an operator key, the account. */
 export interface ChecklistFacts {
@@ -45,7 +44,7 @@ export interface ChecklistFacts {
   mode: string;
 }
 
-export interface ChecklistRow {
+interface ChecklistRow {
   title: string;
   /** Undefined when the fact is not known, or cannot be yet. */
   done: boolean | undefined;
@@ -60,7 +59,7 @@ function toolsDetail(facts: ChecklistFacts): string {
 }
 
 function firstReleaseRow(facts: ChecklistFacts): ChecklistRow {
-  if (defaultRule(facts.mode)?.kind === 'releases') {
+  if (deploysReleasesOnly(facts.mode)) {
     return {
       title: 'First release',
       done: facts.releaseTag === undefined ? undefined : Boolean(facts.releaseTag),
@@ -142,7 +141,7 @@ function formatChecklist(rows: ChecklistRow[], opts: { appSlug: string; mode: st
 }
 
 /** A git command's output in the repository, trimmed; undefined when git fails. */
-export function gitOutput(args: string[]): string | undefined {
+function gitOutput(args: string[]): string | undefined {
   const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
@@ -168,9 +167,8 @@ export async function newestReleaseTag(): Promise<string | null | undefined> {
 
 /** The target this checkout's environments file gives an environment; undefined without a line or when the file does not parse. */
 export function environmentsTarget(environment: string): string | undefined {
-  const path = join(repoRoot, environmentsFile);
   try {
-    const rule = parseEnvironmentsFile(existsSync(path) ? readFileSync(path, 'utf8') : '').get(environment)?.rule;
+    const rule = parseEnvironmentsFile(localEnvironmentsText(repoRoot)).get(environment)?.rule;
     if (!rule) return undefined;
     return rule.kind === 'branch' ? `branch:${rule.branch}` : rule.kind === 'pin' ? rule.ref : 'releases';
   } catch {
@@ -187,7 +185,7 @@ async function readAdminEmailSet(context: InfraContext, stackState: StackState):
   const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
   const secretName = runtimeSecrets.find((secret) => secret.id === 'adminEmail')?.secretName;
   if (!key || !secretName || stackState === 'fresh' || !context.projectId) return undefined;
-  const client = createSecretManagerClient({ secretKey: key.secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
+  const client = environmentSecrets(context, key.secretKey);
   return client.getSecretByName(secretName, runtimeFolder).then(
     (secret) => (secret?.version_count ?? 0) > 0,
     () => undefined,
@@ -206,7 +204,7 @@ async function readRepositoryAccess(
   if (stackState === 'fresh' || !context.projectId) return 'missing';
   const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
   if (!key) return undefined;
-  const client = createSecretManagerClient({ secretKey: key.secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
+  const client = environmentSecrets(context, key.secretKey);
   return client.getSecretByName(repositoryKeyName, runtimeFolder).then(
     (secret) => ((secret?.version_count ?? 0) > 0 ? 'stored' : 'missing'),
     () => undefined,
@@ -229,7 +227,7 @@ async function collectChecklistFacts(context: InfraContext): Promise<ChecklistFa
     dockerBuildx: spawnSync('docker', ['buildx', 'version'], { stdio: 'ignore' }).status === 0,
     repository,
     domain: context.appConfig.domain,
-    hasCiKey: context.hasCiKey || stackState === 'bootstrapped',
+    hasCiKey: context.state === 'bootstrapped' || stackState === 'bootstrapped',
     stackState,
     firstProvisioning: Boolean(detectComputeDeferred(stackYaml)),
     stackFile: gitFileState(`cella/infra/Pulumi.${mode}.yaml`),

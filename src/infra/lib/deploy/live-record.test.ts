@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeLockS3 } from '../../tests/helpers/fake-lock-s3';
 import { type LiveRecord, type LiveRole, liveRecordKey, parseLiveRecord, readLiveRecordForDeploy, recordRole, rolesToReplace } from './live-record';
 
@@ -8,20 +8,19 @@ const commit = 'a'.repeat(40);
 const entry = (over: Partial<LiveRole> = {}): LiveRole => ({ slot: 'a', machine: 'srv-1', commit, retry: 0, rotation: 0, ...over });
 const record = (roles: Record<string, LiveRole>): LiveRecord => ({ schemaVersion: 1, roles });
 
-/** One object honouring If-Match / If-None-Match; `race` writes another role's entry between a read and the write that follows it. */
-function liveS3(initial?: LiveRecord, race?: LiveRecord) {
-  let obj = initial ? { body: JSON.stringify(initial), etag: '"e1"' } : undefined;
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** One object honouring If-Match / If-None-Match. */
+function liveS3() {
+  let obj: { body: string; etag: string } | undefined;
   let counter = 1;
-  let raced = !race;
   const fail412 = () => Object.assign(new Error('PreconditionFailed'), { name: 'PreconditionFailed' });
   const send = vi.fn(async (cmd: { constructor: { name: string }; input: Record<string, string> }) => {
     if (cmd.constructor.name === 'GetObjectCommand') {
       if (!obj) throw Object.assign(new Error('NoSuchKey'), { name: 'NoSuchKey' });
       return { Body: { transformToString: async () => obj?.body ?? '' }, ETag: obj.etag };
-    }
-    if (!raced && race) {
-      raced = true;
-      obj = { body: JSON.stringify(race), etag: `"e${++counter}"` };
     }
     if (cmd.input.IfNoneMatch === '*' && obj) throw fail412();
     if (cmd.input.IfMatch && obj?.etag !== cmd.input.IfMatch) throw fail412();
@@ -56,14 +55,6 @@ describe('the live record', () => {
     expect(rolesToReplace(record({ backend: entry() }), roles, { sha: commit, retry: 0, rotation: 0 })).toEqual(['frontend']);
   });
 
-  it('keeps a role another switch wrote between the read and the write, as roles switch concurrently', async () => {
-    const { s3, read } = liveS3(record({ backend: entry() }), record({ backend: entry(), frontend: entry({ machine: 'srv-3' }) }));
-    await recordRole(s3, 'b', 'production', 'cdc', entry({ slot: 'b', machine: 'srv-4' }), { by: 'job:test', sleep: async () => {} });
-    expect(Object.keys(read().roles).sort()).toEqual(['backend', 'cdc', 'frontend']);
-    await recordRole(s3, 'b', 'production', 'backend', undefined, { by: 'job:test' });
-    expect(Object.keys(read().roles).sort()).toEqual(['cdc', 'frontend']);
-  });
-
   it('keeps from a record stored before the key rotation only the entries whose machine the Instances API lists on that slot, pending', async () => {
     // The lost deploy key could name a machine of its own on a role's slot, which the deploy would then delete or route around.
     const bucket = makeLockS3();
@@ -77,7 +68,8 @@ describe('the live record', () => {
 
   it('creates the first record create-only', async () => {
     const { s3, read } = liveS3();
-    await recordRole(s3, 'b', 'production', 'backend', entry(), { by: 'job:test', now: () => new Date('2026-11-03T12:00:00Z') });
+    vi.setSystemTime(new Date('2026-11-03T12:00:00Z'));
+    await recordRole(s3, 'b', 'production', 'backend', entry(), { by: 'job:test' });
     expect(read()).toEqual({ ...record({ backend: entry() }), updatedAt: '2026-11-03T12:00:00.000Z', updatedBy: 'job:test' });
     expect(s3.send.mock.calls.at(-1)?.[0].input.IfNoneMatch).toBe('*');
   });

@@ -110,6 +110,28 @@ async function focusBox(page: Page, handle: ElementHandle) {
 const shot = (page: Page, clip: { x: number; y: number; width: number; height: number }) =>
   page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
 
+/** Puts focus back inside the open overlay and presses Escape: true when the overlay closes. */
+async function escapeClosesOverlay(page: Page): Promise<boolean> {
+  // Escape goes to the focused element, so put focus back inside the overlay first
+  await page
+    .locator(overlaySelector)
+    .last()
+    .evaluate((overlay) => {
+      const target = overlay.querySelector<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])') ?? (overlay as HTMLElement);
+      target.focus();
+    })
+    .catch(() => undefined);
+  const open = await page.locator(overlaySelector).count();
+  await page.keyboard.press('Escape');
+  // Closing animations keep the overlay in the DOM for a moment
+  return page
+    .waitForFunction(([selector, count]) => document.querySelectorAll(selector).length < count, [overlaySelector, open] as const, { timeout: 2000 })
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
 /**
  * Tabs through the page: focus must show (2.4.7), never be entirely covered (2.4.11), never change the page by itself
  * (3.2.1), never get stuck and close overlays with Escape (2.1.2), and stay inside an open overlay (2.4.3). Escape
@@ -183,73 +205,26 @@ export const keyboardWalk: PageCheck = async (page, state, run) => {
   }
 
   // When focus already left the overlay, that is the finding; Escape would go to the page behind it
-  if (overlayOpen && state.overlay && !escapes.length) {
-    // Escape goes to the focused element, so put focus back inside the overlay first
-    await page
-      .locator(overlaySelector)
-      .last()
-      .evaluate((overlay) => {
-        const target = overlay.querySelector<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])') ?? (overlay as HTMLElement);
-        target.focus();
-      })
-      .catch(() => undefined);
-    const open = await page.locator(overlaySelector).count();
-    await page.keyboard.press('Escape');
-    // Closing animations keep the overlay in the DOM for a moment
-    const closed = await page
-      .waitForFunction(([selector, count]) => document.querySelectorAll(selector).length < count, [overlaySelector, open] as const, { timeout: 2000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    if (!closed) traps.push('Escape does not close the open overlay');
-  }
+  if (overlayOpen && state.overlay && !escapes.length && !(await escapeClosesOverlay(page))) traps.push('Escape does not close the open overlay');
 
   writePacketFile(run, state.id, 'tab-order.json', `${JSON.stringify(stops, null, 2)}\n`);
 
-  const probe = { check: 'probe:keyboard' } as const;
-  const unique = (list: string[]) => [...new Set(list)];
-  const findings: Awaited<ReturnType<PageCheck>> = [
-    {
-      ...probe,
-      criteria: ['2.4.7'],
-      what: 'A visible change on every element that receives keyboard focus',
-      problems: unique(invisible),
-    },
-    {
-      ...probe,
-      criteria: ['2.4.11'],
-      what: 'Focused elements are never entirely covered by other content',
-      problems: unique(obscured),
-    },
-    {
-      ...probe,
-      criteria: ['3.2.1'],
-      what: 'Moving focus never navigates or opens anything',
-      problems: unique(contextChanges),
-    },
-    {
-      ...probe,
-      criteria: ['2.1.2'],
-      what: 'Focus never gets stuck, and Escape closes overlays',
-      problems: unique(traps),
-    },
+  const keyboardFinding = (criteria: string[], what: string, problems: string[]) => ({
+    check: 'probe:keyboard' as const,
+    criteria,
+    what,
+    problems: [...new Set(problems)],
+  });
+  return [
+    keyboardFinding(['2.4.7'], 'A visible change on every element that receives keyboard focus', invisible),
+    keyboardFinding(['2.4.11'], 'Focused elements are never entirely covered by other content', obscured),
+    keyboardFinding(['3.2.1'], 'Moving focus never navigates or opens anything', contextChanges),
+    keyboardFinding(['2.1.2'], 'Focus never gets stuck, and Escape closes overlays', traps),
     // The focus order needs a person, so record it as material to review
     {
-      ...probe,
-      criteria: ['2.4.3', '2.1.1'],
-      what: 'Tab order recorded for a person to compare with the visual order.',
-      problems: [],
+      ...keyboardFinding(['2.4.3', '2.1.1'], 'Tab order recorded for a person to compare with the visual order.', []),
       review: order.slice(0, 12).join(' → '),
     },
+    ...(state.overlay ? [keyboardFinding(['2.4.3'], 'Focus stays inside an open overlay', escapes)] : []),
   ];
-  if (state.overlay) {
-    findings.push({
-      ...probe,
-      criteria: ['2.4.3'],
-      what: 'Focus stays inside an open overlay',
-      problems: unique(escapes),
-    });
-  }
-  return findings;
 };

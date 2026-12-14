@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { createServer, type Server } from 'node:http';
+import { createServer } from 'node:http';
 import { healthContract } from '../../lib/health-contract';
 import type { AgentPort } from './plan';
 
@@ -11,7 +11,7 @@ export interface AgentState {
 }
 
 /** One answer of a service's own `/health`; `status` 0 when it did not answer. */
-export interface ServiceProbe {
+interface ServiceProbe {
   status: number;
   version?: string;
 }
@@ -43,29 +43,18 @@ async function probeService(port: number): Promise<ServiceProbe> {
  * Serve `/health/<service>` on each service's agent port, on every address of the host: the load balancer reaches it over the private
  * network, which the role's security group admits it to. A draining or unbooted machine answers without asking the service.
  */
-export function serveHealth(opts: {
-  ports: readonly AgentPort[];
-  release: string;
-  state: () => AgentState;
-  probe?: (port: number) => Promise<ServiceProbe>;
-  log: (message: string) => void;
-}): { close(): Promise<void> } {
-  const probe = opts.probe ?? probeService;
-  const servers: Server[] = opts.ports.map(({ service, agentPort, port }) => {
+export function serveHealth(opts: { ports: readonly AgentPort[]; release: string; state: () => AgentState; log: (message: string) => void }): void {
+  for (const { service, agentPort, port } of opts.ports) {
     const server = createServer((req, res) => {
       if (req.method !== 'GET' || req.url !== `/health/${service}`) {
         res.writeHead(404).end();
         return;
       }
       const state = opts.state();
-      const answer = state.booted && !state.draining ? probe(port) : Promise.resolve(undefined);
+      const answer = state.booted && !state.draining ? probeService(port) : Promise.resolve(undefined);
       void answer.then((result) => res.writeHead(healthAnswer(state, result, opts.release)).end());
     });
     server.on('error', (error) => opts.log(`agent port ${agentPort} for ${service}: ${error.message}`));
     server.listen(agentPort, '0.0.0.0');
-    return server;
-  });
-  return {
-    close: () => Promise.all(servers.map((server) => new Promise<void>((done) => server.close(() => done())))).then(() => undefined),
-  };
+  }
 }

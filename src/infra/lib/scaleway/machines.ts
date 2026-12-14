@@ -1,10 +1,11 @@
 // review:unreviewed
 
-import { sleep } from '../utils/sleep';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pollUntil } from '../utils/retry';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend, scwText } from './scw-fetch';
 
 /** A machine as the Instance API returns it. */
-export interface ScwServer {
+interface ScwServer {
   id: string;
   name: string;
   state: string;
@@ -19,7 +20,7 @@ const privateInterfaceUrl = (zone: string, nicId: string) =>
   `https://api.scaleway.com/instance/v2alpha1/zones/${zone}/private-network-interfaces/${nicId}`;
 
 /** What a deploy makes a machine of. */
-export interface MachineSpec {
+interface MachineSpec {
   name: string;
   /** The commercial type, such as `DEV1-S`. */
   type: string;
@@ -49,17 +50,16 @@ export function getUserData(auth: ScwAuth, zone: string, serverId: string, key: 
 
 /** Wait until a new private NIC is available, as Scaleway's own Terraform provider does before it changes one. */
 async function waitForPrivateNic(auth: ScwAuth, zone: string, serverId: string, nicId: string): Promise<void> {
-  for (let tries = 0; tries < 30; tries++) {
-    const { private_nic: nic } = await scwFetch<{ private_nic: { state: string } }>(
-      auth,
-      'GET',
-      `${instanceApi(zone)}/servers/${serverId}/private_nics/${nicId}`,
-    );
-    if (nic.state === 'available') return;
-    if (nic.state === 'syncing_error') throw new Error(`the private NIC ${nicId} of ${serverId} ended in syncing_error`);
-    await sleep(2_000);
-  }
-  throw new Error(`the private NIC ${nicId} of ${serverId} was not available within 60 s`);
+  const url = `${instanceApi(zone)}/servers/${serverId}/private_nics/${nicId}`;
+  const available = await pollUntil(
+    async () => {
+      const { state } = (await scwFetch<{ private_nic: { state: string } }>(auth, 'GET', url)).private_nic;
+      if (state === 'syncing_error') throw new Error(`the private NIC ${nicId} of ${serverId} ended in syncing_error`);
+      return state === 'available' || undefined;
+    },
+    { attempts: 30, intervalMs: 2_000 },
+  );
+  if (!available) throw new Error(`the private NIC ${nicId} of ${serverId} was not available within 60 s`);
 }
 
 /**
@@ -165,8 +165,7 @@ export async function deleteMachine(auth: ScwAuth, zone: string, serverId: strin
  * Delete every machine of a project whose name starts with `prefix`, with its root volume: builders, before and after a build, and at a
  * teardown. Returns the names deleted.
  */
-export async function removeMachines(opts: { secretKey: string; projectId: string; zone: string; prefix: string }): Promise<string[]> {
-  const auth = { secretKey: opts.secretKey };
+export async function removeMachines(auth: ScwAuth, opts: { projectId: string; zone: string; prefix: string }): Promise<string[]> {
   const removed: string[] = [];
   for (const server of await listMachines(auth, opts)) {
     await deleteMachine(auth, opts.zone, server.id);

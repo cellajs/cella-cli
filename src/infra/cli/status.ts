@@ -4,15 +4,15 @@ import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
-import type { EngineConfig } from '../lib/engine-config';
 import type { KeyPair } from '../lib/scaleway/operator-identity';
-import type { StackState } from '../lib/stack/bootstrap-stack-state';
-import { nameSubject, rowText } from '../lib/status/check';
-import { checkGroups, groupOf } from '../lib/status/registry';
-import { buildReport } from '../lib/status/session';
+import { nameSubject, needsPerson, rowText, serviceChecks } from '../lib/status/check';
+import { inventoryProvider } from '../lib/status/providers/inventory';
+import { buildStatusReport, checkGroups, groupOf, providerChecks } from '../lib/status/registry';
+import { buildSession } from '../lib/status/session';
 import type { Check, CheckStatus, StatusReport } from '../lib/status/types';
 import { checkMark, crossMark, divider, pc, warningMark, withSpinner } from '../lib/utils/cli-output';
-import { inMenuSession } from './session';
+import { inMenuSession, rememberedOperatorKey } from './session';
+import type { InfraContext } from './shared';
 
 const marks: Record<CheckStatus, string> = { ok: checkMark, warn: warningMark, missing: crossMark, error: crossMark, unknown: pc.dim('?') };
 
@@ -61,9 +61,9 @@ function itemLines(items: readonly string[][]): string[] {
  * A check's row; one that needs a person adds the items it names, or the detail its headline shortens, and what fixes it: the next
  * action's words in a menu session, its command in a run without the menu.
  */
-export function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] {
+function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] {
   const lines = [statusRow(marks[check.status], check.title, rowText(check, refs))];
-  if (check.status === 'ok' || check.status === 'unknown') return lines;
+  if (!needsPerson(check)) return lines;
   if (check.items?.length) lines.push(...itemLines(check.items));
   else if (check.headline) lines.push(...fill(nameSubject(check, refs).split(' '), ' ').map((line) => `${indent}${pc.dim(line)}`));
   const next = inMenuSession() ? check.nextAction?.description : check.nextAction && pc.cyan(check.nextAction.command);
@@ -75,7 +75,7 @@ export function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] 
 /** The ok checks, one line per group: each check's headline or detail once, the services that serve one release counted as one phrase. */
 function okLines(checks: readonly Check[], refs?: readonly RemoteRef[]): string[] {
   const phrases = new Map<string, Set<string>>();
-  const services = checks.filter((check) => check.id.startsWith('live.') && check.id !== 'live.components');
+  const services = serviceChecks(checks);
   const served = new Set(services.map((check) => (check.subject ? commitName(refs, check.subject) : rowText(check, refs))));
   const servedOne = `${services.length} service${services.length === 1 ? ' serves' : 's serve'} ${[...served][0]}`;
   const rank = (check: Check) => groupOf(check.id)?.rank ?? Number.MAX_SAFE_INTEGER;
@@ -94,9 +94,9 @@ function okLines(checks: readonly Check[], refs?: readonly RemoteRef[]): string[
  * The full status: a title under the header's rule, then what needs a person (each finding with its items and its fix), what could not
  * be read, and the ok checks folded into one line per group.
  */
-export function formatReport(report: StatusReport, refs?: readonly RemoteRef[]): string {
+function formatReport(report: StatusReport, refs?: readonly RemoteRef[]): string {
   const lines = [commandTitle('infra', 'status'), divider];
-  const toFix = report.checks.filter((check) => check.status !== 'ok' && check.status !== 'unknown');
+  const toFix = report.checks.filter(needsPerson);
   const unknown = report.checks.filter((check) => check.status === 'unknown');
   if (toFix.length > 0)
     lines.push('', pc.bold('To fix'), ...toFix.flatMap((check, index) => [...(index > 0 ? [''] : []), ...checkLines(check, refs)]));
@@ -110,27 +110,10 @@ export function formatReport(report: StatusReport, refs?: readonly RemoteRef[]):
 export const jsonAsked = (): boolean => process.argv.includes('--json');
 
 /** Menu entry: report status for an already-loaded CLI context. */
-export async function runStatus(context: {
-  environment: string;
-  appConfig: EngineConfig;
-  state: StackState;
-  stackYaml?: string;
-  projectId: string;
-  operatorKey?: KeyPair;
-}): Promise<void> {
+export async function runStatus(context: InfraContext): Promise<void> {
   const recent = recentReport(context.environment);
   const report =
-    recent ??
-    (await withSpinner(`Checking ${context.environment}`, () =>
-      buildReport({
-        mode: context.environment,
-        appConfig: context.appConfig,
-        stackState: context.state,
-        stackYaml: context.stackYaml,
-        projectId: context.projectId || undefined,
-        operatorKey: context.operatorKey,
-      }),
-    ));
+    recent ?? (await withSpinner(`Checking ${context.environment}`, () => buildStatusReport(buildSession(context, rememberedOperatorKey()))));
   if (jsonAsked()) return writeStdout(JSON.stringify(report, null, 2));
   console.info(formatReport(report, await commitRefs()));
 }
@@ -152,16 +135,8 @@ function recentReport(mode: string): StatusReport | undefined {
 }
 
 /** The inventory alone (`inventory.*`), as `rotate-keys` prints it at its end: what remains beside the declared identities and machines. */
-export async function printInventory(context: Parameters<typeof runStatus>[0]): Promise<void> {
-  const report = await buildReport({
-    mode: context.environment,
-    appConfig: context.appConfig,
-    stackState: context.state,
-    stackYaml: context.stackYaml,
-    projectId: context.projectId || undefined,
-    operatorKey: context.operatorKey,
-  });
-  const inventory = report.checks.filter((check) => check.id.startsWith('inventory.'));
+export async function printInventory(context: InfraContext, operatorKey: KeyPair): Promise<void> {
+  const inventory = await providerChecks(inventoryProvider, buildSession(context, operatorKey));
   console.info(`\n${pc.bold('Inventory')} ${pc.dim('(what exists beside what the environment declares)')}`);
   for (const check of inventory) for (const line of checkLines(check)) console.info(line);
 }

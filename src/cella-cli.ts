@@ -4,15 +4,36 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { CommanderError } from 'commander';
+import packageJson from '../package.json' with { type: 'json' };
 import { parseCommandLine, promptForCommand, type Selection } from './cli';
 import type { MenuContext } from './command';
 import { isUpstreamRepo, loadConfig } from './config/load';
 import { hasInfraFolder } from './infra/command';
 import { configFile } from './upstream/managed-files';
 import pc from './utils/colors';
-import { printHeader, printLogo, setJsonMode } from './utils/display';
+import { printHeader, setJsonMode } from './utils/display';
 import { errorMessage } from './utils/errors';
+import { terminalColumns } from './utils/layout';
 import { installSignalHandlers } from './utils/signals';
+
+const logo = [
+  '                      _ _',
+  '▒▓█████▓▒     ___ ___| | | __ _',
+  '▒▓█   █▓▒    / __/ _ \\ | |/ _` |',
+  '▒▓█   █▓▒   | (_|  __/ | | (_| |',
+  '▒▓█████▓▒    \\___\\___|_|_|\\__,_|',
+];
+
+/** The logo and the package description, which open the menu above the header. */
+function printLogo(): void {
+  console.info();
+  for (const line of logo) console.info(pc.cyan(line));
+  console.info();
+  // Wrapped at a word: the terminal breaks a line mid-word
+  for (const line of packageJson.description.match(new RegExp(`.{1,${terminalColumns() - 1}}(?= |$)`, 'g')) ?? []) {
+    console.info(pc.dim(line.trim()));
+  }
+}
 
 /** The menu runs in any repository: it reads the app's config only when there is one. */
 async function readMenuContext(repoRoot: string): Promise<MenuContext> {
@@ -47,7 +68,7 @@ async function main(): Promise<number> {
 
 /** Run a command the command line or the menu picked, and resolve to its exit code. */
 async function runCommand(repoRoot: string, { command, options, machineOutput }: Selection): Promise<number> {
-  if (machineOutput) setJsonMode(true);
+  if (machineOutput) setJsonMode();
   // A gate prints its verdict alone: CI logs and agents read it. A command that hands over prints all its output itself
   const quiet = command.group === 'gate' || command.handsOver === true;
   if (!quiet) printHeader();
@@ -55,7 +76,7 @@ async function runCommand(repoRoot: string, { command, options, machineOutput }:
   if (!command.outsideGit && !existsSync(join(repoRoot, '.git'))) {
     throw new Error(`not a git repository: ${repoRoot}`);
   }
-  const code = command.needsConfig ? await command.run(repoRoot, options, await loadConfig(repoRoot)) : await command.run(repoRoot, options);
+  const code = await command.run(repoRoot, options);
 
   if (!quiet) console.info();
   return code;

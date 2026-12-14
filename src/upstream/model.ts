@@ -19,7 +19,7 @@ export type FileStatus =
  * What the upgrade does with a file, decided by the classifier; analyze reports the same. git's merge
  * carries out `none`, `take`, `merge` and `remove`; the upgrade itself only `keep` and `move`.
  */
-export type Resolution =
+type Resolution =
   | 'none' // the merge leaves the file as the app has it
   | 'take' // upstream's copy, at its new path when `renamedFrom` is set
   | 'merge' // git's 3-way result stands, a conflict keeps its markers
@@ -144,7 +144,7 @@ export interface MergeResult {
   alignments?: { total: number; arrived: string[]; open: string[] };
 }
 
-/** Entries of one CLI config list (`pinned`, `ignored` or `packageJsonKeys`) that the app config does not mirror. */
+/** Entries of one CLI config list (`pinned` or `ignored`) that the app config does not mirror. */
 export interface OverrideListChanges {
   /** Entries upstream added since the merge-base that the app list lacks. */
   added: string[];
@@ -160,7 +160,7 @@ export interface OverrideListChanges {
 
 /**
  * Upstream CLI config changes the app should review. The CLI config is managed (never merged),
- * so new upstream `pinned`/`ignored` entries and `packageJsonKeys` only reach the app by
+ * so new upstream `pinned`/`ignored` entries only reach the app by
  * hand. `unreadable` means upstream's config was missing or unparsable at one side (`base` =
  * merge-base, `incoming` = upstream ref), so nothing was compared.
  */
@@ -169,7 +169,6 @@ export type UpstreamOverridesReport =
       type: 'changes';
       pinned: OverrideListChanges;
       ignored: OverrideListChanges;
-      packageJsonKeys: OverrideListChanges;
     }
   | { type: 'unreadable'; side: 'base' | 'incoming' };
 

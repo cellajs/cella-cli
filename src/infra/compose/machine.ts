@@ -1,6 +1,7 @@
 // review:unreviewed
 
-import type { AppServiceConfig, AppServices, ComposeFile, ComposeService } from './types';
+import type { AppServiceConfig, AppServices } from '../lib/description/schema';
+import type { ComposeFile, ComposeService } from './types';
 
 /**
  * A service's agent port, on which the machine's agent answers the load balancer's check for it, is its own port shifted by this: it moves
@@ -13,26 +14,6 @@ export const agentService = 'infra-agent';
 
 /** The agent's compose profile and bake target, which an app service takes from its slug. */
 export const agentProfile = 'agent';
-
-/**
- * An agent port must be a port of its own: the single-process host publishes every service's ports beside its agent's. The description
- * loader runs it on the services it resolved.
- * @throws for an agent port another service holds, or one outside the port range
- */
-export function validateAgentPorts(services: AppServices): void {
-  const taken = new Map<number, string>();
-  for (const [slug, cfg] of Object.entries(services)) {
-    taken.set(cfg.port, slug);
-    if (cfg.internalPort !== undefined) taken.set(cfg.internalPort, slug);
-  }
-  for (const [slug, cfg] of Object.entries(services)) {
-    const port = cfg.port + agentPortOffset;
-    const owner = taken.get(port);
-    if (port > 65535 || owner) {
-      throw new Error(`'${slug}' port ${cfg.port} puts its agent port on ${port}, ${owner ? `the port of '${owner}'` : 'outside the port range'}.`);
-    }
-  }
-}
 
 /**
  * The agent: on the host network, where it answers the load balancer on each service's agent port and reads its manifest from the metadata
@@ -66,7 +47,7 @@ function publishedPorts(cfg: AppServiceConfig): string[] {
 
 /**
  * The Compose file a machine on Scaleway runs: the app's services with their host ports published, then the agent's block. The singleVM
- * host, the `primaryRollout` service, also publishes every co-hosted worker's ports for load-balancer access; split mode keeps them in the
+ * host, the `primaryRollout` service, also publishes every co-hosted service's ports for load-balancer access; split mode keeps them in the
  * shared Compose output, where nothing binds them and network policy keeps them unreachable.
  */
 export function machineCompose(app: ComposeFile, appServices: AppServices): ComposeFile {
@@ -76,15 +57,15 @@ export function machineCompose(app: ComposeFile, appServices: AppServices): Comp
     .flatMap(publishedPorts);
   const services: Record<string, ComposeService> = {};
   for (const [name, block] of Object.entries(app.services)) {
-    const slug = block['x-service']?.slug;
-    const cfg = slug === undefined ? undefined : appServices[slug];
+    // A release companion's block is no service of the description: it publishes no port
+    const cfg = Object.hasOwn(appServices, name) ? appServices[name] : undefined;
     if (!cfg) {
       services[name] = block;
       continue;
     }
     const own = publishedPorts(cfg);
     // The pools forward to the host ports directly, with no ingress hop on the machine; their check asks the machine's agent, which probes the app's own health path.
-    services[name] = { ...block, ports: slug === hostSlug ? [...own, ...coHostedPorts.filter((port) => !own.includes(port))] : own };
+    services[name] = { ...block, ports: name === hostSlug ? [...own, ...coHostedPorts.filter((port) => !own.includes(port))] : own };
   }
   services[agentService] = agentBlock();
   return { services };

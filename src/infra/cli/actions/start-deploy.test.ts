@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { descriptionHash } from '../../lib/deploy/applied-engine';
 import { releaseManifestKey } from '../../lib/deploy/release-archives';
 import { fakeConfig } from '../../tests/helpers/fake-config';
 import type { InfraContext } from '../shared';
@@ -23,8 +24,8 @@ vi.mock('../../lib/scaleway/serverless-jobs', async (original) => ({
   listJobRuns: async () => [],
   startJobRun: (...args: unknown[]) => startJobRun(...args),
 }));
-vi.mock('./deploy-follow', async (original) => ({
-  ...(await original<typeof import('./deploy-follow')>()),
+vi.mock('../../lib/deploy/boot-diag', async (original) => ({
+  ...(await original<typeof import('../../lib/deploy/boot-diag')>()),
   bootDiagOn: async () => ({
     store: { listRuns: async () => ['run-1'], currentRecord: async () => record() },
     control: {
@@ -42,7 +43,7 @@ const { startBlockedTarget } = await import('./start-deploy');
 
 const context = { appConfig: fakeConfig(), environment: 'production', projectId: 'proj-1' } as InfraContext;
 const [release, later] = ['a'.repeat(40), 'b'.repeat(40)];
-const [applied, other] = ['1'.repeat(64), '2'.repeat(64)];
+const [applied, other] = [{ services: { backend: {} } }, { services: { backend: {}, search: {} } }];
 
 beforeEach(() => vi.spyOn(console, 'info').mockImplementation(() => {}));
 afterEach(() => {
@@ -62,8 +63,11 @@ it.each([
 ] as const)('%s: after %s, last deploy %s', async (_, after, outcome, { at, ...build }, starts) => {
   record.mockReturnValue({ target: release, outcome, startedAt: '2026-12-11T20:37:25.000Z' });
   const imageDigest = `sha256:${'3'.repeat(64)}`;
-  bucket.set('control/production/applied.json', JSON.stringify({ descriptionHash: applied, imageDigest, commit: at, appliedAt: '' }));
-  if ('built' in build) bucket.set(releaseManifestKey(release), JSON.stringify({ release, images: {}, description: build.built }));
+  bucket.set(
+    'control/production/applied.json',
+    JSON.stringify({ descriptionHash: descriptionHash(applied), imageDigest, commit: at, appliedAt: '' }),
+  );
+  if ('built' in build) bucket.set(releaseManifestKey(release), JSON.stringify({ release, images: {}, describes: build.built }));
 
   await expect(startBlockedTarget(context, { accessKey: 'SCW', secretKey: 'key' }, after)).resolves.toBe(starts);
   expect(startJobRun).toHaveBeenCalledTimes(starts ? 1 : 0);

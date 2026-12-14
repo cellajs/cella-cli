@@ -1,10 +1,12 @@
 // review:unreviewed
 
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { rootPackage } from '../../utils/app';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { rootToolchain } from '../../utils/app';
 import { type BuildImageRow, bakeDefinition } from '../lib/builder/build-images';
 import {
   agentBundleScript,
@@ -27,18 +29,16 @@ import {
   releaseManifestKey,
 } from '../lib/deploy/release-archives';
 import { readRepositoryKey, repositoryUrl } from '../lib/deploy/repository-key';
-import { deriveInfra } from '../lib/naming';
+import type { RunConfig } from '../lib/deploy/run-config';
 import { actionCommand } from '../lib/operator-actions';
 import { createMachine, removeMachines } from '../lib/scaleway/machines';
 import { bucketPresigner } from '../lib/scaleway/presign';
-import { makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
-import { scwErrorStatus, scwFetch, scwRegistryHost } from '../lib/scaleway/scw-fetch';
+import { type ScwAuth, scwErrorStatus, scwFetch, scwRegistryHost } from '../lib/scaleway/scw-fetch';
 import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 import { repoRoot } from '../lib/utils/paths';
-import { sleep } from '../lib/utils/sleep';
-import { entryFileNames, publicFrontendFile, releaseEntryPrefix, uploadFrontendAssets } from './frontend-assets';
+import { uploadFrontendAssets } from './frontend-assets';
 
 // 8 vCPUs: the bake and the frontend build run side by side; about two cents a build.
 const builderType = 'POP2-HC-8C-16G';
@@ -48,6 +48,7 @@ const builderDiskBytes = 40_000_000_000;
 /** How long the builder waits for its report, and how long each of its links lasts beyond it. */
 const buildTimeoutMs = 30 * 60_000;
 const builderLinkSeconds = 60 * 60;
+const builderPollMs = 15_000;
 
 /** What building a release does outside this module, so a test passes its own. */
 export interface BuildEffects {
@@ -59,10 +60,8 @@ export interface BuildEffects {
   links(archives: readonly string[]): Promise<BuilderLinks>;
   /** A private repository's read key, which the builder's cloud-init carries. */
   repositoryKey(): Promise<string | undefined>;
-  /** A file under the release's entry prefix in the frontend bucket, or undefined when it is not there. */
-  entryFile(name: string): Promise<Buffer | undefined>;
-  /** Upload the release's frontend files from its archive, which is checked against its digest first. */
-  uploadFrontend(digest: ArchiveDigest): Promise<void>;
+  /** Upload the release's frontend files from its archive, which is checked against its digest first; returns the folder it unpacked. */
+  uploadFrontend(digest: ArchiveDigest): Promise<string>;
   /** Delete every builder machine of the environment with its volume, in every zone of the region; returns the names deleted. */
   removeBuilders(): Promise<string[]>;
   /** Make the builder machine in a zone and start it. */
@@ -72,112 +71,106 @@ export interface BuildEffects {
   sleep(ms: number): Promise<void>;
 }
 
-export interface BuildReleaseOptions {
+/** What the deploy hands its build: the release, the images to bake, the services whose URLs the frontend build reads, and whether it has a frontend. */
+export interface BuildInput {
   sha: string;
-  builderName: string;
-  /** The zones the builder may be made in, in the order tried. */
-  zones: readonly string[];
-  /** Every archive the release has, by image repository name, the agent's included. */
-  archives: readonly string[];
-  /** Whether the release has frontend files. */
+  buildImages: BuildImageRow[];
+  services: { service: string; publicUrl?: string }[];
   withFrontend: boolean;
-  /** Where the release's entry files are written for the publish and the smoke test. */
-  distDir?: string;
-  cloudConfig(input: { links: BuilderLinks; repositoryKey?: string }): string;
-  /** The last key rotation: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and counts as missing. */
-  keysRotatedAt?: Date;
-  timeoutMs?: number;
-  pollMs?: number;
-  log?: (message: string) => void;
+  /** The last key rotation, absent before the first: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and counts as missing. */
+  keysRotatedAt?: string;
 }
 
+/** Every archive a release has, by image repository name, the agent's included. */
+const archivesOf = (input: BuildInput): string[] => [...input.buildImages.map((row) => row.service), agentImageName];
+
 /** What of a release is not in the bucket as its manifest names it: archives by name, and `frontend` for the frontend archive. */
-async function missingParts(opts: BuildReleaseOptions, fx: BuildEffects, manifest: ReleaseManifest | undefined): Promise<string[]> {
+async function missingParts(input: BuildInput, fx: BuildEffects, manifest: ReleaseManifest | undefined): Promise<string[]> {
   const missing: string[] = [];
-  for (const name of opts.archives) {
+  for (const name of archivesOf(input)) {
     const digest = manifest?.images[name];
-    if (!digest || !(await fx.archiveMatches(releaseArchiveKey(opts.sha, name), digest))) missing.push(name);
+    if (!digest || !(await fx.archiveMatches(releaseArchiveKey(input.sha, name), digest))) missing.push(name);
   }
-  if (opts.withFrontend && (!manifest?.frontend || !(await fx.archiveMatches(frontendArchiveKey(opts.sha), manifest.frontend)))) {
+  if (input.withFrontend && (!manifest?.frontend || !(await fx.archiveMatches(frontendArchiveKey(input.sha), manifest.frontend)))) {
     missing.push('frontend');
   }
   return missing;
 }
 
 /**
- * Make sure a release is built. When the boot-diag bucket lacks its manifest or an archive the manifest names, a builder machine, made in the
- * first zone that has its type in stock, builds all of them and writes them through the links it was given; a builder a dead deploy left is
- * deleted first, and this one is deleted when it is done or the wait ends. The frontend files are uploaded from their archive, and the
- * release's entry files are then written to `distDir`. Returns the release's manifest, checked.
+ * The deploy's build step, with the deploy key: make sure a release is built. When the boot-diag bucket lacks its manifest or an archive
+ * the manifest names, a builder machine, made in the first zone that has its type in stock, builds all of them and writes them through the
+ * links it was given; a builder a dead deploy left is deleted first, and this one is deleted when it is done or the wait ends. The frontend
+ * files are uploaded from their archive, unpacked into a folder of their own.
+ * @returns the release's manifest, checked, from which the deploy hands each new machine the digests of the archives it loads, and the
+ * folder of the frontend files, its entry files among them, for the publish and the smoke test; no folder for an app without a frontend
  */
 export async function buildRelease(
-  opts: BuildReleaseOptions,
-  fx: BuildEffects,
-): Promise<{ outcome: 'present' | 'built'; manifest: ReleaseManifest }> {
-  const log = opts.log ?? ((message: string) => console.info(message));
+  run: RunConfig,
+  input: BuildInput,
+  fx: BuildEffects = liveEffects(run, input),
+): Promise<{ outcome: 'present' | 'built'; manifest: ReleaseManifest; distDir?: string }> {
+  const { sha } = input;
+  const toolchain = rootToolchain(repoRoot);
+  const repository = repositoryUrl();
+  const log = (message: string) => console.info(message);
   // Under the lease, a builder that is there was left by a deploy that ended without deleting it (cancelled, killed): it goes first,
   // whether or not this release needs a build.
   for (const name of await fx.removeBuilders()) log(`  ~ deleted ${name}, left by an earlier deploy`);
   // A manifest that cannot be parsed names no archive: the release is built again, and the build overwrites it.
   const readManifest = () =>
     fx.manifest().catch((error: unknown) => {
-      log(`[build] the manifest of ${opts.sha.slice(0, 10)} cannot be read (${errorMessage(error)}): it counts as missing`);
+      log(`[build] the manifest of ${sha.slice(0, 10)} cannot be read (${errorMessage(error)}): it counts as missing`);
       return undefined;
     });
   const stored = await readManifest();
   let manifest = stored?.manifest;
-  if (stored && storedBeforeKeyRotation(stored.modified, opts.keysRotatedAt)) {
-    log(`[build] the manifest of ${opts.sha.slice(0, 10)} was stored before the last key rotation: it counts as missing`);
+  if (stored && storedBeforeKeyRotation(stored.modified, input.keysRotatedAt)) {
+    log(`[build] the manifest of ${sha.slice(0, 10)} was stored before the last key rotation: it counts as missing`);
     manifest = undefined;
   }
-  const missing = await missingParts(opts, fx, manifest);
+  const missing = await missingParts(input, fx, manifest);
 
   let outcome: 'present' | 'built' = 'present';
   if (missing.length > 0) {
     outcome = 'built';
-    log(`[build] missing for ${opts.sha.slice(0, 10)}: ${missing.join(', ')}; building on ${opts.builderName}`);
-    const cloudConfig = opts.cloudConfig({ links: await fx.links(opts.archives), repositoryKey: await fx.repositoryKey() });
+    const builderName = `${builderPrefix(run.naming.resource)}${sha.slice(0, 10)}`;
+    log(`[build] missing for ${sha.slice(0, 10)}: ${missing.join(', ')}; building on ${builderName}`);
+    const cloudConfig = builderCloudInit(run, input, { ...toolchain, repository }, await fx.links(archivesOf(input)), await fx.repositoryKey());
     const startedAt = Date.now();
     try {
-      for (const [index, zone] of opts.zones.entries()) {
+      for (const [index, zone] of run.zones.entries()) {
         try {
-          await fx.startBuilder(zone, opts.builderName, cloudConfig);
+          await fx.startBuilder(zone, builderName, cloudConfig);
           break;
         } catch (error) {
-          const next = opts.zones[index + 1];
+          const next = run.zones[index + 1];
           if (!next || !isOutOfStock(error)) throw error;
           // Scaleway makes the machine, then refuses to power it on.
           await fx.removeBuilders();
           log(`  ~ ${zone} has no ${builderType} in stock: trying ${next}`);
         }
       }
-      await waitForBuilder(opts, fx, log, startedAt);
+      await waitForBuilder(fx, log, startedAt);
     } finally {
       for (const name of await fx.removeBuilders()) log(`  ~ deleted ${name}`);
     }
     // This run wrote the manifest it reads here: no age rule, so a clock difference never fails the deploy.
     manifest = (await readManifest())?.manifest;
-    const still = await missingParts(opts, fx, manifest);
+    const still = await missingParts(input, fx, manifest);
     if (still.length > 0) throw new Error(`the builder reported a build, and the bucket lacks ${still.join(', ')} of it`);
   } else {
-    log(`[build] ${opts.sha.slice(0, 10)} is built: every archive is there as its manifest names it`);
+    log(`[build] ${sha.slice(0, 10)} is built: every archive is there as its manifest names it`);
   }
-  if (!manifest) throw new Error(`the release ${opts.sha.slice(0, 10)} has no manifest after its build`);
+  if (!manifest) throw new Error(`the release ${sha.slice(0, 10)} has no manifest after its build`);
 
+  if (!input.withFrontend) return { outcome, manifest };
+  if (!manifest.frontend) throw new Error(`the release ${sha.slice(0, 10)} has no frontend archive after its build`);
   // On every deploy: the prune may have deleted a file of a release deployed again, and the upload skips each file the bucket holds.
-  if (opts.withFrontend && manifest.frontend) {
-    log('[build] uploading the frontend files from their archive');
-    await fx.uploadFrontend(manifest.frontend);
-  }
-  if (opts.withFrontend && opts.distDir) {
-    await mkdir(opts.distDir, { recursive: true });
-    for (const name of entryFileNames) {
-      const body = await fx.entryFile(name);
-      if (body) await writeFile(join(opts.distDir, name), body);
-      else if (name === 'index.html') throw new Error(`the release's index.html is not in the frontend bucket after the build`);
-    }
-  }
-  return { outcome, manifest };
+  log('[build] uploading the frontend files from their archive');
+  const distDir = await fx.uploadFrontend(manifest.frontend);
+  if (!existsSync(join(distDir, 'index.html'))) throw new Error("the release's frontend archive holds no index.html");
+  return { outcome, manifest, distDir };
 }
 
 /** Scaleway's refusal of a machine type a zone has none of: 412 with `"type": "out_of_stock"`. */
@@ -192,15 +185,15 @@ const reportClockMarginMs = 5_000;
  * Wait for the builder's `result`. Its reports go under the commit's prefix, where every earlier build of the commit left its own: a report
  * stored before `startedAt`, taken before the machine was made, belongs to one of those builds and is not read as this one's.
  */
-async function waitForBuilder(opts: BuildReleaseOptions, fx: BuildEffects, log: (message: string) => void, startedAt: number): Promise<void> {
-  const deadline = Date.now() + (opts.timeoutMs ?? buildTimeoutMs);
+async function waitForBuilder(fx: BuildEffects, log: (message: string) => void, startedAt: number): Promise<void> {
+  const deadline = Date.now() + buildTimeoutMs;
   const report = async (name: 'step' | 'log' | 'result') => {
     const found = await fx.report(name);
     return found && found.modified.getTime() >= startedAt - reportClockMarginMs ? found.body : undefined;
   };
   let lastStep: string | undefined;
   while (Date.now() < deadline) {
-    await fx.sleep(opts.pollMs ?? 15_000);
+    await fx.sleep(builderPollMs);
     const step = (await report('step'))?.trim();
     if (step && step !== lastStep) {
       log(`  ${step} (${Math.round((Date.now() - startedAt) / 1000)} s)`);
@@ -218,9 +211,7 @@ async function waitForBuilder(opts: BuildReleaseOptions, fx: BuildEffects, log: 
       throw new Error(`the builder failed at '${lastStep ?? 'its start'}'. The end of its log:\n${tail}${hint}`);
     }
   }
-  throw new Error(
-    `the builder did not finish within ${Math.round((opts.timeoutMs ?? buildTimeoutMs) / 60_000)} minutes (last step: ${lastStep ?? 'none'})`,
-  );
+  throw new Error(`the builder did not finish within ${Math.round(buildTimeoutMs / 60_000)} minutes (last step: ${lastStep ?? 'none'})`);
 }
 
 /** The name every builder machine of an environment starts with. */
@@ -229,39 +220,29 @@ export function builderPrefix(resource: (suffix: string) => string): string {
 }
 
 /** Delete every builder machine with its volume in each zone given, as a build makes it in any zone of the region; returns the names deleted. */
-export async function removeBuilderMachines(opts: {
-  secretKey: string;
-  projectId: string;
-  zones: readonly string[];
-  prefix: string;
-}): Promise<string[]> {
+export async function removeBuilderMachines(
+  auth: ScwAuth,
+  opts: {
+    projectId: string;
+    zones: readonly string[];
+    prefix: string;
+  },
+): Promise<string[]> {
   const removed: string[] = [];
-  for (const zone of opts.zones) removed.push(...(await removeMachines({ ...opts, zone })));
+  for (const zone of opts.zones) removed.push(...(await removeMachines(auth, { ...opts, zone })));
   return removed;
 }
 
 /** The builder's effects on Scaleway, with the deploy key: it signs every link the builder writes through, and reads what the builder wrote. */
-function liveEffects(opts: {
-  secretKey: string;
-  accessKey: string;
-  projectId: string;
-  region: string;
-  zones: readonly string[];
-  sha: string;
-  frontendBucket: string;
-  diagBucket: string;
-  builderPrefix: string;
-  securityGroupName: string;
-}): BuildEffects {
-  const auth = { secretKey: opts.secretKey };
+function liveEffects(run: RunConfig, { sha, withFrontend }: BuildInput): BuildEffects {
+  const { key, projectId, region, zones, naming } = run;
+  const opts = { sha, frontendBucket: naming.frontendBucket, diagBucket: naming.bootDiagBucket, securityGroupName: naming.resource('compute-sg') };
   const instance = (zone: string) => `https://api.scaleway.com/instance/v1/zones/${zone}`;
-  const secrets = createSecretManagerClient({ secretKey: opts.secretKey, region: opts.region, projectId: opts.projectId });
-  const accessKey = projectAccessKey(opts.accessKey, opts.projectId);
-  const s3 = makeS3Client(opts.region, accessKey, opts.secretKey);
-  const presigner = bucketPresigner({ region: opts.region, bucket: opts.diagBucket, accessKey, secretKey: opts.secretKey });
-  const getObject = async (key: string) => {
+  const secrets = createSecretManagerClient(key, { region, projectId });
+  const presigner = bucketPresigner({ region, bucket: opts.diagBucket, accessKey: key.accessKey, secretKey: key.secretKey });
+  const getObject = async (objectKey: string) => {
     const { GetObjectCommand } = await import('@aws-sdk/client-s3');
-    return (await s3).send(new GetObjectCommand({ Bucket: opts.diagBucket, Key: key }));
+    return run.s3.send(new GetObjectCommand({ Bucket: opts.diagBucket, Key: objectKey }));
   };
 
   return {
@@ -270,9 +251,9 @@ function liveEffects(opts: {
       const text = await object?.Body?.transformToString();
       return text === undefined ? undefined : { manifest: parseReleaseManifest(text, opts.sha), modified: object?.LastModified };
     },
-    archiveMatches: async (key, digest) => {
+    archiveMatches: async (objectKey, digest) => {
       const { HeadObjectCommand } = await import('@aws-sdk/client-s3');
-      const head = await (await s3).send(new HeadObjectCommand({ Bucket: opts.diagBucket, Key: key })).catch(() => undefined);
+      const head = await run.s3.send(new HeadObjectCommand({ Bucket: opts.diagBucket, Key: objectKey })).catch(() => undefined);
       return head?.ContentLength === digest.bytes && head.ETag?.replaceAll('"', '') === digest.md5;
     },
     links: async (archives) => {
@@ -284,13 +265,12 @@ function liveEffects(opts: {
         log: await put(`${report}log`),
         result: await put(`${report}result`),
         manifest: await put(releaseManifestKey(opts.sha)),
-        ...(opts.frontendBucket ? { frontend: await put(frontendArchiveKey(opts.sha)) } : {}),
+        ...(withFrontend ? { frontend: await put(frontendArchiveKey(opts.sha)) } : {}),
       };
       for (const name of archives) links[`image:${name}`] = await put(releaseArchiveKey(opts.sha, name));
       return links;
     },
     repositoryKey: () => readRepositoryKey(secrets),
-    entryFile: (name) => publicFrontendFile(opts.frontendBucket, opts.region, `${releaseEntryPrefix(opts.sha)}${name}`),
     uploadFrontend: async (digest) => {
       const object = await getObject(frontendArchiveKey(opts.sha));
       const archive = Buffer.from((await object.Body?.transformToByteArray()) ?? []);
@@ -299,24 +279,24 @@ function liveEffects(opts: {
       }
       const dir = await mkdtemp(join(tmpdir(), 'frontend-'));
       await writeArchiveFiles(readUstar(archive), dir);
-      await uploadFrontendAssets({ distDir: dir, bucket: opts.frontendBucket, region: opts.region, sha: opts.sha });
+      await uploadFrontendAssets({ distDir: dir, bucket: opts.frontendBucket, region, sha: opts.sha });
+      return dir;
     },
-    removeBuilders: () =>
-      removeBuilderMachines({ secretKey: opts.secretKey, projectId: opts.projectId, zones: opts.zones, prefix: opts.builderPrefix }),
+    removeBuilders: () => removeBuilderMachines(key, { projectId, zones, prefix: builderPrefix(naming.resource) }),
     startBuilder: async (zone, name, cloudConfig) => {
       const { security_groups } = await scwFetch<{ security_groups: Array<{ id: string; name: string }> }>(
-        auth,
+        key,
         'GET',
-        `${instance(zone)}/security_groups?project=${opts.projectId}&name=${encodeURIComponent(opts.securityGroupName)}`,
+        `${instance(zone)}/security_groups?project=${projectId}&name=${encodeURIComponent(opts.securityGroupName)}`,
       );
       const securityGroup = security_groups.find((group) => group.name === opts.securityGroupName);
       if (!securityGroup) throw new Error(`no security group '${opts.securityGroupName}' in ${zone} to put the builder in: an apply makes one`);
       // An address for egress only: the closed security group drops every inbound packet.
-      await createMachine(auth, zone, {
+      await createMachine(key, zone, {
         name,
         type: builderType,
         image: builderImage,
-        projectId: opts.projectId,
+        projectId,
         securityGroupId: securityGroup.id,
         tags: ['builder', `sha=${opts.sha}`],
         volumeBytes: builderDiskBytes,
@@ -336,90 +316,38 @@ function liveEffects(opts: {
   };
 }
 
-/** What the deploy hands its build step. */
-export interface BuildReleaseStep {
-  sha: string;
-  mode: string;
-  projectId: string;
-  buildImages: BuildImageRow[];
-  services: { service: string; public_url: string }[];
-  /** The folder the release's entry files wait in for the publish; '' for an app without a frontend. */
-  distDir: string;
-  manifestOut: string;
-  /** The time of the last key rotation, absent before the first. */
-  keysRotatedAt?: string;
-}
-
-/**
- * The deploy's step: the deploy key in `SCW_ACCESS_KEY` / `SCW_SECRET_KEY`; names, the repository and the pnpm version from the config. The
- * checked manifest goes to `manifestOut`, from which the deploy hands each new machine the digests of the archives it loads.
- */
-export async function main(step: BuildReleaseStep): Promise<void> {
-  const accessKey = process.env.SCW_ACCESS_KEY;
-  const secretKey = process.env.SCW_SECRET_KEY;
-  const { sha, mode, projectId, manifestOut, keysRotatedAt } = step;
-  const distDir = step.distDir || undefined;
-  if (!accessKey || !secretKey || !projectId) throw new Error('Required: SCW_ACCESS_KEY, SCW_SECRET_KEY and the project id');
-  process.env.APP_MODE = mode;
-  const { engineConfig: appConfig } = await import('../lib/description/app');
-  const { naming, region, zones } = deriveInfra(appConfig);
-  const pkg = rootPackage(repoRoot);
-  const repository = repositoryUrl();
-  const pnpmVersion = pkg.packageManager?.match(/^pnpm@(.+)$/)?.[1];
-  if (!pnpmVersion) throw new Error("the builder installs the pnpm the root package.json's 'packageManager' names");
-  const nodeVersion = pkg.engines?.node;
-  if (!nodeVersion) throw new Error("the builder builds on the Node the root package.json's 'engines.node' names");
-
-  const rows = step.buildImages;
-  const frontendBucket = distDir ? naming.frontendBucket : '';
-  const prefix = builderPrefix(naming.resource);
-
-  const { manifest } = await buildRelease(
-    {
-      sha,
-      builderName: `${prefix}${sha.slice(0, 10)}`,
-      zones,
-      archives: [...rows.map((row) => row.service), agentImageName],
-      withFrontend: Boolean(frontendBucket),
-      distDir,
-      keysRotatedAt: keysRotatedAt ? new Date(keysRotatedAt) : undefined,
-      cloudConfig: ({ links, repositoryKey }) =>
-        builderCloudConfig({
-          values: {
-            SHA: sha,
-            REPO: repository,
-            REPO_KEY: repositoryKey ?? '',
-            // The agent image's base, at the root `engines.node`, by digest.
-            NODE_IMAGE: pinnedNodeImage(nodeVersion, 'bookworm-slim'),
-            FRONTEND: frontendBucket ? '1' : '',
-            APP_MODE: mode,
-          },
-          links,
-          frontendEnv: frontendBucket ? frontendBuildEnv(mode, step.services, sha) : {},
-          bake: bakeDefinition(rows, {
-            registry: scwRegistryHost(region),
-            namespace: naming.registryNamespace,
-            releaseSha: sha,
-            nodeVersion,
-            context: '/build',
-            archiveDir: builderArchiveDir,
-          }),
-          agent: agentBundleScript(pnpmVersion),
-          frontend: frontendBucket ? frontendScript(pnpmVersion) : '',
-        }),
+/** The builder's cloud-init: it bakes every image of the release and, with a frontend, builds its files, writing each through its link. */
+function builderCloudInit(
+  run: RunConfig,
+  input: BuildInput,
+  { pnpmVersion, nodeVersion, repository }: { pnpmVersion: string; nodeVersion: string; repository: string },
+  links: BuilderLinks,
+  repositoryKey: string | undefined,
+): string {
+  const { sha } = input;
+  const { mode, naming, region } = run;
+  const { withFrontend } = input;
+  return builderCloudConfig({
+    values: {
+      SHA: sha,
+      REPO: repository,
+      REPO_KEY: repositoryKey ?? '',
+      // The agent image's base, at the root `engines.node`, by digest.
+      NODE_IMAGE: pinnedNodeImage(nodeVersion, 'bookworm-slim'),
+      FRONTEND: withFrontend ? '1' : '',
+      APP_MODE: mode,
     },
-    liveEffects({
-      secretKey,
-      accessKey,
-      projectId,
-      region,
-      zones,
-      sha,
-      frontendBucket,
-      diagBucket: naming.bootDiagBucket,
-      builderPrefix: prefix,
-      securityGroupName: naming.resource('compute-sg'),
+    links,
+    frontendEnv: withFrontend ? frontendBuildEnv(mode, input.services, sha) : {},
+    bake: bakeDefinition(input.buildImages, {
+      registry: scwRegistryHost(region),
+      namespace: naming.registryNamespace,
+      releaseSha: sha,
+      nodeVersion,
+      context: '/build',
+      archiveDir: builderArchiveDir,
     }),
-  );
-  await writeFile(manifestOut, JSON.stringify(manifest), { mode: 0o600 });
+    agent: agentBundleScript(pnpmVersion),
+    frontend: withFrontend ? frontendScript(pnpmVersion) : '',
+  });
 }

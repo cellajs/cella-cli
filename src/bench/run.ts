@@ -4,13 +4,12 @@ import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
-import process from 'node:process';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import pc from '../utils/colors';
 import { type BaselineEntry, type BenchStack, loadBaseline, runnerEpoch, saveBaseline } from './baseline';
 import { evaluateChecks } from './checks';
-import { counted, createHttpClient, errorCode } from './http';
-import { type Distribution, type EndpointSummary, Metrics } from './metrics';
+import { createHttpClient } from './http';
+import { counted, type Distribution, errorCode, Metrics } from './metrics';
 import { compactLine, LiveDisplay, liveLines, type Output, type SummaryView, summaryLines } from './report';
 import { play, roleSequencer, type ScheduleEvent, schedule } from './scheduler';
 import { readSse } from './sse';
@@ -19,6 +18,7 @@ import {
   type Phase,
   peakRateKey,
   type RunOutcome,
+  type RunSummary,
   type Scenario,
   splitMetricKey,
   type Vu,
@@ -45,40 +45,16 @@ interface RunOptions {
   target: string;
   /** Holds `baselines/` and `logs/`. */
   dataDir: string;
-  short?: boolean;
-  /** `dev` when unset. */
-  stack?: BenchStack;
-  /** Milliseconds of network round trip every request and stream of the run emulates; 0 when unset. */
-  rttMs?: number;
+  short: boolean;
+  stack: BenchStack;
+  /** Milliseconds of network round trip every request and stream of the run emulates; 0 for none. */
+  rttMs: number;
   /** One result line at the end, no full summary. */
-  quiet?: boolean;
+  quiet: boolean;
   /** The app's own checks of what the run did, after the load stopped. */
   afterRun?: (outcome: RunOutcome) => Promise<CheckResult[]>;
-  /** Where the live display and the summary go; stdout when unset. */
-  output?: Output;
-}
-
-export interface RunSummary {
-  type: 'summary';
-  runner: typeof runnerEpoch;
-  scenario: string;
-  startedAt: string;
-  durationS: number;
-  short: boolean;
-  rttMs: number;
-  vus: { created: number; completed: number; failed: number };
-  requests: number;
-  requestRate: number;
-  http: Distribution | null;
-  endpoints: Record<string, EndpointSummary>;
-  histograms: Record<string, Distribution>;
-  counters: Record<string, number>;
-  errors: Record<string, { count: number; message: string }>;
-  checks: CheckResult[];
-  generatorLagP99MaxMs: number;
-  /** The most of all cores in use over one interval, in percent; 0 for a run shorter than an interval. */
-  machineBusyMaxPct: number;
-  attachments: Record<string, unknown>;
+  /** Where the live display and the summary go. */
+  output: Output;
 }
 
 interface RunResult {
@@ -116,7 +92,7 @@ function plan(scenario: AnyScenario, short: boolean): Plan {
         { kind: 'phase', at: 0, phase: 0 },
         { kind: 'arrival', at: 0, phase: 0 },
       ],
-      phases: [{ name: 'run', duration: 0 }],
+      phases: [{ name: 'run', duration: 0, arrivalCount: 1 }],
       plannedS: null,
       pick: () => ({ role: null, fn }),
     };
@@ -131,7 +107,7 @@ function plan(scenario: AnyScenario, short: boolean): Plan {
   };
   if (short) {
     const events: ScheduleEvent[] = [{ kind: 'phase', at: 0, phase: 0 }, ...roles.map((): ScheduleEvent => ({ kind: 'arrival', at: 0, phase: 0 }))];
-    return { events, phases: [{ name: 'smoke', duration: 1 }], plannedS: 1, pick };
+    return { events, phases: [{ name: 'smoke', duration: 1, arrivalCount: roles.length }], plannedS: 1, pick };
   }
   const plannedS = scenario.phases.reduce((sum, phase) => sum + phase.duration, 0);
   return { events: schedule(scenario.phases), phases: scenario.phases, plannedS, pick };
@@ -151,9 +127,7 @@ function logFileFor(dataDir: string, name: string, startedAt: Date): string {
 
 function phaseText(phase: Phase): string {
   if (phase.arrivalCount !== undefined) return `${phase.arrivalCount} VUs over ${phase.duration}s`;
-  const rate = phase.arrivalRate ?? 0;
-  if (phase.rampTo !== undefined && phase.rampTo !== rate) return `${rate} → ${phase.rampTo}/s over ${phase.duration}s`;
-  return `${rate}/s for ${phase.duration}s`;
+  return `${phase.arrivalRate}/s for ${phase.duration}s`;
 }
 
 /** What the VUs, the ticker and the drain of one run share. */
@@ -196,7 +170,7 @@ function launch(state: RunState, fn: VuFn<string, string>, vu: Pick<Vu<string, s
         ...own,
         signal: stop.signal,
         client,
-        think: (thinkMs) => delay(thinkMs, undefined, { signal: stop.signal }),
+        think: (thinkMs) => sleep(thinkMs, undefined, { signal: stop.signal }),
         counter: (counter, n) => metrics.counter(counter, n),
         histogram: (histogram, value) => metrics.histogram(histogram, value),
         log: (text) => display.log(text),
@@ -332,7 +306,7 @@ async function drain(state: RunState, scenario: AnyScenario): Promise<void> {
   });
   // The timers are cancelled once the VUs are done: a pending one would keep the process alive.
   const timers = new AbortController();
-  const wait = (seconds: number) => delay(seconds * 1000, 'timeout' as const, { signal: timers.signal }).catch(() => null);
+  const wait = (seconds: number) => sleep(seconds * 1000, 'timeout' as const, { signal: timers.signal }).catch(() => null);
   const timedOut = Number.isFinite(drainS) ? wait(drainS) : new Promise<never>(() => {});
   if ((await Promise.race([idle, timedOut])) === 'timeout') {
     state.display.log(`  ⚠ ${state.active} VUs still running after ${drainS} s: aborted`);
@@ -391,8 +365,7 @@ function baselineEntry(
  * interval and the summary go to a JSONL log.
  */
 export async function runScenario(scenario: AnyScenario, options: RunOptions): Promise<RunResult> {
-  const { name, target, dataDir, short = false, quiet = false, stack = 'dev', rttMs = 0 } = options;
-  const output = options.output ?? process.stdout;
+  const { name, target, dataDir, short, quiet, stack, rttMs, output } = options;
   const startedAt = new Date();
   const logFile = logFileFor(dataDir, name, startedAt);
   const log = (entry: object) => appendFileSync(logFile, `${JSON.stringify(entry)}\n`);

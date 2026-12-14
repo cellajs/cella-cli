@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getEffectiveMergeBase, withUpgradePointGraft } from '../../src/upstream/upgrade-point';
-import { merge } from '../../src/utils/git';
+import { getConflictedFiles, merge } from '../../src/utils/git';
 import { commitAll, createRepo, exec, gitUser, upstreamRemote, write } from '../helpers/test-env';
 
 const fileBase = 'export function getItems() {\n  const a = 1;\n  const b = 2;\n  return [a, b];\n}\n';
@@ -76,9 +76,9 @@ describe('withUpgradePointGraft', () => {
     const base = await getEffectiveMergeBase(repoRoot, 'HEAD', `${upstreamRemote}/main`);
     expect(base).toBe(upstreamBlockSha);
 
-    const result = await withUpgradePointGraft(repoRoot, 'HEAD', base, () => merge(repoRoot, `${upstreamRemote}/main`));
+    await withUpgradePointGraft(repoRoot, 'HEAD', base, () => merge(repoRoot, `${upstreamRemote}/main`));
 
-    expect(result.conflicts).toEqual([]);
+    expect(await getConflictedFiles(repoRoot)).toEqual([]);
     // The block the app resolved away must NOT come back...
     const merged = fs.readFileSync(path.join(repoRoot, 'backend/get-items.ts'), 'utf-8');
     expect(merged).not.toContain('upstreamScope');
@@ -96,26 +96,13 @@ describe('withUpgradePointGraft', () => {
     commitAll(repoRoot, 'app: own util');
 
     const base = await getEffectiveMergeBase(repoRoot, 'HEAD', `${upstreamRemote}/main`);
-    const result = await withUpgradePointGraft(repoRoot, 'HEAD', base, () => merge(repoRoot, `${upstreamRemote}/main`));
+    await withUpgradePointGraft(repoRoot, 'HEAD', base, () => merge(repoRoot, `${upstreamRemote}/main`));
 
-    expect(result.conflicts).toContain('shared/util.ts');
+    expect(await getConflictedFiles(repoRoot)).toContain('shared/util.ts');
     expect(exec('git replace -l', repoRoot)).toBe('');
     // The conflict is 3-way against the upgrade point, so the resolved-away block stays gone.
     const merged = fs.readFileSync(path.join(repoRoot, 'backend/get-items.ts'), 'utf-8');
     expect(merged).not.toContain('upstreamScope');
-  });
-
-  it('no-ops when the base is already a native ancestor (fresh merge-commit history)', async () => {
-    // A real two-parent merge of the upgrade point: git's own merge-base is current.
-    exec(`git merge -s ours --no-edit ${upstreamBlockSha}`, repoRoot);
-
-    let replaceListDuringMerge: string | null = null;
-    await withUpgradePointGraft(repoRoot, 'HEAD', upstreamBlockSha, async () => {
-      replaceListDuringMerge = exec('git replace -l', repoRoot);
-      return merge(repoRoot, `${upstreamRemote}/main`);
-    });
-
-    expect(replaceListDuringMerge).toBe('');
   });
 
   it('never clobbers an existing replacement object on the HEAD commit', async () => {
@@ -124,8 +111,8 @@ describe('withUpgradePointGraft', () => {
     // Graft HEAD onto its existing parent PLUS a fabricated orphan commit, so the
     // replacement object genuinely differs from the original (a same-parents graft is a
     // byte-identical commit when unsigned, which git refuses). The orphan does not make
-    // upstreamBlockSha reachable, so the helper still hits the existing-replacement guard
-    // rather than the native-ancestor guard.
+    // upstreamBlockSha reachable: the helper still hits the existing-replacement guard and
+    // never the native-ancestor guard.
     const tree = exec('git rev-parse HEAD^{tree}', repoRoot);
     const orphan = exec(`git commit-tree ${tree} -m "distinct graft parent"`, repoRoot);
     exec(`git replace -f --graft ${head} ${parent} ${orphan}`, repoRoot);

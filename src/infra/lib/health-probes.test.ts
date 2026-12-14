@@ -1,18 +1,18 @@
 // review:unreviewed
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createFetchProbe, isHealthy } from './health-probes';
+import { isHealthy, probeVersion } from './health-probes';
 
 const testSha = 'abc1234';
 
-describe('createFetchProbe', () => {
+describe('probeVersion', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('normalizes ws(s):// health URLs to http(s):// so fetch can probe them', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204, headers: { 'x-app-version': testSha } }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await createFetchProbe(1000)('wss://www.example.dev/yjs/health');
+    const result = await probeVersion('wss://www.example.dev/yjs/health', 1000);
 
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0]?.[0]).toBe('https://www.example.dev/yjs/health');
@@ -23,7 +23,7 @@ describe('createFetchProbe', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204, headers: { 'x-app-version': testSha } }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await createFetchProbe(1000)('https://www.example.dev/api/health');
+    await probeVersion('https://www.example.dev/api/health', 1000);
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe('https://www.example.dev/api/health');
   });
@@ -31,7 +31,7 @@ describe('createFetchProbe', () => {
   it('surfaces a thrown request as status 0', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network')));
 
-    expect(await createFetchProbe(1000)('https://www.example.dev/api/health')).toEqual({ status: 0, version: undefined });
+    expect(await probeVersion('https://www.example.dev/api/health', 1000)).toEqual({ status: 0, version: undefined });
   });
 });
 

@@ -1,8 +1,7 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
-import type { FetchLike } from '../lib/utils/fetch-like';
 import { planDeclaredPolicies, writeDeclaredPolicies } from './declared-policies';
 
 const wanted: DeclaredPolicy[] = [
@@ -25,9 +24,9 @@ const wanted: DeclaredPolicy[] = [
 /** A fake IAM: applications by name, policies by name with their rules; records every write. */
 function fakeIam(state: { apps: Record<string, string>; policies: Record<string, { id: string; rules: unknown[] }> }) {
   const writes: Array<{ method: string; url: string; body: unknown }> = [];
-  const fetchImpl: FetchLike = async (url, init) => {
+  vi.stubGlobal('fetch', async (url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
-    const json = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
     if (method !== 'GET') {
       writes.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       return json(200, { id: 'new' });
@@ -48,9 +47,13 @@ function fakeIam(state: { apps: Record<string, string>; policies: Record<string,
       return json(200, { rules: policy?.rules ?? [] });
     }
     return json(404, {});
-  };
-  return { auth: { secretKey: 's', fetchImpl }, writes };
+  });
+  return { auth: { secretKey: 's' }, writes };
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('planDeclaredPolicies', () => {
   it('names a policy to create, one whose rules differ, and one whose application is missing, and writes nothing', async () => {

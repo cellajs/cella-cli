@@ -1,14 +1,14 @@
 // review:unreviewed
 
 import { promises as dnsPromises } from 'node:dns';
-import { deriveInfra } from '../../naming';
+import { deriveInfra, hasDomain } from '../../naming';
 import { scwFetch } from '../../scaleway/scw-fetch';
 import { serviceEndpoints } from '../../services';
 import { check, installAction } from '../check';
 import type { ProbeSession, StatusProvider } from '../types';
 
 /** DNS resolution of the app's browser-facing host, and the addresses of the project's load balancers. */
-export interface DnsFacts {
+interface DnsFacts {
   host: string;
   /** Resolved A records; empty array = NXDOMAIN; undefined = not checked. */
   resolvedIps?: string[];
@@ -18,11 +18,11 @@ export interface DnsFacts {
 
 /** The load balancers' public addresses in the environment's zone, read with the session's key. */
 async function loadBalancerIps(session: ProbeSession): Promise<string[] | undefined> {
-  if (!session.scalewayKeyAvailable || !session.secretKey || !session.projectId) return undefined;
+  if (!session.key || !session.projectId) return undefined;
   try {
     const { zone } = deriveInfra(session.appConfig);
     const { lbs = [] } = await scwFetch<{ lbs?: Array<{ ip?: Array<{ ip_address?: string }> }> }>(
-      { secretKey: session.secretKey },
+      session.key,
       'GET',
       `https://api.scaleway.com/lb/v1/zones/${zone}/lbs?project_id=${session.projectId}&page_size=100`,
     );
@@ -35,14 +35,9 @@ async function loadBalancerIps(session: ProbeSession): Promise<string[] | undefi
 export const dnsProvider: StatusProvider<DnsFacts> = {
   domain: 'dns',
   async gather(session) {
-    if (!session.hasDomain) return undefined;
-    let host: string | undefined;
-    try {
-      const endpoints = serviceEndpoints(session.appConfig);
-      host = (endpoints.find((e) => e.slug === 'frontend') ?? endpoints[0])?.host;
-    } catch {
-      return undefined;
-    }
+    if (!hasDomain(session.appConfig)) return undefined;
+    const endpoints = serviceEndpoints(session.appConfig);
+    const host = (endpoints.find((e) => e.slug === 'frontend') ?? endpoints[0])?.host;
     if (!host) return undefined;
     const lbIps = await loadBalancerIps(session);
     try {
@@ -53,8 +48,8 @@ export const dnsProvider: StatusProvider<DnsFacts> = {
       return { host, loadBalancerIps: lbIps };
     }
   },
-  evaluate(facts, session) {
-    if (!session.hasDomain || !facts) return [];
+  evaluate(facts) {
+    if (!facts) return [];
     const dns = check('dns.zone', 'DNS');
     const { host, resolvedIps, loadBalancerIps: lbIps } = facts;
     if (resolvedIps === undefined) return [dns.unknown(`did not resolve ${host}`)];

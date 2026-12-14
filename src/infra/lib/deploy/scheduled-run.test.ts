@@ -55,7 +55,6 @@ describe("a rotation's target", () => {
 describe("a scheduled run's lease and record", () => {
   const sha = 'c'.repeat(40);
   const started = new Date('2026-11-06T12:00:00Z');
-  const looking = 'run:20261106T120000Z';
   const deploying = `run:20261106T120000Z-${sha.slice(0, 10)}`;
   const fake = (opts: { held?: boolean; records?: RunRecord[]; openedMeanwhile?: boolean; writeFails?: boolean }) => {
     const calls: string[] = [];
@@ -64,10 +63,6 @@ describe("a scheduled run's lease and record", () => {
       takeLease: async (owner, operation) => {
         calls.push(`take ${owner} ${operation}`);
         return opts.held ? { owner: 'run:20261106T115900Z-aaaaaaaaaa', operation: 'deploy', acquiredAt: '', expiresAt: '' } : undefined;
-      },
-      handOverLease: async (from, to, operation) => {
-        calls.push(`hand ${from} to ${to} ${operation}`);
-        return true;
       },
       releaseLease: async (owner) => {
         calls.push(`release ${owner}`);
@@ -89,36 +84,29 @@ describe("a scheduled run's lease and record", () => {
     return { fx, calls };
   };
 
-  // The deploy takes over the lease its scheduled run handed it (tasks/deploy-run.ts, adopt), and the status reads a running record by it.
+  // The deploy takes over the lease its scheduled run took under the deploy's run (tasks/deploy-state.ts, adopt), and the status reads a running record by it.
   it.each([
     // A lease taken by every run of a schedule of one a minute is 2,880 versions a day, and Scaleway refuses a write to an object of too many.
     { case: 'a run with nothing to deploy takes no lease and writes nothing', opts: { records: [record(sha, 'deployed', 0)] }, calls: ['read'] },
     {
       case: 'a held lease ends a run with a target at once and releases nothing',
       opts: { held: true },
-      calls: ['read', `take ${looking} scheduled run`],
+      calls: ['read', `take ${deploying} deploy`],
     },
     {
-      case: 'a deploy looks again under the lease, hands it to its run, then opens the record, and keeps the lease',
+      case: 'a deploy takes the lease under its run, looks again, then opens the record, and keeps the lease',
       opts: {},
-      calls: ['read', `take ${looking} scheduled run`, 'read', `hand ${looking} to ${deploying} deploy`, `write ${deploying.slice(4)} running`],
+      calls: ['read', `take ${deploying} deploy`, 'read', `write ${deploying.slice(4)} running`],
     },
     {
-      case: 'a record write that fails releases the lease under the deploy owner and deploys nothing',
+      case: 'a record write that fails releases the lease and deploys nothing',
       opts: { writeFails: true },
-      calls: [
-        'read',
-        `take ${looking} scheduled run`,
-        'read',
-        `hand ${looking} to ${deploying} deploy`,
-        `write ${deploying.slice(4)} running`,
-        `release ${deploying}`,
-      ],
+      calls: ['read', `take ${deploying} deploy`, 'read', `write ${deploying.slice(4)} running`, `release ${deploying}`],
     },
     {
       case: 'a target another run opened before the lease was taken is not deployed twice',
       opts: { openedMeanwhile: true },
-      calls: ['read', `take ${looking} scheduled run`, 'read', `release ${looking}`],
+      calls: ['read', `take ${deploying} deploy`, 'read', `release ${deploying}`],
     },
   ])('$case', async ({ opts, calls: expected }) => {
     const { fx, calls } = fake(opts);

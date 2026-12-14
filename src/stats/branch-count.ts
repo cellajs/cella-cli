@@ -18,7 +18,7 @@ interface KindChange extends LineChange {
   files: number;
 }
 
-export interface FileChange extends LineChange {
+interface FileChange extends LineChange {
   path: string;
   kind: FileKind;
 }
@@ -259,10 +259,14 @@ function printBranchStats(stats: BranchStats, verbose: boolean): void {
 
   if (stats.uncommitted > 0) {
     console.info();
-    console.info(pc.dim(`  ${stats.uncommitted} uncommitted file${stats.uncommitted === 1 ? ' is' : 's are'} not counted`));
+    console.info(pc.dim(`  ${uncommittedNote(stats.uncommitted)}`));
   }
 
   console.info();
+}
+
+function uncommittedNote(count: number): string {
+  return `${count} uncommitted ${count === 1 ? 'file is' : 'files are'} not counted`;
 }
 
 /** Count what the branch changed since `since` and print it: tables, or the markdown with `md`. */
@@ -278,7 +282,7 @@ export async function runBranchStats(repoRoot: string, since: string, { md, verb
 
   if (md) {
     writeStdout(formatMarkdown(stats));
-    if (stats.uncommitted > 0) console.info(pc.dim(`${stats.uncommitted} uncommitted file(s) are not counted`));
+    if (stats.uncommitted > 0) console.info(pc.dim(uncommittedNote(stats.uncommitted)));
     return;
   }
 

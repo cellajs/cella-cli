@@ -2,11 +2,11 @@
 
 import { basename } from 'node:path';
 import pc from '../utils/colors';
-import { hyperlink, plural, printSectionHeader, warningMark } from '../utils/display';
+import { hyperlink, plural, warningMark } from '../utils/display';
 import { compactCount, padVisible, shortAge, terminalColumns, visibleWidth } from '../utils/layout';
 import type { AnalyzedFile, MergeResult } from './model';
 import { isUnderAnyFolder, normalizeEntry } from './protection';
-import { filesWithStatus, findProtectedBehindUpstream, type LinkOptions, protectionIcon } from './report';
+import { filesWithStatus, findProtectedBehindUpstream, type LinkOptions, printSectionHeader, protectionIcon } from './report';
 
 /** Behind files listed one per row up to this count; more collapse to one row per folder. */
 const behindFlatMax = 15;
@@ -25,13 +25,11 @@ const sectionRowsMax = 100;
 
 export interface AnalyzeReportOptions {
   links: LinkOptions;
-  /** List every path instead of collapsing large groups (`--all`). */
+  /** List every path, large groups uncollapsed (`--all`). */
   all?: boolean;
   /** The app config's `ignored` and `pinned` entries: protected files collapse by the entry that holds them. */
   ignored?: string[];
   pinned?: string[];
-  columns?: number;
-  nowMs?: number;
 }
 
 /** One row of a section: a path or a collapsed group's label, with optional icon, count, tag and age. */
@@ -48,15 +46,8 @@ interface Row {
   age?: string;
 }
 
-/** Which change a section dates and links: the `changed*` or `upstream*` fields, and whose repo holds the commit. */
-interface Side {
-  fields: 'changed' | 'upstream';
-  repo: 'upstream' | 'app';
-}
-
-const upstreamChange: Side = { fields: 'changed', repo: 'upstream' };
-const upstreamSide: Side = { fields: 'upstream', repo: 'upstream' };
-const appSide: Side = { fields: 'changed', repo: 'app' };
+/** Which change a section dates: the `changed*` or the `upstream*` fields. */
+type Side = 'changed' | 'upstream';
 
 /** `value` padded to `width`, colored when it is not empty; plain spaces otherwise, so lines trim. */
 function cell(value: string | undefined, width: number, color?: (text: string) => string, align?: 'end'): string {
@@ -109,23 +100,14 @@ function byPath(a: AnalyzedFile, b: AnalyzedFile): number {
   return a.path.localeCompare(b.path);
 }
 
-/**
- * Where a row links, per `fileLinkMode`: the file as it is at the analyzed upstream commit, or the
- * commit that last changed it, in the repo that holds that commit (an app commit 404s upstream).
- */
-function fileLink(file: AnalyzedFile, side: Side, links: LinkOptions): string | undefined {
-  const { fileLinkMode = 'commit', upstreamGitHubUrl, upstreamSha, appGitHubUrl } = links;
-  if (fileLinkMode === 'file') {
-    if (!upstreamGitHubUrl || !upstreamSha || !file.existsInUpstream) return undefined;
-    return `${upstreamGitHubUrl}/blob/${upstreamSha}/${file.path}`;
-  }
-  const commit = side.fields === 'upstream' ? file.upstreamCommit : file.changedCommit;
-  const repo = side.repo === 'upstream' ? upstreamGitHubUrl : appGitHubUrl;
-  return commit && repo ? `${repo}/commit/${commit}` : undefined;
+/** Where a row links: the file as it is at the analyzed upstream commit; nowhere when upstream lacks it. */
+function fileLink(file: AnalyzedFile, { upstreamGitHubUrl, upstreamSha }: LinkOptions): string | undefined {
+  if (!upstreamGitHubUrl || !upstreamSha || !file.existsInUpstream) return undefined;
+  return `${upstreamGitHubUrl}/blob/${upstreamSha}/${file.path}`;
 }
 
 function changeTimestamp(file: AnalyzedFile, side: Side): number | undefined {
-  return side.fields === 'upstream' ? file.upstreamChangedTs : file.changedTs;
+  return side === 'upstream' ? file.upstreamChangedTs : file.changedTs;
 }
 
 /** A file added or deleted upstream: `new` (the app lacks it) or `deleted` (upstream lacks it). */
@@ -142,8 +124,8 @@ function fileRow(file: AnalyzedFile, side: Side, options: AnalyzeReportOptions, 
   const kind = changeKind(file);
   return {
     label: file.path,
-    link: fileLink(file, side, options.links),
-    age: timestamp ? shortAge(timestamp, options.nowMs) : undefined,
+    link: fileLink(file, options.links),
+    age: timestamp ? shortAge(timestamp) : undefined,
     ...(kind === 'changed' ? {} : { tag: kindTag[kind].tag, tagColor: kindTag[kind].color }),
     ...extra,
   };
@@ -210,7 +192,7 @@ function printBehind(files: AnalyzedFile[], options: AnalyzeReportOptions, colum
   if (behind.length === 0) return;
   const title = pc.cyan('↓ behind on upstream');
   if (options.all || behind.length <= behindFlatMax) {
-    printSection(title, behind.length, formatCappedRows(behind.map((file) => fileRow(file, upstreamChange, options))));
+    printSection(title, behind.length, formatCappedRows(behind.map((file) => fileRow(file, 'changed', options))));
     return;
   }
   printSection(title, behind.length, formatFolderRows(behind, columns), [hint('every path: ', 'pnpm cella analyze --all')]);
@@ -254,7 +236,7 @@ function printAhead(files: AnalyzedFile[], options: AnalyzeReportOptions): void 
   }
   const rest = ahead.slice(shown.length);
   const rows = shown.map((file) =>
-    fileRow(file, appSide, options, {
+    fileRow(file, 'changed', options, {
       count: absentLines(file) > 0 ? String(absentLines(file)) : undefined,
       countColor: pc.yellow,
     }),
@@ -288,15 +270,15 @@ function protectedRow(items: ProtectedItem[], options: AnalyzeReportOptions): Ro
   const lines = items.map((item) => item.file.upstreamChangedLines);
   const total = lines.every((count) => count !== undefined) ? lines.reduce<number>((sum, count) => sum + (count ?? 0), 0) : undefined;
   const sign = kind === 'new' ? '+' : kind === 'deleted' ? '−' : '';
-  const newest = Math.max(0, ...items.map((item) => changeTimestamp(item.file, upstreamSide) ?? 0));
+  const newest = Math.max(0, ...items.map((item) => changeTimestamp(item.file, 'upstream') ?? 0));
   const row: Row = {
     label: file.path,
-    link: fileLink(file, upstreamSide, options.links),
+    link: fileLink(file, options.links),
     icon: protectionIcon(file),
     count: total === undefined ? undefined : `${sign}${compactCount(total)}`,
     countColor: kind === 'new' ? pc.green : kind === 'deleted' ? pc.red : pc.yellow,
     ...(kind === 'changed' ? {} : { tag: kindTag[kind].tag, tagColor: kindTag[kind].color }),
-    age: newest ? shortAge(newest, options.nowMs) : undefined,
+    age: newest ? shortAge(newest) : undefined,
   };
   if (items.length === 1 || !entry) return row;
 
@@ -363,10 +345,10 @@ function printProtectedBehind(result: MergeResult, options: AnalyzeReportOptions
  * separate `pinned` section.
  */
 export function printAnalysisFileGroups(result: MergeResult, options: AnalyzeReportOptions): void {
-  const columns = options.columns ?? terminalColumns();
+  const columns = terminalColumns();
   printBehind(result.files, options, columns);
-  printFlat(filesWithStatus(result.files, 'diverged'), pc.magenta('⇅ diverged'), upstreamSide, options);
+  printFlat(filesWithStatus(result.files, 'diverged'), pc.magenta('⇅ diverged'), 'upstream', options);
   printAhead(result.files, options);
-  printFlat(filesWithStatus(result.files, 'drifted'), `${warningMark} ${pc.yellow('drifted from upstream')}`, appSide, options);
+  printFlat(filesWithStatus(result.files, 'drifted'), `${warningMark} ${pc.yellow('drifted from upstream')}`, 'changed', options);
   printProtectedBehind(result, options);
 }

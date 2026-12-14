@@ -7,8 +7,8 @@ import { delimiter, dirname, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import semver from 'semver';
 import { plural } from '../utils/display';
-import { type VulnerabilitySeverity, worstSeverity } from '../utils/pnpm';
 import type { Feeds } from './feeds';
+import { type VulnerabilitySeverity, worstSeverity } from './pnpm';
 import { newestAged } from './runtimes';
 
 const execFileAsync = promisify(execFile);

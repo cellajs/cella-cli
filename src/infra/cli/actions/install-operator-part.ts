@@ -1,6 +1,8 @@
 // review:unreviewed
 
 import { spawnSync } from 'node:child_process';
+import { bootDiagOn } from '../../lib/deploy/boot-diag';
+import { readLiveRecord } from '../../lib/deploy/live-record';
 import { storeDeployKeyCopy } from '../../lib/deploy/main-job';
 import { deriveInfra } from '../../lib/naming';
 import { actionCommand } from '../../lib/operator-actions';
@@ -10,16 +12,15 @@ import { buildProviderEnv } from '../../lib/scaleway/provider-env';
 import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { inFirstProvisioning } from '../../lib/stack/bootstrap-stack-state';
-import { controlActor, lockKey, makeControlClient, readObjectModified, recordRotation } from '../../lib/stack/control-store';
 import { keptResources } from '../../lib/stack/kept-resources';
 import { writeStackFileProjectId } from '../../lib/stack/project-per-mode';
 import { runPulumiUpWithHint } from '../../lib/stack/pulumi-up';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { engineTaskCommand } from '../../lib/utils/engine-task';
 import { errorMessage } from '../../lib/utils/errors';
-import { infraDir, repoRoot } from '../../lib/utils/paths';
+import { infraDir } from '../../lib/utils/paths';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
+import { ensureBucket, ensureStateBucket } from '../../tasks/ensure-state-bucket';
 import { type PublishedEngine, pruneEngines, publishEngine, recordAppliedEngine } from '../../tasks/publish-engine';
 import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
 import { confirm } from '../prompts/back';
@@ -28,12 +29,10 @@ import type { InfraContext } from '../shared';
 import { acquireStackLockOrEnd, confirmOrDefault, endAction, endActionWithHint, endsAction, pointTo, pulumiLoginUrl, stackNameFor } from '../shared';
 import { adoptKept } from './adopt-kept';
 import { endOnOpenDbEndpoint } from './apply';
-import { printLaunchChecklist } from './install-checklist';
 import { askAdminEmail, offerFirstDeploy, printConnectStep } from './install-connect';
 import type { OwnerMomentResult } from './install-owner-moment';
 import { endOnShutOutOfBuckets } from './operator-apply';
-import type { OperatorKey } from './operator-unlock';
-import { awaitsFirstDeploy } from './start-deploy';
+import type { OperatorKey } from './operator-key';
 
 /** An optional masked value: empty when the prompt cannot run (no terminal), while a Ctrl-C at it still leaves the wizard. */
 async function optionalSecret(message: string): Promise<string> {
@@ -46,19 +45,12 @@ async function optionalSecret(message: string): Promise<string> {
 }
 
 /**
- * Run a labelled command in `cwd`, the infra folder by default, and end the action on a non-zero exit; with `retry`, a failure first asks to
- * run it again.
+ * Run a labelled command in the infra folder and end the action on a non-zero exit; with `retry`, a failure first asks to run it again.
  */
-async function mustRun(
-  label: string,
-  cmd: string,
-  args: string[],
-  env: NodeJS.ProcessEnv,
-  opts: { retry?: boolean; cwd?: string } = {},
-): Promise<void> {
+async function mustRun(label: string, cmd: string, args: string[], env: NodeJS.ProcessEnv, opts: { retry?: boolean } = {}): Promise<void> {
   while (true) {
     console.info(`\n→ ${label}\n  $ ${cmd} ${args.join(' ')}`);
-    const { status } = spawnSync(cmd, args, { cwd: opts.cwd ?? infraDir, env, stdio: 'inherit' });
+    const { status } = spawnSync(cmd, args, { cwd: infraDir, env, stdio: 'inherit' });
     if (status === 0) return;
     console.error(`\n${crossMark} ${label} failed (exit ${status}).`);
     if (!opts.retry || !(await confirm({ message: 'Retry?', default: true }))) endAction(status ?? 1);
@@ -90,7 +82,6 @@ interface OperatorSecretValues {
  * that configures the bucket: `adoptKept` hands the bare bucket to that `up`.
  */
 async function ensureLeaseBucket(ctx: InstallContext): Promise<void> {
-  const { ensureBucket } = await import('../../tasks/ensure-state-bucket');
   const bucket = deriveInfra(ctx.appConfig).naming.bootDiagBucket;
   const s3 = await makeS3Client(ctx.appConfig.s3.region, ctx.stateKey.accessKey, ctx.stateKey.secretKey);
   if ((await ensureBucket(s3, bucket)) === 'created') console.info(`  ${checkMark} Made the bucket ${bucket}, which holds the stack lease.`);
@@ -112,7 +103,7 @@ async function provisionBaseInfra(ctx: InstallContext, operatorSecrets: Operator
   const { dnsZone, hasDomain } = deriveInfra(ctx.appConfig);
   if (hasDomain) {
     try {
-      await ensureDnsZone({ secretKey: ctx.secretKey, projectId: ctx.projectId, domain: dnsZone });
+      await ensureDnsZone({ secretKey: ctx.secretKey }, { projectId: ctx.projectId, domain: dnsZone });
     } catch (error) {
       if (endsAction(error)) throw error;
       console.error(`\n${warningMark} DNS zone check failed: ${errorMessage(error)}`);
@@ -216,7 +207,7 @@ async function provisionBaseInfra(ctx: InstallContext, operatorSecrets: Operator
     projectId: ctx.projectId,
     secretKey: ctx.secretKey,
   });
-  const secrets = createSecretManagerClient({ secretKey: ctx.secretKey, region: ctx.appConfig.s3.region, projectId: ctx.projectId });
+  const secrets = createSecretManagerClient({ secretKey: ctx.secretKey }, { region: ctx.appConfig.s3.region, projectId: ctx.projectId });
   await ensureSecrets({ client: secrets });
 
   // Seed prompted values only after Pulumi creates the empty secret containers; skipped values stay available through `env`.
@@ -272,8 +263,16 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   };
 
   // State backend + stack
-  const [engine, ...ensureBucket] = engineTaskCommand(repoRoot, 'ensure-state-bucket');
-  await mustRun('Ensure Pulumi state bucket', engine, ensureBucket, childEnv, { retry: true, cwd: repoRoot });
+  while (true) {
+    console.info('\n→ Ensure Pulumi state bucket');
+    try {
+      await ensureStateBucket(appConfig, stateKey, projectId);
+      break;
+    } catch (error) {
+      console.error(`\n${crossMark} Ensure Pulumi state bucket failed (${errorMessage(error)}).`);
+      if (!(await confirm({ message: 'Retry?', default: true }))) endAction(1);
+    }
+  }
   await mustRun('Pulumi login (S3 backend)', 'pulumi', ['login', pulumiLoginUrl(appConfig)], childEnv, { retry: true });
   const selected = spawnSync('pulumi', ['stack', 'select', stackName], { cwd: infraDir, env: childEnv, stdio: 'ignore' });
   if (selected.status !== 0) await mustRun('Pulumi stack init', 'pulumi', ['stack', 'init', stackName], childEnv);
@@ -283,7 +282,7 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   const ciKey = moment?.ciKey;
   await copyDeployKeyForMainJob(context, operatorKey, projectId, ciKey);
   // Set once: a new value on each resume would change the committed stack file and ask for a commit every time.
-  if (!context.hasCiKey && ciKey?.accessKey) {
+  if (context.state !== 'bootstrapped' && ciKey?.accessKey) {
     await mustRun(
       'Mark the install complete',
       'pulumi',
@@ -304,9 +303,25 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   }
   await provisionBaseInfra(ctx, operatorSecrets);
   const installed = { ...context, projectId };
-  if (firstInstall) await printLaunchChecklist(installed);
   printConnectStep(environment);
   if (firstInstall || (await awaitsFirstDeploy(installed, operatorKey))) await offerFirstDeploy(installed);
+}
+
+/**
+ * Whether the environment never deployed: no run record and no live record, read on the operator key.
+ * @returns False when either read fails, said in a line: no first deploy is offered on a guess.
+ */
+async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Promise<boolean> {
+  try {
+    const diag = await bootDiagOn(context, key);
+    const [runs, live] = await Promise.all([diag.store.listRuns(1), readLiveRecord(diag.control, diag.bucket, stackNameFor(context))]);
+    return runs.length === 0 && Object.keys(live.record.roles).length === 0;
+  } catch (error) {
+    console.warn(
+      `${warningMark} The deploy history could not be read (${errorMessage(error)}): ${pointTo('deploy-now')} deploys ${context.environment}.`,
+    );
+    return false;
+  }
 }
 
 /**
@@ -323,7 +338,7 @@ export async function copyDeployKeyForMainJob(
 ): Promise<boolean> {
   if (!ciKey?.accessKey || !ciKey.secretKey) return true;
   const { appConfig } = context;
-  const secrets = createSecretManagerClient({ secretKey: operatorKey.secretKey, region: appConfig.s3.region, projectId });
+  const secrets = createSecretManagerClient(operatorKey, { region: appConfig.s3.region, projectId });
   return storeDeployKeyCopy(secrets, ciKey).then(
     () => true,
     (error) => {
@@ -333,34 +348,4 @@ export async function copyDeployKeyForMainJob(
       return false;
     },
   );
-}
-
-/**
- * Record a rotation of keys beside the live record, under the lease, with the operator key. It is stamped with the time Object Storage
- * stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever this machine's clock says.
- * @throws when the lease answers no stored time, as when an Unlock removed it: nothing is recorded
- */
-export async function recordKeyRotation(context: InfraContext, operatorKey: OperatorKey): Promise<void> {
-  const { appConfig, projectId } = context;
-  const stack = stackNameFor(context);
-  const state = stateKeyOf(operatorKey, projectId);
-  const lock = await acquireStackLockOrEnd({
-    appConfig,
-    ...state,
-    stack,
-    operation: 'rotate-keys',
-    refusal: `The keys were replaced, but no rotation was recorded: run ${pointTo('unlock')}, then ${pointTo('rotate-keys')} again.`,
-  });
-  try {
-    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
-    const bucket = deriveInfra(appConfig).naming.bootDiagBucket;
-    const now = await readObjectModified(s3, bucket, lockKey(stack));
-    if (!now) throw new Error(`the lease of ${stack} is gone and no rotation was recorded: run ${pointTo('rotate-keys')} again`);
-    const rotations = await recordRotation({ s3, bucket, stack, kind: 'keys', by: controlActor(), now });
-    console.info(
-      `${checkMark} Rotation ${rotations.counter} recorded: the deploy that follows replaces every machine, the backend's with the new uploads key.`,
-    );
-  } finally {
-    await lock.release();
-  }
 }

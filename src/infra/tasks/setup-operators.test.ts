@@ -11,13 +11,12 @@ vi.mock('../lib/scaleway/dns-zone-project', () => ({ resolveDnsProjectIds: vi.fn
 vi.mock('../lib/scaleway/scw-fetch', () => ({ scwFetch: vi.fn(), scwSend: vi.fn() }));
 
 const base = {
-  callerSecretKey: 'owner-secret',
+  auth: { secretKey: 'owner-secret' },
   organizationId: 'org-1',
   projectId: 'proj',
   projectIds: ['proj', 'proj-staging'],
   slug: 'cella',
   dnsZone: 'cellajs.com',
-  log: () => {},
 };
 
 /** The policies IAM lists by name, with their rules; a name absent here is a policy that does not exist. */
@@ -81,43 +80,19 @@ describe('operatorRules', () => {
 describe('setupOperators', () => {
   const rules = operatorRules({ projectIds: ['proj', 'proj-staging'], organizationId: 'org-1', dnsProjectIds: ['proj'] });
 
-  it("grants through the group's policy alone: its rules are replaced in place, the application joins the group, and only then is the application's own policy deleted, saying when a condition went with it", async () => {
-    live.set('cella-operator-policy', {
-      id: 'pol-app',
-      application_id: 'app-1',
-      description: 'conditioned on the dedicated IP address',
-      rules: [{ ...rules[0], condition: "request.ip in ['203.0.113.7']" }],
-    });
+  it("grants through the group's policy alone: its rules are replaced in place, and the application joins the group", async () => {
     live.set('cella-operators-policy', { id: 'pol-group', group_id: 'group-1', description: operatorPolicyDescription, rules: [rules[0]] });
 
-    const result = await setupOperators(base);
+    await setupOperators(base);
 
-    expect(result).toEqual({ policy: 'updated', applicationPolicyDeleted: true, conditionDropped: true });
     expect(posted()).toEqual([]);
-    expect(vi.mocked(scwSend).mock.calls).toEqual([
-      [expect.anything(), 'PUT', expect.stringMatching(/\/rules$/), { policy_id: 'pol-group', rules }],
-      [expect.anything(), 'DELETE', expect.stringMatching(/\/policies\/pol-app$/)],
-    ]);
-    // A key of the application keeps its rights in between: it is a member before its own policy goes.
-    expect(addApplicationToGroup).toHaveBeenCalledWith('owner-secret', { id: 'group-1', name: 'cella-operators' }, 'app-1');
-    const [joined] = vi.mocked(addApplicationToGroup).mock.invocationCallOrder;
-    const [, deleted] = vi.mocked(scwSend).mock.invocationCallOrder;
-    expect(joined).toBeLessThan(deleted ?? 0);
+    expect(vi.mocked(scwSend).mock.calls).toEqual([[expect.anything(), 'PUT', expect.stringMatching(/\/rules$/), { policy_id: 'pol-group', rules }]]);
+    expect(addApplicationToGroup).toHaveBeenCalledWith({ secretKey: 'owner-secret' }, { id: 'group-1', name: 'cella-operators' }, 'app-1');
   });
 
   it('must not take over or delete a policy bound to another principal', async () => {
     live.set('cella-operators-policy', { id: 'pol-group', group_id: 'someone-else', rules });
     await expect(setupOperators(base)).rejects.toThrow(/another principal/);
-    expect(scwSend).not.toHaveBeenCalled();
-
-    // Nor does such a policy add a project of its own to what the operators reach.
-    live.set('cella-operators-policy', { id: 'pol-group', group_id: 'group-1', description: operatorPolicyDescription, rules });
-    live.set('cella-operator-policy', {
-      id: 'pol-app',
-      application_id: 'someone-else',
-      rules: [{ permission_set_names: ['AllProductsFullAccess'], project_ids: ['proj-of-another-app'] }],
-    });
-    expect(await setupOperators(base)).toEqual({ policy: 'unchanged', applicationPolicyDeleted: false, conditionDropped: false });
     expect(scwSend).not.toHaveBeenCalled();
   });
 

@@ -1,9 +1,9 @@
 // review:unreviewed
 
 import type { LiveRecord } from '../../deploy/live-record';
-import type { EngineConfig } from '../../engine-config';
+import type { EngineConfig } from '../../description/schema';
 import { healthContract } from '../../health-contract';
-import { createFetchProbe } from '../../health-probes';
+import { probeVersion } from '../../health-probes';
 import { roleOf } from '../../machine-roles';
 import { enabledServices, serviceEndpoints } from '../../services';
 import { check, deployAction, diagAction } from '../check';
@@ -39,21 +39,15 @@ export function expectedRelease(
 export const liveProvider: StatusProvider<LiveServiceFact[]> = {
   domain: 'live',
   async gather(session) {
-    let endpoints: ReturnType<typeof serviceEndpoints>;
-    try {
-      // A disabled service has no container and no route: its path falls through to the frontend, which is no reading of it.
-      const enabled = new Set(enabledServices(session.appConfig.services).map((service) => service.slug));
-      endpoints = serviceEndpoints(session.appConfig).filter((endpoint) => enabled.has(endpoint.slug));
-    } catch {
-      return undefined;
-    }
-    // Status is a snapshot, so a short timeout keeps the worst-case wait small when a service is down.
-    const probe = createFetchProbe(3000);
+    // A disabled service has no container and no route: its path falls through to the frontend, which is no reading of it.
+    const enabled = new Set(enabledServices(session.appConfig.services).map((service) => service.slug));
+    const endpoints = serviceEndpoints(session.appConfig).filter((endpoint) => enabled.has(endpoint.slug));
     const live = (await session.scalewayFacts()).live;
     return Promise.all(
       endpoints.map(async (endpoint): Promise<LiveServiceFact> => {
         const healthUrl = `${endpoint.url.replace(/\/$/, '')}${healthContract.path}`;
-        const result = await probe(healthUrl);
+        // A short timeout keeps the worst-case wait small when a service is down: status is a snapshot.
+        const result = await probeVersion(healthUrl, 3000);
         return {
           slug: endpoint.slug,
           healthUrl,

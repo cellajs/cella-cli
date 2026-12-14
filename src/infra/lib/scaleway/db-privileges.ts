@@ -1,6 +1,7 @@
 // review:unreviewed
 
-import { appStores } from '../description';
+import { appDatabaseLogins } from '../../resources/stores/postgres-managed';
+import { databaseConfig } from '../description';
 import { type DatabaseLogin, type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
 import type { RdbPermission } from './scaleway-rdb';
 
@@ -11,16 +12,16 @@ import type { RdbPermission } from './scaleway-rdb';
 const databaseRoleLevels = { admin: 'all', runtime: 'readonly', yjs: 'readonly' } as const satisfies Record<DatabaseRole, RdbPermission>;
 
 /** The engine's three logins, the admin first. */
-export const engineLogins: readonly DatabaseLogin[] = databaseRoles.map((role) => ({
+const engineLogins: readonly DatabaseLogin[] = databaseRoles.map((role) => ({
   name: postgresRoleNames[role],
   level: databaseRoleLevels[role],
   key: role,
   isAdmin: role === 'admin',
 }));
 
-/** The logins the app's stores declare. */
+/** The logins the description declares for the app. */
 export function appLogins(): DatabaseLogin[] {
-  return Object.values(appStores).flatMap((store) => store.logins?.() ?? []);
+  return appDatabaseLogins(databaseConfig);
 }
 
 /** Every login ensure-database makes: the engine's, then the app's. */
@@ -28,7 +29,7 @@ export function databaseLogins(): DatabaseLogin[] {
   return [...engineLogins, ...appLogins()];
 }
 
-export interface ExpectedDbPrivilege {
+interface ExpectedDbPrivilege {
   user: string;
   database: string;
   /** The level ensure-database and a reset grant. */

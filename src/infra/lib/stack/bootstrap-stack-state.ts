@@ -33,8 +33,3 @@ export function detectComputeDeferred(yamlText?: string): string | undefined {
 export function inFirstProvisioning(stack: { state: StackState; stackYaml?: string }): boolean {
   return stack.state === 'fresh' || Boolean(detectComputeDeferred(stack.stackYaml));
 }
-
-/** Detect `infra:dbPublicEndpoint: "true"` in a stack config text. Callers pass the gitignored exposure overlay when present; the converge is idempotent, so a stale read only mislabels the menu. */
-export function detectDbPublicEndpoint(yamlText?: string): boolean {
-  return yamlText ? /(?:^|\n)\s*infra:dbPublicEndpoint:\s*["']?true/.test(yamlText) : false;
-}

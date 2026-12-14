@@ -1,10 +1,9 @@
 // review:unreviewed
 
 import { resolve } from 'node:path';
-import { defaultUpstreamRemote, resolveUpstream } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, type NextStep, plural, printProgressStep, printSectionHeader, stepIndent, warningMark } from '../utils/display';
+import { checkMark, divider, hyperlink, plural, printProgressStep, stepIndent, warningMark } from '../utils/display';
 import {
   type CommitRangeEntry,
   getCurrentBranch,
@@ -16,12 +15,41 @@ import {
 } from '../utils/git';
 import { fitText, padVisible, shortAge, terminalColumns } from '../utils/layout';
 import { isGeneratedFile } from '../utils/repo-files';
-import { alignmentsStep, readOpenAlignments } from './align';
 import { changedFromUpstream } from './classify';
 import { compareUpstreamOverrides } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
 import type { AnalysisSummary, AnalyzedFile, FileStatus, MergeResult, UpstreamContext } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
+import { defaultUpstreamRemote, resolveUpstream } from './upstream-ref';
+
+/** One step of `next steps`: a label for what to do, the command or link, and lines under it. */
+export interface NextStep {
+  label: string;
+  line: string;
+  details?: string[];
+}
+
+/**
+ * The `next steps` section that closes a command, numbered in the order to take them. The line and
+ * details of each step start at the column step details do.
+ */
+export function printNextSteps(steps: NextStep[]): void {
+  if (steps.length === 0) return;
+  printSectionHeader(pc.cyan('next steps'));
+  for (const [index, step] of steps.entries()) {
+    const label = step.label.padEnd(stepIndent - 5);
+    console.info(`  ${pc.dim(String(index + 1))} ${pc.bold(label)} ${step.line}`.trimEnd());
+    for (const detail of step.details ?? []) console.info(`${' '.repeat(stepIndent)}${detail}`);
+  }
+}
+
+/** A section header: a blank line, the title, the divider under it, and a blank line. */
+export function printSectionHeader(title: string): void {
+  console.info();
+  console.info(title);
+  console.info(divider);
+  console.info();
+}
 
 /** Options for generating links in CLI output */
 export interface LinkOptions {
@@ -29,12 +57,6 @@ export interface LinkOptions {
   upstreamGitHubUrl?: string;
   /** Upstream commit the run analyzed: file links show the file as it is there */
   upstreamSha?: string;
-  /** Base GitHub URL of the app's `origin`, for links to the app's own commits */
-  appGitHubUrl?: string;
-  /** File link mode: 'commit' links to commit, 'file' links to file in repo */
-  fileLinkMode?: 'commit' | 'file';
-  /** Repository path for resolving file paths */
-  repoRoot?: string;
 }
 
 /** Most recent upstream commits listed under the `upstream` step */
@@ -51,7 +73,7 @@ function styleSubject(subject: string): string {
  * The `checkout` step: branch and commit, whether the tree is clean, and how the branch stands to
  * its remote when it is ahead or behind.
  */
-export function formatCheckoutStep(checkout: {
+function formatCheckoutStep(checkout: {
   branch: string;
   headSha: string;
   changeCount: number;
@@ -69,7 +91,7 @@ export function formatCheckoutStep(checkout: {
  * The `upstream` step: the branch or release upgraded to and how many commits it brings since the
  * last upgrade, then those commits (see {@link formatUpstreamCommits}).
  */
-export function formatUpstreamStep(upstream: {
+function formatUpstreamStep(upstream: {
   label: string;
   sha: string;
   baseSha: string;
@@ -149,8 +171,8 @@ export async function printUpstreamStep(config: RuntimeConfig, upstream: Upstrea
 
 /**
  * The result fields that come from upstream alone, shared by analyze and upgrade: links and counts,
- * and the upstream changes the app never receives (the upstream config's `pinned`, `ignored` and
- * `packageJsonKeys` entries the app config does not follow, ignored files only upstream changed, and
+ * and the upstream changes the app never receives (the upstream config's `pinned` and `ignored`
+ * entries the app config does not follow, ignored files only upstream changed, and
  * the range the review page diffs upstream's changes over). Read from refs, so the merge state is
  * irrelevant; a failure leaves the reports out and never fails the run.
  */
@@ -189,35 +211,18 @@ export async function readUpstreamReports(
 }
 
 /**
- * The `align` step after an upgrade run: from the merge result when this run merged, otherwise from
- * the app's upgrade point and pending list.
+ * The conflict count, then the auto-merged files, those of `markedFiles` (a fork marker) in a list of their own, at most 100 of each. Each
+ * file opens in VS Code from the app at `repoRoot`.
  */
-export async function upgradeAlignmentsStep(config: RuntimeConfig, run?: MergeResult): Promise<NextStep | undefined> {
-  if (run?.alignments && run.upstreamCommit) {
-    const { open, arrived } = run.alignments;
-    return alignmentsStep(config, { ref: run.upstreamCommit.hash, open, arrived });
-  }
-  const view = await readOpenAlignments(config);
-  return view ? alignmentsStep(config, view) : undefined;
-}
-
-/** The conflict count, then the auto-merged files, those of `markedFiles` (a fork marker) in a list of their own. */
-export function formatMergeInProgressDetail(
-  conflictCount: number,
-  autoMergedFiles: string[],
-  linkOptions: LinkOptions,
-  { maxFiles = 100, markedFiles = [] }: { maxFiles?: number; markedFiles?: string[] } = {},
-): string {
+export function formatMergeInProgressDetail(conflictCount: number, autoMergedFiles: string[], repoRoot: string, markedFiles: string[]): string {
   const lines = [`${plural(conflictCount, 'conflict')} to resolve in your editor`];
-  // Each file opens in VS Code from the app workspace when the app path is known
-  const { repoRoot } = linkOptions;
   const list = (heading: string, files: string[], why?: string) => {
     if (files.length === 0) return;
     lines.push('', `  ${heading} (${files.length}):`);
     if (why) lines.push(pc.dim(`  ${why}`));
-    const shown = files.slice(0, maxFiles);
+    const shown = files.slice(0, 100);
     for (const filePath of shown) {
-      lines.push(`  - ${repoRoot ? hyperlink(filePath, `vscode://file${resolve(repoRoot, filePath)}`) : filePath}`);
+      lines.push(`  - ${hyperlink(filePath, `vscode://file${resolve(repoRoot, filePath)}`)}`);
     }
     if (files.length > shown.length) lines.push(`  ... + ${files.length - shown.length} more`);
   };
@@ -254,8 +259,8 @@ const statusConfig: Record<FileStatus, StatusConfig> = {
   pinned: { icon: pc.green('⨀'), label: 'pinned', color: pc.green, description: 'both changed, app wins' },
   ignored: { icon: pc.gray('⨂'), label: 'ignored', color: pc.gray },
   identical: { icon: pc.gray('✓'), label: 'identical', color: pc.gray, description: 'no changes' },
-  deleted: { icon: pc.red('✗'), label: 'deleted', color: pc.red },
-  renamed: { icon: pc.blue('→'), label: 'renamed', color: pc.blue },
+  deleted: { icon: pc.red('✗'), label: 'deleted', color: pc.red, description: 'app deleted, stays deleted' },
+  renamed: { icon: pc.blue('→'), label: 'renamed', color: pc.blue, description: 'upstream moved, will move' },
 };
 
 const summaryStatusConfig: Record<SummaryStatus, StatusConfig> = {
@@ -277,7 +282,14 @@ export function printSummary(summary: AnalysisSummary, title = 'summary'): void 
   const countWidth = String(maxCount).length + 1;
 
   // Grouped layout with blank lines between groups
-  const groups: SummaryStatus[][] = [['managed', 'ignored'], ['identical'], ['ahead', 'local', 'drifted'], ['diverged', 'pinned'], ['behind']];
+  const groups: SummaryStatus[][] = [
+    ['managed', 'ignored'],
+    ['identical'],
+    ['ahead', 'local', 'drifted'],
+    ['diverged', 'pinned'],
+    ['behind'],
+    ['renamed', 'deleted'],
+  ];
   for (const group of groups) {
     if (group !== groups[0]) console.info();
     for (const status of group) {
@@ -391,7 +403,7 @@ function printProtectedConflicts(result: MergeResult): void {
  * keys or version bumps under e.g. `shared/config` surface. One line per `ignored` entry with a
  * file count. Silent when empty.
  */
-export function printIgnoredUpstreamChanges(result: MergeResult): void {
+function printIgnoredUpstreamChanges(result: MergeResult): void {
   const groups = result.ignoredUpstreamChanges ?? [];
   if (groups.length === 0) return;
 
@@ -411,7 +423,7 @@ export function printIgnoredUpstreamChanges(result: MergeResult): void {
 
 /**
  * Upstream CLI config entries the app config does not follow (`MergeResult.upstreamOverrides`):
- * `pinned`, `ignored` and `packageJsonKeys` entries upstream added that the app lacks, and ones
+ * `pinned` and `ignored` entries upstream added that the app lacks, and ones
  * upstream dropped that the app still has. The CLI config is managed and never merges, so these
  * only reach the app by hand. Silent when there is nothing to report; one dim line when upstream's
  * config was unreadable.
@@ -428,7 +440,7 @@ export function printUpstreamOverrideChanges(result: Pick<MergeResult, 'upstream
   }
 
   const lines: string[] = [];
-  for (const list of ['pinned', 'ignored', 'packageJsonKeys'] as const) {
+  for (const list of ['pinned', 'ignored'] as const) {
     for (const entry of report[list].added) lines.push(`  ${pc.green('+')} ${list}: ${entry}`);
     for (const entry of report[list].removed) {
       lines.push(`  ${pc.red('−')} ${list}: ${entry}${pc.dim(' · dropped upstream, still in your config')}`);
@@ -454,8 +466,8 @@ export function printUpstreamOverrideChanges(result: Pick<MergeResult, 'upstream
 
 /**
  * A pinned file whose app content is byte-identical to the previous upstream (status
- * `behind`, resolution `keep`) never actually diverged: the pin is silently freezing it at the old
- * upstream version and dropping upstream's new changes, a deletion included. Because the app copy equals the old
+ * `behind`, resolution `keep`) never actually diverged: the pin freezes it at the old
+ * upstream version and drops upstream's new changes, a deletion included. Because the app copy equals the old
  * upstream, this produces no merge conflict and no type error, so it slips through unseen
  * (e.g. a pinned nav-config losing new upstream entries). These are the pins worth a look.
  * Managed files (package.json, the lockfile, the CLI config) are always pinned but stay out:
@@ -490,7 +502,7 @@ export function printMaskingPinWarning(files: AnalyzedFile[]): void {
 /**
  * Print the post-engine report block shared by analyze and upgrade: the summary, then the upstream
  * changes the upgrade never brings in (ignored paths and upstream's own CLI config), and pins that
- * silently freeze a file at the old upstream (no conflict, no type error).
+ * freeze a file at the old upstream unseen (no conflict, no type error).
  */
 export function printEngineReports(result: MergeResult, title: string): void {
   printSummary(result.summary, title);

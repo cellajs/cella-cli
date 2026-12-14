@@ -14,7 +14,7 @@ export class PromptBack extends Error {
 }
 
 /** The context an Inquirer prompt runs in: its abort signal, and whether it erases itself when it ends. */
-export interface PromptContext {
+interface PromptContext {
   signal: AbortSignal;
   clearPromptOnDone: boolean;
 }

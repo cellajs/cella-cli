@@ -1,8 +1,8 @@
 // review:unreviewed
 
 import type { Command, CommandOption, MenuContext } from '../command';
-import { resolveUpstream } from '../config/load';
-import type { CellaCliConfig, EngineOptions, RuntimeConfig } from '../config/types';
+import { loadConfig } from '../config/load';
+import type { EngineOptions, RuntimeConfig } from '../config/types';
 import { warningMark } from '../utils/display';
 import { type AdoptOptions, runAdopt } from './adopt';
 import { type AlignOptions, runAlign } from './align';
@@ -10,13 +10,15 @@ import { type Outcome, outcomes, splitList } from './alignments';
 import { type AnalyzeOutput, runAnalyze } from './analyze';
 import { validateOverrides } from './protection';
 import { runUpgradeCommand } from './upgrade';
+import { resolveUpstream } from './upstream-ref';
 
 /**
  * What the upstream code runs on: the app's config, the repository, the upstream branch tip as last fetched (analyze
  * and upgrade resolve the ref they merge from after their own fetch) and the run's options. Prints a warning for each
  * override entry that cannot work at that tip.
  */
-async function upstreamContext(repoRoot: string, config: CellaCliConfig, engine: EngineOptions = {}): Promise<RuntimeConfig> {
+async function upstreamContext(repoRoot: string, engine: EngineOptions = {}): Promise<RuntimeConfig> {
+  const config = await loadConfig(repoRoot);
   const { branchRef } = resolveUpstream(config);
   const warnings = await validateOverrides(config, repoRoot, branchRef);
   for (const warning of warnings) console.info(`${warningMark} ${warning}`);
@@ -52,7 +54,6 @@ export const analyzeCommand: Command<AnalyzeOutput & EngineOptions> = {
   group: 'upstream',
   description: 'dry run to see what would change on upgrade',
   summary: 'dry run of an upgrade',
-  needsConfig: true,
   inMenu: notTemplate,
   jobs: [],
   options: [
@@ -74,8 +75,8 @@ export const analyzeCommand: Command<AnalyzeOutput & EngineOptions> = {
     ref: text(opts.ref),
     unpinned: opts.unpinned === true,
   }),
-  run: async (repoRoot, { track, ref, unpinned, ...output }, config) => {
-    await runAnalyze(await upstreamContext(repoRoot, config, { track, ref, unpinned }), output);
+  run: async (repoRoot, { track, ref, unpinned, ...output }) => {
+    await runAnalyze(await upstreamContext(repoRoot, { track, ref, unpinned }), output);
     return 0;
   },
 };
@@ -85,7 +86,6 @@ export const upgradeCommand: Command<EngineOptions> = {
   group: 'upstream',
   description: 'merge upstream changes onto a fresh branch, merge package.json and open a squash-merge PR',
   summary: 'merge upstream changes onto a fresh branch',
-  needsConfig: true,
   inMenu: notTemplate,
   jobs: [],
   options: [trackOption, refOption, ['--keep-config', 'merge with your CLI config as it stands when upstream changed its own'], unpinnedOption],
@@ -95,7 +95,7 @@ export const upgradeCommand: Command<EngineOptions> = {
     keepConfig: opts.keepConfig === true,
     unpinned: opts.unpinned === true,
   }),
-  run: async (repoRoot, options, config) => runUpgradeCommand(await upstreamContext(repoRoot, config, options)),
+  run: async (repoRoot, options) => runUpgradeCommand(await upstreamContext(repoRoot, options)),
 };
 
 /** The `--outcome` list of `align mark`. */
@@ -113,7 +113,6 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
   group: 'upstream',
   description: 'the upstream alignments this app has not handled yet: list, read, run their codemods, record and report them',
   summary: 'the upstream alignments this app has not handled yet',
-  needsConfig: true,
   inMenu: notTemplate,
   jobs: [
     ['list', 'the open alignments, with summary and links'],
@@ -151,7 +150,7 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     if (!id || extra.length > 0) throw new Error(`${job} takes one alignment id: cella align ${job} <id>`);
     return job === 'run' ? { job, id, codemodArgs: passthrough } : { job, id };
   },
-  run: async (repoRoot, options, config) => runAlign(await upstreamContext(repoRoot, config), options),
+  run: async (repoRoot, options) => runAlign(await upstreamContext(repoRoot), options),
 };
 
 export const adoptCommand: Command<AdoptOptions> = {
@@ -159,11 +158,10 @@ export const adoptCommand: Command<AdoptOptions> = {
   group: 'upstream',
   description: 'pull and adopt changes from local forks',
   summary: 'pull and adopt changes from the local apps',
-  needsConfig: true,
   inMenu: (context) => context.hasForks,
   jobs: [],
   options: [['--fork <name>', 'pre-select a fork by name (skips the fork selection prompt)'], jsonOption],
   machineOutput: ['json'],
   parse: ({ opts }) => ({ fork: text(opts.fork), json: opts.json === true }),
-  run: async (repoRoot, options, config) => runAdopt(await upstreamContext(repoRoot, config), options),
+  run: async (repoRoot, options) => runAdopt(await upstreamContext(repoRoot), options),
 };

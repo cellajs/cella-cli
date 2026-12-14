@@ -2,7 +2,8 @@
 
 import type { AppliedEngine } from '../deploy/applied-engine';
 import type { LiveRecord } from '../deploy/live-record';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
+import type { OperatorActionId } from '../operator-actions';
 import type { KeyPair } from '../scaleway/operator-identity';
 import type { JobDefinitionFacts, JobRun } from '../scaleway/serverless-jobs';
 import type { StackState } from '../stack/bootstrap-stack-state';
@@ -10,13 +11,12 @@ import type { StackState } from '../stack/bootstrap-stack-state';
 /** A check's verdict. `unknown` means "could not be evaluated", usually a missing key; a check that ran resolves to one of the other four. */
 export type CheckStatus = 'ok' | 'warn' | 'missing' | 'unknown' | 'error';
 
-/** Key tier a check needs: `none` reads local files or public HTTP; `scaleway` needs an API key with Object Storage, Secret Manager and database read, and reports `unknown` (never `error`) when no key is available. */
-export type KeyTier = 'none' | 'scaleway';
-
 /** A runnable remediation: a one-line description and the exact command. */
 export interface NextAction {
   description: string;
   command: string;
+  /** The operator action the command runs, which the menu offers; absent for a command no action runs. */
+  action?: OperatorActionId;
 }
 
 /** One evaluated check. `id` is stable across releases. */
@@ -25,7 +25,6 @@ export interface Check {
   title: string;
   status: CheckStatus;
   detail: string;
-  key: KeyTier;
   nextAction?: NextAction;
   /** The commit the detail is about, in full, so a screen can name it by its release. */
   subject?: string;
@@ -82,21 +81,19 @@ export interface ProbeSession {
   mode: string;
   appConfig: EngineConfig;
   stackState: StackState;
-  projectId?: string;
-  /** True when a Scaleway key (the observer key, else the process's SCW_* or AWS_* pair) is present for `scaleway`-tier checks. */
-  scalewayKeyAvailable: boolean;
-  accessKey?: string;
-  secretKey?: string;
+  /** The environment's Scaleway project; '' before the install picks one. */
+  projectId: string;
+  /** The key the reads are made with: the observer key, else the process's SCW_* or AWS_* pair. Without one, a check that reads Scaleway is `unknown`. */
+  key?: KeyPair;
   /** The operator key the run holds, which lists the machines: the observer key reads none. Absent outside a session unlocked with it. */
   operatorKey?: KeyPair;
-  hasDomain: boolean;
-  /** True when the exposure overlay or stack config turns the public DB endpoint on. */
-  dbExposureConfigured?: boolean;
+  /** True while the exposure overlay exists. */
+  dbExposureConfigured: boolean;
   /** Memoized best-effort control-store read; never rejects. */
   scalewayFacts(): Promise<ScalewayFacts>;
 }
 
-/** One status domain: `gather` does best-effort I/O (undefined = could not probe) and `evaluate` never throws, so a run without a key still yields a complete report. Registry order is report order. */
+/** One status domain: `gather` does best-effort I/O (undefined or a throw = could not probe) and `evaluate` never throws. A run without a key then still yields a complete report. Registry order is report order. */
 export interface StatusProvider<F> {
   domain: string;
   gather(session: ProbeSession): Promise<F | undefined>;

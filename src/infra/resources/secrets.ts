@@ -6,23 +6,20 @@ import { appBucketName } from '../lib/app-buckets';
 import { protectsStoredData, type RuntimeSecretDefinition, runtimeSecrets } from '../lib/runtime-secrets';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { naming, region, tags } from '../pulumi-context';
-import { derivedRuntimeSecretData } from './stores';
+import { databaseSecretValues } from './database';
 
 /**
- * The value a store supplies for a runtime secret, or undefined for one the program writes no version of. The store plugins in
- * resources/stores bind these values (connection strings, CA data), written as versions here. The operator task ensure-secrets makes
- * the generated and derived values, and ensure-database the database connection strings, straight into Secret Manager: they never pass
- * through the state.
+ * The value the program writes of a runtime secret, or undefined for one it writes no version of: the database's CA and each app bucket's
+ * path. The operator task ensure-secrets makes the generated and derived values, and ensure-database the database connection strings,
+ * straight into Secret Manager: they never pass through the state.
  */
 function storeSuppliedData(definition: RuntimeSecretDefinition): pulumi.Input<string> | undefined {
   if (definition.valueSource !== 'engine') return undefined;
-  const supplied = derivedRuntimeSecretData[definition.id];
+  const supplied = databaseSecretValues[definition.id];
   if (supplied !== undefined) return supplied;
   if (definition.bucket) return `s3://${appBucketName(naming.slug, definition.bucket.id)}/`;
   if (definition.generation === 'random' || definition.derivedFrom || definition.database) return undefined;
-  throw new Error(
-    `secrets: pulumi-owned secret '${definition.id}' has generation 'manual' but no derived value: add it to derivedRuntimeSecretData.`,
-  );
+  throw new Error(`secrets: pulumi-owned secret '${definition.id}' has generation 'manual' but no derived value: add it to databaseSecretValues.`);
 }
 
 /**

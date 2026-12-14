@@ -1,16 +1,17 @@
 // review:unreviewed
 
-import { services as composeServices, type ServiceName } from '../compose/compose';
-import type { ServiceMeta } from '../compose/types';
-import type { EngineConfig, EngineServiceEndpoint } from './engine-config';
+import { appServices } from './description';
+import type { AppServiceConfig, EngineConfig, ServiceName } from './description/schema';
 
-/** One deployable service: the Compose model's `x-service` (`ServiceMeta`) narrowed to this app's slug. Field meanings live on `ServiceMeta` in `../compose/types.ts`. */
-export interface ServiceDefinition extends ServiceMeta {
-  slug: ServiceName;
-}
+/** One deployable service: its description entry with its slug, and a drain window of 0 where the entry states none. */
+export type ServiceDefinition = AppServiceConfig & { slug: ServiceName; drainSeconds: number };
 
-/** Ordered service definitions, derived from the typed Compose model. */
-export const services = composeServices as readonly ServiceDefinition[];
+/** The description's services, in its order. */
+export const services: readonly ServiceDefinition[] = Object.entries(appServices).map(([slug, cfg]) => ({
+  slug,
+  ...cfg,
+  drainSeconds: cfg.drainSeconds ?? 0,
+}));
 
 /** Ordered service slugs: the canonical list every consumer derives from. */
 export const serviceNames = services.map((s) => s.slug);
@@ -19,12 +20,12 @@ export const serviceNames = services.map((s) => s.slug);
 export const servicesByName = new Map<ServiceName, ServiceDefinition>(services.map((s) => [s.slug, s]));
 
 /** Services enabled for an app. Enabled by default; an entry opts out with `{ enabled: false }`. Compute and the load balancer both derive from this list. */
-export function enabledServices(serviceConfig: Record<string, EngineServiceEndpoint>): readonly ServiceDefinition[] {
+export function enabledServices(serviceConfig: EngineConfig['services']): readonly ServiceDefinition[] {
   return services.filter((s) => serviceConfig[s.slug]?.enabled !== false);
 }
 
 /** A service list split by singleVM placement: `vm` gets a machine of its own, `coHosted` folds into the host process, `collocated` runs as a container beside the host. Without singleVM everything is `vm`. */
-export interface PlacedServices {
+interface PlacedServices {
   vm: readonly ServiceDefinition[];
   coHosted: readonly ServiceDefinition[];
   collocated: readonly ServiceDefinition[];
@@ -50,22 +51,6 @@ export function placeServices(definitions: readonly ServiceDefinition[], singleV
   return { vm, coHosted, collocated };
 }
 
-/** Enabled services that get a machine of their own. singleVM drops co-hosted workers and host-collocated containers from the machines while keeping their routing through the host target. */
-export function deployedServices(serviceConfig: Record<string, EngineServiceEndpoint>, singleVM: boolean): readonly ServiceDefinition[] {
-  return placeServices(enabledServices(serviceConfig), singleVM).vm;
-}
-
-/** The services one machine carries: its own, and on the singleVM host every co-hosted worker and collocated container. */
-export function carriedServices(
-  serviceConfig: Record<string, EngineServiceEndpoint>,
-  singleVM: boolean,
-  machine: ServiceDefinition,
-): readonly ServiceDefinition[] {
-  if (!singleVM || !machine.primaryRollout) return [machine];
-  const placed = placeServices(enabledServices(serviceConfig), singleVM);
-  return [machine, ...placed.coHosted, ...placed.collocated];
-}
-
 /**
  * The object storage implied by the service registry: the SPA bucket follows the default-route service, the upload buckets follow any `s3Access` service, and browser CORS exists only when both do.
  * Engine-owned buckets (Pulumi state, boot-diag) are unconditional and absent here, so a registry with neither a default route nor an s3Access service provisions no app buckets.
@@ -82,7 +67,7 @@ export function appStorageNeeds(definitions: readonly ServiceDefinition[]): {
 }
 
 /** A public service's resolved endpoint, derived from appConfig by the registry. */
-export interface ServiceEndpoint {
+interface ServiceEndpoint {
   slug: ServiceName;
   /** Full public URL from appConfig (e.g. `https://api.example.com`). */
   url: string;

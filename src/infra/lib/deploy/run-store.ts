@@ -1,11 +1,11 @@
 // review:unreviewed
 
 import { GetObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
-import { bootAccountsPrefix } from './boot-accounts';
+import { readBootAccount } from './boot-accounts';
 import {
   type Growth,
-  isRunRecord,
   logGrows,
+  parseRunRecord,
   type RunRecord,
   readByGrowth,
   recordGrows,
@@ -25,18 +25,8 @@ export interface RunStore {
   currentRecord(run: string): Promise<RunRecord | undefined>;
   /** A run's log read the same way. */
   readLog(run: string): Promise<Growth<string> | undefined>;
-  /** A machine's boot account a record names, by its key under the boot accounts' prefix. */
+  /** A machine's boot account a record names, by its key under the boot accounts' prefix (lib/deploy/boot-accounts.ts readBootAccount). */
   readBootAccount(key: string): Promise<string | undefined>;
-}
-
-/** A version's record, or undefined when its body is no record. */
-function parseRecord(text: string): RunRecord | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    return isRunRecord(value) ? value : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -86,7 +76,7 @@ export function bucketRunStore(s3: Pick<S3Client, 'send'>, bucket: string): RunS
   }
   async function* records(run: string): AsyncGenerator<StoredVersion<RunRecord>> {
     for await (const { at, body, fault } of versions(runRecordKey(run))) {
-      const record = body === undefined ? undefined : parseRecord(body);
+      const record = body === undefined ? undefined : parseRunRecord(body);
       yield record ? { at, body: record } : { at, ...(body === undefined ? { fault } : { fault: 'is not a record' }) };
     }
   }
@@ -105,10 +95,10 @@ export function bucketRunStore(s3: Pick<S3Client, 'send'>, bucket: string): RunS
     readRecord: (run) => readByGrowth(records(run), recordGrows, 'the record'),
     currentRecord: async (run) => {
       const body = await read(runRecordKey(run));
-      return body === undefined ? undefined : parseRecord(body);
+      return body === undefined ? undefined : parseRunRecord(body);
     },
     readLog: (run) => readByGrowth(versions(runLogKey(run)), logGrows, 'the log'),
-    readBootAccount: (key) => read(`${bootAccountsPrefix}${key}`),
+    readBootAccount: (key) => readBootAccount(s3, bucket, key),
   };
 }
 

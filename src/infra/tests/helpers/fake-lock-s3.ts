@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import type { LockInfo, S3Like } from '../../lib/stack/control-store';
 
 /** Stateful single-object S3 fake honouring If-None-Match / If-Match, the conditional writes the lease and the live record rely on. */
-export function makeLockS3(initial?: LockInfo) {
+export function makeLockS3(initial?: object) {
   // `modified` is the storage clock: tests set it with `storedAt` to place a write before or after another moment.
   let clock = new Date('2026-01-01T00:00:00.000Z');
   let obj: { body: string; etag: string; modified: Date } | undefined = initial

@@ -1,12 +1,11 @@
 // review:unreviewed
 
-// Deploy key (`<slug>-<mode>-ci-deploy`): its rights, built into rules by lib/scaleway/deploy-policy.ts
-
 /**
- * The deploy key's unconditioned project sets: machines and what they attach to (a builder machine among them), the buckets (narrowed per
- * bucket by their policies), and reads of what is privileged. Machines are granular: no serial console, no image, no snapshot and no
- * security group is written. The load balancer and the reserved addresses are only read: a deploy moves traffic by health and attaches a
- * machine to an address the apply reserved. No registry set: a release travels as archives in the boot-diag bucket.
+ * The deploy key's (`<slug>-<mode>-ci-deploy`) unconditioned project sets, which lib/scaleway/deploy-policy.ts builds into rules: machines
+ * and what they attach to (a builder machine among them), the buckets (narrowed per bucket by their policies), and reads of what is
+ * privileged. Machines are granular: no serial console, no image, no snapshot and no security group is written. The load balancer and the
+ * reserved addresses are only read: a deploy moves traffic by health and attaches a machine to an address the apply reserved. No registry
+ * set: a release travels as archives in the boot-diag bucket.
  */
 export const deployProjectPermissionSets = [
   'InstancesReadOnly',

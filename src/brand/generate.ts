@@ -120,7 +120,7 @@ function print(value: TsValue, depth: number, prefix: string, suffix: string): s
 }
 
 /** The manifest's icon list: the images the command writes for it. */
-export function manifestIcons(): { src: string; sizes: string; type: string; purpose?: string }[] {
+function manifestIcons(): { src: string; sizes: string; type: string; purpose?: string }[] {
   return brandImages.flatMap((image) =>
     image.kind === 'mark' && image.manifest
       ? [

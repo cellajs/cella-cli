@@ -4,7 +4,7 @@ import { deployRules } from '../lib/scaleway/deploy-policy';
 import { principalSuffixes } from '../lib/scaleway/principals';
 import { type ProvisionScopedKeyOptions, provisionScopedKey, type ScopedKeyResult } from '../lib/scaleway/scaleway-iam';
 
-export interface SetupCiKeyOptions extends ProvisionScopedKeyOptions {
+interface SetupCiKeyOptions extends ProvisionScopedKeyOptions {
   /** Deploy mode; per-mode CI apps keep staging/production keys independent. */
   mode: string;
 }

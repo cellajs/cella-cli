@@ -1,11 +1,11 @@
 // review:unreviewed
 
 import { deployOperation, type LockInfo, leaseHolder, leaseOwnerOfRun } from '../stack/control-store';
-import { type RunRecord, RunRecorder, runId, runStamp } from './run-record';
-import { environmentsFile, NoReleaseError, parseEnvironmentsFile, type RemoteRef, resolveTarget, type Target } from './target';
+import { type RunRecord, RunRecorder, runId } from './run-record';
+import { environmentsFile, parseEnvironmentsFile, type RemoteRef, resolveTarget, type Target } from './target';
 
 /** What a scheduled run does with its target: deploy it, or nothing, as a record of that target and retry counter exists. */
-export type ScheduledDecision = { action: 'deploy' } | { action: 'none'; record: RunRecord };
+type ScheduledDecision = { action: 'deploy' } | { action: 'none'; record: RunRecord };
 
 /**
  * Whether a scheduled run deploys its target. The run records are the schedule's memory: a target and retry counter that have a record are
@@ -18,7 +18,7 @@ export function decideScheduledRun(target: Pick<Target, 'sha' | 'retry'>, record
 }
 
 /** What a rotation does with the target once the live commit is deployed again: start it, as a scheduled run would, or stay and say why. */
-export type RotationTarget = { action: 'start' } | { action: 'stay'; record: RunRecord } | { action: 'stay'; unread: string };
+type RotationTarget = { action: 'start' } | { action: 'stay'; record: RunRecord } | { action: 'stay'; unread: string };
 
 /**
  * The rotation's rule for the target, the schedule's own: a target with a run under its retry counter is not started again, so a rollback
@@ -30,12 +30,31 @@ export function rotationTarget(target: Pick<Target, 'sha' | 'retry'>, records: r
   return decision.action === 'deploy' ? { action: 'start' } : { action: 'stay', record: decision.record };
 }
 
+/**
+ * The target the environments file names for the environment, when no run record names it under its retry counter; else the line that
+ * says why a run starts nothing. The host's timer and the scheduled run both look with it.
+ */
+export async function findTarget(
+  environment: string,
+  environmentsText: string,
+  listRemote: (patterns: string[]) => Promise<RemoteRef[]>,
+  records: (sha: string) => Promise<RunRecord[]>,
+): Promise<Target | { done: string }> {
+  const line = parseEnvironmentsFile(environmentsText).get(environment);
+  const target = await resolveTarget({ environment, line, listRemote });
+  if (!target) return { done: `no line in ${environmentsFile}: starts nothing` };
+  if ('none' in target) return { done: `${target.none}: starts nothing` };
+  const decision = decideScheduledRun(target, await records(target.sha));
+  if (decision.action === 'deploy') return target;
+  return {
+    done: `${target.sha.slice(0, 10)} (${target.source}, retry ${target.retry}): has run ${decision.record.run}, ${decision.record.outcome}`,
+  };
+}
+
 /** The lease and the reads a scheduled run makes, each on the deploy key or the repository read key. */
 export interface ScheduledEffects {
   /** Take the environment's lease under `owner` and `operation`; the holder when another holds it. */
   takeLease(owner: string, operation: string): Promise<LockInfo | undefined>;
-  /** Give the lease to another owner and operation; false when it is no longer `from`'s. */
-  handOverLease(from: string, to: string, operation: string): Promise<boolean>;
   releaseLease(owner: string): Promise<void>;
   /** The environments file at the head of the default branch. */
   environmentsFile(): Promise<string>;
@@ -46,7 +65,7 @@ export interface ScheduledEffects {
 }
 
 /** A target to deploy as `run`, under the lease the run holds, with the refs that found it: the release check reads them again. */
-export interface ScheduledDeploy {
+interface ScheduledDeploy {
   deploy: Target;
   run: string;
   refs: RemoteRef[];
@@ -55,12 +74,12 @@ export interface ScheduledDeploy {
 /**
  * A scheduled run's verdict. It looks first without the environment's lease, and a run with nothing to deploy ends there and writes
  * nothing: the bucket keeps every version of the lease, and Scaleway refuses a write to an object of too many. A run with a target to
- * deploy takes the lease and looks again, the look that decides: one run decides at a time, so two never deploy one target. A lease
- * another holds ends it at once, as that holder is a deploy or an operator action. A target to deploy keeps the lease, handed to the
- * deploy's run, and has its record opened, `running`: a deploy that dies before its own write still leaves the target a record. Any
- * other end under the lease releases it with the one line that says why it starts nothing.
+ * deploy takes the lease under the deploy's run and looks again, the look that decides: one run decides at a time, so two never deploy
+ * one target. A lease another holds ends it at once, as that holder is a deploy or an operator action. A target to deploy keeps the
+ * lease and has its record opened, `running`: a deploy that dies before its own write still leaves the target a record. Any other end
+ * under the lease releases it with the one line that says why it starts nothing.
  * @param started the run's start, to the second: the record's start and the stamp of its id.
- * @throws when the environments file or the repository cannot be read, or the lease went to another run meanwhile.
+ * @throws when the environments file or the repository cannot be read.
  */
 export async function scheduledVerdict(environment: string, fx: ScheduledEffects, started: Date): Promise<ScheduledDeploy | { done: string }> {
   const refs: RemoteRef[] = [];
@@ -72,34 +91,20 @@ export async function scheduledVerdict(environment: string, fx: ScheduledEffects
       refs.push(...listed);
       return listed;
     };
-    const line = parseEnvironmentsFile(await fx.environmentsFile()).get(environment);
-    const target = await resolveTarget({ environment, line, listRemote }).catch((error: unknown) => {
-      if (error instanceof NoReleaseError) return null;
-      throw error;
-    });
-    if (target === null) return { done: 'no release yet: starts nothing' };
-    if (!target) return { done: `no line in ${environmentsFile}: starts nothing` };
-    const decision = decideScheduledRun(target, await fx.records(target.sha));
-    if (decision.action === 'deploy') return target;
-    return {
-      done: `${target.sha.slice(0, 10)} (${target.source}, retry ${target.retry}): has run ${decision.record.run}, ${decision.record.outcome}`,
-    };
+    return findTarget(environment, await fx.environmentsFile(), listRemote, fx.records);
   };
   const unleased = await look();
   if ('done' in unleased) return unleased;
-  const looking = leaseOwnerOfRun(runStamp(started));
-  const held = await fx.takeLease(looking, 'scheduled run');
+  const run = runId(unleased.sha, started);
+  const owner = leaseOwnerOfRun(run);
+  const held = await fx.takeLease(owner, deployOperation);
   if (held) return { done: `${leaseHolder(held)} holds the lease` };
-  let owner = looking;
   let kept = false;
   try {
     const target = await look();
     if ('done' in target) return target;
-    const run = runId(target.sha, started);
-    if (!(await fx.handOverLease(looking, leaseOwnerOfRun(run), deployOperation))) {
-      throw new Error('the lease went to another run while this one looked for its target');
-    }
-    owner = leaseOwnerOfRun(run);
+    // The lease names the run of the commit the first look found.
+    if (target.sha !== unleased.sha) return { done: 'the target moved while looking' };
     // Without the record the next scheduled run would deploy the target again, so a write that fails deploys nothing.
     await fx.writeRecord(new RunRecorder({ run, environment, target: target.sha, retry: target.retry, now: started }).record());
     kept = true;

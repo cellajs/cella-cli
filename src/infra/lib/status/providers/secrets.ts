@@ -8,25 +8,21 @@ import { check, probed, valuesAction } from '../check';
 import type { StatusProvider } from '../types';
 
 /** The env vars of the required runtime values with no version: a deploy would end blocked composing an env file that needs one. */
-export type SecretsFacts = string[];
+type SecretsFacts = string[];
 
 /** Every value a machine's env file needs, read from the runtime folder's metadata as the deploy's compose step checks it. */
 export const secretsProvider: StatusProvider<SecretsFacts> = {
   domain: 'secrets',
   async gather(session) {
-    if (!session.scalewayKeyAvailable || !session.secretKey || !session.projectId) return undefined;
-    try {
-      const { appConfig, secretKey, projectId } = session;
-      const client = createSecretManagerClient({ secretKey, region: appConfig.s3.region, projectId });
-      return requiredWithoutValue(machineEnvEntries(appConfig), await client.listSecretsUnder(runtimeFolder)).map((entry) => entry.envVar);
-    } catch {
-      return undefined;
-    }
+    const { appConfig, key, projectId } = session;
+    if (!key || !projectId) return undefined;
+    const client = createSecretManagerClient(key, { region: appConfig.s3.region, projectId });
+    return requiredWithoutValue(machineEnvEntries(appConfig), await client.listSecretsUnder(runtimeFolder)).map((entry) => entry.envVar);
   },
   evaluate(facts, session) {
-    const secrets = check('secrets.required', 'Env vars', 'scaleway');
+    const secrets = check('secrets.required', 'Env vars');
     return [
-      probed(secrets, session.scalewayKeyAvailable, facts, 'could not read Secret Manager', (missing) => {
+      probed(secrets, session, facts, 'could not read Secret Manager', (missing) => {
         if (missing.length === 0) return secrets.ok('every required value is set');
         const groups = byMaker(missing);
         // One action at a time: once it stored its values, the next read names the next one.

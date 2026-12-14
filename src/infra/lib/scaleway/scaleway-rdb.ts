@@ -1,7 +1,6 @@
 // review:unreviewed
 
-import type { FetchLike } from '../utils/fetch-like';
-import { sleep as defaultSleep } from '../utils/sleep';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { type ScwAuth, scwFetch, scwSend } from './scw-fetch';
 
 const rdbBase = 'https://api.scaleway.com/rdb/v1';
@@ -17,7 +16,7 @@ export interface RdbInstance {
 }
 
 /** A maintenance Scaleway scheduled for an instance. A minor PostgreSQL version arrives only through one. */
-export interface RdbMaintenance {
+interface RdbMaintenance {
   reason: string;
   /** `pending` until it ran; then `done` or `canceled`. */
   status: string;
@@ -37,7 +36,7 @@ export interface RdbEndpoint {
 }
 
 /** One ACL rule on the instance's public endpoints. */
-export interface RdbAclRule {
+interface RdbAclRule {
   ip: string;
   description?: string;
 }
@@ -97,18 +96,15 @@ interface AclListResponse {
   total_count: number;
 }
 
-export interface RdbClientOptions {
-  secretKey: string;
+interface RdbClientOptions {
   region: string;
-  fetchImpl?: FetchLike;
 }
 
 /**
  * Minimal RDB client with destructive endpoints pinned to live API observations.
  * `deleteDatabase` has no active-use interlock; its caller must confirm the target.
  */
-export function createRdbClient(opts: RdbClientOptions) {
-  const auth: ScwAuth = { secretKey: opts.secretKey, fetchImpl: opts.fetchImpl };
+export function createRdbClient(auth: ScwAuth, opts: RdbClientOptions) {
   const region = encodeURIComponent(opts.region);
   const base = `${rdbBase}/regions/${region}`;
   const instanceBase = (instanceId: string) => `${base}/instances/${encodeURIComponent(instanceId)}`;
@@ -212,6 +208,9 @@ export function createRdbClient(opts: RdbClientOptions) {
 
 export type RdbClient = ReturnType<typeof createRdbClient>;
 
+/** How often {@link waitForBackupReady} reads the backup. */
+const backupPollMs = 3_000;
+
 /**
  * Poll a backup until it reports `ready`, and with `downloadable` until its export set `download_url` too. The reset must not proceed if the
  * backup never becomes ready. It is the undo, as the latest automatic backup can be a day old.
@@ -219,19 +218,15 @@ export type RdbClient = ReturnType<typeof createRdbClient>;
 export async function waitForBackupReady(
   client: Pick<RdbClient, 'getBackup'>,
   backupId: string,
-  opts: { timeoutMs?: number; intervalMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void>; downloadable?: boolean } = {},
+  opts: { timeoutMs?: number; downloadable?: boolean } = {},
 ): Promise<RdbBackup> {
   const timeoutMs = opts.timeoutMs ?? 10 * 60_000;
-  const intervalMs = opts.intervalMs ?? 3_000;
-  const now = opts.now ?? (() => Date.now());
-  const sleep = opts.sleep ?? defaultSleep;
-
-  const deadline = now() + timeoutMs;
+  const deadline = Date.now() + timeoutMs;
   let last: RdbBackup = await client.getBackup(backupId);
   while (last.status !== 'ready' || (opts.downloadable && !last.download_url)) {
     if (last.status === 'error') throw new Error(`Backup ${backupId} failed (status: error)`);
-    if (now() >= deadline) throw new Error(`Backup ${backupId} not ready after ${Math.round(timeoutMs / 1000)}s (status: ${last.status})`);
-    await sleep(intervalMs);
+    if (Date.now() >= deadline) throw new Error(`Backup ${backupId} not ready after ${Math.round(timeoutMs / 1000)}s (status: ${last.status})`);
+    await sleep(backupPollMs);
     last = await client.getBackup(backupId);
   }
   return last;

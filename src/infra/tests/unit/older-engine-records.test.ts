@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readAppliedEngine } from '../../lib/deploy/applied-engine';
 import { readLiveRecord } from '../../lib/deploy/live-record';
-import { isRunRecord } from '../../lib/deploy/run-record';
+import { parseRunRecord } from '../../lib/deploy/run-record';
 import { peekLock, readRotations, type S3Like } from '../../lib/stack/control-store';
 
 const fixtures = resolve(__dirname, '../fixtures');
@@ -23,6 +23,6 @@ describe.each(readdirSync(fixtures).filter((name) => name.startsWith('records-')
     expect(await peekLock(bucketOf(read('lock.json')), 'b', 'k')).toMatchObject({ owner: 'run:20261120T100000Z-0123456789', operation: 'deploy' });
     expect((await readRotations(bucketOf(read('rotations.json')), 'b', 'production')).rotations.counter).toBe(2);
     expect((await readAppliedEngine(bucketOf(read('applied.json')), 'b', 'production'))?.commit).toMatch(/^[0-9a-f]{40}$/);
-    expect(isRunRecord(JSON.parse(read('record.json')))).toBe(true);
+    expect(parseRunRecord(read('record.json'))?.boot).toHaveLength(2);
   });
 });

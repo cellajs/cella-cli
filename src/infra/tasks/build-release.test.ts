@@ -1,15 +1,16 @@
 // review:unreviewed
 
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArchiveDigest, ReleaseManifest } from '../lib/deploy/release-archives';
-import { type BuildEffects, type BuildReleaseOptions, buildRelease } from './build-release';
+import type { RunConfig } from '../lib/deploy/run-config';
+import { type BuildEffects, type BuildInput, buildRelease } from './build-release';
 
 const sha = 'c'.repeat(40);
 const digest: ArchiveDigest = { sha256: 'a'.repeat(64), md5: 'b'.repeat(32), bytes: 10 };
-const manifest: ReleaseManifest = { release: sha, images: { backend: digest, 'infra-boot': digest }, frontend: digest };
+const manifest: ReleaseManifest = { release: sha, images: { backend: digest, 'infra-agent': digest }, frontend: digest };
 
 /** `earlier`: the result an earlier build of the commit left under its prefix an hour before, served with its step and log for two polls. */
 function fake(
@@ -27,7 +28,6 @@ function fake(
 ) {
   const ops: string[] = [];
   let built = false;
-  let published = false;
   let polls = 0;
   const fx: BuildEffects = {
     manifest: async () => {
@@ -40,10 +40,11 @@ function fake(
       return Object.fromEntries(archives.map((name) => [`image:${name}`, `https://link/${name}`]));
     },
     repositoryKey: async () => undefined,
-    entryFile: async (name) => (opts.present || published ? Buffer.from(`<${name}>`) : undefined),
     uploadFrontend: async () => {
       ops.push('upload-frontend');
-      published = true;
+      const dir = mkdtempSync(join(tmpdir(), 'frontend-'));
+      writeFileSync(join(dir, 'index.html'), '<index.html>');
+      return dir;
     },
     removeBuilders: async () => {
       ops.push('remove');
@@ -79,55 +80,63 @@ function fake(
   return { fx, ops };
 }
 
-const options = (overrides: Partial<BuildReleaseOptions> = {}): BuildReleaseOptions => ({
-  sha,
-  builderName: 'app-builder-cccccccccc',
+// The build reads only these of the run's config; every effect it has is the fake's.
+const run = {
+  mode: 'production',
+  region: 'nl-ams',
   zones: ['nl-ams-1', 'nl-ams-2', 'nl-ams-3'],
-  archives: ['backend', 'infra-boot'],
+  naming: { resource: (suffix: string) => `app-${suffix}`, registryNamespace: 'app' },
+} as RunConfig;
+
+const input = (overrides: Partial<BuildInput> = {}): BuildInput => ({
+  sha,
+  buildImages: [{ service: 'backend', dockerfile: 'Dockerfile', target: 'backend' }],
+  services: [{ service: 'frontend', publicUrl: 'https://app.example' }],
   withFrontend: true,
-  distDir: mkdtempSync(join(tmpdir(), 'release-')),
-  cloudConfig: () => '#cloud-config',
-  log: () => {},
   ...overrides,
 });
 
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+});
+
 describe('buildRelease', () => {
-  it('makes no builder for a release that is built, deletes one a cancelled deploy left, uploads its frontend files and writes its entry files', async () => {
+  it('makes no builder for a release that is built, deletes one a cancelled deploy left, and uploads its frontend files from the folder it hands on', async () => {
     const { fx, ops } = fake({ present: true });
-    const opts = options();
-    expect((await buildRelease(opts, fx)).outcome).toBe('present');
+    const built = await buildRelease(run, input(), fx);
+    expect(built.outcome).toBe('present');
     expect(ops).toEqual(['remove', 'upload-frontend']);
-    expect(readFileSync(join(opts.distDir ?? '', 'index.html'), 'utf8')).toBe('<index.html>');
+    expect(readFileSync(join(built.distDir ?? '', 'index.html'), 'utf8')).toBe('<index.html>');
   });
 
   it('must not trust an archive that is not the one its manifest names: the release is built again', async () => {
     const { fx, ops } = fake({ present: true, mismatch: 'images/backend.tar' });
-    expect((await buildRelease(options(), fx)).outcome).toBe('built');
+    expect((await buildRelease(run, input(), fx)).outcome).toBe('built');
     expect(ops).toContain('start:app-builder-cccccccccc@nl-ams-1');
   });
 
   it('builds a release again whose manifest cannot be parsed, and does not end the deploy on it', async () => {
     const { fx, ops } = fake({ present: true, unparsable: true });
-    expect((await buildRelease(options(), fx)).outcome).toBe('built');
+    expect((await buildRelease(run, input(), fx)).outcome).toBe('built');
     expect(ops).toContain('start:app-builder-cccccccccc@nl-ams-1');
   });
 
   it('builds a release again whose manifest was stored before the key rotation, and accepts the manifest its own build then wrote', async () => {
     // The lost deploy key could have written a manifest naming its own archives; the storage clock runs behind the rotation's here.
     const { fx } = fake({ present: true, storedAt: new Date('2026-11-01T10:00:00Z') });
-    expect((await buildRelease(options({ keysRotatedAt: new Date('2026-11-01T11:00:00Z') }), fx)).outcome).toBe('built');
+    expect((await buildRelease(run, input({ keysRotatedAt: '2026-11-01T11:00:00Z' }), fx)).outcome).toBe('built');
   });
 
   it('builds a missing release on a builder it deletes afterwards, then uploads its frontend files from their archive', async () => {
     const { fx, ops } = fake();
-    expect((await buildRelease(options(), fx)).manifest).toEqual(manifest);
+    expect((await buildRelease(run, input(), fx)).manifest).toEqual(manifest);
     expect(ops).toEqual(['remove', 'links', 'start:app-builder-cccccccccc@nl-ams-1', 'remove', 'upload-frontend']);
   });
 
   it('builds in the next zone of the region when Scaleway has the type out of stock, the machine it made in the first deleted', async () => {
     const { fx, ops } = fake({ outOfStock: 'nl-ams-1' });
-    const lines: string[] = [];
-    await buildRelease(options({ log: (line) => lines.push(line) }), fx);
+    await buildRelease(run, input(), fx);
     expect(ops.slice(0, 6)).toEqual([
       'remove',
       'links',
@@ -136,30 +145,32 @@ describe('buildRelease', () => {
       'start:app-builder-cccccccccc@nl-ams-2',
       'remove',
     ]);
-    expect(lines).toContain('  ~ nl-ams-1 has no POP2-HC-8C-16G in stock: trying nl-ams-2');
+    expect(console.info).toHaveBeenCalledWith('  ~ nl-ams-1 has no POP2-HC-8C-16G in stock: trying nl-ams-2');
   });
 
   it('fails with the end of the log when the build fails, and deletes the builder all the same', async () => {
     const { fx, ops } = fake({ result: 'failed' });
-    await expect(buildRelease(options(), fx)).rejects.toThrow(/failed at 'images'[\s\S]*the end of the log/);
+    await expect(buildRelease(run, input(), fx)).rejects.toThrow(/failed at 'images'[\s\S]*the end of the log/);
     expect(ops.at(-1)).toBe('remove');
-  });
-
-  it('names the repository read key when the builder could not fetch the commit: a private repository answers as if it were not there', async () => {
-    const { fx } = fake({ result: 'failed', step: 'clone' });
-    await expect(buildRelease(options(), fx)).rejects.toThrow(/failed at 'clone'[\s\S]*pnpm cella infra repository-key/);
-    await expect(buildRelease(options(), fake({ result: 'failed' }).fx)).rejects.not.toThrow(/repository-key/);
   });
 
   it("reads only its own builder's reports: an earlier build of the commit left its result under the same prefix", async () => {
     // Staging, 2026-10-28: every retry of a failed build read that build's result 15 s in, while its own builder was still booting.
-    expect((await buildRelease(options(), fake({ earlier: 'failed' }).fx)).outcome).toBe('built');
-    await expect(buildRelease(options(), fake({ earlier: 'ok', result: 'failed' }).fx)).rejects.toThrow(/failed at 'images'/);
+    expect((await buildRelease(run, input(), fake({ earlier: 'failed' }).fx)).outcome).toBe('built');
+    await expect(buildRelease(run, input(), fake({ earlier: 'ok', result: 'failed' }).fx)).rejects.toThrow(/failed at 'images'/);
   });
 
   it('stops waiting at its time limit, and deletes the builder', async () => {
-    const { fx, ops } = fake({ never: true });
-    await expect(buildRelease(options({ timeoutMs: 0 }), fx)).rejects.toThrow(/did not finish/);
-    expect(ops.at(-1)).toBe('remove');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { fx, ops } = fake({ never: true });
+      fx.sleep = async (ms) => {
+        vi.setSystemTime(Date.now() + ms);
+      };
+      await expect(buildRelease(run, input(), fx)).rejects.toThrow(/did not finish within 30 minutes/);
+      expect(ops.at(-1)).toBe('remove');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

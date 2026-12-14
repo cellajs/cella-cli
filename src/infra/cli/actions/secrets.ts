@@ -1,46 +1,36 @@
 // review:unreviewed
 
 import { commandTitle } from '../../../utils/display';
-import { escaped, type MenuChoice, type MenuSelectOptions, menuSelect, rule } from '../../../utils/menu';
+import { escaped, type MenuChoice, menuSelect, rule } from '../../../utils/menu';
+import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues } from '../../lib/deploy/failure-class';
 import { type ManagedKeyDefinition, managedKeys } from '../../lib/managed-keys';
-import { deriveInfra } from '../../lib/naming';
 import { byMaker, type RuntimeSecretDefinition, runtimeSecrets } from '../../lib/runtime-secrets';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
-import { stateKeyOf } from '../../lib/scaleway/s3-client';
-import { createSecretManagerClient, type SecretManagerClient, type SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
-import { controlActor, makeControlClient, recordRotation } from '../../lib/stack/control-store';
+import type { SecretManagerClient, SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
 import { checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
-import { isEnvFileDeliverable } from '../../lib/utils/compose-env-value';
+import { envFileFault } from '../../lib/utils/compose-env-value';
 import { errorMessage } from '../../lib/utils/errors';
 import { provisionManagedKey } from '../../tasks/provision-managed-key';
 import { backChoice } from '../menu';
 import { confirm, input, PromptBack } from '../prompts/back';
 import { maskedSecret } from '../prompts/masked-secret';
 import { leaveRow } from '../prompts/what-now';
-import { acquireStackLockOrEnd, asksPerson, confirmOrDefault, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
-import { bootDiagOn, liveCommit } from './deploy-follow';
-import {
-  formatSecretsTable,
-  type RuntimeContainer,
-  readContainers,
-  type SecretRow,
-  secretRow,
-  secretsTable,
-  setValue,
-} from './manage-runtime-secrets';
-import { acquireIdentityKey, acquireOperatorKey, type OperatorKey } from './operator-unlock';
-import { type OwnerKey, printRevokeReminder } from './owner-key';
+import { asksPerson, confirmOrDefault, endsAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
+import { acquireOwnerKey, type OwnerKey, printRevokeReminder } from './owner-key';
 import { lastSecretsRotation, runRotateSecrets } from './rotate-secrets';
-import { redeployAfterRotation, startBlockedTarget } from './start-deploy';
+import { formatSecretsTable, type RuntimeContainer, readContainers, type SecretRow, secretRow, secretsTable, setValue } from './secrets-table';
+import { recordRotationUnderLease, redeployAfterRotation, startBlockedTarget } from './start-deploy';
 
-/** The prompts of the pick: Esc in a select steps back and resolves to {@link escaped}. */
-export interface SecretsPrompts {
-  select<T extends string>(options: MenuSelectOptions<T>): Promise<T | typeof escaped>;
-  password(options: ValuePromptOptions): Promise<string>;
-  /** The line a value that is no secret is typed on, in plain sight. */
-  input(options: ValuePromptOptions): Promise<string>;
-  confirm(options: { message: string; default?: boolean }): Promise<boolean>;
+/** The keys the table runs on. */
+export interface SecretsKeys {
+  /** The key the table is read with: the observer key, or the operator key on a machine without one. */
+  read: KeyPair;
+  /** The operator key, which every write runs on: asked for at the first write. */
+  write: () => Promise<KeyPair>;
+  /** The key that mints a managed key, which writes IAM, with its organization: asked for when a mint is confirmed. */
+  identity: () => Promise<{ secretKey: string; organizationId: string }>;
 }
 
 /** Esc at either value prompt rejects with `PromptBack`, which steps back to the list the value was opened from. */
@@ -49,35 +39,11 @@ interface ValuePromptOptions {
   validate?: (value: string) => true | string;
 }
 
-export interface SecretsMenuOptions {
-  /** The key the table is read with: the observer key, or the operator key on a machine without one. */
-  readKey: string;
-  /** The operator key, which every write runs on: asked for at the first write. */
-  writeKey: () => Promise<string>;
-  /** The key that mints a managed key, which writes IAM, with its organization: asked for when a mint is confirmed. */
-  identityKey: () => Promise<{ secretKey: string; organizationId: string }>;
-  projectId: string;
-  region: string;
-  /** App slug that names the `<slug>-<mode>-<suffix>` IAM app when minting a managed key. */
-  slug: string;
-  /** Deploy mode: per-mode IAM naming of a minted key. */
-  mode: string;
-  /** False under `--defaults` or without a TTY: the table is printed and nothing is picked. */
-  pick: boolean;
-  /** A line printed above the table, read while the table is: a deploy waiting for a value. */
-  notice?: Promise<string | undefined>;
-  /** The last rotation of the values infra makes, read while the table is, as {@link lastSecretsRotation} gives it. */
-  rotation?: Promise<string | null | undefined>;
-  /** `rotate-secrets`, which the row of the values infra makes opens: true when it rotated. */
-  rotate: () => Promise<boolean>;
-  prompts: SecretsPrompts;
-  log?: (message: string) => void;
-}
-
 /** Everything the per-action handlers need; `writer` is the client on the operator key, made at the first write. */
-interface MenuContext extends SecretsMenuOptions {
+interface MenuContext {
+  context: InfraContext;
+  keys: SecretsKeys;
   writer: () => Promise<SecretManagerClient>;
-  log: (message: string) => void;
   /** Values written or deleted so far, counted at each write: a pick Esc ends half-way keeps the writes it made. */
   writes: number;
 }
@@ -88,16 +54,18 @@ const setAll = 'set-all';
 const takesEffect = 'New values reach the machines at the next deploy.';
 
 /** Pulumi owns a container: one made here would make the next `pulumi up` fail with "secret already exists". */
-export function applyFirst(log: (message: string) => void, secret: RuntimeSecretDefinition, then: string): void {
-  log(`${warningMark} ${secret.envVar} has no secret in Secret Manager yet. Apply first (${pointTo('apply')}), which creates it, then ${then}.`);
+export function applyFirst(secret: RuntimeSecretDefinition, then: string): void {
+  console.info(
+    `${warningMark} ${secret.envVar} has no secret in Secret Manager yet. Apply first (${pointTo('apply')}), which creates it, then ${then}.`,
+  );
 }
 
 /** A machine's env file is line-based and the deploy checks presence only: the form is checked here, where the value is written. */
 function checkValue(input: string): true | string {
-  const verdict = isEnvFileDeliverable(input.trim());
-  if (verdict.ok) return true;
-  if (verdict.reason === 'empty') return 'Value is required';
-  if (verdict.reason === 'quote')
+  const fault = envFileFault(input.trim());
+  if (!fault) return true;
+  if (fault === 'empty') return 'Value is required';
+  if (fault === 'quote')
     return "No single quote (') and no backslash at the end: the env file quotes each value with single quotes. Choose another value";
   return 'One line only: base64-encode a multi-line value and decode it in the service';
 }
@@ -105,7 +73,7 @@ function checkValue(input: string): true | string {
 async function write(ctx: MenuContext, secret: RuntimeSecretDefinition, container: SecretManagerSecret, value: string): Promise<void> {
   await setValue(await ctx.writer(), container, value);
   ctx.writes += 1;
-  ctx.log(`${checkMark} Updated ${secret.envVar}`);
+  console.info(`${checkMark} Updated ${secret.envVar}`);
 }
 
 /** Esc at a prompt of a pick steps back to the list it was opened from. */
@@ -115,35 +83,36 @@ function stepBack(error: unknown): void {
 
 async function handleDelete(ctx: MenuContext, secret: RuntimeSecretDefinition, container: SecretManagerSecret | undefined): Promise<void> {
   if (!container) {
-    ctx.log(`${tildeMark} ${secret.envVar} has no secret in Secret Manager.`);
+    console.info(`${tildeMark} ${secret.envVar} has no secret in Secret Manager.`);
     return;
   }
-  const confirmed = await ctx.prompts.confirm({
+  const confirmed = await confirm({
     message: `${warningMark} Delete ${secret.envVar} with every version? ${secret.services.join(', ')} go without it from the next deploy.`,
     default: false,
   });
   if (!confirmed) {
-    ctx.log(`${tildeMark} Deletion cancelled.`);
+    console.info(`${tildeMark} Deletion cancelled.`);
     return;
   }
   await (await ctx.writer()).deleteSecret(container.id);
   ctx.writes += 1;
-  ctx.log(`${checkMark} Deleted ${secret.envVar}`);
+  console.info(`${checkMark} Deleted ${secret.envVar}`);
 }
 
 /** Ask one value, masked unless the description marks it as no secret; trimmed, so whitespace a paste brings is never stored. */
-async function askValue(ctx: MenuContext, secret: RuntimeSecretDefinition, options: ValuePromptOptions): Promise<string> {
-  const ask = secret.secret ? ctx.prompts.password : ctx.prompts.input;
+async function askValue(secret: RuntimeSecretDefinition, options: ValuePromptOptions): Promise<string> {
+  // A value that is no secret is typed in plain sight.
+  const ask = secret.secret ? maskedSecret : input;
   return (await ask(options)).trim();
 }
 
 async function handleSet(ctx: MenuContext, secret: RuntimeSecretDefinition, container: SecretManagerSecret | undefined): Promise<void> {
-  if (!container) return applyFirst(ctx.log, secret, 'set it here');
-  const value = await askValue(ctx, secret, {
+  if (!container) return applyFirst(secret, 'set it here');
+  const value = await askValue(secret, {
     message: `New value for ${secret.envVar} ${pc.dim('(empty or Esc goes back)')}`,
     validate: (typed) => typed.trim() === '' || checkValue(typed),
   });
-  if (!value) return ctx.log(`${tildeMark} ${secret.envVar} unchanged.`);
+  if (!value) return console.info(`${tildeMark} ${secret.envVar} unchanged.`);
   await write(ctx, secret, container, value);
 }
 
@@ -152,10 +121,10 @@ async function handleSetAll(ctx: MenuContext, definitions: readonly RuntimeSecre
   for (const [index, secret] of definitions.entries()) {
     const container = containers.get(secret.secretName);
     if (!container) {
-      applyFirst(ctx.log, secret, 'set it here');
+      applyFirst(secret, 'set it here');
       continue;
     }
-    const value = await askValue(ctx, secret, {
+    const value = await askValue(secret, {
       message: `New value for ${secret.envVar} ${pc.dim(`(${index + 1} of ${definitions.length}: empty skips, Esc stops)`)}`,
       validate: (typed) => typed.trim() === '' || checkValue(typed),
     });
@@ -165,32 +134,31 @@ async function handleSetAll(ctx: MenuContext, definitions: readonly RuntimeSecre
 
 /** Mint (or rotate) a managed key, a scoped Scaleway IAM key, with an Owner API key and write it into the runtime secrets it fills. */
 async function handleMint(ctx: MenuContext, key: ManagedKeyDefinition): Promise<void> {
-  const confirmed = await ctx.prompts.confirm({
+  const confirmed = await confirm({
     message: `${warningMark} Mint a new key for ${key.label}? It takes your Owner key.`,
     default: false,
   });
   if (!confirmed) {
-    ctx.log(`${tildeMark} Mint cancelled.`);
+    console.info(`${tildeMark} Mint cancelled.`);
     return;
   }
   try {
-    const identity = await ctx.identityKey();
+    const identity = await ctx.keys.identity();
     await provisionManagedKey({
       definition: key,
-      callerSecretKey: identity.secretKey,
+      auth: identity,
       organizationId: identity.organizationId,
-      projectId: ctx.projectId,
-      region: ctx.region,
-      slug: ctx.slug,
-      mode: ctx.mode,
-      log: ctx.log,
+      projectId: ctx.context.projectId,
+      region: ctx.context.appConfig.s3.region,
+      slug: ctx.context.appConfig.slug,
+      mode: ctx.context.environment,
     });
     ctx.writes += 1;
-    ctx.log(`${checkMark} Minted ${key.label}`);
+    console.info(`${checkMark} Minted ${key.label}`);
   } catch (error) {
     // Esc or Ctrl-C at the Owner key prompt leaves the mint as at any other prompt.
     if (endsAction(error)) throw error;
-    ctx.log(`${warningMark} Mint failed: ${errorMessage(error)}`);
+    console.info(`${warningMark} Mint failed: ${errorMessage(error)}`);
   }
 }
 
@@ -207,12 +175,12 @@ async function handleValue(ctx: MenuContext, secret: RuntimeSecretDefinition, co
           {
             name: 'Mint key',
             value: 'mint' as const,
-            description: `Mint a scoped Scaleway key (${ctx.slug}-${ctx.mode}-${mintKey.suffix}) and write it here: it takes an Owner API key.`,
+            description: `Mint a scoped Scaleway key (${ctx.context.appConfig.slug}-${ctx.context.environment}-${mintKey.suffix}) and write it here: it takes an Owner API key.`,
           },
         ]
       : []),
   ];
-  const action = await ctx.prompts.select<ValueAction>({
+  const action = await menuSelect<ValueAction>({
     message: secret.envVar,
     items: [...actions, rule, { name: '← Back', value: backChoice, description: 'Return to the list.' }],
   });
@@ -227,7 +195,7 @@ async function handleGroup(ctx: MenuContext, row: SecretRow, containers: Readonl
   const names = row.definitions.map((definition) => definition.envVar);
   let picked: string | undefined;
   while (true) {
-    const choice = await ctx.prompts.select<string>({
+    const choice = await menuSelect<string>({
       message: row.label,
       items: [
         ...row.definitions.map((definition, index) => ({
@@ -267,40 +235,46 @@ function rowDescription(row: SecretRow): string {
  * The operator values of one environment as one table, a row per group, read with `readKey`; a picked row opens its values, and the first
  * write asks for the operator key. The values infra makes are one row, which opens `rotate-secrets` and shows when it last ran. Esc or the
  * last row ends the table, as does a rotation.
+ * @param pick False under `--defaults` or without a TTY: the table is printed and nothing is picked.
+ * @param notice A line printed above the table, read while the table is: a deploy waiting for a value.
  * @returns Whether a value changed, and whether the secrets were rotated.
  */
-export async function secretsMenu(options: SecretsMenuOptions): Promise<{ changed: boolean; rotated: boolean }> {
-  const scope = { region: options.region, projectId: options.projectId };
-  const reader = createSecretManagerClient({ secretKey: options.readKey, ...scope });
+export async function secretsMenu(
+  context: InfraContext,
+  keys: SecretsKeys,
+  pick: boolean,
+  notice: Promise<string | undefined> | undefined,
+): Promise<{ changed: boolean; rotated: boolean }> {
+  const reader = environmentSecrets(context, keys.read.secretKey);
   let writer: SecretManagerClient | undefined;
   const ctx: MenuContext = {
-    ...options,
+    context,
+    keys,
     writer: async () => {
-      writer ??= createSecretManagerClient({ secretKey: await options.writeKey(), ...scope });
+      writer ??= environmentSecrets(context, (await keys.write()).secretKey);
       return writer;
     },
-    log: options.log ?? ((message) => console.info(message)),
     writes: 0,
   };
 
-  const [read, notice, rotation] = await Promise.all([readContainers(reader), options.notice, options.rotation]);
-  ctx.log(commandTitle('infra', 'env'));
-  ctx.log(pc.dim(takesEffect));
-  ctx.log('');
-  if (notice) ctx.log(`${notice}\n`);
+  const [read, noticeLine, rotation] = await Promise.all([readContainers(reader), notice, lastSecretsRotation(context, keys.read)]);
+  console.info(commandTitle('infra', 'env'));
+  console.info(pc.dim(takesEffect));
+  console.info('');
+  if (noticeLine) console.info(`${noticeLine}\n`);
   const infraLabel = `Made by infra (${runtimeSecrets.filter((definition) => definition.valueSource !== 'operator').length})`;
   const note = rotation === null ? 'not rotated yet' : rotation && `rotated ${rotation}`;
   let containers = read;
   let picked: string | undefined;
   while (true) {
     const rows = secretsTable(runtimeSecrets, containers);
-    if (!options.pick) {
-      for (const line of formatSecretsTable(rows, { label: infraLabel, note })) ctx.log(line);
+    if (!pick) {
+      for (const line of formatSecretsTable(rows, { label: infraLabel, note })) console.info(line);
       return { changed: false, rotated: false };
     }
     const lines = formatSecretsTable(rows, { label: `${infraLabel} ›`, note });
     const leave = leaveRow();
-    const choice = await options.prompts.select<string>({
+    const choice = await menuSelect<string>({
       message: '',
       items: [
         ...rows.map((row, index) => ({ name: lines[index] ?? row.label, value: row.label, description: rowDescription(row) })),
@@ -318,7 +292,7 @@ export async function secretsMenu(options: SecretsMenuOptions): Promise<{ change
     if (choice === escaped || choice === backChoice) return { changed: ctx.writes > 0, rotated: false };
     picked = choice;
     if (choice === infra) {
-      const rotated = await options.rotate().catch((error: unknown) => {
+      const rotated = await runRotateSecrets(context).catch((error: unknown) => {
         stepBack(error);
         return false;
       });
@@ -356,24 +330,6 @@ function blockedNotice({ target, values }: { target: string; values: readonly st
   ].join(' ');
 }
 
-/**
- * Record a change of operator values as a rotation, under the lease. A machine keeps the env file of its first boot, and a deploy replaces
- * only machines booted under another commit, retry counter or rotation: the raised counter makes the next one replace them all.
- */
-async function recordValuesChange(context: InfraContext, operator: OperatorKey): Promise<void> {
-  const { appConfig } = context;
-  const stack = stackNameFor(context);
-  const state = stateKeyOf(operator, context.projectId);
-  const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation: 'record-values' });
-  try {
-    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
-    const rotations = await recordRotation({ s3, bucket: deriveInfra(appConfig).naming.bootDiagBucket, stack, kind: 'values', by: controlActor() });
-    console.info(pc.dim(`\nRotation ${rotations.counter} recorded: the next deploy replaces every machine.`));
-  } finally {
-    await lock.release();
-  }
-}
-
 /** Run a deploy that ended blocked, on a missing secret among others, once more: true when it started. */
 async function restartBlocked(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   return startBlockedTarget(context, operator, 'env').catch((error) => {
@@ -393,7 +349,15 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
     return;
   }
   const key = operator ?? (await acquireOperatorKey(context));
-  await recordValuesChange(context, key);
+  // A machine keeps the env file of its first boot, and a deploy replaces only machines booted under another commit, retry counter or
+  // rotation: the raised counter makes the next one replace them all.
+  const rotations = await recordRotationUnderLease(
+    context,
+    key,
+    'values',
+    'The values are written, but no rotation is recorded: a deploy of the same commit keeps the machines on their old values.',
+  );
+  console.info(pc.dim(`\nRotation ${rotations.counter} recorded: the next deploy replaces every machine.`));
   if (await restartBlocked(context, key)) return;
   const live = await bootDiagOn(context, key)
     .then((diag) => liveCommit(context, diag))
@@ -404,10 +368,7 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
   }
   console.info('The running machines keep the values they booted with until a deploy replaces them.');
   if (!(await confirmOrDefault({ message: 'Deploy the live release again, so the machines get the new values?', default: false }))) return;
-  await redeployAfterRotation(context, key).catch((error) => {
-    if (endsAction(error)) throw error;
-    console.warn(`${warningMark} Could not start the deploy (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
-  });
+  await redeployAfterRotation(context, key);
 }
 
 /**
@@ -417,7 +378,6 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
  * an Owner API key, asked for when a mint is confirmed.
  */
 export async function runSecrets(context: InfraContext): Promise<void> {
-  const { appConfig, projectId } = context;
   let operator: OperatorKey | undefined;
   const operatorKey = async () => {
     operator ??= await acquireOperatorKey(context);
@@ -435,23 +395,15 @@ export async function runSecrets(context: InfraContext): Promise<void> {
   let identityKey: OwnerKey | undefined;
   const pick = asksPerson();
 
-  const outcome = await secretsMenu({
-    readKey: reader.secretKey,
-    writeKey: async () => (await operatorKey()).secretKey,
-    identityKey: async () => {
-      identityKey ??= await acquireIdentityKey(context, 'Minting a managed key creates an application, a policy and a key.');
+  const keys: SecretsKeys = {
+    read: reader,
+    write: operatorKey,
+    identity: async () => {
+      identityKey ??= await acquireOwnerKey(context, 'Minting a managed key creates an application, a policy and a key.');
       return identityKey;
     },
-    projectId,
-    region: appConfig.s3.region,
-    slug: appConfig.slug,
-    mode: context.environment,
-    pick,
-    notice,
-    rotation: lastSecretsRotation(context, reader),
-    rotate: () => runRotateSecrets(context),
-    prompts: { select: menuSelect, password: maskedSecret, input, confirm },
-  });
+  };
+  const outcome = await secretsMenu(context, keys, pick, notice);
   // A rotation ends on a redeploy of every machine, which carries the values set before it.
   if (outcome.rotated) return;
   // Esc on a table that took no key leaves the action: the menu comes back at once.

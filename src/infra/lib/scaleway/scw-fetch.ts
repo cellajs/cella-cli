@@ -1,7 +1,6 @@
 // review:unreviewed
 
 import { errorMessage } from '../utils/errors';
-import { type FetchLike, resolveFetch } from '../utils/fetch-like';
 import { retry } from '../utils/retry';
 
 // SCW_DEBUG only, never the generic DEBUG var: verbose mode prints API bodies into retained CI logs.
@@ -24,10 +23,10 @@ const transientStatuses = new Set([429, 502, 503, 504]);
 /** The longest a `Retry-After` holds a call. */
 const maxRetryAfterMs = 30_000;
 
-/** A `Retry-After` header as milliseconds from `now`: seconds or an HTTP date; undefined when absent or unreadable. */
-export function retryAfterMs(header: string | null | undefined, now = Date.now()): number | undefined {
+/** A `Retry-After` header as milliseconds from now: seconds or an HTTP date; undefined when absent or unreadable. */
+export function retryAfterMs(header: string | null | undefined): number | undefined {
   if (!header) return undefined;
-  const ms = /^\d+$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - now;
+  const ms = /^\d+$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - Date.now();
   return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), maxRetryAfterMs) : undefined;
 }
 
@@ -42,8 +41,6 @@ function neverSent(error: unknown): boolean {
 
 export interface ScwAuth {
   secretKey: string;
-  /** Injected for tests; defaults to global fetch. */
-  fetchImpl?: FetchLike;
 }
 
 /** S3-protocol endpoint for a Scaleway region (state bucket, boot-diag, …). */
@@ -64,13 +61,12 @@ async function request(auth: ScwAuth, method: string, url: string, body?: string
     const bodyLog = body ? ` body=${carriesSecretValues(url) ? redacted : body}` : '';
     process.stderr.write(`[scw] → ${method} ${url}${bodyLog}\n`);
   }
-  const fetchImpl = resolveFetch(auth.fetchImpl);
   let tried = 0;
   try {
     return await retry(
       async (attempt) => {
         tried = attempt;
-        const res = await fetchImpl(url, {
+        const res = await fetch(url, {
           method,
           headers: { 'X-Auth-Token': auth.secretKey, 'Content-Type': contentType },
           body,
@@ -81,7 +77,7 @@ async function request(auth: ScwAuth, method: string, url: string, body?: string
         if (res.ok) return text;
         throw Object.assign(new Error(`Scaleway ${method} ${url} → ${res.status}: ${text}`), {
           status: res.status,
-          retryAfterMs: retryAfterMs(res.headers?.get('retry-after')),
+          retryAfterMs: retryAfterMs(res.headers.get('retry-after')),
         });
       },
       {

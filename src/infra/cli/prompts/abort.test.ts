@@ -1,41 +1,32 @@
 // review:unreviewed
 
 import { stripVTControlCharacters } from 'node:util';
-import { describe, expect, it, vi } from 'vitest';
-import { endOnPromptAbort, isPromptAbort } from './abort';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { endOnPromptAbort } from './abort';
 
-/** The rejection Inquirer raises for a Ctrl-C at a prompt. */
-function promptAbort(): Error {
-  const error = new Error('User force closed the prompt with SIGINT');
-  error.name = 'ExitPromptError';
-  return error;
-}
+const isTerminal = process.stdin.isTTY;
 
-describe('isPromptAbort', () => {
-  it('recognises a Ctrl-C at a prompt', () => {
-    expect(isPromptAbort(promptAbort())).toBe(true);
-  });
-
-  it('leaves every other failure alone', () => {
-    const escaped = new Error('Prompt was aborted');
-    escaped.name = 'AbortPromptError';
-    expect(isPromptAbort(escaped)).toBe(false);
-    expect(isPromptAbort(new Error('pulumi up exited 255'))).toBe(false);
-    expect(isPromptAbort('ExitPromptError')).toBe(false);
-    expect(isPromptAbort(undefined)).toBe(false);
-  });
+afterEach(() => {
+  process.stdin.isTTY = isTerminal;
+  vi.restoreAllMocks();
 });
 
 describe('endOnPromptAbort', () => {
   /** Run the abort with recorded effects; the returned list is what happened, in order. */
   function run(state: { isTerminal: boolean; leaseHeld: boolean }): string[] {
     const order: string[] = [];
-    endOnPromptAbort({
-      ...state,
-      log: vi.fn((line: string) => order.push(`log:${stripVTControlCharacters(line).trim().split('\n')[0]}`)),
-      interrupt: vi.fn(() => order.push('interrupt')),
-      exit: vi.fn((code: number) => order.push(`exit:${code}`)),
+    process.stdin.isTTY = state.isTerminal;
+    vi.spyOn(process, 'listenerCount').mockReturnValue(state.leaseHeld ? 1 : 0);
+    vi.spyOn(console, 'info').mockImplementation((line: string) => order.push(`log:${stripVTControlCharacters(line).trim().split('\n')[0]}`));
+    vi.spyOn(process, 'kill').mockImplementation(() => {
+      order.push('interrupt');
+      return true;
     });
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      order.push(`exit:${code}`);
+      return undefined as never;
+    });
+    endOnPromptAbort();
     return order;
   }
 

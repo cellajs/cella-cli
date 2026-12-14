@@ -14,7 +14,7 @@ import { type BrandArt, renderImages } from './render';
 import { BrandError, readTokens } from './tokens';
 
 /** The console banner's lines; none without the file. A file's last newline ends its last line. */
-export function readBanner(source: string | undefined): string[] {
+function readBanner(source: string | undefined): string[] {
   if (!source) return [];
   return source.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
 }

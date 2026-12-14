@@ -2,7 +2,7 @@
 
 import { bucketAccessApplication, bucketAccessSets, bucketAccessSuffix, bucketKeySecretNames } from '../app-buckets';
 import { appBuckets } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { uploadsKeySecrets } from '../runtime-secrets-config';
 import { appStorageNeeds, services } from '../services';
 import { deployPolicy } from './deploy-policy';
@@ -39,7 +39,7 @@ export interface ApplicationKey {
  * An application of the environment's whose key the engine makes and keeps: the uploads application, and one per access of an app bucket.
  * Each has object rights in the project, which only its buckets' policies admit.
  */
-export interface KeyedApplication {
+interface KeyedApplication {
   /** The name after `<slug>-<mode>-`. */
   suffix: string;
   description: string;

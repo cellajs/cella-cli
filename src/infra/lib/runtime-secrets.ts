@@ -1,58 +1,45 @@
 // review:unreviewed
 
-import type { ServiceName } from '../compose/compose';
+import { databaseSecrets } from '../resources/stores/postgres-managed';
 import { bucketRuntimeSecrets } from './app-buckets';
-import { appBuckets, appStores, runtimeSecretsConfig } from './description';
-import { type RuntimeSecretConfig, uploadsKeySecrets } from './runtime-secrets-config';
+import { appBuckets, databaseConfig, runtimeSecretsConfig } from './description';
+import type { ServiceName } from './description/schema';
+import { type RuntimeSecretDefinition, uploadsKeySecrets } from './runtime-secrets-config';
 import { type ServiceDefinition, serviceNames } from './services';
-import type { StoreProvisioner } from './stores';
+import type { StoreSecretContribution } from './stores';
 
 export const runtimeSecretConsumers = serviceNames;
 
-/** A runtime-secret id. Store contributions register ids outside the app-config key union, so this stays a plain string and load-time validation rejects duplicates. */
-export type RuntimeSecretId = string;
+export type { RuntimeSecretDefinition, RuntimeSecretId } from './runtime-secrets-config';
 
-/** A runtime secret definition: registry data plus the id it is addressed by. */
-export interface RuntimeSecretDefinition extends Omit<RuntimeSecretConfig, 'services'> {
-  id: RuntimeSecretId;
-  /** Consuming services; store contributions are runtime-validated against the registry. */
-  services: readonly string[];
-  /** A database connection string the operator task ensure-database assembles for the login of this SQL role name. */
-  database?: { login: string };
-  /** A value of an app bucket: its path, which the program writes, or with `key` a half of an access's key, which `identities` writes. */
-  bucket?: { id: string; key?: { access: string; half: 'accessKey' | 'secretKey' } };
-}
-
-/** Pure merge of a store registry's secret contributions with the `runtimeSecrets` of `cella/infra/description.yml`. Store-owned declarations come first, in store-registry order. */
+/** Pure merge of the database's secret declarations with the `runtimeSecrets` of `cella/infra/description.yml`, the database's first. */
 export function buildRuntimeSecrets(
-  stores: Record<string, Pick<StoreProvisioner, 'secrets'>>,
+  database: readonly StoreSecretContribution[],
   appSecrets: Record<string, Omit<RuntimeSecretDefinition, 'id'>>,
 ): RuntimeSecretDefinition[] {
-  const storeContributions: RuntimeSecretDefinition[] = Object.values(stores).flatMap((store) =>
-    (store.secrets?.() ?? []).map((contribution) => ({
-      id: contribution.id,
-      secretName: contribution.secretName,
-      description: contribution.description,
-      envVar: contribution.envVar,
-      required: contribution.required,
-      valueSource: contribution.valueSource,
-      generation: 'manual' as const,
-      secret: true,
-      services: contribution.services,
-      ...(contribution.database ? { database: contribution.database } : {}),
-    })),
-  );
-  return [...storeContributions, ...Object.entries(appSecrets).map(([id, definition]) => ({ id, ...definition }))];
+  const databaseDefinitions: RuntimeSecretDefinition[] = database.map((contribution) => ({
+    id: contribution.id,
+    secretName: contribution.secretName,
+    description: contribution.description,
+    envVar: contribution.envVar,
+    required: contribution.required,
+    valueSource: contribution.valueSource,
+    generation: 'manual' as const,
+    secret: true,
+    services: contribution.services,
+    ...(contribution.database ? { database: contribution.database } : {}),
+  }));
+  return [...databaseDefinitions, ...Object.entries(appSecrets).map(([id, definition]) => ({ id, ...definition }))];
 }
 
-/** Fail fast on a misconfiguration that would produce a missing container at deploy time or a missing variable at runtime, including clashes across stores and app config. */
+/** Fail fast on a misconfiguration that would produce a missing container at deploy time or a missing variable at runtime, including clashes between the database's and the app config. */
 export function validateRuntimeSecrets(secrets: readonly RuntimeSecretDefinition[], knownServices: ReadonlySet<string>): void {
   const seenIds = new Set<string>();
   const seenEnvVars = new Set<string>();
   const seenSecretNames = new Set<string>();
   for (const secret of secrets) {
     if (seenIds.has(secret.id)) {
-      throw new Error(`runtime-secrets: duplicate secret id '${secret.id}': a store contribution clashes with another store or the app config.`);
+      throw new Error(`runtime-secrets: duplicate secret id '${secret.id}': a database secret clashes with the app config.`);
     }
     seenIds.add(secret.id);
     if (secret.services.length === 0) {
@@ -89,7 +76,7 @@ export function validateRuntimeSecrets(secrets: readonly RuntimeSecretDefinition
  * validated at load time.
  */
 export const runtimeSecrets: RuntimeSecretDefinition[] = [
-  ...buildRuntimeSecrets(appStores, runtimeSecretsConfig),
+  ...buildRuntimeSecrets(databaseSecrets(databaseConfig), runtimeSecretsConfig),
   ...bucketRuntimeSecrets(appBuckets),
 ];
 validateRuntimeSecrets(runtimeSecrets, new Set<string>(serviceNames));

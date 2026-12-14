@@ -1,9 +1,15 @@
 // review:unreviewed
 
+import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '../../lib/utils/errors';
-import type { AgentState } from './health';
-import { type RestartRecord, type WatchEffects, watchContainers } from './liveness';
-import type { Manifest } from './manifest';
+import { appDir, boot, profileArgs } from './boot';
+import { execCommand, mustExec } from './exec';
+import { type AgentState, serveHealth } from './health';
+import { type RestartRecord, watchContainers } from './liveness';
+import { createJsonLogger } from './logger';
+import { readManifest } from './manifest';
+import { parseBootPlanJson } from './plan';
 
 /** How often the agent reads its manifest: a drain order shows up within about three seconds of the deploy's write. */
 const manifestPollMs = 2_000;
@@ -11,62 +17,59 @@ const manifestPollMs = 2_000;
 /** Manifest reads between two watch rounds: about ten seconds, the longest Docker takes between two checks of a container. */
 const watchEveryRounds = 5;
 
-/** What the agent does outside this module, so a test passes its own. */
-export interface AgentEffects extends WatchEffects {
-  /** The boot sequence: the env file, the archives, `compose up --wait`, the boot account. Throws when the release did not start. */
-  boot(): Promise<void>;
-  readManifest(): Promise<Manifest>;
-  /** Stop the machine's app containers through Compose, which sends each its stop signal and waits its grace period. */
-  stopServices(): Promise<void>;
-  /** Serve the health ports, answering from the state given. */
-  serve(state: () => AgentState): void;
-  sleep(ms: number): Promise<void>;
-}
+/** Ceiling on stopping the app containers: Compose waits each one's stop grace period before it kills it. */
+const stopTimeoutMs = 120_000;
 
 /**
- * The agent's life on a machine. It answers the load balancer at once, 503 until the release booted. A manifest that already says drain,
- * as after a reboot of a drained machine, starts nothing. It then reads the manifest every two seconds: on `drain` it answers 503, waits the
- * role's drain seconds while the load balancer lets connections finish, and stops the app containers. A boot that failed leaves it
- * answering 503 until the deploy deletes the machine. Resolves once it drained, or after `rounds` reads in a test; the health ports keep
- * the process alive until the machine goes.
+ * The agent's life on a machine, for the boot plan at `planPath`. It answers the load balancer at once, 503 until the release booted. A
+ * manifest that already says drain, as after a reboot of a drained machine, starts nothing. It then reads the manifest every two seconds:
+ * on `drain` it answers 503, waits the role's drain seconds while the load balancer lets connections finish, and stops the app containers.
+ * A boot that failed leaves it answering 503 until the deploy deletes the machine. Resolves once it drained; the health ports keep the
+ * process alive until the machine goes.
  *
  * Once the boot completed, every fifth read that orders no drain is followed by a watch round, which restarts an app container that stopped
  * answering (liveness.ts). Reads and rounds take turns in this one loop: a drain never begins while a restart is under way.
  */
-export async function runAgent(fx: AgentEffects, opts: { drainSeconds: number; pollMs?: number; rounds?: number }): Promise<AgentState> {
+export async function runAgent(planPath: string): Promise<AgentState> {
+  const plan = parseBootPlanJson(await readFile(planPath, 'utf-8'), planPath);
+  const logger = createJsonLogger({ service: plan.service, release: plan.releaseSha });
+  const log = (step: string, fields?: Record<string, string | number | boolean>) => logger.log('info', step, fields);
   const state: AgentState = { booted: false, draining: false };
-  fx.serve(() => state);
+  serveHealth({ ports: plan.agent.ports, release: plan.releaseSha, state: () => state, log: (message) => logger.log('warn', 'health', { message }) });
   const read = () =>
-    fx.readManifest().catch((error: unknown) => {
-      fx.log('manifest-unread', { message: errorMessage(error) });
+    readManifest().catch((error: unknown) => {
+      log('manifest-unread', { message: errorMessage(error) });
       return undefined;
     });
   const drain = async () => {
     state.draining = true;
-    fx.log('drain', { seconds: opts.drainSeconds });
-    await fx.sleep(opts.drainSeconds * 1000);
-    await fx.stopServices().catch((error: unknown) => fx.log('stop-failed', { message: errorMessage(error) }));
-    fx.log('drained');
+    log('drain', { seconds: plan.agent.drainSeconds });
+    await sleep(plan.agent.drainSeconds * 1000);
+    await mustExec(execCommand, 'docker', ['compose', ...profileArgs(plan), 'stop', ...plan.services], {
+      cwd: appDir,
+      timeoutMs: stopTimeoutMs,
+    }).catch((error: unknown) => log('stop-failed', { message: errorMessage(error) }));
+    log('drained');
   };
   if ((await read())?.drain) {
     await drain();
     return state;
   }
-  const booting = fx.boot().then(
+  const booting = boot(plan).then(
     () => {
       state.booted = true;
-      fx.log('serving');
+      log('serving');
     },
-    (error: unknown) => fx.log('boot-failed', { message: errorMessage(error) }),
+    (error: unknown) => log('boot-failed', { message: errorMessage(error) }),
   );
   const records = new Map<string, RestartRecord>();
-  for (let round = 0; opts.rounds === undefined || round < opts.rounds; round++) {
-    await fx.sleep(opts.pollMs ?? manifestPollMs);
+  for (let round = 0; ; round++) {
+    await sleep(manifestPollMs);
     if ((await read())?.drain) {
       await drain();
       break;
     }
-    if (state.booted && (round + 1) % watchEveryRounds === 0) await watchContainers(fx, state, records);
+    if (state.booted && (round + 1) % watchEveryRounds === 0) await watchContainers(plan, records, log);
   }
   await booting;
   return state;

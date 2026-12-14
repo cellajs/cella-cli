@@ -42,7 +42,7 @@ const contentTypes: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 
-export function contentTypeFor(key: string): string {
+function contentTypeFor(key: string): string {
   const dot = key.lastIndexOf('.');
   return (dot >= 0 ? contentTypes[key.slice(dot)] : undefined) ?? 'application/octet-stream';
 }
@@ -61,16 +61,16 @@ const hashedPrefix = 'assets/';
  * keys keep stable names with changing content (docs.gen JSON, openapi.json,
  * flags). A name proves no content: the upload compares ETags for every key.
  */
-export function isHashedPath(key: string): boolean {
+function isHashedPath(key: string): boolean {
   return key.startsWith(hashedPrefix);
 }
 
-export function isEntryFile(key: string): boolean {
+function isEntryFile(key: string): boolean {
   return (entryFileNames as readonly string[]).includes(key);
 }
 
 /** Recursively list dist files as bucket keys (posix separators). */
-export function listDistKeys(distDir: string): string[] {
+function listDistKeys(distDir: string): string[] {
   const keys: string[] = [];
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir)) {
@@ -89,7 +89,7 @@ export interface FrontendBucketKey {
   secretKey: string;
 }
 
-export interface UploadAssetsOptions {
+interface UploadAssetsOptions {
   distDir: string;
   bucket: string;
   region: string;
@@ -97,7 +97,6 @@ export interface UploadAssetsOptions {
   sha: string;
   /** The deploy key (`deployS3Key()`) when absent. */
   key?: FrontendBucketKey;
-  log?: (message: string) => void;
 }
 
 /** The release's hashed files as a JSON array, beside its entry files: the prune keeps every file a kept release lists. */
@@ -131,7 +130,6 @@ async function eachConcurrently<T>(items: readonly T[], work: (item: T) => Promi
  * bucket can put other content under any name.
  */
 export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{ uploaded: number; skipped: number }> {
-  const log = opts.log ?? ((message: string) => console.info(message));
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
   const s3 = await frontendClient(opts.region, opts.key);
 
@@ -173,12 +171,12 @@ export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{
       }),
     );
   }
-  log(`[deploy] frontend assets: ${uploaded} uploaded, ${skipped} unchanged (skipped)`);
+  console.info(`[deploy] frontend assets: ${uploaded} uploaded, ${skipped} unchanged (skipped)`);
   return { uploaded, skipped };
 }
 
 /** One publish of a release's entry files. An empty commit stands for whatever served before the first recorded publish. */
-export interface FrontendPublish {
+interface FrontendPublish {
   commit: string;
   at: string;
 }
@@ -193,7 +191,7 @@ export function keptPublishes(publishes: readonly FrontendPublish[], now: Date, 
  * Record the publish of a release, then delete every hashed file no kept publish lists. A history this call starts holds an entry for what
  * served before, whose files are unknown, and a kept release without its file list stops the prune: nothing is deleted then.
  */
-export async function pruneFrontendAssets(opts: {
+async function pruneFrontendAssets(opts: {
   bucket: string;
   region: string;
   sha: string;

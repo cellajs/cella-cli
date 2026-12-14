@@ -12,7 +12,7 @@ import { RunRecorder, runId } from '../lib/deploy/run-record';
 import { staticEnv, supplierContext } from '../lib/deploy/static-env';
 import { generalConfig } from '../lib/description';
 import { engineConfig, pathPrefixes, proxyHeaders } from '../lib/description/app';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { proxyEnvSuppliers } from '../lib/env-suppliers';
 import { resolvePerMode } from '../lib/general-config';
 import { type MachineRole, machineRoles, roleOf, startServicesOf } from '../lib/machine-roles';
@@ -74,25 +74,6 @@ type DatabaseSetup = Parameters<typeof databaseSetupSql>[0];
  * service that restarts over and over is never unhealthy, and the wait never ends.
  */
 const upAndWait = (...words: string[]): string[] => ['up', '-d', '--wait', '--wait-timeout', String(composeWaitTimeoutSeconds), ...words];
-
-/** Run one step: print its title, then how it ended with its seconds, and keep that end in the run's record. */
-async function recordedStep<T>(recorder: RunRecorder, title: string, work: () => Promise<T>): Promise<T> {
-  console.info(`[host deploy] ${title}`);
-  const startedAt = Date.now();
-  const end = (outcome: 'ok' | 'error') => {
-    const seconds = Math.round((Date.now() - startedAt) / 1000);
-    recorder.step(title, seconds, outcome);
-    console.info(`[host deploy] ${title}: ${outcome === 'ok' ? 'ok' : 'failed'} (${seconds}s)`);
-  };
-  try {
-    const value = await work();
-    end('ok');
-    return value;
-  } catch (error) {
-    end('error');
-    throw error;
-  }
-}
 
 /** Write a file only its owner reads. `writeFileSync` sets the mode of a file it creates alone. */
 function writePrivate(path: string, text: string): void {
@@ -183,14 +164,14 @@ function writeRuntimeEnvs(
   const supplied = new Map([...valuesBySecretName(values, entries), ...databaseValues(runtimeSecrets, database)]);
   const { files, owed } = composeMachineEnvs(machines, supplied);
   const [accessKey = '', secretKey = ''] = uploadsKeySecrets.map(({ envVar }) => values.get(envVar) ?? '');
-  if (env.frontend_bucket && (!accessKey || !secretKey)) {
+  if (env.frontendBucket && (!accessKey || !secretKey)) {
     owed.push(`the frontend upload takes the uploads key: ${uploadsKeySecrets.map(({ envVar }) => envVar).join(', ')}`);
   }
   if (owed.length > 0) {
     throw new ExitCodeError(`Blocked: ${owed.join('; ')}. Write each value into ${paths.values} and run the deploy again.`, mainJobExit.blocked);
   }
   for (const [role, text] of Object.entries(files)) writePrivate(paths.roleRuntimeEnv(role), text);
-  return env.frontend_bucket ? { bucket: env.frontend_bucket, region: env.region, key: { accessKey, secretKey } } : undefined;
+  return env.frontendBucket ? { bucket: env.frontendBucket, region: env.region, key: { accessKey, secretKey } } : undefined;
 }
 
 /**
@@ -208,10 +189,19 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
   const recorder = new RunRecorder({ run: runId(sha), environment: mode, target: sha, retry });
   // Under the lock the record is written after every step: a deploy that is killed still shows how far it came.
   let locked = false;
+  /** Run one step: print its title, then how it ended with its seconds, and keep that end in the run's record. */
   const step = async <T>(title: string, work: () => Promise<T>): Promise<T> => {
+    console.info(`[host deploy] ${title}`);
+    const startedAt = Date.now();
+    let outcome: 'ok' | 'error' = 'error';
     try {
-      return await recordedStep(recorder, title, work);
+      const value = await work();
+      outcome = 'ok';
+      return value;
     } finally {
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      recorder.step(title, seconds, outcome);
+      console.info(`[host deploy] ${title}: ${outcome === 'ok' ? 'ok' : 'failed'} (${seconds}s)`);
       if (locked) writeRunRecord(paths, recorder.record());
     }
   };
@@ -264,10 +254,10 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
         await step('Publish', () => publishEntryFiles({ distDir: paths.frontend, sha, retentionDays, ...frontend }));
       }
       await step('Smoke', async () =>
-        (await import('../tasks/smoke')).main({
+        (await import('../tasks/smoke')).smokeTest({
           sha,
-          services: env.enabled_services,
-          ...(env.primary_role ? { primary: env.primary_role } : {}),
+          services: env.enabledServices,
+          primary: env.primaryRole,
           ...(frontend ? { dist: join(paths.frontend, 'index.html') } : {}),
         }),
       );

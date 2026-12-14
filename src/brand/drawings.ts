@@ -60,7 +60,7 @@ function decode(text: string): string {
  * doctype are skipped.
  * @throws an Error that says where the markup breaks
  */
-export function parseSvg(source: string): SvgElement {
+function parseSvg(source: string): SvgElement {
   const stack: SvgElement[] = [];
   let root: SvgElement | undefined;
   let at = 0;
@@ -131,8 +131,13 @@ export function parseSvg(source: string): SvgElement {
   return root;
 }
 
+/** What a drawing's elements show: an element painted with `currentColor`, and an `id` attribute. */
+type Seen = { inked: boolean; hasIds: boolean };
+
 /** The element as the outputs write it, or undefined when it is dropped; a problem for each part the contract refuses. */
-function checkElement(element: SvgElement, problems: string[], seen: { inked: boolean; hasIds: boolean }, root = false): SvgElement | undefined {
+function checkElement(element: SvgElement, problems: string[], seen: Seen, root: true): SvgElement;
+function checkElement(element: SvgElement, problems: string[], seen: Seen, root?: false): SvgElement | undefined;
+function checkElement(element: SvgElement, problems: string[], seen: Seen, root = false): SvgElement | undefined {
   const { name } = element;
   // An editor's own elements, such as Inkscape's named view, carry a namespace prefix
   if (!root && (dropped.has(name) || name.includes(':'))) return undefined;
@@ -163,7 +168,7 @@ function checkElement(element: SvgElement, problems: string[], seen: { inked: bo
  * @throws BrandError naming each element or attribute the contract refuses: text, images, style elements, scripts,
  * `style` attributes and anything else that is no shape, group, gradient, clip path or mask
  */
-export function readDrawing(source: string, file: string, { square = false } = {}): Drawing {
+export function readDrawing(source: string, file: string, { square }: { square: boolean }): Drawing {
   let root: SvgElement;
   try {
     root = parseSvg(source);
@@ -191,8 +196,8 @@ export function readDrawing(source: string, file: string, { square = false } = {
     viewBox: viewBox.join(' '),
     width,
     height,
-    attributes: checked?.attributes ?? [],
-    children: checked?.children ?? [],
+    attributes: checked.attributes,
+    children: checked.children,
     ...seen,
   };
 }

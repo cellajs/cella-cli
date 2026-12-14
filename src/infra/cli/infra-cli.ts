@@ -4,14 +4,14 @@ import { existsSync } from 'node:fs';
 import { commandTitle, setJsonMode } from '../../utils/display';
 import { escaped, menuSelect } from '../../utils/menu';
 import { dbExposureConfigured } from '../lib/db-public-endpoint';
-import { type MenuRowId, menuRow, type OperatorActionId, pulumiActions } from '../lib/operator-actions';
+import { actionNeeds, type MenuRowId, menuRow, type OperatorActionId } from '../lib/operator-actions';
 import { resolveOperatorIdentity } from '../lib/scaleway/operator-identity';
 import { detectComputeDeferred, pickStackShort } from '../lib/stack/bootstrap-stack-state';
 import { type Environment, environments, isEnvironment } from '../lib/stack/environment';
 import { stackFilePath, writeStackFileProjectId } from '../lib/stack/project-per-mode';
 import { loadStackContext } from '../lib/stack/stack-context';
 import { crossMark, hasPerson, pc, printFailureHint, warningMark, withSpinner } from '../lib/utils/cli-output';
-import { dropPromptOnlyEnv, loadRootEnvFile, refuseFilesLeftBehind, removeModeProjectId } from '../lib/utils/env-files';
+import { dropPromptOnlyEnv, loadRootEnvFile, removeModeProjectId } from '../lib/utils/env-files';
 import { installedPulumiVersion, pulumiCliLagWarning, sdkPulumiVersion } from '../lib/utils/pulumi-version';
 import { type ActionOutcome, runAction } from './actions';
 import { printLaunchChecklist } from './actions/install-checklist';
@@ -29,7 +29,7 @@ import { jsonAsked } from './status';
 
 /**
  * The target mode. `--mode` or INFRA_MODE selects it explicitly, including a fresh stack with no Pulumi.<mode>.yaml yet;
- * otherwise the only existing stack file wins silently, two existing stack files ask once (under `--defaults` they need `--mode`), and with no stack
+ * otherwise the only existing stack file wins without a prompt, two existing stack files ask once (under `--defaults` they need `--mode`), and with no stack
  * file an interactive install asks, defaulting to production.
  * A mode-scoped `cella/infra/.env.<mode>` OVERRIDES the ambient env: a staging run cannot inherit production keys from the repo-root .env.
  */
@@ -90,7 +90,7 @@ async function loadContext(environment: Environment, log?: (message: string) => 
   }
   // A stack file that came with a pull names the project already: the env file's copy goes.
   if (stack.projectIdSource === 'stack-file') removeModeProjectId(environment);
-  return { ...stack, hasCiKey: stack.state === 'bootstrapped' };
+  return stack;
 }
 
 /** What the menu needs to say which entries can run, from the home screen's reads. */
@@ -98,7 +98,7 @@ function menuState(context: InfraContext, home?: HomeFacts): MenuState {
   return {
     stackState: context.state,
     environment: context.environment,
-    dbExposed: dbExposureConfigured(context.environment, context.stackYaml),
+    dbExposed: dbExposureConfigured(context.environment),
     liveEndpoints: home?.liveEndpoints,
     upNext: home ? upNextOf(home.report, home.refs) : undefined,
   };
@@ -144,7 +144,7 @@ let pulumiLagShown = false;
  * refuses.
  */
 function pulumiReady(action: OperatorActionId): boolean {
-  if (!pulumiActions.includes(action)) return true;
+  if (!actionNeeds(action, 'pulumi')) return true;
   const installed = installedPulumiVersion();
   if (!installed) {
     printFailureHint(`"${action}" runs Pulumi, which this machine does not have`, {
@@ -199,9 +199,6 @@ async function chooseAction(state: MenuState, back: boolean): Promise<OperatorAc
   }
 }
 
-/** Actions that change nothing, so the menu comes back without reading the stack again. */
-const readOnly: readonly OperatorActionId[] = ['status', 'logs', 'preview'];
-
 /** How long reads started at an action's end serve the menu: an operator who comes back later sees the stack as it is then. */
 const aheadFreshMs = 30_000;
 
@@ -221,10 +218,7 @@ function readAhead(environment: Environment): { startedAt: number; context: Prom
 export async function runInfraCli(args: CliArgs): Promise<void> {
   // The actions read their flags on process.argv, where `--sha=<sha>` must read as `--sha <sha>` too.
   process.argv = splitFlagValues(process.argv);
-  if (jsonAsked()) setJsonMode(true);
-
-  // A stack file left in infra/ would read as an environment not installed yet. The warnings for old copies print with the stack's notices.
-  refuseFilesLeftBehind();
+  if (jsonAsked()) setJsonMode();
 
   // Load the repo-root .env so infra child tasks share the app's local config; ambient env keeps precedence over the file.
   loadRootEnvFile();
@@ -294,7 +288,7 @@ export async function runInfraCli(args: CliArgs): Promise<void> {
     }
     let ahead: ReturnType<typeof readAhead> | undefined;
     const onEnded = () => {
-      if (!readOnly.includes(action)) ahead = readAhead(environment);
+      if (!actionNeeds(action, 'readOnly')) ahead = readAhead(environment);
     };
     const outcome: ActionOutcome = pulumiReady(action) ? await runAction(action, context, { onEnded }) : { code: 1 };
     if (args.once) process.exit(outcome.code);
@@ -302,7 +296,7 @@ export async function runInfraCli(args: CliArgs): Promise<void> {
     console.info('');
     if (ahead && Date.now() - ahead.startedAt > aheadFreshMs) ahead = undefined;
     // An action may have changed the stack file, the env file or the live stack: all three are read again for the next round.
-    const changed = !readOnly.includes(action) && !outcome.back;
+    const changed = !actionNeeds(action, 'readOnly') && !outcome.back;
     if (changed) context = await (ahead?.context ?? loadContext(environment));
     if (next) continue;
     // The menu comes back under its header and home: a short terminal shows the action is over.

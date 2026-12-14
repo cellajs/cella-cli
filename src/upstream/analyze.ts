@@ -2,25 +2,15 @@
 
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { createSpinner, type NextStep, plural, printNextSteps, printStep, warningMark, writeStdout } from '../utils/display';
-import { gitHubRepo, readRemoteUrl } from '../utils/git';
+import { createSpinner, plural, printStep, warningMark, writeStdout } from '../utils/display';
 import { alignmentsStep } from './align';
 import { printAnalysisFileGroups } from './analyze-report';
 import { caseCollisionText, changedFromUpstream, classifiedResult, classifyUpgradeRun, enrichChangeInfo } from './classify';
-import { assertAheadOfUpgradePoint, assertCliVersion } from './gates';
+import { openUpgradeRange } from './gates';
 import { configFile } from './managed-files';
 import type { MergeResult } from './model';
-import {
-  printCheckoutStep,
-  printMaskingPinWarning,
-  printSummary,
-  printUpstreamOverrideChanges,
-  printUpstreamStep,
-  readUpstreamReports,
-} from './report';
+import { type NextStep, printMaskingPinWarning, printNextSteps, printSummary, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { reportReviewPage, reviewStep } from './review-page';
-import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange } from './upgrade-point';
-import { fetchUpstream, resolveUpstreamRef } from './upstream-ref';
 
 const scopeStatuses = {
   all: new Set(['ahead', 'drifted', 'diverged']),
@@ -35,7 +25,7 @@ type AnalyzeScope = keyof typeof scopeStatuses;
  * Scope filter. Protected files upstream also changed (`upstreamChanged`, status `pinned` or
  * `ignored`) ride along in `all` and `protected`: they are the pins most worth reviewing. So do
  * ignored files only upstream changed (`upstreamOnly`), and the CLI config when upstream's
- * `pinned`, `ignored` or `packageJsonKeys` changed in ways the app config does not follow.
+ * `pinned` or `ignored` changed in ways the app config does not follow.
  */
 function filterByScope(result: MergeResult, scope: AnalyzeScope): MergeResult['files'] {
   const statuses = scopeStatuses[scope];
@@ -60,21 +50,11 @@ export interface AnalyzeOutput {
  * upgrade, it fetches upstream, and an app with no common history with upstream yet gets the local
  * graft and ref its comparison needs.
  */
-export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput = {}): Promise<MergeResult> {
+export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): Promise<MergeResult> {
   const { repoRoot } = config;
   createSpinner('starting analysis...');
 
-  await printCheckoutStep(repoRoot);
-  await fetchUpstream(config);
-  const pick = await resolveUpstreamRef(config);
-  await ensureUpgradePoint(repoRoot, 'HEAD', pick.ref);
-  const upstream = await readUpgradeRange(config, pick);
-  await printUpstreamStep(config, upstream);
-
-  await assertCliVersion(repoRoot, upstream.ref);
-  await assertAheadOfUpgradePoint(config, upstream);
-
-  const alignments = await readAlignmentsInRange(repoRoot, upstream);
+  const { upstream, alignments } = await openUpgradeRange(config);
   const { files, collisions } = await classifyUpgradeRun(config, upstream);
   if (collisions.length > 0) printStep('case', pc.yellow(caseCollisionText(collisions)), warningMark);
   await enrichChangeInfo(repoRoot, files, upstream.mergeBase, 'HEAD', upstream.ref);
@@ -103,11 +83,8 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput = 
       upstreamChangedLines: f.upstreamChangedLines ?? null,
       upstreamLinesAbsent: f.upstreamLinesAbsent ?? null,
       upstreamOnly: f.upstreamOnly ?? false,
-      // Only on the CLI config: upstream override entries and packageJsonKeys the app config does not follow
-      upstreamOverrides:
-        overrides && f.path === configFile
-          ? { pinned: overrides.pinned, ignored: overrides.ignored, packageJsonKeys: overrides.packageJsonKeys }
-          : null,
+      // Only on the CLI config: upstream override entries the app config does not follow
+      upstreamOverrides: overrides && f.path === configFile ? { pinned: overrides.pinned, ignored: overrides.ignored } : null,
     }));
     writeStdout(JSON.stringify(out, null, 2));
     return result;
@@ -125,9 +102,6 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput = 
     links: {
       upstreamGitHubUrl: result.upstreamGitHubUrl,
       upstreamSha: result.upstreamCommit?.hash,
-      appGitHubUrl: gitHubRepo(await readRemoteUrl(repoRoot, 'origin'))?.url,
-      fileLinkMode: config.fileLinkMode,
-      repoRoot,
     },
     all: output.all,
     ignored: config.ignored,

@@ -218,8 +218,8 @@ function checkMemoDependencies(node: ts.Node, report: Report): void {
   }
 }
 
-/** The file of the helpers that keep a query's refetch mark, and its path in an app that has yet to move its query folder. */
-const markKeeperFiles = ['frontend/src/query/lists/cache-mutations.ts', 'frontend/src/query/basic/cache-mutations.ts'];
+/** The file of the helpers that keep a query's refetch mark. */
+const markKeeperFile = 'frontend/src/query/lists/cache-mutations.ts';
 
 /** The cache calls that clear a query's refetch mark, each with the helper in `~/query/lists/cache-mutations` that keeps it. */
 const markKeepers: Record<string, string> = {
@@ -237,7 +237,7 @@ function markCalls(sourceFile: ts.SourceFile) {
       const callee = node.expression;
       const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '';
       if (Object.hasOwn(markKeepers, name)) calls.push({ node, name });
-      registersRangeFetch ||= name === 'registerEntityQueryKeys' && node.arguments.length > 2;
+      registersRangeFetch ||= name === 'registerEntityQueryKeys' && node.arguments.length > 1;
     }
     node.forEachChild(visit);
   });
@@ -319,13 +319,13 @@ export const frontendRules: Rule[] = [
   ),
   frontendRule('reorder-grip', checkReorderGrip, (file) => isFrontendSource(file) && !file.endsWith('-preview.tsx')),
   // The helpers that keep the mark write through the plain calls
-  frontendRule('product-cache-write', checkProductCacheWrite, (file) => isFrontendSource(file) && !markKeeperFiles.includes(file)),
+  frontendRule('product-cache-write', checkProductCacheWrite, (file) => isFrontendSource(file) && file !== markKeeperFile),
   nodeRule('store-selector', checkStoreSelector),
   nodeRule('route-context-selector', checkRouteContextSelector),
   nodeRule('button-press-cancel', checkButtonPressCancel),
   nodeRule('form-no-validate', checkFormNoValidate),
   nodeRule('hover-underline', checkHoverUnderline),
-  // Fires on 14 constants of the template, the kept ones exempt by file: it reports what a branch adds or changes
+  // The template's kept constants are exempt by file, and the rule reports only what a branch adds or changes
   {
     ...frontendRule('class-constant', checkClassConstant, (file) => isFrontendSource(file) && !file.startsWith('frontend/src/modules/ui/')),
     changedLines: true,

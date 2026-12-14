@@ -2,9 +2,9 @@
 
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
-import type { ServiceName } from '../compose/compose';
 import { engineConfig as appConfig, pathPrefixes } from '../lib/description/app';
 import { createdBaseNames } from '../lib/description/resolve';
+import type { ServiceName } from '../lib/description/schema';
 import { agentHealthPath, agentPort, internalLbPort } from '../lib/machine-roles';
 import { apexHostIssue, redirectedApexOrigin, routedHostIssue } from '../lib/naming';
 import { enabledServices, type ServiceDefinition } from '../lib/services';
@@ -113,7 +113,7 @@ function publicBackends(lb: scaleway.loadbalancers.LoadBalancer): Map<ServiceNam
         lbId: lb.id,
         name: naming.resource(service.slug),
         forwardProtocol: 'http',
-        forwardPort: service.healthPort,
+        forwardPort: service.port,
         serverIps: poolServers(service.slug),
         onMarkedDownAction: service.drainPolicy === 'reconnect' ? 'shutdown_sessions' : 'none',
         ...healthCheck(service),

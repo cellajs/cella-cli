@@ -5,14 +5,13 @@ import { type AppliedEngine, engineImageRef, engineImageRepository } from '../..
 import { declaredMainJob, type MainJobDeclaration, mainJobTimeLimitHours, scheduleEveryMinutes } from '../../deploy/main-job';
 import { machineRoles } from '../../machine-roles';
 import { deriveInfra } from '../../naming';
-import { actionCommand } from '../../operator-actions';
 import { declaredIdentities } from '../../scaleway/declared-identities';
 import { iamBase, type LiveRule, listOrganizationPolicies, policyRules } from '../../scaleway/iam-client';
 import { durableKeyLife, organizationIdOfKey } from '../../scaleway/operator-identity';
 import { appPrincipalNames } from '../../scaleway/principals';
 import { scwFetch, scwListAll } from '../../scaleway/scw-fetch';
 import { commandOf, type JobDefinitionFacts, readJobDefinitionSecrets } from '../../scaleway/serverless-jobs';
-import { type CheckBuilder, check, probed } from '../check';
+import { actionStep, type CheckBuilder, check, probed } from '../check';
 import type { Check, StatusProvider } from '../types';
 
 /** A policy as the inventory reads it: its principal, and where each of its rules reaches. */
@@ -50,7 +49,7 @@ export interface InventoryFacts {
 }
 
 /** What an environment's code declares: its applications, the ones that hold one key, its project and how its machines are named. */
-export interface InventoryExpectation {
+interface InventoryExpectation {
   projectId: string;
   /** Every application name of this environment starts with it (`<slug>-<mode>-`). */
   environmentPrefix: string;
@@ -92,7 +91,8 @@ export interface InventoryFindings {
  * extra key or policy on one it declares, a person's key without an end date, a key of the operator that outlives a day, and a machine the
  * engine did not make. Policies bound to people are the Owner's to judge in the console.
  */
-export function inventoryFindings(facts: InventoryFacts, expect: InventoryExpectation, now = Date.now()): InventoryFindings {
+export function inventoryFindings(facts: InventoryFacts, expect: InventoryExpectation): InventoryFindings {
+  const now = Date.now();
   const found: InventoryFindings = { applications: [], keys: [], operatorKeys: [], policies: [], machines: [], passing: [] };
   const nameOf = new Map(facts.applications.map((application) => [application.id, application.name]));
   const own = new Set(facts.applications.filter((application) => application.name in expect.declared).map((application) => application.id));
@@ -247,18 +247,18 @@ function mainJobVerdict(
   if (!mainJob.command || !mainJob.imageUri) return builder.warn('its command or image could not be read');
   if (applied === undefined) return builder.warn('the applied engine (applied.json) could not be read');
   if (applied === null) {
-    const verdict = builder.error(`runs ${mainJob.imageUri}, which no apply recorded publishing`, {
-      description: 'An apply publishes the engine image and points the main job at it',
-      command: actionCommand('apply'),
-    });
+    const verdict = builder.error(
+      `runs ${mainJob.imageUri}, which no apply recorded publishing`,
+      actionStep('apply', 'An apply publishes the engine image and points the main job at it'),
+    );
     return { ...verdict, headline: 'runs an image no apply published' };
   }
   const differs = mainJobDifferences(mainJob, declared(applied));
   if (differs.length > 0) {
-    const verdict = builder.error(`${differs.join('; ')}: an apply is owed, or someone edited the definition`, {
-      description: 'An apply writes the declared definition again',
-      command: actionCommand('apply'),
-    });
+    const verdict = builder.error(
+      `${differs.join('; ')}: an apply is owed, or someone edited the definition`,
+      actionStep('apply', 'An apply writes the declared definition again'),
+    );
     return { ...verdict, headline: 'differs from the declared one: an apply is owed, or someone edited it', items: differs.map((line) => [line]) };
   }
   if (!mainJob.secretReferences) return builder.warn('runs the declared script, image and env; its secret references could not be read');
@@ -324,70 +324,66 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
   domain: 'inventory',
   async gather(session) {
     if (session.stackState !== 'bootstrapped') return undefined;
-    if (!session.scalewayKeyAvailable || !session.accessKey || !session.secretKey || !session.projectId) return undefined;
-    try {
-      const organizationId = await organizationIdOfKey({ accessKey: session.accessKey, secretKey: session.secretKey }, session.projectId);
-      const auth = { secretKey: session.secretKey };
-      const operatorSecretKey = session.operatorKey?.secretKey;
-      const { region, zones } = deriveInfra(session.appConfig);
-      const { live, applied, mainJob: job } = await session.scalewayFacts();
-      if (!live || job === undefined) return undefined;
-      const org = (path: string) => (page: number) => `${iamBase}/${path}?organization_id=${organizationId}&page=${page}&page_size=100`;
-      // A referenced secret's name and folder, which the observer reads as metadata; one it cannot read keeps neither.
-      const secretPlace = (secretId: string) =>
-        scwFetch<{ name: string; path: string }>(
-          auth,
-          'GET',
-          `https://api.scaleway.com/secret-manager/v1beta1/regions/${region}/secrets/${secretId}`,
-        ).then(
-          ({ name, path }) => ({ name, path }),
-          () => ({}),
-        );
-      const [applications, groups, apiKeys, policies, servers, volumes, mainJob] = await Promise.all([
-        scwListAll<InventoryFacts['applications'][number]>(auth, org('applications'), 'applications'),
-        scwListAll<InventoryFacts['groups'][number]>(auth, org('groups'), 'groups'),
-        scwListAll<InventoryFacts['apiKeys'][number]>(auth, org('api-keys'), 'api_keys'),
-        listOrganizationPolicies(auth, organizationId),
-        // Every zone of the region: a machine an intruder made in another zone of the project is still the project's. The observer key reads
-        // no machine, as user data holds links to the env file until the deploy strips them; a listing that fails leaves the machines unread
-        // and the other checks standing.
-        operatorSecretKey
-          ? Promise.all(
-              zones.map((zone) =>
-                scwListAll<{ id: string; name: string; creation_date?: string }>(
-                  { secretKey: operatorSecretKey },
-                  (page) => `https://api.scaleway.com/instance/v1/zones/${zone}/servers?project=${session.projectId}&page=${page}&per_page=100`,
-                  'servers',
-                ),
-              ),
-            ).then(
-              (perZone) => perZone.flat(),
-              () => undefined,
-            )
-          : undefined,
-        operatorSecretKey ? looseVolumes({ secretKey: operatorSecretKey }, zones, session.projectId).catch(() => undefined) : undefined,
-        job
-          ? readJobDefinitionSecrets(auth, { region, definitionId: job.definitionId })
-              .then((references) => Promise.all(references.map(async (reference) => ({ ...reference, ...(await secretPlace(reference.secretId)) }))))
-              .catch(() => undefined)
-              .then((secretReferences) => {
-                const { imageUri, command, env, cron } = job.definition;
-                return { imageUri, command, env, cron, secretReferences };
-              })
-          : undefined,
-      ]);
-      const withRules = await Promise.all(
-        policies
-          .filter((policy) => policy.application_id || policy.group_id)
-          .map(async (policy) => ({ ...policy, rules: await policyRules(auth, policy.id) })),
+    const { key } = session;
+    if (!key || !session.projectId) return undefined;
+    const organizationId = await organizationIdOfKey(key, session.projectId);
+    const { operatorKey } = session;
+    const { region, zones } = deriveInfra(session.appConfig);
+    const { live, applied, mainJob: job } = await session.scalewayFacts();
+    if (!live || job === undefined) return undefined;
+    const org = (path: string) => (page: number) => `${iamBase}/${path}?organization_id=${organizationId}&page=${page}&page_size=100`;
+    // A referenced secret's name and folder, which the observer reads as metadata; one it cannot read keeps neither.
+    const secretPlace = (secretId: string) =>
+      scwFetch<{ name: string; path: string }>(
+        key,
+        'GET',
+        `https://api.scaleway.com/secret-manager/v1beta1/regions/${region}/secrets/${secretId}`,
+      ).then(
+        ({ name, path }) => ({ name, path }),
+        () => ({}),
       );
-      const liveMachines = Object.fromEntries(Object.entries(live.roles).map(([role, entry]) => [role, entry.machine]));
-      const machines = servers?.map(({ id, name, creation_date }) => ({ id, name, ...(creation_date ? { createdAt: creation_date } : {}) }));
-      const roles = machineRoles(session.appConfig).map((role) => role.role);
-      return { applications, groups, apiKeys, policies: withRules, machines, volumes, liveMachines, roles, mainJob, organizationId, applied };
-    } catch {
-      return undefined;
-    }
+    const [applications, groups, apiKeys, policies, servers, volumes, mainJob] = await Promise.all([
+      scwListAll<InventoryFacts['applications'][number]>(key, org('applications'), 'applications'),
+      scwListAll<InventoryFacts['groups'][number]>(key, org('groups'), 'groups'),
+      scwListAll<InventoryFacts['apiKeys'][number]>(key, org('api-keys'), 'api_keys'),
+      listOrganizationPolicies(key, organizationId),
+      // Every zone of the region: a machine an intruder made in another zone of the project is still the project's. The observer key reads
+      // no machine, as user data holds links to the env file until the deploy strips them; a listing that fails leaves the machines unread
+      // and the other checks standing.
+      operatorKey
+        ? Promise.all(
+            zones.map((zone) =>
+              scwListAll<{ id: string; name: string; creation_date?: string }>(
+                operatorKey,
+                (page) => `https://api.scaleway.com/instance/v1/zones/${zone}/servers?project=${session.projectId}&page=${page}&per_page=100`,
+                'servers',
+              ),
+            ),
+          ).then(
+            (perZone) => perZone.flat(),
+            () => undefined,
+          )
+        : undefined,
+      operatorKey ? looseVolumes(operatorKey, zones, session.projectId).catch(() => undefined) : undefined,
+      job
+        ? readJobDefinitionSecrets(key, { region, definitionId: job.definitionId })
+            .then((references) => Promise.all(references.map(async (reference) => ({ ...reference, ...(await secretPlace(reference.secretId)) }))))
+            .catch(() => undefined)
+            .then((secretReferences) => {
+              const { imageUri, command, env, cron } = job.definition;
+              return { imageUri, command, env, cron, secretReferences };
+            })
+        : undefined,
+    ]);
+    const withRules = await Promise.all(
+      policies
+        .filter((policy) => policy.application_id || policy.group_id)
+        .map(async (policy) => ({ ...policy, rules: await policyRules(key, policy.id) })),
+    );
+    const liveMachines = Object.fromEntries(Object.entries(live.roles).map(([role, entry]) => [role, entry.machine]));
+    const machines = servers?.map(({ id, name, creation_date }) => ({ id, name, ...(creation_date ? { createdAt: creation_date } : {}) }));
+    const roles = machineRoles(session.appConfig).map((role) => role.role);
+    return { applications, groups, apiKeys, policies: withRules, machines, volumes, liveMachines, roles, mainJob, organizationId, applied };
   },
   evaluate(facts, session) {
     if (session.stackState !== 'bootstrapped') return [];
@@ -396,8 +392,8 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
         ? { facts, found: inventoryFindings(facts, expectationOf(session.appConfig, session.mode, session.projectId)) }
         : undefined;
     const item = (id: string, title: string, verdict: (builder: CheckBuilder, value: NonNullable<typeof read>) => Check): Check => {
-      const builder = check(id, title, 'scaleway');
-      return probed(builder, session.scalewayKeyAvailable, read, 'could not read IAM or the main job', (value) => verdict(builder, value));
+      const builder = check(id, title);
+      return probed(builder, session, read, 'could not read IAM or the main job', (value) => verdict(builder, value));
     };
     const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
     // Nothing found reads ok in the fine words; a finding is an error whose detail joins the findings and whose items list them.
@@ -410,7 +406,7 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
       findings.length === 0
         ? { ...builder.ok(fine[0]), headline: fine[1] }
         : { ...builder.error(findings.map((finding) => finding.detail).join('; ')), ...found, items: findings.map((finding) => finding.item) };
-    const rotate = { description: 'A key rotation deletes every key beside the declared ones', command: actionCommand('rotate-keys') };
+    const rotate = actionStep('rotate-keys', 'A key rotation deletes every key beside the declared ones');
     const unknownMaker = 'remove each in the Scaleway console once you know who made it';
     return [
       item('inventory.applications', 'Applications', (b, { found }) =>
@@ -473,7 +469,7 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
         mainJobVerdict(b, facts.mainJob, facts.applied, (applied) => {
           const { naming, region } = deriveInfra(session.appConfig);
           return declaredMainJob({
-            projectId: session.projectId ?? '',
+            projectId: session.projectId,
             organizationId: facts.organizationId,
             image: engineImageRef(engineImageRepository(region, naming.registryNamespace), applied.imageDigest),
             everyMinutes: scheduleEveryMinutes(session.mode),

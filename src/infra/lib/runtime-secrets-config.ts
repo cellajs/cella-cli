@@ -1,9 +1,9 @@
 // review:unreviewed
 
-import type { ServiceName } from '../compose/compose';
+import type { ServiceName } from './description/schema';
 
-export type RuntimeSecretValueSource = 'engine' | 'operator';
-export type RuntimeSecretGeneration = 'manual' | 'random';
+type RuntimeSecretValueSource = 'engine' | 'operator';
+type RuntimeSecretGeneration = 'manual' | 'random';
 
 /** One runtime secret as `runtimeSecrets` of `cella/infra/description.yml` resolves it, keyed by its id; `RuntimeSecretDefinition` (lib/runtime-secrets.ts) is the flattened shape. */
 export interface RuntimeSecretConfig {
@@ -35,6 +35,20 @@ export interface RuntimeSecretConfig {
   rotatable?: boolean;
 }
 
+/** A runtime-secret id, a plain string: store contributions register ids outside the app-config key union. Load-time validation rejects duplicates. */
+export type RuntimeSecretId = string;
+
+/** A runtime secret definition: registry data plus the id it is addressed by. */
+export interface RuntimeSecretDefinition extends Omit<RuntimeSecretConfig, 'services'> {
+  id: RuntimeSecretId;
+  /** Consuming services; store contributions are runtime-validated against the registry. */
+  services: readonly string[];
+  /** A database connection string the operator task ensure-database assembles for the login of this SQL role name. */
+  database?: { login: string };
+  /** A value of an app bucket: its path, which the program writes, or with `key` a half of an access's key, which `identities` writes. */
+  bucket?: { id: string; key?: { access: string; half: 'accessKey' | 'secretKey' } };
+}
+
 /** `COOKIE_SECRET` gives `cookieSecret`: the id code addresses a runtime secret by. */
 export const secretIdOf = (variable: string): string => variable.toLowerCase().replace(/_([a-z0-9])/g, (_match, char: string) => char.toUpperCase());
 
@@ -42,7 +56,7 @@ export const secretIdOf = (variable: string): string => variable.toLowerCase().r
 export const storedNameOf = (variable: string): string => variable.toLowerCase().replaceAll('_', '-');
 
 /** How a derived secret's value follows its source: the source secret's id and a pure function of the source value. */
-export interface RuntimeSecretDerivation {
+interface RuntimeSecretDerivation {
   secretId: string;
   /** The `'<path>#<export>'` of the app's function `derive` calls. */
   reference: string;

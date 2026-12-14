@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { rootPackage } from '../utils/app';
 import { auditContrast } from './adapter';
 import { type Criterion, criteria } from './criteria';
@@ -137,34 +138,27 @@ export function writeLedger(repoRoot: string, evidenceById: Map<string, Evidence
   return ledger;
 }
 
-/** A reviewer's decision on one criterion. `open` records a finding and leaves the row undecided. */
-export interface Decision {
-  id: string;
-  status: Status | 'open';
-  by: Reviewer;
+const decisionSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(decisionStatuses),
+  by: z.enum(['agent', 'human']),
   /** Reader-facing text for the report; required unless the criterion is supported. */
-  remarks?: string;
+  remarks: z.string().optional(),
   /** What the reviewer looked at and found, for whoever checks the decision. */
-  evidence: string;
+  evidence: z.string().trim().min(1),
   /** States (or files) the finding is about. */
-  where?: string[];
-}
+  where: z.array(z.string()).optional(),
+});
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+/** A reviewer's decision on one criterion. `open` records a finding and leaves the row undecided. */
+type Decision = z.infer<typeof decisionSchema>;
 
 /** Reads one decision from a decisions file or the command line; refuses one that lacks a field or carries one of the wrong type. */
 export function parseDecision(raw: unknown): Decision {
-  const { id, status, by, remarks, evidence, where }: Record<string, unknown> = isRecord(raw) ? raw : {};
-  const known = decisionStatuses.find((candidate) => candidate === status);
-  if (typeof id !== 'string' || !id || !known) {
-    throw new Error(`${typeof id === 'string' && id ? id : 'A decision'} needs --id and --status (${decisionStatuses.join(', ')}).`);
-  }
-  if (by !== 'agent' && by !== 'human') throw new Error(`${id} needs --by agent or --by human.`);
-  if (typeof evidence !== 'string' || !evidence) throw new Error(`${id} needs --evidence.`);
-  if (remarks !== undefined && typeof remarks !== 'string') throw new Error(`${id}: remarks must be text.`);
-  if (where !== undefined && !isStringList(where)) throw new Error(`${id}: where must be a list of states or files.`);
-  return { id, status: known, by, remarks, evidence, where };
+  const parsed = decisionSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const id = decisionSchema.pick({ id: true }).safeParse(raw).data?.id ?? 'A decision';
+  throw new Error(`${id}: ${z.prettifyError(parsed.error)}`);
 }
 
 /** Records reviewers' decisions in the ledger. Refuses what the evidence cannot carry; nothing is written unless all are valid. */
@@ -175,7 +169,6 @@ export function recordDecisions(repoRoot: string, decisions: Decision[]) {
   for (const { id, status, by, remarks = '', evidence, where = [] } of decisions) {
     const row = ledger.criteria.find((candidate) => candidate.id === id);
     if (!row) throw new Error(`${id} is not a WCAG 2.2 A/AA criterion.`);
-    if (!evidence.trim()) throw new Error(`${id}: a decision needs its evidence.`);
     if (by === 'agent' && row.decidedBy === 'human') throw new Error(`${id} was decided by a person; only a person changes it.`);
     const passes = status === 'supports' || status === 'not-applicable';
     if (passes && automated(row.evidence).some((item) => item.result === 'fail')) {
@@ -187,7 +180,7 @@ export function recordDecisions(repoRoot: string, decisions: Decision[]) {
     const finding: Evidence = {
       check: `review:${by}`,
       result,
-      summary: evidence.trim(),
+      summary: evidence,
       where,
       date: new Date().toISOString().slice(0, 10),
     };

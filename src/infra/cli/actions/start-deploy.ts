@@ -1,25 +1,33 @@
 // review:unreviewed
 
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { printable } from '../../../utils/terminal-text';
+import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { commitRefs, listRemoteRefs } from '../../lib/deploy/git-remote';
-import { readLiveRecord } from '../../lib/deploy/live-record';
-import { findMainJob, mainJobOutcome } from '../../lib/deploy/main-job';
+import { findMainJob, mainJobOutcome, startTargetRun } from '../../lib/deploy/main-job';
 import { repositoryUrl } from '../../lib/deploy/repository-key';
 import { commitRecords } from '../../lib/deploy/run-store';
 import { rotationTarget } from '../../lib/deploy/scheduled-run';
-import { commitName, environmentsFile, parseEnvironmentsFile, resolveTarget, type Target } from '../../lib/deploy/target';
+import { commitName, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, resolveTarget, type Target } from '../../lib/deploy/target';
 import { deriveInfra } from '../../lib/naming';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
-import { listJobRuns, runEnded, startJobRun } from '../../lib/scaleway/serverless-jobs';
-import { leaseDeploys, leaseLive, lockKey, peekLock } from '../../lib/stack/control-store';
+import { stateKeyOf } from '../../lib/scaleway/s3-client';
+import { listJobRuns, runEnded } from '../../lib/scaleway/serverless-jobs';
+import {
+  controlActor,
+  leaseDeploys,
+  leaseLive,
+  lockKey,
+  peekLock,
+  type Rotations,
+  readObjectModified,
+  recordRotation,
+} from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
-import { confirmOrDefault, endAction, type InfraContext, pointTo, stackNameFor } from '../shared';
-import { bootDiagOn, deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveCommit, liveDeploy } from './deploy-follow';
-import { acquireOperatorKey } from './operator-unlock';
+import { acquireStackLockOrEnd, confirmOrDefault, endAction, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
+import { deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveDeploy } from './deploy-follow';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { releaseFit } from './release-fit';
 import { settleRepositoryKey } from './repository-key';
 
@@ -74,32 +82,53 @@ const targetRefsTimeoutMs = 20_000;
 /**
  * The environment's target, as the environments file of this checkout and the repository's refs say it; none for an environment other than
  * production without a line.
+ * @throws for an environment that follows the releases where the repository has none
  */
 export async function environmentTarget(context: InfraContext): Promise<Target | undefined> {
-  const file = join(repoRoot, environmentsFile);
-  const line = existsSync(file) ? parseEnvironmentsFile(readFileSync(file, 'utf8')).get(context.environment) : undefined;
-  return resolveTarget({
-    environment: context.environment,
-    line,
+  const { environment } = context;
+  const target = await resolveTarget({
+    environment,
+    line: parseEnvironmentsFile(localEnvironmentsText(repoRoot)).get(environment),
     listRemote: listRemoteRefs(repositoryUrl(), process.env.REPOSITORY_READ_KEY, { timeoutMs: targetRefsTimeoutMs }),
   });
+  if (target && 'none' in target) throw new Error(`${environment} follows the releases, and the repository has none`);
+  return target;
 }
 
 /**
- * Whether the environment never deployed: no run record and no live record, read on the operator key.
- * @returns False when either read fails, said in a line, so no first deploy is offered on a guess.
+ * Record a rotation of keys or values beside the live record, under the lease, with the operator key. A key rotation is stamped with the
+ * time Object Storage stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever
+ * this machine's clock says.
+ * @param refusal what a refusal of the lease says has become of the action, which made its change before it records it
+ * @throws for a key rotation whose lease answers no stored time, as when an Unlock removed it: nothing is recorded
  */
-export async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Promise<boolean> {
+export async function recordRotationUnderLease(
+  context: InfraContext,
+  operator: OperatorKey,
+  kind: 'keys' | 'values',
+  refusal: string,
+): Promise<Rotations> {
+  const { appConfig } = context;
+  const stack = stackNameFor(context);
+  const state = stateKeyOf(operator, context.projectId);
+  const operation = kind === 'keys' ? 'rotate-keys' : 'record-values';
+  const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation, refusal });
   try {
-    const diag = await bootDiagOn(context, key);
-    const [runs, live] = await Promise.all([diag.store.listRuns(1), readLiveRecord(diag.control, diag.bucket, stackNameFor(context))]);
-    return runs.length === 0 && Object.keys(live.record.roles).length === 0;
-  } catch (error) {
-    console.warn(
-      `${warningMark} The deploy history could not be read (${errorMessage(error)}): ${pointTo('deploy-now')} deploys ${context.environment}.`,
-    );
-    return false;
+    const { control, bucket } = await bootDiagOn(context, operator);
+    const now = kind === 'keys' ? await readObjectModified(control, bucket, lockKey(stack)) : new Date();
+    if (!now) throw new Error(`the lease of ${stack} is gone and no rotation was recorded: run ${pointTo('rotate-keys')} again`);
+    return await recordRotation({ s3: control, bucket, stack, kind, by: controlActor(), now });
+  } finally {
+    await lock.release();
   }
+}
+
+/** {@link redeployLiveThenTarget}; a deploy that could not start is a warning that names the action that starts it. */
+export async function redeployAfterRotation(context: InfraContext, key: KeyPair): Promise<void> {
+  await redeployLiveThenTarget(context, key).catch((error) => {
+    if (endsAction(error)) throw error;
+    console.warn(`${warningMark} Could not start the deploy (${errorMessage(error)}): ${pointTo('deploy-now')} does.`);
+  });
 }
 
 /**
@@ -114,8 +143,7 @@ export async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Pr
  * yes by default, after its runs are shown. Before the first deploy there is no live commit, and when the live record cannot be read there
  * is none known: the target alone is started.
  */
-export async function redeployAfterRotation(context: InfraContext, key: KeyPair): Promise<void> {
-  const auth = { secretKey: key.secretKey };
+async function redeployLiveThenTarget(context: InfraContext, key: KeyPair): Promise<void> {
   const { region } = deriveInfra(context.appConfig);
   const definitionId = await findMainJob(context, key);
   if (!definitionId) {
@@ -162,7 +190,7 @@ export async function redeployAfterRotation(context: InfraContext, key: KeyPair)
     );
     return;
   }
-  await startJobRun(auth, { region, definitionId, values: { TARGET_SHA: target.sha, RETRY: String(target.retry) } });
+  await startTargetRun(key, region, definitionId, target);
   console.info(`${checkMark} Deploying ${commitName(await commitRefs(), target.sha)}.`);
 }
 
@@ -207,7 +235,6 @@ async function targetHasRun(context: InfraContext, key: KeyPair, live: string, t
  * @returns Whether it started a run.
  */
 export async function startBlockedTarget(context: InfraContext, key: KeyPair, after: 'apply' | 'env'): Promise<boolean> {
-  const auth = { secretKey: key.secretKey };
   const { region } = deriveInfra(context.appConfig);
   const definitionId = await findMainJob(context, key);
   if (!definitionId) return false;
@@ -217,13 +244,13 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair, af
   if (held && leaseLive(held) && leaseDeploys(held)) return false;
   const [newest] = await store.listRuns(1);
   const record = newest ? await store.currentRecord(newest) : undefined;
-  const ended = (await listJobRuns(auth, { region, projectId: context.projectId, definitionId })).find(runEnded);
+  const ended = (await listJobRuns(key, { region, projectId: context.projectId, definitionId })).find(runEnded);
   const sha = ended?.environment_variables?.TARGET_SHA;
   const unrecorded = ended && sha && mainJobOutcome(ended) === 'blocked' && (!record || (ended.created_at ?? '') > record.startedAt);
   const last = unrecorded
-    ? { target: sha, retry: ended.environment_variables?.RETRY ?? '0', outcome: 'blocked' }
+    ? { target: sha, retry: Number(ended.environment_variables?.RETRY ?? 0), outcome: 'blocked' }
     : record && (record.outcome === 'blocked' || record.outcome === 'apply needed')
-      ? { target: record.target, retry: String(record.retry ?? 0), outcome: record.outcome }
+      ? { target: record.target, retry: record.retry ?? 0, outcome: record.outcome }
       : undefined;
   if (!last) return false;
   const name = commitName(await commitRefs(), last.target);
@@ -240,7 +267,7 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair, af
     );
     return false;
   }
-  await startJobRun(auth, { region, definitionId, values: { TARGET_SHA: last.target, RETRY: last.retry } });
+  await startTargetRun(key, region, definitionId, { sha: last.target, retry: last.retry });
   console.info(`${checkMark} The last deploy was ${last.outcome}: deploying ${name} again.`);
   return true;
 }

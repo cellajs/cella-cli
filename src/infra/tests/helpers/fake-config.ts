@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { EngineConfig } from '../../lib/engine-config';
+import type { EngineConfig } from '../../lib/description/schema';
 
 /** Minimal cella-shaped EngineConfig fixture for pure derivation tests. */
 export function fakeConfig(overrides: Partial<EngineConfig> = {}): EngineConfig {

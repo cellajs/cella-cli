@@ -9,7 +9,7 @@ const read = (resource: string) => readFileSync(resolve(__dirname, '../../resour
 // Resource options never reach a mock render (resources/*.test.ts assert the rendered inputs), so the ones that keep live resources alive are pinned on the source.
 describe('resource options', () => {
   it('protects the database instance and its database alone: a replace deletes their data before a successor exists, and a teardown lifts every protection before its destroy', () => {
-    const database = 'stores/postgres-managed.ts';
+    const database = 'database.ts';
     const sources = readdirSync(resolve(__dirname, '../../resources'), { recursive: true, encoding: 'utf-8' }).filter(
       (file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== database,
     );
@@ -19,7 +19,7 @@ describe('resource options', () => {
   });
 
   it('keeps an engine change off the running database instance: the provider would upgrade it from a snapshot, lose the writes after it and delete the instance', () => {
-    expect(read('stores/postgres-managed.ts')).toMatch(/ignoreChanges: \['engine'\]/);
+    expect(read('database.ts')).toMatch(/ignoreChanges: \['engine'\]/);
   });
 
   it('leaves what a teardown keeps live through a destroy by hand: the upload and boot-diag buckets with their policies, the state bucket policy, the keys that protect stored data', () => {

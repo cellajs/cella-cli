@@ -23,7 +23,7 @@ export interface Session {
   header: string;
 }
 
-export interface MintOptions {
+interface MintOptions {
   /** The app's root; default the current directory. */
   repoRoot?: string;
   /** The environment the mint script runs in: a testbed's names its database. Default this process's. */

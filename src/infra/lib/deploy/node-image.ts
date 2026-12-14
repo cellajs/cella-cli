@@ -38,7 +38,7 @@ const nodeImageDigests: Record<string, Record<NodeImageVariant, string>> = {
  * `alpine` is the service images' base, `bookworm-slim` the builder's and the boot image's; `bookworm` has git and curl (the engine image
  * fetches with it).
  */
-export type NodeImageVariant = 'alpine' | 'bookworm' | 'bookworm-slim';
+type NodeImageVariant = 'alpine' | 'bookworm' | 'bookworm-slim';
 
 /**
  * The `node` image at a Node version, pinned by digest.

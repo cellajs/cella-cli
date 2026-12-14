@@ -14,7 +14,7 @@ import path from 'node:path';
 import { vi } from 'vitest';
 import type { CellaCliConfig, RuntimeConfig } from '../../src/config/types';
 import type { Trees } from '../../src/upstream/classify';
-import type { AnalyzedFile, FileStatus } from '../../src/upstream/model';
+import type { AnalysisSummary, AnalyzedFile, FileStatus } from '../../src/upstream/model';
 import type { FileChange } from '../../src/utils/git';
 
 /** Git config for test commits */
@@ -236,17 +236,20 @@ export function buildRuntimeConfig(
   };
 }
 
-/**
- * Reset app to a clean state (abort any in-progress merge).
- */
-export function resetApp(repoRoot: string): void {
-  try {
-    exec('git merge --abort', repoRoot);
-  } catch {
-    // Ignore if no merge in progress
-  }
-  exec('git checkout .', repoRoot);
-  exec('git clean -fd', repoRoot);
+/** Page text without tags: highlighting splits code into token spans. Strips to a fixed point, so no nested or partial bracket survives a pass. */
+export function visibleText(html: string): string {
+  let text = html;
+  let previous: string;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, '');
+  } while (text !== previous);
+  return text;
+}
+
+/** A summary that counts no file. */
+export function emptySummary(): AnalysisSummary {
+  return { managed: 0, identical: 0, ahead: 0, local: 0, drifted: 0, behind: 0, diverged: 0, pinned: 0, ignored: 0, deleted: 0, renamed: 0 };
 }
 
 /** Run `print` with `console.info` captured, and return the printed lines. */

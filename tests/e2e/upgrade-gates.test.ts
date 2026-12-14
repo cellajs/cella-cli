@@ -5,8 +5,8 @@
  *
  * A fresh cycle cuts its temporary branch first and resolves upstream after. A gate that stops the
  * run there (upstream changed its CLI config, upstream needs a newer CLI, upstream is behind the
- * last upgrade point) drops that branch again, so the app ends where it started and a rerun starts a
- * fresh cycle instead of shipping an empty upgrade branch. A run with nothing upstream to merge, and
+ * last upgrade point) drops that branch again. The app then ends where it started, and a rerun starts
+ * a fresh cycle and ships no empty upgrade branch. A run with nothing upstream to merge, and
  * a rerun that finds a merge an earlier run never finished, end the same way. Full
  * `runUpgradeCommand` runs, with `pnpm` (install + check) stubbed and `gh` reported missing.
  */
@@ -23,11 +23,9 @@ vi.mock('node:child_process', async (importOriginal) => {
   return mockPnpmAndGh(await importOriginal<typeof import('node:child_process')>());
 });
 
-/** Upstream upgrade config with the given pinned entries and package.json keys. */
-const upstreamConfig = (pinned: string[], packageJsonKeys: string[]) =>
-  `export default defineConfig({\n  upstreamUrl: 'x',\n` +
-  `  packageJsonKeys: [${packageJsonKeys.map((key) => `'${key}'`).join(', ')}],\n` +
-  `  pinned: [${pinned.map((entry) => `'${entry}'`).join(', ')}],\n});\n`;
+/** Upstream upgrade config with the given pinned entries. */
+const upstreamConfig = (pinned: string[]) =>
+  `export default defineConfig({\n  upstreamUrl: 'x',\n  pinned: [${pinned.map((entry) => `'${entry}'`).join(', ')}],\n});\n`;
 
 describe('upgrade stops before the merge', () => {
   let env: TestEnv;
@@ -71,16 +69,16 @@ describe('upgrade stops before the merge', () => {
   });
 
   describe('upstream changed its CLI config', () => {
-    /** Both sides share upstream's config; upstream then pins a path, upgrades `exports` and adds a file. */
+    /** Both sides share upstream's config; upstream then pins a path and adds a file. */
     function setupConfigChange(): void {
       makeCommit(env.upstreamPath, {
-        files: { 'cella/cella.config.ts': upstreamConfig(['a.ts'], ['dependencies', 'devDependencies']) },
+        files: { 'cella/cella.config.ts': upstreamConfig(['a.ts']) },
         message: 'chore: add upgrade config',
       });
       exec('git fetch -q cella-upstream && git merge -q --ff-only cella-upstream/main', env.repoRoot);
       makeCommit(env.upstreamPath, {
         files: {
-          'cella/cella.config.ts': upstreamConfig(['a.ts', 'backend/src/bundle-config.ts'], ['dependencies', 'devDependencies', 'exports']),
+          'cella/cella.config.ts': upstreamConfig(['a.ts', 'backend/src/bundle-config.ts']),
           'backend/src/bundle-config.ts': 'export const bundle = [];\n',
           'README.md': '# Upstream readme\n',
         },
@@ -105,9 +103,8 @@ describe('upgrade stops before the merge', () => {
       expectUntouched('work', head);
       expect(fs.existsSync(path.join(env.repoRoot, 'backend/src/bundle-config.ts'))).toBe(false);
       const out = lines.join('\n');
-      expect(out).toContain('upstream changed its CLI config · 2 entries to review');
+      expect(out).toContain('upstream changed its CLI config · 1 entry to review');
       expect(out).toContain('+ pinned: backend/src/bundle-config.ts');
-      expect(out).toContain('+ packageJsonKeys: exports');
       expect(out).toMatch(/removed the unused 'cella\/upgrade\/[\d-]+', back on 'work'\./);
     });
 
@@ -125,10 +122,7 @@ describe('upgrade stops before the merge', () => {
 
     it('merges once the app config follows upstream', async () => {
       setupConfigChange();
-      const config = buildRuntimeConfig(env, { pinned: ['a.ts', 'backend/src/bundle-config.ts'] });
-      config.packageJsonKeys = ['dependencies', 'devDependencies', 'exports'];
-
-      await upgradeAndCommit(config);
+      await upgradeAndCommit(buildRuntimeConfig(env, { pinned: ['a.ts', 'backend/src/bundle-config.ts'] }));
 
       expect(exec('git log -1 --format=%s', env.repoRoot)).toMatch(/^chore: upgrade cella to/);
       // Pinned before it exists, as an alignment can ask: upstream's copy arrives as the app's first one
