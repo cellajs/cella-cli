@@ -27,8 +27,8 @@ const cookie = secret('cookie-secret');
 describe('ensureSecrets', () => {
   it('makes a fresh value for a container without one', async () => {
     const { client, writes } = fakeSecretStore({ '/runtime/cookie-secret': undefined });
-    await ensureSecrets({ client, secrets: [cookie], generate: () => 'fresh', log: () => {} });
-    expect(writes).toEqual({ '/runtime/cookie-secret': 'fresh' });
+    expect(await ensureSecrets({ client, secrets: [cookie], log: () => {} })).toEqual(['cookie-secret']);
+    expect(Object.keys(writes)).toEqual(['/runtime/cookie-secret']);
   });
 
   // The app's env schema requires at least 32 characters of a generated secret
@@ -40,7 +40,7 @@ describe('ensureSecrets', () => {
 
   it('must not replace a value that exists', async () => {
     const { client, writes } = fakeSecretStore({ '/runtime/cookie-secret': 'kept' });
-    await ensureSecrets({ client, secrets: [cookie], generate: () => 'fresh', log: () => {} });
+    await ensureSecrets({ client, secrets: [cookie], log: () => {} });
     expect(writes).toEqual({});
   });
 
@@ -53,13 +53,13 @@ describe('ensureSecrets', () => {
 
   it('leaves a secret whose container does not exist yet for the next run', async () => {
     const { client, writes } = fakeSecretStore({});
-    expect(await ensureSecrets({ client, secrets: [cookie], generate: () => 'fresh', log: () => {} })).toEqual([]);
+    expect(await ensureSecrets({ client, secrets: [cookie], log: () => {} })).toEqual([]);
     expect(writes).toEqual({});
   });
 
   it('must not rotate a key that protects stored data: the data would become unreadable', async () => {
     const { client, writes } = fakeSecretStore({ '/runtime/data-encryption-key': 'kept-data-key-of-32-characters-x' });
-    await ensureSecrets({ client, secrets: [secret('data-encryption-key')], generate: () => 'fresh', rotate: true, log: () => {} });
+    await ensureSecrets({ client, secrets: [secret('data-encryption-key')], rotate: true, log: () => {} });
     expect(writes).toEqual({});
   });
 
@@ -69,8 +69,7 @@ describe('ensureSecrets', () => {
       '/runtime/yjs-token-private-key': 'old-material-of-32-characters-xx',
       '/runtime/yjs-token-public-key': 'old-public',
     });
-    let n = 0;
-    await ensureSecrets({ client, secrets: [cookie, ...yjsPair()], generate: () => `fresh-${n++}`, rotate: true, log: () => {} });
+    await ensureSecrets({ client, secrets: [cookie, ...yjsPair()], rotate: true, log: () => {} });
     expect(writes['/runtime/cookie-secret']).not.toBe('old');
     const material = writes['/runtime/yjs-token-private-key'] ?? '';
     expect(material).not.toBe('old-material-of-32-characters-xx');
