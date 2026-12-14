@@ -15,6 +15,7 @@ import {
   parseDeployArgs,
   runDeploy,
   type StepOptions,
+  type StepResults,
   type SwitchRequest,
   type TaskName,
 } from './deploy-run';
@@ -22,12 +23,9 @@ import {
 const testSha = 'abc1230000000000000000000000000000000000';
 const description = 'd'.repeat(64);
 
-const row = { public_url: '', health_url: '', lb_route: '', dockerfile: '', reuses_image_of: '', primary_rollout: false };
-
-/** The op a step's run records: a check and a run that does not wait are told apart. */
+/** The op a step's run records: a run that does not wait is told apart. */
 function taskOp(name: TaskName, options: StepOptions[TaskName]): string {
-  const noWait = 'wait' in options && !options.wait ? ':no-wait' : '';
-  return `task:${name}${noWait}${'check' in options && options.check ? ':check' : ''}`;
+  return `task:${name}${'wait' in options && !options.wait ? ':no-wait' : ''}`;
 }
 
 /** Cella-shaped deploy env table, injected in place of the shared config load. */
@@ -35,17 +33,16 @@ async function fakeDeployEnv(opts: DeployOptions): Promise<DeployEnv> {
   return {
     stack: opts.mode,
     region: 'fr-par',
-    public_bucket: '',
-    frontend_bucket: 'cella-frontend',
-    diag_bucket: 'cella-boot-diag',
-    enabled_services: [
-      { ...row, service: 'backend', public_url: 'https://www.cellajs.com/api', health_url: 'https://www.cellajs.com/api' },
-      { ...row, service: 'cdc' },
-      { ...row, service: 'frontend', public_url: 'https://www.cellajs.com', health_url: 'https://www.cellajs.com' },
+    frontendBucket: 'cella-frontend',
+    diagBucket: 'cella-boot-diag',
+    enabledServices: [
+      { service: 'backend', publicUrl: 'https://www.cellajs.com/api', healthUrl: 'https://www.cellajs.com/api' },
+      { service: 'cdc' },
+      { service: 'frontend', publicUrl: 'https://www.cellajs.com', healthUrl: 'https://www.cellajs.com' },
     ],
-    build_images: [{ service: 'backend', dockerfile: 'Dockerfile', target: 'backend' }],
-    primary_role: 'backend',
-    apex_url: 'https://cellajs.com',
+    buildImages: [{ service: 'backend', dockerfile: 'Dockerfile', target: 'backend' }],
+    primaryRole: 'backend',
+    apexUrl: 'https://cellajs.com',
   };
 }
 
@@ -79,20 +76,25 @@ function makeFake(
   const taskArgs: Partial<StepOptions> = {};
   const switches: SwitchRequest[] = [];
   const records: Array<{ bucket: string; record: RunRecord; log: string }> = [];
+  const results: StepResults = {
+    'build-release': {
+      release: testSha,
+      images: {},
+      ...(opts.description === null ? {} : { description: opts.description ?? description }),
+      ...(opts.describes ? { describes: opts.describes } : {}),
+    },
+    'compose-env': { backend: '' },
+    'write-env': [{ service: 'backend', env: 'env/backend.env', bootAccount: 'boot-diag/backend-boot.log' }],
+    'clear-machine-links': undefined,
+    'geoip-refresh': undefined,
+    smoke: undefined,
+  };
   const fx: DeployEffects = {
     task: async (name, options) => {
       ops.push(taskOp(name, options));
       taskArgs[name] = options;
+      return results[name];
     },
-    readFile: async (path) =>
-      path.endsWith('manifest.json')
-        ? JSON.stringify({
-            release: testSha,
-            images: {},
-            ...(opts.description === null ? {} : { description: opts.description ?? description }),
-            ...(opts.describes ? { describes: opts.describes } : {}),
-          })
-        : '[]',
     lease: async (_stack, operation) => {
       ops.push(`lease:acquire:${operation}`);
       return {
@@ -146,7 +148,7 @@ describe('parseDeployArgs', () => {
 
 describe('runDeploy sequencing', () => {
   it('refreshes GeoIP data before the switch when a public bucket exists, and shrugs off a failure', async () => {
-    const withBucket = async (o: DeployOptions) => ({ ...(await fakeDeployEnv(o)), public_bucket: 'cella-public' });
+    const withBucket = async (o: DeployOptions) => ({ ...(await fakeDeployEnv(o)), publicBucket: 'cella-public' });
     const failing = makeFake();
     const task = failing.fx.task;
     failing.fx.task = async (name, options) => {
@@ -177,14 +179,14 @@ describe('runDeploy sequencing', () => {
     expect(ops).not.toContain('publish-entry');
     // No env file outlives the run, and the machine that switched loses its links.
     expect(ops.slice(-3)).toEqual(['task:clear-machine-links:no-wait', 'lease:release', 'record']);
-    expect(taskArgs['clear-machine-links']?.machinesFile).toMatch(/machines\.json$/);
+    expect(taskArgs['clear-machine-links']?.machines).toEqual([{ role: 'backend', machine: 'srv-new' }]);
   });
 
-  it('a frontend-less registry (empty frontend_bucket) builds no frontend and publishes no entry file', async () => {
+  it('a frontend-less registry (no frontend bucket) builds no frontend and publishes no entry file', async () => {
     const { fx, ops, taskArgs } = makeFake();
-    const frontendless = async (opts: DeployOptions) => ({ ...(await fakeDeployEnv(opts)), frontend_bucket: '' });
+    const frontendless = async (opts: DeployOptions) => ({ ...(await fakeDeployEnv(opts)), frontendBucket: undefined });
     await runDeploy(baseOpts, fx, frontendless);
-    expect(taskArgs['build-release']?.distDir).toBe('');
+    expect(taskArgs['build-release']?.distDir).toBeUndefined();
     expect(ops).not.toContain('publish-entry');
     expect(ops).toContain('task:smoke');
     expect(ops.slice(-2)).toEqual(['lease:release', 'record']);
@@ -252,7 +254,7 @@ describe('the run record', () => {
     const { fx, records, ops } = makeFake();
     const task = fx.task;
     fx.task = async (name, options) => {
-      if (name === 'compose-env' && 'check' in options && options.check) throw new ExitCodeError('Blocked: required runtime values are not set', 2);
+      if (name === 'compose-env') throw new ExitCodeError('Blocked: required runtime values are not set', 2);
       return task(name, options);
     };
     await expect(runDeploy(baseOpts, fx, fakeDeployEnv)).rejects.toThrow(/not set/);
@@ -271,13 +273,13 @@ describe('the run record', () => {
     }
   });
 
-  it('ends "apply needed", exit 2, before any value is read, for a target whose description differs or is missing', async () => {
+  it('ends "apply needed", exit 2, before any env file is written, for a target whose description differs or is missing', async () => {
     const differs = makeFake({ description: 'e'.repeat(64) });
     const error = await runDeploy(baseOpts, differs.fx, fakeDeployEnv).catch((err: unknown) => err);
     expect((error as ExitCodeError).exitCode).toBe(2);
     expect(differs.records.at(-1)?.record).toMatchObject({ outcome: 'apply needed', failedStep: 'Check the description' });
     expect(differs.records.at(-1)?.record.error).toMatch(/^apply needed: /);
-    expect(differs.ops).not.toContain('task:compose-env');
+    expect(differs.ops).not.toContain('task:write-env');
     expect(deployFailureHint(error, 'production')).toMatchObject({ command: 'pnpm cella infra apply --mode production' });
 
     // A builder that reported the description beside its hash: the error names what the target changes.

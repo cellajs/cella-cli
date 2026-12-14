@@ -110,11 +110,7 @@ describe('runSmoke', () => {
 
   it('checks deployed SHA for every public service in the services matrix', async () => {
     const results = await smoke({
-      services: [
-        { service: 'backend', health_url: 'https://api' },
-        { service: 'cdc', health_url: '' },
-        { service: 'frontend', health_url: 'https://app' },
-      ],
+      services: [{ service: 'backend', healthUrl: 'https://api' }, { service: 'cdc' }, { service: 'frontend', healthUrl: 'https://app' }],
     });
     expect(results.find((r) => r.name === 'backend reports deployed SHA')?.status).toBe('ok');
     expect(results.find((r) => r.name === 'frontend reports deployed SHA')?.status).toBe('ok');
@@ -211,11 +207,11 @@ describe('runSmoke', () => {
 
 describe('smokeTargets', () => {
   const services = [
-    { service: 'api', public_url: 'https://api', health_url: 'https://api', lb_route: 'path' },
-    { service: 'web', public_url: 'https://app', health_url: 'https://app', lb_route: 'default' },
+    { service: 'api', publicUrl: 'https://api', healthUrl: 'https://api', lbRoute: 'path' },
+    { service: 'web', publicUrl: 'https://app', healthUrl: 'https://app', lbRoute: 'default' },
   ];
 
-  it('derives the URLs from the services by ROLE (lb_route/primary), not by service name', () => {
+  it('derives the URLs from the services by ROLE (lbRoute/primary), not by service name', () => {
     expect(smokeTargets({ services, primary: 'api' })).toEqual({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api' });
     // Without a primary: the first non-default-route service with a health URL.
     expect(smokeTargets({ services })).toMatchObject({ primaryUrl: 'https://api' });
@@ -237,8 +233,8 @@ describe('main', () => {
       main({
         sha: testSha,
         services: [
-          { service: 'api', public_url: 'https://api', health_url: 'https://api', lb_route: 'path' },
-          { service: 'web', public_url: 'https://app', health_url: 'https://app', lb_route: 'default' },
+          { service: 'api', publicUrl: 'https://api', healthUrl: 'https://api', lbRoute: 'path' },
+          { service: 'web', publicUrl: 'https://app', healthUrl: 'https://app', lbRoute: 'default' },
         ],
         dist: '/nonexistent/does-not-exist.html',
       }),

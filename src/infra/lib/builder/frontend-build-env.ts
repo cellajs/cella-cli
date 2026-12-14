@@ -8,10 +8,10 @@
  */
 export function frontendBuildEnv(
   mode: string,
-  rows: readonly { service: string; public_url: string }[],
+  rows: readonly { service: string; publicUrl?: string }[],
   releaseSha: string,
 ): Record<'APP_MODE' | 'APP_ORIGIN' | 'RELEASE_SHA', string> {
-  const frontendUrl = rows.find((row) => row.service === 'frontend')?.public_url;
+  const frontendUrl = rows.find((row) => row.service === 'frontend')?.publicUrl;
   if (!frontendUrl) throw new Error('the frontend public URL is required to build the frontend');
   return { APP_MODE: mode, APP_ORIGIN: frontendUrl, RELEASE_SHA: releaseSha };
 }

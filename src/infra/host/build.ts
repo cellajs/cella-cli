@@ -72,7 +72,7 @@ async function frontendArchive(build: HostBuild, nodeVersion: string, scriptFile
   const source = spawn('git', ['archive', 'HEAD'], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'inherit'] });
   const container = spawn('docker', args, {
     cwd: repoRoot,
-    env: { ...process.env, ...frontendBuildEnv(build.mode, build.env.enabled_services, build.sha) },
+    env: { ...process.env, ...frontendBuildEnv(build.mode, build.env.enabledServices, build.sha) },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   // A build that ends early closes its stdin under the pipe: its exit code reports the failure.
@@ -91,7 +91,7 @@ async function frontendArchive(build: HostBuild, nodeVersion: string, scriptFile
  */
 export async function buildRelease(build: HostBuild): Promise<void> {
   const { nodeVersion, pnpmVersion } = toolchain();
-  const target = imageTargets(build.env.build_images, {
+  const target = imageTargets(build.env.buildImages, {
     registry: 'localhost',
     namespace: build.namespace,
     releaseSha: build.sha,

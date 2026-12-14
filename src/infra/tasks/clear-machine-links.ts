@@ -1,6 +1,5 @@
 // review status:unreviewed
 
-import { readFile } from 'node:fs/promises';
 import { deriveInfra } from '../lib/naming';
 import { getUserData, setUserData } from '../lib/scaleway/machines';
 import { withoutLinks } from '../lib/scaleway/presign';
@@ -67,21 +66,19 @@ export async function clearMachineLinks(
   return cleared;
 }
 
-/** What the deploy hands the step: the compose step's output and the machines the switches made, as files. */
+/** What the deploy hands the step: the env objects the compose step wrote and the machines the switches made. */
 export interface ClearMachineLinksStep {
-  envsFile: string;
-  machinesFile: string;
+  envs: readonly MachineEnv[];
+  machines: readonly MadeMachine[];
   /** False at the end of a run, where a machine that never reported loses its links all the same. */
   wait: boolean;
 }
 
 /** The deploy's step after the switches, and its last act. */
-export async function main({ envsFile, machinesFile, wait }: ClearMachineLinksStep): Promise<void> {
+export async function main({ envs, machines, wait }: ClearMachineLinksStep): Promise<void> {
   const projectId = process.env.SCW_DEFAULT_PROJECT_ID;
   const { accessKey, secretKey } = deployS3Key();
   if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY, SCW_DEFAULT_PROJECT_ID');
-  const envs = JSON.parse(await readFile(envsFile, 'utf8')) as MachineEnv[];
-  const machines = JSON.parse(await readFile(machinesFile, 'utf8').catch(() => '[]')) as MadeMachine[];
   const { engineConfig } = await import('../lib/description/app');
   const { naming, region, zone } = deriveInfra(engineConfig);
   const { DeleteObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3');

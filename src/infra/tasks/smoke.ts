@@ -40,10 +40,10 @@ export function missingSecurityHeaders(headers: Headers): string[] {
   return securityHeaders.filter((h) => headers.get(h) === null);
 }
 
-/** One enabled service as deploy-env's enabled_services lists it. */
+/** One enabled service as deploy-env's enabledServices lists it. */
 export interface SmokeService {
   service: string;
-  health_url: string;
+  healthUrl?: string;
 }
 
 export interface SmokeOptions {
@@ -54,7 +54,7 @@ export interface SmokeOptions {
   /** Public URL of the primary service, which serves the aggregate /health?depth=full and /openapi.json. */
   primaryUrl: string;
   expectedSha: string;
-  /** Enabled services; public services carry health_url, internal-only services have ''. */
+  /** Enabled services; public services carry healthUrl, internal-only services none. */
   services?: readonly SmokeService[];
   /**
    * Hashed entry asset (e.g. /assets/index-abc123.js) from the freshly built local bundle.
@@ -138,11 +138,11 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
     return verdict(res.ok, `status=${res.status}`);
   });
 
-  // Internal-only services have no health_url and are covered by the aggregate primary health.
-  const publicServices = (opts.services ?? [{ service: 'primary', health_url: primaryUrl }]).filter((service) => service.health_url);
+  // Internal-only services have no healthUrl and are covered by the aggregate primary health.
+  const publicServices = (opts.services ?? [{ service: 'primary', healthUrl: primaryUrl }]).filter((service) => service.healthUrl);
   for (const service of publicServices) {
     await check(`${service.service} reports deployed SHA`, async () => {
-      const res = await get(`${service.health_url}${healthContract.path}`);
+      const res = await get(`${service.healthUrl}${healthContract.path}`);
       const version = res.headers.get(healthContract.versionHeader) ?? undefined;
       const healthy = isHealthy({ status: res.status, version }, expectedSha);
       return verdict(healthy, `served=${version ?? '<missing>'} expected=${expectedSha}`);
@@ -207,7 +207,7 @@ export async function runSmoke(opts: SmokeOptions): Promise<SmokeResult[]> {
 /** What the deploy hands its smoke step. */
 export interface SmokeStep {
   sha: string;
-  services: Array<SmokeService & { public_url: string; lb_route: string }>;
+  services: Array<SmokeService & { publicUrl?: string; lbRoute?: string }>;
   /** The service that owns the aggregate health and OpenAPI checks; without one the first non-default-route service with a health URL stands in. */
   primary?: string;
   /** Path to the freshly built local index.html for deriving the expected bundle hash. */
@@ -218,11 +218,11 @@ export interface SmokeStep {
 
 /** The URLs the checks probe, by role and not by name: the default-route service owns the browser checks, the primary one the rest. */
 export function smokeTargets({ services, primary }: Pick<SmokeStep, 'services' | 'primary'>): { defaultRouteUrl?: string; primaryUrl: string } {
-  const defaultRouteUrl = services.find((service) => service.lb_route === 'default')?.public_url;
+  const defaultRouteUrl = services.find((service) => service.lbRoute === 'default')?.publicUrl;
   const primaryRow = primary
     ? services.find((service) => service.service === primary)
-    : services.find((service) => service.health_url && service.lb_route !== 'default');
-  const primaryUrl = primaryRow?.public_url;
+    : services.find((service) => service.healthUrl && service.lbRoute !== 'default');
+  const primaryUrl = primaryRow?.publicUrl;
   if (!primaryUrl) throw new Error(`smoke: no public URL for the primary service${primary ? ` '${primary}'` : ''}`);
   return { ...(defaultRouteUrl ? { defaultRouteUrl } : {}), primaryUrl };
 }
@@ -252,7 +252,7 @@ export async function main(step: SmokeStep): Promise<void> {
   const expectedAsset = resolveExpectedAsset(step.dist);
   const results = await runSmoke({
     defaultRouteUrl,
-    apexUrl: step.apex || undefined,
+    apexUrl: step.apex,
     primaryUrl,
     expectedSha: step.sha,
     services: step.services,

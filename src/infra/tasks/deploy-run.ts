@@ -1,13 +1,13 @@
 // review status:unreviewed
 
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ApplyNeededError, applyNeeded, descriptionMismatch, type EngineStamp, engineMismatch, readEngineStamp } from '../lib/deploy/applied-engine';
 import { describeChanges } from '../lib/deploy/description-diff';
 import { type DeployTarget, type LiveRecord, rolesToReplace } from '../lib/deploy/live-record';
 import { mainJobExit } from '../lib/deploy/main-job';
-import { parseReleaseManifest, type ReleaseManifest } from '../lib/deploy/release-archives';
+import type { ReleaseManifest } from '../lib/deploy/release-archives';
 import { type RunBootAccount, type RunRecord, RunRecorder, runId, runLogKey, runRecordKey, runStartedAt } from '../lib/deploy/run-record';
 import type { EngineConfig } from '../lib/description/schema';
 import type { MachineRole } from '../lib/machine-roles';
@@ -18,8 +18,8 @@ import { type Environment, isEnvironment } from '../lib/stack/environment';
 import { getFlag } from '../lib/utils/args';
 import { ExitCodeError, errorMessage } from '../lib/utils/errors';
 import type { BuildReleaseStep } from './build-release';
-import type { ClearMachineLinksStep } from './clear-machine-links';
-import type { ComposeEnvStep, MachineEnv } from './compose-env';
+import type { ClearMachineLinksStep, MadeMachine } from './clear-machine-links';
+import type { MachineEnv, WriteEnvStep } from './compose-env';
 import { buildDeployEnv, type DeployEnv } from './deploy-env';
 import type { GeoipRefreshStep } from './geoip-refresh';
 import type { SmokeStep } from './smoke';
@@ -35,13 +35,24 @@ export interface DeployOptions {
   run?: string;
 }
 
-/** The deploy's steps that run in-process, with what each is handed: each is a step module's `main`, which throws on failure. */
+/** The deploy's steps that run in-process, with what each is handed: each is a function of a step module, which throws on failure. */
 export interface StepOptions {
   'build-release': BuildReleaseStep;
-  'compose-env': ComposeEnvStep;
+  'compose-env': { projectId: string };
+  'write-env': WriteEnvStep;
   'clear-machine-links': ClearMachineLinksStep;
   'geoip-refresh': GeoipRefreshStep;
   smoke: SmokeStep;
+}
+
+/** What each step hands the steps after it: the checked manifest, each role's env file text, and the env objects written; the rest nothing. */
+export interface StepResults {
+  'build-release': ReleaseManifest;
+  'compose-env': Record<string, string>;
+  'write-env': MachineEnv[];
+  'clear-machine-links': unknown;
+  'geoip-refresh': unknown;
+  smoke: unknown;
 }
 
 export type TaskName = keyof StepOptions;
@@ -63,10 +74,8 @@ export interface SwitchRequest {
 
 /** One executed step. Steps run in-process via `task`. */
 export interface DeployEffects {
-  /** Run a step module's main in-process; throws on failure. */
-  task<N extends TaskName>(name: N, options: StepOptions[N]): Promise<void>;
-  /** A file a task wrote for the steps after it. */
-  readFile(path: string): Promise<string>;
+  /** Run a step in-process; throws on failure. */
+  task<N extends TaskName>(name: N, options: StepOptions[N]): Promise<StepResults[N]>;
   /**
    * Hold the environment's lease for the run, under the run's id (renewed in-process, released on exit or signal); throws when another
    * holder keeps it.
@@ -82,7 +91,7 @@ export interface DeployEffects {
    * What an earlier run of a target every role serves left undone: a machine of a role beside the one the live record names, and the
    * frontend's entry files when they are not the target's. Empty when the run has nothing to do.
    */
-  leftovers(request: { roles: readonly MachineRole[]; record: LiveRecord; sha: string; frontendBucket: string }): Promise<string[]>;
+  leftovers(request: { roles: readonly MachineRole[]; record: LiveRecord; sha: string; frontendBucket?: string }): Promise<string[]>;
   /** Switch the roles given (tasks/switch-machines.ts). */
   switchMachines(request: SwitchRequest): Promise<void>;
   /** Publish the release's entry files to the bucket root, then delete the hashed files no release served within the retention lists. */
@@ -171,7 +180,7 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
   };
   let recordUnwritable = false;
   const persist = () =>
-    fx.writeRunRecord({ bucket: env.diag_bucket, region: env.region, record: recorder.record(), log: recorder.log() }).catch((err) => {
+    fx.writeRunRecord({ bucket: env.diagBucket, region: env.region, record: recorder.record(), log: recorder.log() }).catch((err) => {
       if (!recordUnwritable) fx.info(`[deploy] the record of run ${recorder.record().run} could not be written: ${errorMessage(err)}`);
       recordUnwritable = true;
     });
@@ -202,13 +211,14 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
   };
 
   let lease: { release(): Promise<void>; readonly lost: boolean } | undefined;
-  // Each role's env file and boot account, as the compose step wrote them; cleared at the end of the run whatever stopped it.
-  const work = await mkdtemp(join(tmpdir(), 'deploy-'));
-  const envsFile = join(work, 'envs.json');
-  const machinesFile = join(work, 'machines.json');
+  // Each role's env object and boot account, as the compose step wrote them; cleared at the end of the run whatever stopped it.
+  let envs: MachineEnv[] | undefined;
   const switched: SwitchResult[] = [];
   const kept: SwitchResult[] = [];
-  let envsWritten = false;
+  const made = (): MadeMachine[] => [
+    ...switched.map(({ role, machine }) => ({ role, machine })),
+    ...kept.map(({ role, machine }) => ({ role, machine, kept: true })),
+  ];
   let linksCleared = false;
   let unchanged = false;
   let outcome: 'ok' | 'error' = 'ok';
@@ -233,7 +243,7 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
       const retired = Object.keys(live.record.roles).filter((role) => !live?.roles.some((declared) => declared.role === role));
       const serves = pending.length === 0 && retired.length === 0;
       // A run that failed after its switches left work every role serving the target hides: the steps after the switch run again.
-      const left = serves ? await fx.leftovers({ roles: live.roles, record: live.record, sha: opts.sha, frontendBucket: env.frontend_bucket }) : [];
+      const left = serves ? await fx.leftovers({ roles: live.roles, record: live.record, sha: opts.sha, frontendBucket: env.frontendBucket }) : [];
       unchanged = serves && left.length === 0;
       say(
         unchanged
@@ -254,31 +264,32 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
         if (owed) throw owed;
       });
       const projectId = process.env.SCW_DEFAULT_PROJECT_ID ?? '';
-      await step('Check runtime secrets', () => fx.task('compose-env', { check: true, projectId }));
+      // Each role's env file, composed in memory: a value that is owed, not one line or holds `'` stops the run before a builder is made.
+      let files: Record<string, string> = {};
+      await step('Check runtime secrets', async () => {
+        files = await fx.task('compose-env', { projectId });
+      });
 
       // The release's archives and frontend files: a builder machine makes the missing ones and writes them through links, then the release's
       // entry files wait in a folder of their own for the publish below. No app code runs beside the deploy key.
       // A manifest or a GeoIP file stored before the last key rotation is made again: a lost deploy key could have written it.
       const { keysRotatedAt } = live;
-      const distDir = env.frontend_bucket ? await mkdtemp(join(tmpdir(), 'release-')) : '';
-      const manifestFile = join(work, 'manifest.json');
+      const distDir = env.frontendBucket ? await mkdtemp(join(tmpdir(), 'release-')) : undefined;
       let manifest: ReleaseManifest | undefined;
       await step('Build the release', async () => {
-        await fx.task('build-release', {
+        manifest = await fx.task('build-release', {
           sha: opts.sha,
           mode: opts.mode,
           projectId,
-          buildImages: env.build_images,
-          services: env.enabled_services,
+          buildImages: env.buildImages,
+          services: env.enabledServices,
           distDir,
-          manifestOut: manifestFile,
           keysRotatedAt,
         });
-        manifest = parseReleaseManifest(await fx.readFile(manifestFile), opts.sha);
       });
 
       // The engine composes, boots and switches as its own description says: a target that describes the app otherwise ends the run
-      // before any value is read.
+      // before any env file is written.
       await step('Check the description', async () => {
         if (!stamp || !manifest) throw new Error('the description is checked after the engine and the build');
         const { describes, description } = manifest;
@@ -295,20 +306,19 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
         say(`[deploy] ${opts.sha.slice(0, 10)} describes the app as the applied engine does`);
       });
 
-      // The deploy writes no value of the app's: the apply makes them, and `identities` the uploads key. Here it reads them from the
-      // runtime folder and writes each role's env file, which only it reads; a value that is empty, not one line or holds `'` ends the run blocked
-      // before any machine of the release boots, and storing it starts the target again.
+      // The deploy writes no value of the app's: the apply makes them, and `identities` the uploads key. Here it writes each role's env
+      // file, which only it reads.
       await step('Compose runtime env', async () => {
-        await fx.task('compose-env', { sha: opts.sha, projectId, out: envsFile });
-        envsWritten = true;
+        envs = await fx.task('write-env', { projectId, sha: opts.sha, files });
       });
 
       // GeoIP databases live in the public bucket, not the image: a first deploy fills the prefix, later ones refresh it
       // once a month. Best-effort: a DB-IP or bucket hiccup must never block a release, the API only loses the country line.
-      if (env.public_bucket) {
+      const { publicBucket } = env;
+      if (publicBucket) {
         await step('Ensure GeoIP data', async () => {
           try {
-            await fx.task('geoip-refresh', { bucket: env.public_bucket, region: env.region, maxAgeDays: 35, keysRotatedAt });
+            await fx.task('geoip-refresh', { bucket: publicBucket, region: env.region, maxAgeDays: 35, keysRotatedAt });
           } catch (err) {
             say(`[deploy] GeoIP data refresh skipped: ${errorMessage(err)}`);
           }
@@ -317,15 +327,13 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
 
       try {
         await step('Switch machines', async () => {
-          const envs = JSON.parse(await fx.readFile(envsFile)) as MachineEnv[];
-          if (!manifest || !live) throw new Error('the switch runs after the build');
+          if (!manifest || !live || !envs) throw new Error('the switch runs after the build');
           await fx.switchMachines({ stack, roles: live.roles, pending, record: live.record, target, manifest, envs, switched, kept });
         });
       } catch (err) {
         say("[deploy] a switch failed; reading the release's boot accounts");
         // This run's own keys: an account an earlier attempt at the same commit uploaded names another boot.
-        const envs = JSON.parse(await fx.readFile(envsFile).catch(() => '[]')) as MachineEnv[];
-        const accounts = await fx.bootAccounts(envs).catch((diagErr) => {
+        const accounts = await fx.bootAccounts(envs ?? []).catch((diagErr) => {
           say(`[deploy] the boot accounts could not be read: ${errorMessage(diagErr)}`);
           return undefined;
         });
@@ -338,36 +346,31 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
           }
         }
         throw err;
-      } finally {
-        const made = [
-          ...switched.map(({ role, machine }) => ({ role, machine })),
-          ...kept.map(({ role, machine }) => ({ role, machine, kept: true })),
-        ];
-        await writeFile(machinesFile, JSON.stringify(made), { mode: 0o600 });
       }
       // Each new machine fetched its env file and archives: once its boot account arrived, its user data keeps no link and its env file goes.
       await step('Take the links off the new machines', async () => {
-        await fx.task('clear-machine-links', { envsFile, machinesFile, wait: true });
+        await fx.task('clear-machine-links', { envs: envs ?? [], machines: made(), wait: true });
         linksCleared = true;
       });
 
       // Strictly after the switches, so users only load the new entry files once every pool serves the new release. Skipped for a frontend-less registry.
-      if (env.frontend_bucket) {
+      const { frontendBucket } = env;
+      if (frontendBucket && distDir) {
         await step('Publish frontend entry files', () =>
-          fx.publishEntryFiles({ distDir, bucket: env.frontend_bucket, region: env.region, sha: opts.sha }),
+          fx.publishEntryFiles({ distDir, bucket: frontendBucket, region: env.region, sha: opts.sha }),
         );
       }
-      await step('Smoke tests', () =>
-        fx.task('smoke', {
+      await step('Smoke tests', async () => {
+        await fx.task('smoke', {
           sha: opts.sha,
-          services: env.enabled_services,
+          services: env.enabledServices,
           // The primary role owns smoke's aggregate-health and OpenAPI checks, with no service-name literal.
-          ...(env.primary_role ? { primary: env.primary_role } : {}),
+          primary: env.primaryRole,
           // A provided-but-unreadable dist is a hard failure in smoke, so a frontend-less registry omits it.
-          ...(env.frontend_bucket ? { dist: resolve(distDir, 'index.html') } : {}),
-          ...(env.apex_url ? { apex: env.apex_url } : {}),
-        }),
-      );
+          dist: distDir ? resolve(distDir, 'index.html') : undefined,
+          apex: env.apexUrl,
+        });
+      });
     }
   } catch (err) {
     outcome = 'error';
@@ -375,9 +378,9 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
     throw err;
   } finally {
     // Whatever stopped the run before its step did, no env file outlives it and no machine of it keeps a link.
-    if (envsWritten && !linksCleared) {
+    if (envs && !linksCleared) {
       await fx
-        .task('clear-machine-links', { envsFile, machinesFile, wait: false })
+        .task('clear-machine-links', { envs, machines: made(), wait: false })
         .catch((err) => say(`[deploy] the links stay until they end, the env files until the bucket's rule: ${errorMessage(err)}`));
     }
     await lease?.release().catch((err) => say(`[deploy] lease release failed: ${errorMessage(err)}`));
@@ -387,7 +390,7 @@ export async function runDeploy(opts: DeployOptions, fx: DeployEffects, loadDepl
     recorder.finish(outcome === 'ok' ? (unchanged ? 'unchanged' : 'deployed') : ended, outcome === 'ok' ? undefined : errorMessage(failure));
     const run = recorder.record().run;
     await persist();
-    if (!recordUnwritable) fx.info(`[deploy] record of run ${run}: s3://${env.diag_bucket}/${runRecordKey(run)} (log: ${runLogKey(run)})`);
+    if (!recordUnwritable) fx.info(`[deploy] record of run ${run}: s3://${env.diagBucket}/${runRecordKey(run)} (log: ${runLogKey(run)})`);
   }
 }
 
@@ -404,9 +407,10 @@ async function writeRunRecordToBucket(opts: { bucket: string; region: string; re
 }
 
 // The deploy runs each step's main in-process: config is read once and a failing step keeps its stack trace.
-const taskRunners: { [N in TaskName]: (options: StepOptions[N]) => Promise<void> } = {
+const taskRunners: { [N in TaskName]: (options: StepOptions[N]) => Promise<StepResults[N]> } = {
   'build-release': async (options) => (await import('./build-release')).main(options),
-  'compose-env': async (options) => (await import('./compose-env')).main(options),
+  'compose-env': async (options) => (await import('./compose-env')).composeEnv(options),
+  'write-env': async (options) => (await import('./compose-env')).writeEnvFiles(options),
   'clear-machine-links': async (options) => (await import('./clear-machine-links')).main(options),
   'geoip-refresh': async (options) => (await import('./geoip-refresh')).main(options),
   smoke: async (options) => (await import('./smoke')).main(options),
@@ -432,7 +436,6 @@ async function controlClient(region: string) {
 function liveEffects(config: RunConfig): DeployEffects {
   return {
     task: (name, options) => taskRunners[name](options),
-    readFile: (path) => readFile(path, 'utf8'),
     async lease(stack, operation, run) {
       const [{ leaseOwnerOfRun, lockKey }, { acquireLease, installSignalRelease }] = await Promise.all([
         import('../lib/stack/control-store'),
@@ -505,15 +508,17 @@ function liveEffects(config: RunConfig): DeployEffects {
             .map(({ id }) => `machine ${id} of ${role}`),
         ),
       );
-      const entries = await Promise.all(
-        (frontendBucket ? entryFileNames : []).map(async (name) => {
-          const [released, published] = await Promise.all([
-            publicFrontendFile(frontendBucket, region, `${releaseEntryPrefix(sha)}${name}`),
-            publicFrontendFile(frontendBucket, region, name),
-          ]);
-          return released && !(published && released.equals(published)) ? [`the published ${name}`] : [];
-        }),
-      );
+      const entries = frontendBucket
+        ? await Promise.all(
+            entryFileNames.map(async (name) => {
+              const [released, published] = await Promise.all([
+                publicFrontendFile(frontendBucket, region, `${releaseEntryPrefix(sha)}${name}`),
+                publicFrontendFile(frontendBucket, region, name),
+              ]);
+              return released && !(published && released.equals(published)) ? [`the published ${name}`] : [];
+            }),
+          )
+        : [];
       return [...strays, ...entries].flat();
     },
     engineStamp: () => readEngineStamp(),

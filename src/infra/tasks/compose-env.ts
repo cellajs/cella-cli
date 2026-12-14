@@ -1,8 +1,7 @@
 // review status:unreviewed
 
-import { writeFile } from 'node:fs/promises';
 import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
-import { composeMachineEnvs, machineEnvEntries, requiredWithoutValue } from '../lib/deploy/machine-env';
+import { composeMachineEnvs, machineEnvEntries } from '../lib/deploy/machine-env';
 import { mainJobExit } from '../lib/deploy/main-job';
 import { envObjectKey, releaseMachine } from '../lib/deploy/release-archives';
 import { runStamp } from '../lib/deploy/run-record';
@@ -35,32 +34,21 @@ function bootAccountKey(service: string, now: Date): string {
   return `${bootAccountsPrefix}${service}-${runStamp(now)}-boot.log`;
 }
 
-/** What the deploy hands its env steps: the check before the build, then the release and the file the env objects go to. */
-export type ComposeEnvStep = { projectId: string } & ({ check: true } | { check?: false; sha: string; out: string });
-
 /**
- * The deploy's two steps around the build. With `check`, before it: refuse a required value the runtime folder holds no version of,
- * reading none. Without, once the release is built and its description checked: read the runtime values with the deploy key, compose each
- * machine's env file and write it to the boot-diag bucket under `env/`, where only the deploy key reads it, and the env objects and boot
- * account keys to `out`, from which the deploy hands each new machine its links.
+ * The deploy's step before the build: read the runtime values with the deploy key and compose each machine role's env file in memory,
+ * none written.
+ * @returns each role's env file text, by role
+ * @throws an ExitCodeError of `mainJobExit.blocked` naming every value owed: a required one not set, one that is not one line or holds `'`
  */
-export async function main(step: ComposeEnvStep): Promise<void> {
-  const { projectId } = step;
-  const { accessKey, secretKey } = deployS3Key();
+export async function composeEnv({ projectId }: { projectId: string }): Promise<Record<string, string>> {
+  const { secretKey } = deployS3Key();
   if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY and the project id');
   const { engineConfig: appConfig } = await import('../lib/description/app');
-  const { naming, region } = deriveInfra(appConfig);
+  const { region } = deriveInfra(appConfig);
   const machines = machineEnvEntries(appConfig);
 
   const secrets = createSecretManagerClient({ secretKey, region, projectId });
   const listed = await secrets.listSecretsUnder(runtimeFolder);
-  if (step.check) {
-    const missing = requiredWithoutValue(machines, listed).map((entry) => `${entry.envVar} [${entry.secretName}]`);
-    if (missing.length > 0) throw blocked([`required runtime values are not set: ${missing.join(', ')}`]);
-    console.info('[compose-env] every required runtime value is stored');
-    return;
-  }
-  const { sha, out } = step;
   const needed = new Set(machines.flatMap((machine) => machine.entries.map((entry) => entry.secretName)));
   const values = new Map<string, string>();
   for (const container of listed.filter((secret) => needed.has(secret.name) && (secret.version_count ?? 0) > 0)) {
@@ -68,18 +56,36 @@ export async function main(step: ComposeEnvStep): Promise<void> {
   }
   const { files, owed } = composeMachineEnvs(machines, values);
   if (owed.length > 0) throw blocked(owed);
+  console.info('[compose-env] every required runtime value is stored');
+  return files;
+}
 
+/** What the deploy hands the write of its env files: the release and each role's env file text. */
+export interface WriteEnvStep {
+  projectId: string;
+  sha: string;
+  files: Readonly<Record<string, string>>;
+}
+
+/**
+ * The deploy's step once the release is built and its description checked: write each role's env file to the boot-diag bucket under
+ * `env/`, where only the deploy key reads it.
+ * @returns each env object with the boot account key its machine uploads to, from which the deploy hands each new machine its links
+ */
+export async function writeEnvFiles({ projectId, sha, files }: WriteEnvStep): Promise<MachineEnv[]> {
+  const { accessKey, secretKey } = deployS3Key();
+  if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY and the project id');
+  const { engineConfig: appConfig } = await import('../lib/description/app');
+  const { naming, region } = deriveInfra(appConfig);
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
   const s3 = await makeS3Client(region, projectAccessKey(accessKey, projectId), secretKey);
   const now = new Date();
   const written: MachineEnv[] = [];
-  for (const { service } of machines) {
+  for (const [service, text] of Object.entries(files)) {
     const key = envObjectKey(releaseMachine(service, sha));
-    const put = await s3.send(
-      new PutObjectCommand({ Bucket: naming.bootDiagBucket, Key: key, Body: files[service] ?? '', ContentType: 'text/plain' }),
-    );
+    const put = await s3.send(new PutObjectCommand({ Bucket: naming.bootDiagBucket, Key: key, Body: text, ContentType: 'text/plain' }));
     written.push({ service, env: key, ...(put.VersionId ? { envVersion: put.VersionId } : {}), bootAccount: bootAccountKey(service, now) });
     console.info(`[compose-env] ${service}: ${key}`);
   }
-  await writeFile(out, JSON.stringify(written, null, 2), { mode: 0o600 });
+  return written;
 }

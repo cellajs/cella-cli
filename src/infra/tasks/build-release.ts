@@ -342,23 +342,21 @@ export interface BuildReleaseStep {
   mode: string;
   projectId: string;
   buildImages: BuildImageRow[];
-  services: { service: string; public_url: string }[];
-  /** The folder the release's entry files wait in for the publish; '' for an app without a frontend. */
-  distDir: string;
-  manifestOut: string;
+  services: { service: string; publicUrl?: string }[];
+  /** The folder the release's entry files wait in for the publish; absent for an app without a frontend. */
+  distDir?: string;
   /** The time of the last key rotation, absent before the first. */
   keysRotatedAt?: string;
 }
 
 /**
- * The deploy's step: the deploy key in `SCW_ACCESS_KEY` / `SCW_SECRET_KEY`; names, the repository and the pnpm version from the config. The
- * checked manifest goes to `manifestOut`, from which the deploy hands each new machine the digests of the archives it loads.
+ * The deploy's step: the deploy key in `SCW_ACCESS_KEY` / `SCW_SECRET_KEY`; names, the repository and the pnpm version from the config.
+ * @returns the checked manifest, from which the deploy hands each new machine the digests of the archives it loads
  */
-export async function main(step: BuildReleaseStep): Promise<void> {
+export async function main(step: BuildReleaseStep): Promise<ReleaseManifest> {
   const accessKey = process.env.SCW_ACCESS_KEY;
   const secretKey = process.env.SCW_SECRET_KEY;
-  const { sha, mode, projectId, manifestOut, keysRotatedAt } = step;
-  const distDir = step.distDir || undefined;
+  const { sha, mode, projectId, distDir, keysRotatedAt } = step;
   if (!accessKey || !secretKey || !projectId) throw new Error('Required: SCW_ACCESS_KEY, SCW_SECRET_KEY and the project id');
   process.env.APP_MODE = mode;
   const { engineConfig: appConfig } = await import('../lib/description/app');
@@ -421,5 +419,5 @@ export async function main(step: BuildReleaseStep): Promise<void> {
       securityGroupName: naming.resource('compute-sg'),
     }),
   );
-  await writeFile(manifestOut, JSON.stringify(manifest), { mode: 0o600 });
+  return manifest;
 }

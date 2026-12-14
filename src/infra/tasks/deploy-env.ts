@@ -6,28 +6,28 @@ import { machineRoles } from '../lib/machine-roles';
 import { deriveInfra, redirectedApexOrigin } from '../lib/naming';
 import { appStorageNeeds, enabledServices, serviceEndpoints } from '../lib/services';
 
-/** One enabled service as the deploy's build, frontend build and smoke tests read it; an absent value is ''. */
+/** One enabled service as the deploy's build, frontend build and smoke tests read it. */
 export interface EnabledServiceRow {
   service: string;
-  public_url: string;
-  health_url: string;
-  lb_route: string;
-  dockerfile: string;
-  reuses_image_of: string;
-  primary_rollout: boolean;
+  publicUrl?: string;
+  /** Set for a service the load balancer routes to; an internal-only service has none. */
+  healthUrl?: string;
+  lbRoute?: string;
 }
 
-/** The deploy env table: one string per key, but the enabled services and the images to build. */
+/** The deploy env table: the buckets, the enabled services and the images to build. */
 export interface DeployEnv {
   stack: string;
   region: string;
-  frontend_bucket: string;
-  public_bucket: string;
-  diag_bucket: string;
-  enabled_services: EnabledServiceRow[];
-  build_images: BuildImageRow[];
-  primary_role: string;
-  apex_url: string;
+  /** Absent when the registry implies no SPA bucket (a frontend-less app): the deploy then uploads and publishes no frontend file. */
+  frontendBucket?: string;
+  publicBucket?: string;
+  diagBucket: string;
+  enabledServices: EnabledServiceRow[];
+  buildImages: BuildImageRow[];
+  primaryRole?: string;
+  /** The zone apex the load balancer redirects to the app host, for smoke's apex check; absent when that host is no `www.<zone>`. */
+  apexUrl?: string;
 }
 
 /** Pure builder that produces the deploy env table from an appConfig. */
@@ -35,21 +35,18 @@ export function buildDeployEnv(appConfig: EngineConfig): DeployEnv {
   const { naming, dnsZone } = deriveInfra(appConfig);
   const enabled = enabledServices(appConfig.services);
   const serviceUrls = appConfig.services as Record<string, { publicUrl?: string }>;
-  const serviceUrl = (slug: string): string => serviceUrls[slug]?.publicUrl ?? '';
+  const serviceUrl = (slug: string): string | undefined => serviceUrls[slug]?.publicUrl;
   const urls = new Map(serviceEndpoints(appConfig).map((endpoint) => [endpoint.slug, endpoint.url]));
   const enabledServiceRows = enabled.map(
     (service): EnabledServiceRow => ({
       service: service.slug,
-      public_url: serviceUrl(service.slug),
-      health_url: service.lbRoute ? (urls.get(service.slug) ?? '') : '',
-      lb_route: service.lbRoute ?? '',
-      dockerfile: service.dockerfile ?? '',
-      reuses_image_of: service.reusesImageOf ?? '',
-      primary_rollout: service.primaryRollout === true,
+      publicUrl: serviceUrl(service.slug),
+      healthUrl: service.lbRoute ? urls.get(service.slug) : undefined,
+      lbRoute: service.lbRoute,
     }),
   );
   const defaultRoute = enabled.find((service) => service.lbRoute === 'default');
-  const defaultRouteUrl = defaultRoute ? serviceUrl(defaultRoute.slug) : '';
+  const defaultRouteUrl = defaultRoute ? serviceUrl(defaultRoute.slug) : undefined;
   const buildImages = enabled
     .filter((service) => !service.reusesImageOf)
     .map((service): BuildImageRow => {
@@ -60,14 +57,12 @@ export function buildDeployEnv(appConfig: EngineConfig): DeployEnv {
   return {
     stack: appConfig.mode,
     region: appConfig.s3.region,
-    // Empty when the registry implies no SPA bucket (frontend-less app); the deploy skips asset upload + entry publish on ''.
-    frontend_bucket: appStorageNeeds(enabled).spaBucket ? naming.frontendBucket : '',
-    public_bucket: appStorageNeeds(enabled).uploadBuckets ? naming.publicBucket : '',
-    diag_bucket: naming.bootDiagBucket,
-    enabled_services: enabledServiceRows,
-    build_images: buildImages,
-    primary_role: machineRoles(appConfig).find((role) => role.primary)?.role ?? '',
-    // The zone apex the load balancer redirects to the app host, for smoke's apex check; empty when that host is no `www.<zone>`.
-    apex_url: defaultRouteUrl ? (redirectedApexOrigin(new URL(defaultRouteUrl).hostname, dnsZone) ?? '') : '',
+    frontendBucket: appStorageNeeds(enabled).spaBucket ? naming.frontendBucket : undefined,
+    publicBucket: appStorageNeeds(enabled).uploadBuckets ? naming.publicBucket : undefined,
+    diagBucket: naming.bootDiagBucket,
+    enabledServices: enabledServiceRows,
+    buildImages,
+    primaryRole: machineRoles(appConfig).find((role) => role.primary)?.role,
+    apexUrl: defaultRouteUrl ? redirectedApexOrigin(new URL(defaultRouteUrl).hostname, dnsZone) : undefined,
   };
 }

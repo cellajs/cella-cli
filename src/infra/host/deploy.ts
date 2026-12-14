@@ -183,14 +183,14 @@ function writeRuntimeEnvs(
   const supplied = new Map([...valuesBySecretName(values, entries), ...databaseValues(runtimeSecrets, database)]);
   const { files, owed } = composeMachineEnvs(machines, supplied);
   const [accessKey = '', secretKey = ''] = uploadsKeySecrets.map(({ envVar }) => values.get(envVar) ?? '');
-  if (env.frontend_bucket && (!accessKey || !secretKey)) {
+  if (env.frontendBucket && (!accessKey || !secretKey)) {
     owed.push(`the frontend upload takes the uploads key: ${uploadsKeySecrets.map(({ envVar }) => envVar).join(', ')}`);
   }
   if (owed.length > 0) {
     throw new ExitCodeError(`Blocked: ${owed.join('; ')}. Write each value into ${paths.values} and run the deploy again.`, mainJobExit.blocked);
   }
   for (const [role, text] of Object.entries(files)) writePrivate(paths.roleRuntimeEnv(role), text);
-  return env.frontend_bucket ? { bucket: env.frontend_bucket, region: env.region, key: { accessKey, secretKey } } : undefined;
+  return env.frontendBucket ? { bucket: env.frontendBucket, region: env.region, key: { accessKey, secretKey } } : undefined;
 }
 
 /**
@@ -266,8 +266,8 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
       await step('Smoke', async () =>
         (await import('../tasks/smoke')).main({
           sha,
-          services: env.enabled_services,
-          ...(env.primary_role ? { primary: env.primary_role } : {}),
+          services: env.enabledServices,
+          primary: env.primaryRole,
           ...(frontend ? { dist: join(paths.frontend, 'index.html') } : {}),
         }),
       );
