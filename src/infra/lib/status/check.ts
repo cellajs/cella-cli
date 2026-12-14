@@ -3,7 +3,7 @@
 import { commitName, type RemoteRef } from '../deploy/target';
 import { actionCommand, menuPath } from '../operator-actions';
 import type { ValueMaker } from '../runtime-secrets';
-import type { Check, CheckStatus, KeyTier, NextAction } from './types';
+import type { Check, CheckStatus, NextAction, ProbeSession } from './types';
 
 /** The local install and manage entrypoint. */
 export const installAction: NextAction = {
@@ -66,23 +66,23 @@ export interface CheckBuilder {
 
 /** One verdict closure per status, so each check branch is a single call
  *  without repeating the object literal. */
-export function check(id: string, title: string, key: KeyTier = 'none'): CheckBuilder {
+export function check(id: string, title: string): CheckBuilder {
   const verdict =
     (status: CheckStatus): Verdict =>
-    (detail, nextAction, subject) => ({ id, title, status, detail, key, ...(nextAction ? { nextAction } : {}), ...(subject ? { subject } : {}) });
+    (detail, nextAction, subject) => ({ id, title, status, detail, ...(nextAction ? { nextAction } : {}), ...(subject ? { subject } : {}) });
   return { ok: verdict('ok'), warn: verdict('warn'), missing: verdict('missing'), error: verdict('error'), unknown: verdict('unknown') };
 }
 
-/** Evaluate a `scaleway`-tier probe result: `unknown` without a key or
+/** Evaluate a probe result read with the session's key: `unknown` without a key or
  *  when the gatherer left the value undefined (the probe could not run). */
 export function probed<T>(
   builder: CheckBuilder,
-  scalewayKeyAvailable: boolean,
+  session: Pick<ProbeSession, 'key'>,
   value: T | undefined,
   unknownDetail: string,
   evaluate: (value: T) => Check,
 ): Check {
-  if (!scalewayKeyAvailable) return builder.unknown('no Scaleway key available to this run (SCW_OBSERVER_*, SCW_* or AWS_*)');
+  if (!session.key) return builder.unknown('no Scaleway key available to this run (SCW_OBSERVER_*, SCW_* or AWS_*)');
   if (value === undefined) return builder.unknown(unknownDetail);
   return evaluate(value);
 }

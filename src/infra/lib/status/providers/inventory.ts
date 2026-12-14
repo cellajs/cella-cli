@@ -324,10 +324,11 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
   domain: 'inventory',
   async gather(session) {
     if (session.stackState !== 'bootstrapped') return undefined;
-    if (!session.scalewayKeyAvailable || !session.accessKey || !session.secretKey || !session.projectId) return undefined;
+    const { key } = session;
+    if (!key || !session.projectId) return undefined;
     try {
-      const organizationId = await organizationIdOfKey({ accessKey: session.accessKey, secretKey: session.secretKey }, session.projectId);
-      const auth = { secretKey: session.secretKey };
+      const organizationId = await organizationIdOfKey(key, session.projectId);
+      const auth = { secretKey: key.secretKey };
       const operatorSecretKey = session.operatorKey?.secretKey;
       const { region, zones } = deriveInfra(session.appConfig);
       const { live, applied, mainJob: job } = await session.scalewayFacts();
@@ -396,8 +397,8 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
         ? { facts, found: inventoryFindings(facts, expectationOf(session.appConfig, session.mode, session.projectId)) }
         : undefined;
     const item = (id: string, title: string, verdict: (builder: CheckBuilder, value: NonNullable<typeof read>) => Check): Check => {
-      const builder = check(id, title, 'scaleway');
-      return probed(builder, session.scalewayKeyAvailable, read, 'could not read IAM or the main job', (value) => verdict(builder, value));
+      const builder = check(id, title);
+      return probed(builder, session, read, 'could not read IAM or the main job', (value) => verdict(builder, value));
     };
     const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
     // Nothing found reads ok in the fine words; a finding is an error whose detail joins the findings and whose items list them.

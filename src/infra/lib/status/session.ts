@@ -34,9 +34,6 @@ export function buildSession(
       : undefined;
   const key = identity.observer ?? identity.ambient ?? aws;
   const { environment: mode, appConfig, projectId } = context;
-  const accessKey = key?.accessKey;
-  const secretKey = key?.secretKey;
-  const scalewayKeyAvailable = Boolean(accessKey && secretKey);
   let hasDomain = false;
   try {
     hasDomain = deriveInfra(appConfig).hasDomain;
@@ -48,7 +45,8 @@ export function buildSession(
   const scalewayFacts = (): Promise<ScalewayFacts> => {
     memo ??= (async () => {
       const out: ScalewayFacts = {};
-      if (!scalewayKeyAvailable || !accessKey || !secretKey) return out;
+      if (!key) return out;
+      const { accessKey, secretKey } = key;
       try {
         // The buckets are in the environment's project, which a key made in another one names as `<access key>@<project id>`.
         const s3 = await makeControlClient(appConfig.s3.region, projectId ? projectAccessKey(accessKey, projectId) : accessKey, secretKey);
@@ -113,9 +111,7 @@ export function buildSession(
     appConfig,
     stackState: context.state,
     projectId,
-    scalewayKeyAvailable,
-    accessKey,
-    secretKey,
+    key,
     operatorKey,
     hasDomain,
     dbExposureConfigured: dbExposureConfigured(mode),

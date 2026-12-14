@@ -43,11 +43,12 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
   domain: 'identity',
   async gather(session) {
     if (session.stackState !== 'bootstrapped') return undefined;
-    if (!session.scalewayKeyAvailable || !session.accessKey || !session.secretKey || !session.projectId) return undefined;
+    const { key } = session;
+    if (!key || !session.projectId) return undefined;
     try {
       // An application key learns its organization from IAM; an unresolvable one degrades the check to unknown, never an error.
-      const organizationId = await organizationIdOfKey({ accessKey: session.accessKey, secretKey: session.secretKey }, session.projectId);
-      const auth = { secretKey: session.secretKey };
+      const organizationId = await organizationIdOfKey(key, session.projectId);
+      const auth = { secretKey: key.secretKey };
       const names = allPrincipalNames(session.appConfig, session.mode);
       const observerAppId = await resolveApplicationIdByName(auth, organizationId, names.observer);
       const applications = [names.operator, names.observer, names.ciDeploy, names.uploads, names.transloadit];
@@ -73,9 +74,9 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
           : { ...project.ok(session.projectId), headline: `project ${session.projectId.slice(0, 8)}-…` },
     ];
     if (session.stackState === 'bootstrapped') {
-      const ages = check('identity.keyAges', 'Key ages', 'scaleway');
+      const ages = check('identity.keyAges', 'Key ages');
       checks.push(
-        probed(ages, session.scalewayKeyAvailable, facts, 'could not read the keys', ({ keyAges }) =>
+        probed(ages, session, facts, 'could not read the keys', ({ keyAges }) =>
           keyAges.length > 0 ? { ...ages.ok(keyAgesLine(keyAges)), headline: keyAgesHeadline(keyAges) } : ages.ok('no key found'),
         ),
       );

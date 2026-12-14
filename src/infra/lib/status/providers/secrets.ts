@@ -14,19 +14,19 @@ export type SecretsFacts = string[];
 export const secretsProvider: StatusProvider<SecretsFacts> = {
   domain: 'secrets',
   async gather(session) {
-    if (!session.scalewayKeyAvailable || !session.secretKey || !session.projectId) return undefined;
+    if (!session.key || !session.projectId) return undefined;
     try {
-      const { appConfig, secretKey, projectId } = session;
-      const client = createSecretManagerClient({ secretKey, region: appConfig.s3.region, projectId });
+      const { appConfig, key, projectId } = session;
+      const client = createSecretManagerClient({ secretKey: key.secretKey, region: appConfig.s3.region, projectId });
       return requiredWithoutValue(machineEnvEntries(appConfig), await client.listSecretsUnder(runtimeFolder)).map((entry) => entry.envVar);
     } catch {
       return undefined;
     }
   },
   evaluate(facts, session) {
-    const secrets = check('secrets.required', 'Env vars', 'scaleway');
+    const secrets = check('secrets.required', 'Env vars');
     return [
-      probed(secrets, session.scalewayKeyAvailable, facts, 'could not read Secret Manager', (missing) => {
+      probed(secrets, session, facts, 'could not read Secret Manager', (missing) => {
         if (missing.length === 0) return secrets.ok('every required value is set');
         const groups = byMaker(missing);
         // One action at a time: once it stored its values, the next read names the next one.

@@ -18,11 +18,11 @@ export interface DnsFacts {
 
 /** The load balancers' public addresses in the environment's zone, read with the session's key. */
 async function loadBalancerIps(session: ProbeSession): Promise<string[] | undefined> {
-  if (!session.scalewayKeyAvailable || !session.secretKey || !session.projectId) return undefined;
+  if (!session.key || !session.projectId) return undefined;
   try {
     const { zone } = deriveInfra(session.appConfig);
     const { lbs = [] } = await scwFetch<{ lbs?: Array<{ ip?: Array<{ ip_address?: string }> }> }>(
-      { secretKey: session.secretKey },
+      { secretKey: session.key.secretKey },
       'GET',
       `https://api.scaleway.com/lb/v1/zones/${zone}/lbs?project_id=${session.projectId}&page_size=100`,
     );

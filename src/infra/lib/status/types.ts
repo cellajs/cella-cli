@@ -10,9 +10,6 @@ import type { StackState } from '../stack/bootstrap-stack-state';
 /** A check's verdict. `unknown` means "could not be evaluated", usually a missing key; a check that ran resolves to one of the other four. */
 export type CheckStatus = 'ok' | 'warn' | 'missing' | 'unknown' | 'error';
 
-/** Key tier a check needs: `none` reads local files or public HTTP; `scaleway` needs an API key with Object Storage, Secret Manager and database read, and reports `unknown` (never `error`) when no key is available. */
-export type KeyTier = 'none' | 'scaleway';
-
 /** A runnable remediation: a one-line description and the exact command. */
 export interface NextAction {
   description: string;
@@ -25,7 +22,6 @@ export interface Check {
   title: string;
   status: CheckStatus;
   detail: string;
-  key: KeyTier;
   nextAction?: NextAction;
   /** The commit the detail is about, in full, so a screen can name it by its release. */
   subject?: string;
@@ -84,15 +80,13 @@ export interface ProbeSession {
   stackState: StackState;
   /** The environment's Scaleway project; '' before the install picks one. */
   projectId: string;
-  /** True when a Scaleway key (the observer key, else the process's SCW_* or AWS_* pair) is present for `scaleway`-tier checks. */
-  scalewayKeyAvailable: boolean;
-  accessKey?: string;
-  secretKey?: string;
+  /** The key the reads are made with: the observer key, else the process's SCW_* or AWS_* pair. Without one, a check that reads Scaleway is `unknown`. */
+  key?: KeyPair;
   /** The operator key the run holds, which lists the machines: the observer key reads none. Absent outside a session unlocked with it. */
   operatorKey?: KeyPair;
   hasDomain: boolean;
   /** True while the exposure overlay exists. */
-  dbExposureConfigured?: boolean;
+  dbExposureConfigured: boolean;
   /** Memoized best-effort control-store read; never rejects. */
   scalewayFacts(): Promise<ScalewayFacts>;
 }

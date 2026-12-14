@@ -26,10 +26,11 @@ export type RunsFacts = {
 
 /** The newest record read on the session's key, or why it was not; undefined without a key or before the first record. */
 async function newestRecord(session: ProbeSession): Promise<RunsFacts['record']> {
-  if (!session.accessKey || !session.secretKey || !session.projectId) return undefined;
+  const { key } = session;
+  if (!key || !session.projectId) return undefined;
   try {
     const { naming } = deriveInfra(session.appConfig);
-    const s3 = await makeS3Client(session.appConfig.s3.region, projectAccessKey(session.accessKey, session.projectId), session.secretKey);
+    const s3 = await makeS3Client(session.appConfig.s3.region, projectAccessKey(key.accessKey, session.projectId), key.secretKey);
     const store = bucketRunStore(s3, naming.bootDiagBucket);
     const [run] = await store.listRuns(1);
     return run ? await store.readRecord(run) : undefined;
@@ -103,7 +104,7 @@ export const runsProvider: StatusProvider<RunsFacts> = {
   domain: 'runs',
   async gather(session) {
     if (session.stackState !== 'bootstrapped') return undefined;
-    if (!session.scalewayKeyAvailable || !session.secretKey || !session.projectId) return undefined;
+    if (!session.key || !session.projectId) return undefined;
     const { mainJob, lock } = await session.scalewayFacts();
     if (mainJob === undefined) return undefined;
     if (mainJob === null) return { runs: [] };
@@ -112,9 +113,9 @@ export const runsProvider: StatusProvider<RunsFacts> = {
   },
   evaluate(facts, session) {
     if (session.stackState !== 'bootstrapped') return [];
-    const runs = check('runs.last', 'Last deploy', 'scaleway');
+    const runs = check('runs.last', 'Last deploy');
     return [
-      probed(runs, session.scalewayKeyAvailable, facts, "could not read the main job's runs", ({ runs: jobRuns, definition, record, lock }) => {
+      probed(runs, session, facts, "could not read the main job's runs", ({ runs: jobRuns, definition, record, lock }) => {
         const label = (run: JobRun) => run.environment_variables?.TARGET_SHA ?? `scheduled run ${run.id}`;
         const started = jobRuns.find((run) => definition && runOverrides(run, definition).length > 0);
         if (started && definition) {

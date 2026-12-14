@@ -62,8 +62,9 @@ function session(overrides: Partial<ProbeSession> = {}): ProbeSession {
     appConfig: { slug: 'cella-staging' } as ProbeSession['appConfig'],
     stackState: 'bootstrapped',
     projectId: 'proj-1',
-    scalewayKeyAvailable: true,
+    key: { accessKey: 'SCWOBSERVER', secretKey: 'secret' },
     hasDomain: true,
+    dbExposureConfigured: false,
     scalewayFacts: async () => ({}),
     ...overrides,
   };
@@ -102,12 +103,10 @@ describe('check groups', () => {
 });
 
 describe('key degradation', () => {
-  it('scaleway-tier checks are unknown (not error) without a Scaleway key', () => {
-    const report = reportFor(base({ state: {}, secrets: undefined, identity: undefined, runs: undefined }), { scalewayKeyAvailable: false });
+  it('checks that read Scaleway are unknown (not error) without a Scaleway key', () => {
+    const report = reportFor(base({ state: {}, secrets: undefined, identity: undefined, runs: undefined }), { key: undefined });
     for (const id of ['runs.last', 'identity.keyAges', 'state.bucket', 'state.lock', 'secrets.required']) {
-      const check = find(report.checks, id);
-      expect(check?.status).toBe('unknown');
-      expect(check?.key).toBe('scaleway');
+      expect(find(report.checks, id)?.status).toBe('unknown');
     }
     // Public HTTP checks still evaluate, so nothing scaleway drives nextAction.
     expect(report.nextAction).toBeUndefined();
@@ -207,7 +206,7 @@ describe('database public endpoint', () => {
   const live = (endpoints: string[], allowed?: string[]): DbEndpointFacts => ({ instance: 'cella-postgres', found: true, endpoints, allowed });
 
   it('a private-only instance with exposure off is ok', () => {
-    expect(find(reportFor(base()).checks, 'db.publicEndpoint')).toMatchObject({ status: 'ok', detail: 'private only', key: 'scaleway' });
+    expect(find(reportFor(base()).checks, 'db.publicEndpoint')).toMatchObject({ status: 'ok', detail: 'private only' });
   });
 
   it('warns about a public endpoint left open while exposure is off', () => {

@@ -9,7 +9,6 @@ const ok = (id: string, title: string, detail: string, subject?: string): Check 
   title,
   status: 'ok',
   detail,
-  key: 'scaleway',
   ...(subject ? { subject } : {}),
 });
 
