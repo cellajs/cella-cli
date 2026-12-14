@@ -9,7 +9,7 @@ const { engineConfig: appConfig } = await import('../../lib/description/app');
 
 const input = vi.fn();
 const keyPairPrompt = vi.fn();
-const assertIamManager = vi.fn();
+const requireIamManager = vi.fn();
 const spawn = vi.fn();
 const spawnSync = vi.fn();
 const writeFinalDump = vi.fn();
@@ -27,7 +27,7 @@ vi.mock('node:child_process', async (original) => ({
 vi.mock('../prompts/key-pair', () => ({ keyPairPrompt: (...args: unknown[]) => keyPairPrompt(...args) }));
 vi.mock('../../lib/scaleway/operator-identity', async (original) => ({
   ...(await original<typeof import('../../lib/scaleway/operator-identity')>()),
-  assertIamManager: (...args: unknown[]) => assertIamManager(...args),
+  requireIamManager: (...args: unknown[]) => requireIamManager(...args),
   organizationIdOfKey: async () => 'org-1',
 }));
 vi.mock('../../tasks/final-dump', () => ({ writeFinalDump: (...args: unknown[]) => writeFinalDump(...args) }));
@@ -73,7 +73,7 @@ describe('runTeardown', () => {
   it('must not tear down on a durable Owner key: one with no expiry, or more than a day left, ends the action before anything runs', async () => {
     input.mockResolvedValue(token);
     for (const expiresAt of [undefined, new Date(Date.now() + 7 * 86_400_000).toISOString()]) {
-      assertIamManager.mockResolvedValueOnce({ desc: { ...ownerDesc, expiresAt }, role: 'owner' });
+      requireIamManager.mockResolvedValueOnce({ desc: { ...ownerDesc, expiresAt }, role: 'owner' });
       await expect(runTeardown(context)).rejects.toMatchObject({ name: 'ActionEnded' });
     }
     expectUntouched();

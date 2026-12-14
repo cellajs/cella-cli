@@ -173,7 +173,7 @@ const ownerKeyHowto = 'your own key as an organization Owner (console → your u
  * Applications the engine created are rejected by name with the exact reason, so a CI or admin key pasted at the Owner API key prompt fails
  * here, in a second and before any lock is taken.
  */
-export async function assertIamManager(opts: {
+export async function requireIamManager(opts: {
   pair: KeyPair;
   names: PrincipalNames & AppPrincipalNames;
   organizationId: string;

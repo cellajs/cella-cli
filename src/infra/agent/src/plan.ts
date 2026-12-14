@@ -89,7 +89,7 @@ function objectField(obj: Record<string, unknown>, key: string): Record<string, 
   return value;
 }
 
-function assertKnownTopLevel(obj: Record<string, unknown>): void {
+function validateKnownTopLevel(obj: Record<string, unknown>): void {
   for (const key of Object.keys(obj)) {
     if (!topLevelKeys.has(key)) throw new Error(`boot plan: unknown top-level field '${key}'`);
   }
@@ -100,7 +100,7 @@ function assertKnownTopLevel(obj: Record<string, unknown>): void {
  * (`/etc/<slug>`, the only /etc directory the launcher mounts). A path must already be in normal form, so `..`, `.` and
  * `//` segments cannot climb out of an allowed prefix.
  */
-function assertAllowedPath(path: string, configDir: string): void {
+function validateAllowedPath(path: string, configDir: string): void {
   const allowedPrefixes = ['/opt/app/', '/var/log/', `${configDir}/`];
   if (posix.normalize(path) === path && allowedPrefixes.some((prefix) => path.startsWith(prefix))) return;
   throw new Error(`boot plan: path '${path}' is outside the allowed boot paths`);
@@ -156,7 +156,7 @@ export function parseBootPlanJson(json: string, planPath: string): BootPlan {
   const configDir = posix.dirname(posix.normalize(planPath));
   const parsed = JSON.parse(json) as unknown;
   if (!isRecord(parsed)) throw new Error('boot plan: root must be an object');
-  assertKnownTopLevel(parsed);
+  validateKnownTopLevel(parsed);
 
   const schemaVersion = parsed.schemaVersion;
   if (schemaVersion !== supportedSchemaVersion) throw new Error(`boot plan: unsupported schemaVersion '${String(schemaVersion)}'`);
@@ -170,7 +170,7 @@ export function parseBootPlanJson(json: string, planPath: string): BootPlan {
 
   const logFile = stringField(bootDiagnostics, 'logFile');
   const composeFile = stringField(docker, 'composeFile');
-  for (const path of [logFile, composeFile]) assertAllowedPath(path, configDir);
+  for (const path of [logFile, composeFile]) validateAllowedPath(path, configDir);
 
   return {
     schemaVersion,

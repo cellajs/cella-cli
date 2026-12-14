@@ -3,12 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const keyPairPrompt = vi.fn();
-const assertIamManager = vi.fn();
+const requireIamManager = vi.fn();
 
 vi.mock('../prompts/key-pair', () => ({ keyPairPrompt: (...args: unknown[]) => keyPairPrompt(...args) }));
 vi.mock('../../lib/scaleway/operator-identity', async (original) => ({
   ...(await original<typeof import('../../lib/scaleway/operator-identity')>()),
-  assertIamManager: (...args: unknown[]) => assertIamManager(...args),
+  requireIamManager: (...args: unknown[]) => requireIamManager(...args),
   organizationIdOfKey: async () => 'org-1',
 }));
 
@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   keyPairPrompt.mockResolvedValue(typed);
-  assertIamManager.mockResolvedValue(application);
+  requireIamManager.mockResolvedValue(application);
 });
 
 afterEach(() => {
@@ -44,17 +44,17 @@ describe('acquireOwnerKey in one run of the CLI', () => {
     const second = await acquire();
 
     expect(keyPairPrompt).toHaveBeenCalledTimes(1);
-    expect(assertIamManager).toHaveBeenCalledTimes(2);
+    expect(requireIamManager).toHaveBeenCalledTimes(2);
     expect(second).toMatchObject({ accessKey: first.accessKey, secretKey: 'typed-secret' });
   });
 
   it('must not offer a key again that failed its validation, and keeps one whose check Scaleway never answered', async () => {
     await acquire();
-    assertIamManager.mockRejectedValueOnce(new Error('Scaleway GET https://api.scaleway.com/iam failed after 3 attempts: fetch failed'));
+    requireIamManager.mockRejectedValueOnce(new Error('Scaleway GET https://api.scaleway.com/iam failed after 3 attempts: fetch failed'));
     await expect(acquire()).rejects.toMatchObject({ name: 'ActionEnded' });
     expect(rememberedOwnerKey()).toEqual(typed);
 
-    assertIamManager.mockRejectedValueOnce(new Error('the key was revoked'));
+    requireIamManager.mockRejectedValueOnce(new Error('the key was revoked'));
 
     await expect(acquire()).rejects.toMatchObject({ name: 'ActionEnded' });
     expect(rememberedOwnerKey()).toBeUndefined();
@@ -64,7 +64,7 @@ describe('acquireOwnerKey in one run of the CLI', () => {
   });
 
   it('must not keep a key that never passed its validation', async () => {
-    assertIamManager.mockRejectedValueOnce(new Error('holds no IAMManager grant'));
+    requireIamManager.mockRejectedValueOnce(new Error('holds no IAMManager grant'));
 
     await expect(acquire()).rejects.toMatchObject({ name: 'ActionEnded' });
 
@@ -73,7 +73,7 @@ describe('acquireOwnerKey in one run of the CLI', () => {
 
   it('must not take a key that writes IAM beyond its moment: one with no expiry, or more than a day left, is refused', async () => {
     for (const expiresAt of [undefined, inHours(24 * 7)]) {
-      assertIamManager.mockResolvedValueOnce({ ...application, desc: { ...application.desc, expiresAt } });
+      requireIamManager.mockResolvedValueOnce({ ...application, desc: { ...application.desc, expiresAt } });
       await expect(acquire()).rejects.toMatchObject({ name: 'ActionEnded' });
       expect(rememberedOwnerKey()).toBeUndefined();
     }

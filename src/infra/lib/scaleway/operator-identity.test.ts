@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearOrganizationEnv, makeFetch } from '../../tests/helpers/fake-fetch';
-import { assertIamManager, classifyPrincipal, describeKey, organizationIdOfKey, resolveOperatorIdentity } from './operator-identity';
+import { classifyPrincipal, describeKey, organizationIdOfKey, requireIamManager, resolveOperatorIdentity } from './operator-identity';
 import { allPrincipalNames } from './principals';
 
 const names = allPrincipalNames({ slug: 'cella', appSlug: 'cella' }, 'production');
@@ -92,7 +92,7 @@ describe('organizationIdOfKey', () => {
   });
 });
 
-describe('assertIamManager', () => {
+describe('requireIamManager', () => {
   const org = 'org-1';
   it('accepts an Owner key without consulting policies', async () => {
     const { fn } = makeFetch([
@@ -100,7 +100,7 @@ describe('assertIamManager', () => {
       { method: 'GET', match: '/users/u-1', body: { email: 'flip@example.com', type: 'owner' } },
     ]);
     vi.stubGlobal('fetch', fn);
-    const { role } = await assertIamManager({ pair: { accessKey: 'SCWU', secretKey: 's' }, names, organizationId: org });
+    const { role } = await requireIamManager({ pair: { accessKey: 'SCWU', secretKey: 's' }, names, organizationId: org });
     expect(role).toBe('owner');
   });
   it('rejects an application the engine created by name with the reason', async () => {
@@ -109,7 +109,7 @@ describe('assertIamManager', () => {
       { method: 'GET', match: '/applications/app-ci', body: { name: 'cella-production-ci-deploy' } },
     ]);
     vi.stubGlobal('fetch', fn);
-    await expect(assertIamManager({ pair: { accessKey: 'SCWCI', secretKey: 's' }, names, organizationId: org })).rejects.toThrow(
+    await expect(requireIamManager({ pair: { accessKey: 'SCWCI', secretKey: 's' }, names, organizationId: org })).rejects.toThrow(
       /CI deploy application.*not an Owner API key/,
     );
   });
@@ -128,7 +128,7 @@ describe('assertIamManager', () => {
       { method: 'GET', match: '/rules?policy_id=p-1', body: { rules: [{ permission_set_names: ['ProjectManager', 'IAMManager'] }] } },
     ]);
     vi.stubGlobal('fetch', fn);
-    await expect(assertIamManager({ pair: { accessKey: 'SCWA', secretKey: 's' }, names, organizationId: org })).resolves.toMatchObject({
+    await expect(requireIamManager({ pair: { accessKey: 'SCWA', secretKey: 's' }, names, organizationId: org })).resolves.toMatchObject({
       role: 'application',
     });
     const withoutGrant = makeFetch([
@@ -141,7 +141,7 @@ describe('assertIamManager', () => {
       { method: 'GET', match: '/rules?policy_id=p-1', body: { rules: [{ permission_set_names: ['IAMReadOnly'] }] } },
     ]);
     vi.stubGlobal('fetch', withoutGrant.fn);
-    await expect(assertIamManager({ pair: { accessKey: 'SCWA', secretKey: 's' }, names, organizationId: org })).rejects.toThrow(
+    await expect(requireIamManager({ pair: { accessKey: 'SCWA', secretKey: 's' }, names, organizationId: org })).rejects.toThrow(
       /no IAMManager grant/,
     );
   });

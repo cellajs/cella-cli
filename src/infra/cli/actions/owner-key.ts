@@ -1,7 +1,6 @@
 // review:unreviewed
 
 import {
-  assertIamManager,
   durableKeyLife,
   endingKeyMinutes,
   formatBearer,
@@ -9,6 +8,7 @@ import {
   type KeyPair,
   organizationIdOfKey,
   type PrincipalRole,
+  requireIamManager,
 } from '../../lib/scaleway/operator-identity';
 import { allPrincipalNames } from '../../lib/scaleway/principals';
 import { scwUnanswered } from '../../lib/scaleway/scw-fetch';
@@ -64,7 +64,7 @@ export async function acquireOwnerKey(
   let desc: KeyDescription;
   let role: PrincipalRole;
   try {
-    ({ desc, role } = await assertIamManager({ pair, names, organizationId }));
+    ({ desc, role } = await requireIamManager({ pair, names, organizationId }));
   } catch (error) {
     if (scwUnanswered(error)) endUnanswered(error);
     forgetOwnerKey();

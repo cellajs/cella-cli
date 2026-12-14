@@ -445,7 +445,7 @@ const maxBucketName = 63;
 const maxIamName = 64;
 
 /** Refuses an app bucket whose name, or an access whose policy's name, the mode's slug makes too long, and a bucket named as an upload bucket. */
-function checkBucketNames(buckets: FileRegistries['appBuckets'], config: EngineConfig): void {
+function validateBucketNames(buckets: FileRegistries['appBuckets'], config: EngineConfig): void {
   for (const [id, bucket] of Object.entries(buckets)) {
     const name = appBucketName(config.slug, id);
     if (name.length > maxBucketName) refuse(`buckets.${id}`, `makes the bucket name '${name}', over the ${maxBucketName} characters one takes`);
@@ -529,7 +529,7 @@ export async function resolveApp(
     );
   }
   const pathPrefixes = resolveEndpoints(files.appServices, engineConfig);
-  checkBucketNames(files.appBuckets, engineConfig);
+  validateBucketNames(files.appBuckets, engineConfig);
 
   let proxyHeaders: ProxyHeaders | undefined;
   const { proxyHeadersReference: headers } = files;

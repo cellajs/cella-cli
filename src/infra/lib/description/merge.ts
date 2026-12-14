@@ -46,7 +46,7 @@ function refuse(path: readonly PropertyKey[], message: string): never {
 }
 
 /** Refuses what the merge has no rule for, anywhere in the app's file: a prototype key, a null and a list member that is no plain value. */
-function checkAppFile(value: unknown, path: PropertyKey[]): void {
+function validateAppFile(value: unknown, path: PropertyKey[]): void {
   if (value === null) refuse(path, `is null: this file adds and replaces values, and a removal edits ${descriptionFiles.template}`);
   if (Array.isArray(value)) {
     value.forEach((member, index) => {
@@ -55,7 +55,7 @@ function checkAppFile(value: unknown, path: PropertyKey[]): void {
   } else if (isMap(value)) {
     for (const [key, child] of Object.entries(value)) {
       if (prototypeKeys.has(key)) refuse([...path, key], 'is a key a JavaScript object reads from its prototype');
-      checkAppFile(child, [...path, key]);
+      validateAppFile(child, [...path, key]);
     }
   }
 }
@@ -105,7 +105,7 @@ export function mergeDescription(template: unknown, app: unknown): MergedDescrip
   const merged: MergedDescription = { description: template, replaced: [], written: [] };
   if (app === undefined || app === null || !isMap(template)) return merged;
   if (!isMap(app)) refuse([], "takes a map of the description's keys");
-  checkAppFile(app, []);
+  validateAppFile(app, []);
   merged.description = mergeValue(template, app, [], merged);
   return merged;
 }
