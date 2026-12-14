@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';

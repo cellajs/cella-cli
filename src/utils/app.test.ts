@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describe, expect, it } from 'vitest';
 import { appConfigSchema as a11yConfigSchema } from '../a11y/scope';

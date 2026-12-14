@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { classifyRun } from '../../deploy/failure-class';
 import { mainJobOutcome } from '../../deploy/main-job';

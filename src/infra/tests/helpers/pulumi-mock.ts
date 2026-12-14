@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type * as PulumiNS from '@pulumi/pulumi';
 import { type BootPlan, parseBootPlanJson } from '../../agent/src/plan';

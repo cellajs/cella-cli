@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { git } from '../utils/git';
 import { writeReviewCount } from './review-count';
@@ -6,9 +6,9 @@ import { writeMarks } from './write-marks';
 
 /** Reports a run's outcome and, when every line reads, rewrites the README's count. */
 async function finish(repoRoot: string, outcome: Awaited<ReturnType<typeof writeMarks>>, forCommit: boolean): Promise<number> {
-  const { added, stamped, kept, errors } = outcome;
+  const { added, stamped, rewritten, kept, errors } = outcome;
   const lines = (count: number) => `${count} ${count === 1 ? 'line' : 'lines'}`;
-  if (added || stamped) console.info(`[review] ${lines(added)} added, ${lines(stamped)} stamped, ${kept} kept`);
+  if (added || stamped || rewritten) console.info(`[review] ${lines(added)} added, ${lines(stamped)} stamped, ${rewritten} rewritten, ${kept} kept`);
   if (errors.length) {
     console.error(errors.join('\n'));
     return 1;

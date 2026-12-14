@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { printable } from '../../../../utils/terminal-text';
 import { type AppliedEngine, engineImageRef, engineImageRepository } from '../../deploy/applied-engine';

@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # a11y
 
 `pnpm cella a11y` audits the app against WCAG 2.2 Level A and AA on a testbed, signed in as the seeded admin

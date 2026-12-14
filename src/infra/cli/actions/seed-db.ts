@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { spawnSync } from 'node:child_process';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';

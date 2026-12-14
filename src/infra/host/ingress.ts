@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type MachineRole, startServicesOf } from '../lib/machine-roles';
 

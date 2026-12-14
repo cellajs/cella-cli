@@ -1,4 +1,4 @@
-# review status:unreviewed
+# review:unreviewed
 name: Release
 
 # release-please maintains a "release PR" from Conventional Commits. Merging it

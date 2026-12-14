@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # Agent guidelines (AGENTS.md)
 
 `@cellajs/cli`, the command line of apps built from the [cella template](https://github.com/cellajs/cella). The [README](./README.md) maps its commands.

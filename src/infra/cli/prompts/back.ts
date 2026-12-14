@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { emitKeypressEvents } from 'node:readline';
 import inquirerSelect from '@inquirer/select';

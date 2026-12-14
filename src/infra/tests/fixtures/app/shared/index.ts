@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import production from './app-config.production.json' with { type: 'json' };
 

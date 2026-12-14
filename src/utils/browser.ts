@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { existsSync } from 'node:fs';
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';

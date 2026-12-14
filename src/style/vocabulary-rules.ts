@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { basename, extname } from 'node:path';
 import { fileComments, scriptExtensions } from './comments';

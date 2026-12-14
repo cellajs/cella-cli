@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { escaped, menuSelect } from '../../../utils/menu';
 import { hasPerson, pc } from '../../lib/utils/cli-output';

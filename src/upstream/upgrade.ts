@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { spawnSync } from 'node:child_process';
 import { isUpgradeBranch } from '../config/load';

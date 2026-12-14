@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { ServiceName } from '../compose/compose';
 import { bucketRuntimeSecrets } from './app-buckets';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { escaped, menuSelect, rule } from '../../../utils/menu';
 import { printable } from '../../../utils/terminal-text';

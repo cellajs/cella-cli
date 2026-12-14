@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { Node, type ObjectLiteralExpression, Project, type SourceFile, SyntaxKind } from 'ts-morph';
 import { defaultPackageJsonKeys } from '../config/load';

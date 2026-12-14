@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { answersTo } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type Manifest, metadataHost } from '../../agent/src/manifest';
 import { type AgentPort, type BootPlan, type ReleaseArchive, supportedImageContract, supportedSchemaVersion } from '../../agent/src/plan';

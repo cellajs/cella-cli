@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

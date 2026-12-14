@@ -1,5 +1,5 @@
 # check=skip=InvalidDefaultArgInFrom
-# review status:unreviewed
+# review:unreviewed
 # The agent: the infra-agent Compose service every machine runs. It boots the
 # machine's release (the env file, the archives, compose up with the migrate
 # companion), then answers the load balancer's health checks, restarts an app

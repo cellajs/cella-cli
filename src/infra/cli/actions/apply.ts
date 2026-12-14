@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';

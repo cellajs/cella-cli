@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { isOperatorActionId, type OperatorActionId } from '../lib/operator-actions';
 

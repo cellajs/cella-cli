@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appStores } from '../description';
 import { type DatabaseLogin, type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';

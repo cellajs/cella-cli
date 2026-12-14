@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { OperatorActionId } from '../../lib/operator-actions';
 import { keyedApplications } from '../../lib/scaleway/declared-identities';

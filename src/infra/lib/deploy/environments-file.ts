@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { fetchDefaultHead, git } from './git-remote';
 import { environmentsFile } from './target';

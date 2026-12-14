@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { writeFile } from 'node:fs/promises';
 import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';

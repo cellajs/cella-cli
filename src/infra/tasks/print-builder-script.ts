@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { rootPackage } from '../../utils/app';
 import { agentBundleScript, frontendScript } from '../lib/builder/builder-machine';

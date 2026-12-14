@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { commitRefs } from '../lib/deploy/git-remote';
 import type { LiveRecord } from '../lib/deploy/live-record';

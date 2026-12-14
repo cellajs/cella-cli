@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * `loadConfig` reads the 0.7 shape: `cella upgrade` installs the new CLI and runs its later stages with it while the

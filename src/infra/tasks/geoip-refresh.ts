@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { gunzipSync } from 'node:zlib';
 import { printable } from '../../utils/terminal-text';

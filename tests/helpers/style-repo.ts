@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';

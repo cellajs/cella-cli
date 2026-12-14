@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appComposeFile, type ServiceName } from '../../compose/compose';
 import { imageTagVariable } from '../description/resolve';

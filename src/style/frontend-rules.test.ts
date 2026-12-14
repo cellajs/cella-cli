@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { rmSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';

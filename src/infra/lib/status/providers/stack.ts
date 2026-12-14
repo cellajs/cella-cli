@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { check, installAction } from '../check';
 import type { StatusProvider } from '../types';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { spawn } from 'node:child_process';
 import { rerunReleaseCheck } from '../../lib/deploy/release-gate';

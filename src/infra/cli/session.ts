@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { KeyPair } from '../lib/scaleway/operator-identity';
 

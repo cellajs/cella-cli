@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Every provisioner factory a `stores` kind of `cella/infra/description.yml` names, re-exported side-effect-free. Import factories from here, never from

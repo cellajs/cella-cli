@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { expect, it } from 'vitest';
 import { trees } from '../../tests/helpers/test-env';

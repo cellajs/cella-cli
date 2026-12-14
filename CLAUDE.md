@@ -1,2 +1,2 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 @AGENTS.md

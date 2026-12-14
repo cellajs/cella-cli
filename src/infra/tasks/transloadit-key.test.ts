@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiKey, listApiKeys, resolveApplicationIdByName } from '../lib/scaleway/iam-client';

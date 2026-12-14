@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { ManagedKeyDefinition } from '../lib/managed-keys';
 import type { MintedKeyField } from '../lib/managed-keys-config';

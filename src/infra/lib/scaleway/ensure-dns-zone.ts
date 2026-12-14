@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { confirm } from '../../../utils/prompts';
 import { checkMark, pc, tildeMark, warningMark } from '../utils/cli-output';

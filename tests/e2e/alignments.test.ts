@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * E2E tests for upstream alignments: the upgrade keeps `cella/alignments/` out of the app, records

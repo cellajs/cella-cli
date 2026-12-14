@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Unit tests for the upgrade report's step formatting: `formatUpstreamCommits` and

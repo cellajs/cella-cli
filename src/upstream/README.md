@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # Upgrades
 
 `pnpm cella upgrade` brings upstream cella into an app and keeps the app's customizations; `pnpm cella analyze` is its

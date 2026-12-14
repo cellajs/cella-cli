@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { deployRules } from '../lib/scaleway/deploy-policy';
 import { principalSuffixes } from '../lib/scaleway/principals';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { cpus } from 'node:os';

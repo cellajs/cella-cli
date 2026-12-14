@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { runtimeSecrets } from '../lib/runtime-secrets';
 import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';

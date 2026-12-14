@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describe, expect, it } from 'vitest';
 import { blockedValues, classifyRun, type FailureClass } from './failure-class';
