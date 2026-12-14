@@ -1,7 +1,7 @@
 // review status:unreviewed
 
-import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
-import { accountFailed, bootAccountsPrefix, storedBeforeItsKey } from '../lib/deploy/boot-accounts';
+import { PutObjectCommand } from '@aws-sdk/client-s3';
+import { accountFailed, bootAccountsPrefix, readBootAccount } from '../lib/deploy/boot-accounts';
 import { type LiveRecord, readLiveRecordForDeploy } from '../lib/deploy/live-record';
 import type { RunConfig } from '../lib/deploy/run-config';
 import { type RunBootAccount, type RunRecord, runLogKey } from '../lib/deploy/run-record';
@@ -109,11 +109,9 @@ export async function bootAccounts(run: RunConfig, envs: readonly MachineEnv[]):
   const bucket = run.naming.bootDiagBucket;
   return Promise.all(
     envs.map(async ({ service, bootAccount }): Promise<RunBootAccount> => {
-      const body = await run.s3.send(new GetObjectCommand({ Bucket: bucket, Key: bootAccount })).then(
-        (object) => (storedBeforeItsKey(bootAccount, object.LastModified) ? undefined : object.Body?.transformToString()),
-        () => undefined,
-      );
-      return body === undefined ? { service } : { service, key: bootAccount.slice(bootAccountsPrefix.length), failed: accountFailed(body) };
+      const key = bootAccount.slice(bootAccountsPrefix.length);
+      const body = await readBootAccount(run.s3, bucket, key).catch(() => undefined);
+      return body === undefined ? { service } : { service, key, failed: accountFailed(body) };
     }),
   );
 }

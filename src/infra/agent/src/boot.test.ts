@@ -22,13 +22,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (content === undefined) throw Object.assign(new Error(`ENOENT: ${String(path)}`), { code: 'ENOENT' });
       return content;
     }),
+    writeFile: vi.fn(async (path: unknown, content: unknown) => {
+      files.set(String(path), String(content));
+    }),
   };
 });
-vi.mock('./fs-utils', () => ({
-  writeFileMode: vi.fn(async (path: string, content: string) => {
-    files.set(path, content);
-  }),
-}));
 
 const link = (object: string) => `https://app-boot-diag.s3.nl-ams.scw.cloud/${object}?X-Amz-Expires=900&X-Amz-Signature=${'f'.repeat(64)}`;
 const envLink = link('env/backend-abc123.env');

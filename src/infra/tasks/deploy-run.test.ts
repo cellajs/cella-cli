@@ -112,7 +112,7 @@ function arrange(
       ...(opts.description === null ? {} : { description: opts.description ?? description }),
       ...(opts.describes ? { describes: opts.describes } : {}),
     };
-    return { outcome: 'built', manifest };
+    return { outcome: 'built', manifest, distDir: '/release' };
   });
   vi.mocked(writeEnvFiles).mockImplementation(async () => {
     ops.push('task:write-env');
@@ -189,7 +189,7 @@ describe('runDeploy sequencing', () => {
   it('a frontend-less registry (no frontend bucket) builds no frontend and publishes no entry file', async () => {
     const { ops } = arrange();
     await runDeploy(baseOpts, run, { ...deployEnv, frontendBucket: undefined });
-    expect(vi.mocked(buildRelease).mock.calls[0]?.[1].distDir).toBeUndefined();
+    expect(vi.mocked(buildRelease).mock.calls[0]?.[1].withFrontend).toBe(false);
     expect(ops).not.toContain('publish-entry');
     expect(ops).toContain('task:smoke');
     expect(ops.slice(-2)).toEqual(['lease:release', 'record']);

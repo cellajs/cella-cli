@@ -2,13 +2,27 @@
 
 import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { printable } from '../../../utils/terminal-text';
-import { listObjectEtags } from '../scaleway/s3-client';
+import { isNotFound, listObjectEtags } from '../scaleway/s3-client';
 
 /**
  * A machine's own account of a boot: the agent uploads it at the end of every boot, healthy or not, to the diagnostics
  * bucket as `boot-diag/<service>-<YYYYMMDDThhmmssZ>-boot.log`, headed by `service=`, `release=` and `boot_rc=` lines.
  */
 export const bootAccountsPrefix = 'boot-diag/';
+
+/**
+ * A boot account by its key under the prefix, without it; undefined when there is none, or when it was stored before its key: a lost
+ * deploy key could have written it.
+ */
+export async function readBootAccount(s3: Pick<S3Client, 'send'>, bucket: string, key: string): Promise<string | undefined> {
+  try {
+    const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: `${bootAccountsPrefix}${key}` }));
+    return storedBeforeItsKey(key, object.LastModified) ? undefined : ((await object.Body?.transformToString()) ?? '');
+  } catch (error) {
+    if (isNotFound(error)) return undefined;
+    throw error;
+  }
+}
 
 /** Reads the boot accounts of an environment's diagnostics bucket: keys under the prefix, without it. */
 export interface BootAccountReader {
@@ -23,8 +37,9 @@ export function bucketBootAccountReader(s3: Pick<S3Client, 'send'>, bucket: stri
       return [...(await listObjectEtags(s3, bucket, bootAccountsPrefix)).keys()].map((key) => key.slice(bootAccountsPrefix.length));
     },
     async read(key) {
-      const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: `${bootAccountsPrefix}${key}` }));
-      return (await object.Body?.transformToString()) ?? '';
+      const body = await readBootAccount(s3, bucket, key);
+      if (body === undefined) throw new Error(`${bootAccountsPrefix}${key} is gone, or was stored before its key`);
+      return body;
     },
   };
 }

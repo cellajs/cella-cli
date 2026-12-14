@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { scwRegistryHost } from '../scaleway/scw-fetch';
-import { conditionOn, controlPrefix, putJsonObject, readObjectText, type S3Like } from '../stack/control-store';
+import { conditionOn, controlPrefix, deleteObject, putJsonObject, readObjectText, type S3Like } from '../stack/control-store';
 import { ExitCodeError } from '../utils/errors';
 import { isRecord, parseJson } from '../utils/guards';
 import { mainJobExit } from './main-job';
@@ -122,8 +122,7 @@ export async function writeAppliedEngine(s3: S3Like, bucket: string, stack: stri
 
 /** Delete the applied engine, as a teardown does with the image it names. */
 export async function deleteAppliedEngine(s3: S3Like, bucket: string, stack: string): Promise<void> {
-  const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: appliedEngineKey(stack) }));
+  await deleteObject(s3, bucket, appliedEngineKey(stack));
 }
 
 /** What the engine image's build wrote for its runs: the environment it was built for and the hash of the description it carries. */

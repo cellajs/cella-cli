@@ -30,6 +30,30 @@ export function rotationTarget(target: Pick<Target, 'sha' | 'retry'>, records: r
   return decision.action === 'deploy' ? { action: 'start' } : { action: 'stay', record: decision.record };
 }
 
+/**
+ * The target the environments file names for the environment, when no run record names it under its retry counter; else the line that
+ * says why a run starts nothing. The host's timer and the scheduled run both look with it.
+ */
+export async function findTarget(
+  environment: string,
+  environmentsText: string,
+  listRemote: (patterns: string[]) => Promise<RemoteRef[]>,
+  records: (sha: string) => Promise<RunRecord[]>,
+): Promise<Target | { done: string }> {
+  const line = parseEnvironmentsFile(environmentsText).get(environment);
+  const target = await resolveTarget({ environment, line, listRemote }).catch((error: unknown) => {
+    if (error instanceof NoReleaseError) return null;
+    throw error;
+  });
+  if (target === null) return { done: 'no release yet: starts nothing' };
+  if (!target) return { done: `no line in ${environmentsFile}: starts nothing` };
+  const decision = decideScheduledRun(target, await records(target.sha));
+  if (decision.action === 'deploy') return target;
+  return {
+    done: `${target.sha.slice(0, 10)} (${target.source}, retry ${target.retry}): has run ${decision.record.run}, ${decision.record.outcome}`,
+  };
+}
+
 /** The lease and the reads a scheduled run makes, each on the deploy key or the repository read key. */
 export interface ScheduledEffects {
   /** Take the environment's lease under `owner` and `operation`; the holder when another holds it. */
@@ -70,18 +94,7 @@ export async function scheduledVerdict(environment: string, fx: ScheduledEffects
       refs.push(...listed);
       return listed;
     };
-    const line = parseEnvironmentsFile(await fx.environmentsFile()).get(environment);
-    const target = await resolveTarget({ environment, line, listRemote }).catch((error: unknown) => {
-      if (error instanceof NoReleaseError) return null;
-      throw error;
-    });
-    if (target === null) return { done: 'no release yet: starts nothing' };
-    if (!target) return { done: `no line in ${environmentsFile}: starts nothing` };
-    const decision = decideScheduledRun(target, await fx.records(target.sha));
-    if (decision.action === 'deploy') return target;
-    return {
-      done: `${target.sha.slice(0, 10)} (${target.source}, retry ${target.retry}): has run ${decision.record.run}, ${decision.record.outcome}`,
-    };
+    return findTarget(environment, await fx.environmentsFile(), listRemote, fx.records);
   };
   const unleased = await look();
   if ('done' in unleased) return unleased;

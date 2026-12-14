@@ -1,10 +1,11 @@
 // review status:unreviewed
 
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { rootPackage } from '../../utils/app';
+import { rootToolchain } from '../../utils/app';
 import { type BuildImageRow, bakeDefinition } from '../lib/builder/build-images';
 import {
   agentBundleScript,
@@ -37,7 +38,7 @@ import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 import { repoRoot } from '../lib/utils/paths';
 import { sleep } from '../lib/utils/sleep';
-import { entryFileNames, publicFrontendFile, releaseEntryPrefix, uploadFrontendAssets } from './frontend-assets';
+import { uploadFrontendAssets } from './frontend-assets';
 
 // 8 vCPUs: the bake and the frontend build run side by side; about two cents a build.
 const builderType = 'POP2-HC-8C-16G';
@@ -59,10 +60,8 @@ export interface BuildEffects {
   links(archives: readonly string[]): Promise<BuilderLinks>;
   /** A private repository's read key, which the builder's cloud-init carries. */
   repositoryKey(): Promise<string | undefined>;
-  /** A file under the release's entry prefix in the frontend bucket, or undefined when it is not there. */
-  entryFile(name: string): Promise<Buffer | undefined>;
-  /** Upload the release's frontend files from its archive, which is checked against its digest first. */
-  uploadFrontend(digest: ArchiveDigest): Promise<void>;
+  /** Upload the release's frontend files from its archive, which is checked against its digest first; returns the folder it unpacked. */
+  uploadFrontend(digest: ArchiveDigest): Promise<string>;
   /** Delete every builder machine of the environment with its volume, in every zone of the region; returns the names deleted. */
   removeBuilders(): Promise<string[]>;
   /** Make the builder machine in a zone and start it. */
@@ -72,13 +71,12 @@ export interface BuildEffects {
   sleep(ms: number): Promise<void>;
 }
 
-/** What the deploy hands its build: the release, the images to bake, the services whose URLs the frontend build reads, and the entry files' folder. */
+/** What the deploy hands its build: the release, the images to bake, the services whose URLs the frontend build reads, and whether it has a frontend. */
 export interface BuildInput {
   sha: string;
   buildImages: BuildImageRow[];
   services: { service: string; publicUrl?: string }[];
-  /** The folder the release's entry files are written to for the publish and the smoke test; absent for an app without a frontend. */
-  distDir?: string;
+  withFrontend: boolean;
   /** The last key rotation, absent before the first: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and counts as missing. */
   keysRotatedAt?: string;
 }
@@ -93,36 +91,27 @@ async function missingParts(input: BuildInput, fx: BuildEffects, manifest: Relea
     const digest = manifest?.images[name];
     if (!digest || !(await fx.archiveMatches(releaseArchiveKey(input.sha, name), digest))) missing.push(name);
   }
-  if (input.distDir !== undefined && (!manifest?.frontend || !(await fx.archiveMatches(frontendArchiveKey(input.sha), manifest.frontend)))) {
+  if (input.withFrontend && (!manifest?.frontend || !(await fx.archiveMatches(frontendArchiveKey(input.sha), manifest.frontend)))) {
     missing.push('frontend');
   }
   return missing;
-}
-
-/** The pnpm and Node the builder installs, as the root package.json names them. */
-function builderToolchain(): { pnpmVersion: string; nodeVersion: string } {
-  const pkg = rootPackage(repoRoot);
-  const pnpmVersion = pkg.packageManager?.match(/^pnpm@(.+)$/)?.[1];
-  if (!pnpmVersion) throw new Error("the builder installs the pnpm the root package.json's 'packageManager' names");
-  const nodeVersion = pkg.engines?.node;
-  if (!nodeVersion) throw new Error("the builder builds on the Node the root package.json's 'engines.node' names");
-  return { pnpmVersion, nodeVersion };
 }
 
 /**
  * The deploy's build step, with the deploy key: make sure a release is built. When the boot-diag bucket lacks its manifest or an archive
  * the manifest names, a builder machine, made in the first zone that has its type in stock, builds all of them and writes them through the
  * links it was given; a builder a dead deploy left is deleted first, and this one is deleted when it is done or the wait ends. The frontend
- * files are uploaded from their archive, and the release's entry files are then written to `distDir`.
- * @returns the release's manifest, checked, from which the deploy hands each new machine the digests of the archives it loads
+ * files are uploaded from their archive, unpacked into a folder of their own.
+ * @returns the release's manifest, checked, from which the deploy hands each new machine the digests of the archives it loads, and the
+ * folder of the frontend files, its entry files among them, for the publish and the smoke test; no folder for an app without a frontend
  */
 export async function buildRelease(
   run: RunConfig,
   input: BuildInput,
   fx: BuildEffects = liveEffects(run, input),
-): Promise<{ outcome: 'present' | 'built'; manifest: ReleaseManifest }> {
+): Promise<{ outcome: 'present' | 'built'; manifest: ReleaseManifest; distDir?: string }> {
   const { sha } = input;
-  const toolchain = builderToolchain();
+  const toolchain = rootToolchain(repoRoot);
   const repository = repositoryUrl();
   const log = (message: string) => console.info(message);
   // Under the lease, a builder that is there was left by a deploy that ended without deleting it (cancelled, killed): it goes first,
@@ -175,21 +164,13 @@ export async function buildRelease(
   }
   if (!manifest) throw new Error(`the release ${sha.slice(0, 10)} has no manifest after its build`);
 
+  if (!input.withFrontend) return { outcome, manifest };
+  if (!manifest.frontend) throw new Error(`the release ${sha.slice(0, 10)} has no frontend archive after its build`);
   // On every deploy: the prune may have deleted a file of a release deployed again, and the upload skips each file the bucket holds.
-  const { distDir } = input;
-  if (distDir !== undefined && manifest.frontend) {
-    log('[build] uploading the frontend files from their archive');
-    await fx.uploadFrontend(manifest.frontend);
-  }
-  if (distDir !== undefined) {
-    await mkdir(distDir, { recursive: true });
-    for (const name of entryFileNames) {
-      const body = await fx.entryFile(name);
-      if (body) await writeFile(join(distDir, name), body);
-      else if (name === 'index.html') throw new Error(`the release's index.html is not in the frontend bucket after the build`);
-    }
-  }
-  return { outcome, manifest };
+  log('[build] uploading the frontend files from their archive');
+  const distDir = await fx.uploadFrontend(manifest.frontend);
+  if (!existsSync(join(distDir, 'index.html'))) throw new Error("the release's frontend archive holds no index.html");
+  return { outcome, manifest, distDir };
 }
 
 /** Scaleway's refusal of a machine type a zone has none of: 412 with `"type": "out_of_stock"`. */
@@ -251,7 +232,7 @@ export async function removeBuilderMachines(opts: {
 }
 
 /** The builder's effects on Scaleway, with the deploy key: it signs every link the builder writes through, and reads what the builder wrote. */
-function liveEffects(run: RunConfig, { sha, distDir }: BuildInput): BuildEffects {
+function liveEffects(run: RunConfig, { sha, withFrontend }: BuildInput): BuildEffects {
   const { key, projectId, region, zones, naming } = run;
   const opts = { sha, frontendBucket: naming.frontendBucket, diagBucket: naming.bootDiagBucket, securityGroupName: naming.resource('compute-sg') };
   const auth = { secretKey: key.secretKey };
@@ -283,13 +264,12 @@ function liveEffects(run: RunConfig, { sha, distDir }: BuildInput): BuildEffects
         log: await put(`${report}log`),
         result: await put(`${report}result`),
         manifest: await put(releaseManifestKey(opts.sha)),
-        ...(distDir !== undefined ? { frontend: await put(frontendArchiveKey(opts.sha)) } : {}),
+        ...(withFrontend ? { frontend: await put(frontendArchiveKey(opts.sha)) } : {}),
       };
       for (const name of archives) links[`image:${name}`] = await put(releaseArchiveKey(opts.sha, name));
       return links;
     },
     repositoryKey: () => readRepositoryKey(secrets),
-    entryFile: (name) => publicFrontendFile(opts.frontendBucket, region, `${releaseEntryPrefix(opts.sha)}${name}`),
     uploadFrontend: async (digest) => {
       const object = await getObject(frontendArchiveKey(opts.sha));
       const archive = Buffer.from((await object.Body?.transformToByteArray()) ?? []);
@@ -299,6 +279,7 @@ function liveEffects(run: RunConfig, { sha, distDir }: BuildInput): BuildEffects
       const dir = await mkdtemp(join(tmpdir(), 'frontend-'));
       await writeArchiveFiles(readUstar(archive), dir);
       await uploadFrontendAssets({ distDir: dir, bucket: opts.frontendBucket, region, sha: opts.sha });
+      return dir;
     },
     removeBuilders: () => removeBuilderMachines({ secretKey: key.secretKey, projectId, zones, prefix: builderPrefix(naming.resource) }),
     startBuilder: async (zone, name, cloudConfig) => {
@@ -344,7 +325,7 @@ function builderCloudInit(
 ): string {
   const { sha } = input;
   const { mode, naming, region } = run;
-  const withFrontend = input.distDir !== undefined;
+  const { withFrontend } = input;
   return builderCloudConfig({
     values: {
       SHA: sha,

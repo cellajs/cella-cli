@@ -3,13 +3,14 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { rootPackage } from '../../utils/app';
+import { rootToolchain } from '../../utils/app';
 import { type ExecOptions, type ExecResult, execCommand, mustExec } from '../agent/src/exec';
 import { imageTargets } from '../lib/builder/build-images';
 import { frontendScript } from '../lib/builder/builder-machine';
 import { frontendBuildEnv } from '../lib/builder/frontend-build-env';
 import { readUstar, writeArchiveFiles } from '../lib/deploy/frontend-archive';
 import { pinnedNodeImage } from '../lib/deploy/node-image';
+import { exitCodeOf } from '../lib/utils/child-exit';
 import { engineAssetsDir, repoRoot } from '../lib/utils/paths';
 import type { DeployEnv } from '../tasks/deploy-env';
 import type { HostPaths } from './state';
@@ -36,25 +37,10 @@ export function run(command: string, args: string[], opts: ExecOptions = {}): Pr
   return mustExec(execCommand, command, args, { cwd: repoRoot, onLine, ...opts });
 }
 
-/**
- * The Node and pnpm versions the root package.json names, which the images and the frontend build on.
- * @throws when `engines.node` or `packageManager` names none
- */
-function toolchain(): { nodeVersion: string; pnpmVersion: string } {
-  const pkg = rootPackage(repoRoot);
-  const pnpmVersion = pkg.packageManager?.match(/^pnpm@(.+)$/)?.[1];
-  if (!pnpmVersion) throw new Error("the frontend builds with the pnpm the root package.json's 'packageManager' names");
-  const nodeVersion = pkg.engines?.node;
-  if (!nodeVersion) throw new Error("the images build on the Node the root package.json's 'engines.node' names");
-  return { nodeVersion, pnpmVersion };
-}
-
 /** Settles when the child ends: resolved on exit 0, rejected naming `what` otherwise. */
-function ended(child: ChildProcess, what: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${what} failed with exit ${code}`))));
-  });
+async function ended(child: ChildProcess, what: string): Promise<void> {
+  const code = await exitCodeOf(child);
+  if (code !== 0) throw new Error(`${what} failed with exit ${code}`);
 }
 
 /** The container's command: unpack the commit from stdin, build it, then write the built files to stdout as a ustar archive. */
@@ -90,7 +76,7 @@ async function frontendArchive(build: HostBuild, nodeVersion: string, scriptFile
  * @throws when a build fails
  */
 export async function buildRelease(build: HostBuild): Promise<void> {
-  const { nodeVersion, pnpmVersion } = toolchain();
+  const { nodeVersion, pnpmVersion } = rootToolchain(repoRoot);
   const target = imageTargets(build.env.buildImages, {
     registry: 'localhost',
     namespace: build.namespace,

@@ -1,6 +1,6 @@
 // review status:unreviewed
 
-import { rootPackage } from '../../utils/app';
+import { rootToolchain } from '../../utils/app';
 import { frontendScript } from '../lib/builder/builder-machine';
 import { repoRoot } from '../lib/utils/paths';
 
@@ -14,8 +14,6 @@ export async function main(words: string[]): Promise<number> {
     console.error('Usage: builder-script frontend');
     return 1;
   }
-  const pnpmVersion = rootPackage(repoRoot).packageManager?.match(/^pnpm@(.+)$/)?.[1];
-  if (!pnpmVersion) throw new Error("the builder installs the pnpm the root package.json's 'packageManager' names");
-  process.stdout.write(frontendScript(pnpmVersion));
+  process.stdout.write(frontendScript(rootToolchain(repoRoot).pnpmVersion));
   return 0;
 }

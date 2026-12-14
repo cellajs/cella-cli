@@ -1,6 +1,6 @@
 // review status:unreviewed
 
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +28,6 @@ function fake(
 ) {
   const ops: string[] = [];
   let built = false;
-  let published = false;
   let polls = 0;
   const fx: BuildEffects = {
     manifest: async () => {
@@ -41,10 +40,11 @@ function fake(
       return Object.fromEntries(archives.map((name) => [`image:${name}`, `https://link/${name}`]));
     },
     repositoryKey: async () => undefined,
-    entryFile: async (name) => (opts.present || published ? Buffer.from(`<${name}>`) : undefined),
     uploadFrontend: async () => {
       ops.push('upload-frontend');
-      published = true;
+      const dir = mkdtempSync(join(tmpdir(), 'frontend-'));
+      writeFileSync(join(dir, 'index.html'), '<index.html>');
+      return dir;
     },
     removeBuilders: async () => {
       ops.push('remove');
@@ -92,7 +92,7 @@ const input = (overrides: Partial<BuildInput> = {}): BuildInput => ({
   sha,
   buildImages: [{ service: 'backend', dockerfile: 'Dockerfile', target: 'backend' }],
   services: [{ service: 'frontend', publicUrl: 'https://app.example' }],
-  distDir: mkdtempSync(join(tmpdir(), 'release-')),
+  withFrontend: true,
   ...overrides,
 });
 
@@ -102,12 +102,12 @@ beforeEach(() => {
 });
 
 describe('buildRelease', () => {
-  it('makes no builder for a release that is built, deletes one a cancelled deploy left, uploads its frontend files and writes its entry files', async () => {
+  it('makes no builder for a release that is built, deletes one a cancelled deploy left, and uploads its frontend files from the folder it hands on', async () => {
     const { fx, ops } = fake({ present: true });
-    const opts = input();
-    expect((await buildRelease(run, opts, fx)).outcome).toBe('present');
+    const built = await buildRelease(run, input(), fx);
+    expect(built.outcome).toBe('present');
     expect(ops).toEqual(['remove', 'upload-frontend']);
-    expect(readFileSync(join(opts.distDir ?? '', 'index.html'), 'utf8')).toBe('<index.html>');
+    expect(readFileSync(join(built.distDir ?? '', 'index.html'), 'utf8')).toBe('<index.html>');
   });
 
   it('must not trust an archive that is not the one its manifest names: the release is built again', async () => {

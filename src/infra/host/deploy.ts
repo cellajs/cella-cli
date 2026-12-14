@@ -75,25 +75,6 @@ type DatabaseSetup = Parameters<typeof databaseSetupSql>[0];
  */
 const upAndWait = (...words: string[]): string[] => ['up', '-d', '--wait', '--wait-timeout', String(composeWaitTimeoutSeconds), ...words];
 
-/** Run one step: print its title, then how it ended with its seconds, and keep that end in the run's record. */
-async function recordedStep<T>(recorder: RunRecorder, title: string, work: () => Promise<T>): Promise<T> {
-  console.info(`[host deploy] ${title}`);
-  const startedAt = Date.now();
-  const end = (outcome: 'ok' | 'error') => {
-    const seconds = Math.round((Date.now() - startedAt) / 1000);
-    recorder.step(title, seconds, outcome);
-    console.info(`[host deploy] ${title}: ${outcome === 'ok' ? 'ok' : 'failed'} (${seconds}s)`);
-  };
-  try {
-    const value = await work();
-    end('ok');
-    return value;
-  } catch (error) {
-    end('error');
-    throw error;
-  }
-}
-
 /** Write a file only its owner reads. `writeFileSync` sets the mode of a file it creates alone. */
 function writePrivate(path: string, text: string): void {
   writeFileSync(path, text, { mode: 0o600 });
@@ -208,10 +189,19 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
   const recorder = new RunRecorder({ run: runId(sha), environment: mode, target: sha, retry });
   // Under the lock the record is written after every step: a deploy that is killed still shows how far it came.
   let locked = false;
+  /** Run one step: print its title, then how it ended with its seconds, and keep that end in the run's record. */
   const step = async <T>(title: string, work: () => Promise<T>): Promise<T> => {
+    console.info(`[host deploy] ${title}`);
+    const startedAt = Date.now();
+    let outcome: 'ok' | 'error' = 'error';
     try {
-      return await recordedStep(recorder, title, work);
+      const value = await work();
+      outcome = 'ok';
+      return value;
     } finally {
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      recorder.step(title, seconds, outcome);
+      console.info(`[host deploy] ${title}: ${outcome === 'ok' ? 'ok' : 'failed'} (${seconds}s)`);
       if (locked) writeRunRecord(paths, recorder.record());
     }
   };

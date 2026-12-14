@@ -106,3 +106,16 @@ export function rootPackage(repoRoot: string): {
 } {
   return JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 }
+
+/**
+ * The Node and pnpm the root package.json names, which the engine, the images, the builders and the frontend build run on.
+ * @throws when `engines.node` or `packageManager` names none
+ */
+export function rootToolchain(repoRoot: string): { nodeVersion: string; pnpmVersion: string } {
+  const pkg = rootPackage(repoRoot);
+  const pnpmVersion = pkg.packageManager?.match(/^pnpm@(.+)$/)?.[1];
+  if (!pnpmVersion) throw new Error("the builders install the pnpm the root package.json's 'packageManager' names");
+  const nodeVersion = pkg.engines?.node;
+  if (!nodeVersion) throw new Error("the engine and the images run on the Node the root package.json's 'engines.node' names");
+  return { nodeVersion, pnpmVersion };
+}

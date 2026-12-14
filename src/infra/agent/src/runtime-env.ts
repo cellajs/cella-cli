@@ -1,9 +1,8 @@
 // review status:unreviewed
 
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { type FetchLike, resolveFetch } from '../../lib/utils/fetch-like';
 import { retry } from '../../lib/utils/retry';
-import { writeFileMode } from './fs-utils';
 
 /** Ceiling on one fetch of the env file, a few kilobytes: a stalled one fails and is retried. */
 const fetchAttemptTimeoutSeconds = 60;
@@ -38,6 +37,7 @@ export async function fetchRuntimeEnv(opts: {
     },
     { attempts: opts.attempts, delayMs: opts.retryDelayMs },
   );
-  await writeFileMode(opts.outputPath, content, 0o600);
+  // A new file in a folder cloud-init made: its mode holds from the create.
+  await writeFile(opts.outputPath, content, { mode: 0o600 });
   return { content, fetched: true };
 }

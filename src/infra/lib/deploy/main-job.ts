@@ -1,6 +1,5 @@
 // review status:unreviewed
 
-import { rootPackage } from '../../../utils/app';
 import { generalConfig } from '../description';
 import type { EngineConfig } from '../description/schema';
 import { resolvePerMode } from '../general-config';
@@ -8,7 +7,6 @@ import { engineFolder } from '../scaleway/secret-paths';
 import { findJobDefinition, type JobRun, startJobRun } from '../scaleway/serverless-jobs';
 import { isEnvironment } from '../stack/environment';
 import { engineTaskCommand } from '../utils/engine-task';
-import { repoRoot } from '../utils/paths';
 
 /** The deploy key's copy the main job's definition references: `{ accessKey, secretKey }`, written when the key is made or replaced. */
 const deployKeySecretName = 'deploy-key';
@@ -45,11 +43,6 @@ export async function findMainJob(scope: { appConfig: EngineConfig; projectId: s
   const { deriveInfra } = await import('../naming');
   const { naming, region } = deriveInfra(scope.appConfig);
   return findJobDefinition({ secretKey: key.secretKey }, { region, projectId: scope.projectId, name: naming.resource('main') });
-}
-
-/** The root `package.json`'s `engines.node`: the Node every run of the engine starts on. */
-export function rootNodeVersion(root = repoRoot): string {
-  return (rootPackage(root) as { engines: { node: string } }).engines.node;
 }
 
 /**

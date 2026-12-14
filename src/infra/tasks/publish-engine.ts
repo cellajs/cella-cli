@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { rootToolchain } from '../../utils/app';
 import { appDescription, appDescriptionHash } from '../lib/deploy/app-description';
 import {
   type AppliedEngine,
@@ -13,7 +14,6 @@ import {
   engineImageRepository,
   writeAppliedEngine,
 } from '../lib/deploy/applied-engine';
-import { rootNodeVersion } from '../lib/deploy/main-job';
 import { pinnedNodeImage } from '../lib/deploy/node-image';
 import { publishAppliedDescription } from '../lib/deploy/release-gate';
 import { runStamp } from '../lib/deploy/run-record';
@@ -179,7 +179,7 @@ export async function publishEngine(opts: {
       '--file',
       join(engineAssetsDir, 'Dockerfile'),
       '--build-arg',
-      `NODE_IMAGE=${pinnedNodeImage(rootNodeVersion(root), 'bookworm')}`,
+      `NODE_IMAGE=${pinnedNodeImage(rootToolchain(root).nodeVersion, 'bookworm')}`,
       '--build-arg',
       `ENGINE_MODE=${opts.appConfig.mode}`,
       '--build-arg',

@@ -1,11 +1,12 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { rootNodeVersion } from '../deploy/main-job';
+import { rootToolchain } from '../../../utils/app';
+import { repoRoot } from '../utils/paths';
 import { bakeDefinition } from './build-images';
 import { frontendProxyDockerfile } from './builder-machine';
 
-const nodeVersion = rootNodeVersion();
+const { nodeVersion } = rootToolchain(repoRoot);
 const base = { registry: 'rg.nl-ams.scw.cloud', namespace: 'app', releaseSha: 'abc', nodeVersion, archiveDir: '/run/images' };
 
 describe('bakeDefinition', () => {

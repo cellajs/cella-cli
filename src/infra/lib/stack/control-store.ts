@@ -74,6 +74,12 @@ export async function readObjectText(s3: S3Like, bucket: string, key: string): P
   }
 }
 
+/** Delete an object. */
+export async function deleteObject(s3: S3Like, bucket: string, key: string): Promise<void> {
+  const { DeleteObjectCommand } = await s3sdk();
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
 /** HEAD an object for its etag, without its body; null when the object does not exist. */
 export async function readObjectEtag(s3: S3Like, bucket: string, key: string): Promise<string | null> {
   const { HeadObjectCommand } = await s3sdk();
@@ -342,10 +348,9 @@ export async function acquireLock(
 
 /** Release the lock only when it is still the holder's: a lock broken and taken again by someone else is left alone. */
 export async function releaseLock(s3: S3Like, bucket: string, key: string, holder: LockHolder): Promise<void> {
-  const { DeleteObjectCommand } = await s3sdk();
   const { info } = await readLock(s3, bucket, key);
   if (!info || !heldBy(info, holder)) return;
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  await deleteObject(s3, bucket, key);
 }
 
 export type RenewResult = { renewed: true; info: LockInfo } | { renewed: false; held?: LockInfo };
@@ -370,9 +375,8 @@ export async function renewLock(s3: S3Like, bucket: string, key: string, holder:
 
 /** Unconditionally remove the lock (the `infra unlock` escape hatch). */
 export async function forceUnlock(s3: S3Like, bucket: string, key: string): Promise<LockInfo | undefined> {
-  const { DeleteObjectCommand } = await s3sdk();
   const { info } = await readLock(s3, bucket, key);
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  await deleteObject(s3, bucket, key);
   return info;
 }
 

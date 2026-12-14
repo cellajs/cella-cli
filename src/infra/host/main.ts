@@ -1,15 +1,10 @@
 // review status:unreviewed
 
 import { isEnvironment } from '../lib/stack/environment';
+import { getFlag } from '../lib/utils/args';
 
 const verbs: readonly string[] = ['deploy', 'tick', 'compose', 'caddyfile'];
 const usage = 'Usage: host <deploy|tick|compose|caddyfile> --mode <production|staging> [--retry <n>]';
-
-/** The word after `name`; undefined without one. */
-function option(words: readonly string[], name: string): string | undefined {
-  const index = words.indexOf(name);
-  return index >= 0 ? words[index + 1] : undefined;
-}
 
 /**
  * The task `host`: deploys, ticks or prints the one-host placement of the mode's environment. Each verb's module loads the app's config
@@ -19,8 +14,8 @@ function option(words: readonly string[], name: string): string | undefined {
  */
 export async function main(words: string[]): Promise<number> {
   const [verb] = words;
-  const mode = option(words, '--mode');
-  const retry = Number(option(words, '--retry') ?? 0);
+  const mode = getFlag(words, '--mode');
+  const retry = Number(getFlag(words, '--retry') ?? 0);
   if (!verb || !verbs.includes(verb) || !mode || !isEnvironment(mode) || !Number.isInteger(retry) || retry < 0) {
     console.error(usage);
     return 1;

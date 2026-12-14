@@ -6,20 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultBranchContains, git } from '../lib/deploy/git-remote';
 import { type RunRecord, RunRecorder, runId } from '../lib/deploy/run-record';
-import { decideScheduledRun } from '../lib/deploy/scheduled-run';
-import {
-  defaultRule,
-  environmentsFile,
-  NoReleaseError,
-  parseEnvironmentsFile,
-  parseLsRemote,
-  releaseRefusal,
-  resolveTarget,
-  type Target,
-} from '../lib/deploy/target';
+import { findTarget } from '../lib/deploy/scheduled-run';
+import { defaultRule, environmentsFile, parseLsRemote, releaseRefusal, type Target } from '../lib/deploy/target';
 import { engineConfig } from '../lib/description/app';
 import { deriveInfra } from '../lib/naming';
 import type { Environment } from '../lib/stack/environment';
+import { exitCodeOf } from '../lib/utils/child-exit';
 import { engineTaskCommand } from '../lib/utils/engine-task';
 import { repoRoot } from '../lib/utils/paths';
 import { type HostPaths, hostBusyExit, hostPaths, lockHolder, readRunRecords, writeRunRecord } from './state';
@@ -36,20 +28,9 @@ async function environmentsText(commit: string): Promise<string> {
   return listed.trim() ? inCheckout('show', `${commit}:${environmentsFile}`) : '';
 }
 
-/**
- * Run a command in a folder with this process's output.
- * @returns its exit status; 1 when a signal ended it, which a line names
- * @throws when the command cannot start
- */
+/** Run a command in a folder with this process's output; resolves its exit code, 1 when it cannot start or a signal ended it. */
 function runInherited([command, ...args]: readonly [string, ...string[]], cwd: string): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: 'inherit' });
-    child.on('error', reject);
-    child.on('close', (code, signal) => {
-      if (signal) console.error(`${command} was ended by ${signal}`);
-      resolve(code ?? 1);
-    });
-  });
+  return exitCodeOf(spawn(command, args, { cwd, stdio: 'inherit' }));
 }
 
 /** Whether the default branch contains the commit, read from `origin` into a folder of its own: the checkout may hold part of the history. */
@@ -80,7 +61,7 @@ function recordFailed(paths: HostPaths, mode: string, target: Target, why: strin
  * a remote that does not answer, an install that fails, a deploy that finds the host held. Two ends are the look's to record, as a look
  * would meet them again every time: a target the release rule refuses, and a deploy that ends before its record.
  * @returns 0 when it starts nothing, else the exit status of the install or the deploy
- * @throws when git cannot read the remote or the environments file, or a command cannot start
+ * @throws when git cannot read the remote or the environments file
  */
 export async function hostTick({ mode }: { mode: Environment }): Promise<number> {
   const paths = hostPaths(deriveInfra(engineConfig).naming.slug);
@@ -89,26 +70,13 @@ export async function hostTick({ mode }: { mode: Environment }): Promise<number>
   const head = (await listRemote(['HEAD'])).find((ref) => ref.ref === 'HEAD')?.sha;
   if (!head) throw new Error('origin names no default branch');
   await inCheckout('fetch', '-q', 'origin', head);
-  const line = parseEnvironmentsFile(await environmentsText(head)).get(mode);
-  const target = await resolveTarget({ environment: mode, line, listRemote }).catch((error: unknown) => {
-    if (error instanceof NoReleaseError) return null;
-    throw error;
-  });
-  if (target === null) {
-    console.info('no release yet: starts nothing');
-    return 0;
-  }
-  if (!target) {
-    console.info(`no line in ${environmentsFile}: starts nothing`);
+  const recorded = readRunRecords(paths);
+  const target = await findTarget(mode, await environmentsText(head), listRemote, async () => recorded);
+  if ('done' in target) {
+    console.info(target.done);
     return 0;
   }
   const named = `${target.sha.slice(0, 10)} (${target.source}, retry ${target.retry})`;
-  const recorded = readRunRecords(paths);
-  const decision = decideScheduledRun(target, recorded);
-  if (decision.action === 'none') {
-    console.info(`${named}: has run ${decision.record.run}, ${decision.record.outcome}`);
-    return 0;
-  }
   const holder = lockHolder(paths.lock);
   if (holder !== undefined) {
     console.info(`${named}: a deploy runs as pid ${holder}: starts nothing`);

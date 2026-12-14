@@ -1,8 +1,6 @@
 // review status:unreviewed
 
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { appDescription } from '../lib/deploy/app-description';
 import { ApplyNeededError, applyNeeded, descriptionMismatch, readEngineStamp, requireEngineStamp } from '../lib/deploy/applied-engine';
 import { describeChanges } from '../lib/deploy/description-diff';
@@ -154,12 +152,17 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
       const files = await step('Check runtime secrets', () => composeEnv(run));
 
       // The release's archives and frontend files: a builder machine makes the missing ones and writes them through links, then the release's
-      // entry files wait in a folder of their own for the publish below. No app code runs beside the deploy key.
+      // frontend files wait in a folder of their own for the publish below. No app code runs beside the deploy key.
       // A manifest or a GeoIP file stored before the last key rotation is made again: a lost deploy key could have written it.
       const { keysRotatedAt } = live;
-      const distDir = env.frontendBucket ? await mkdtemp(join(tmpdir(), 'release-')) : undefined;
-      const { manifest } = await step('Build the release', () =>
-        buildRelease(run, { sha: opts.sha, buildImages: env.buildImages, services: env.enabledServices, distDir, keysRotatedAt }),
+      const { manifest, distDir } = await step('Build the release', () =>
+        buildRelease(run, {
+          sha: opts.sha,
+          buildImages: env.buildImages,
+          services: env.enabledServices,
+          withFrontend: Boolean(env.frontendBucket),
+          keysRotatedAt,
+        }),
       );
 
       // The engine composes, boots and switches as its own description says: a target that describes the app otherwise ends the run

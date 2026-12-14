@@ -2,7 +2,7 @@
 
 import { appComposeFile, machineComposeFile } from '../compose/compose';
 import { renderCompose } from '../compose/synth';
-import { accountFailed, storedBeforeItsKey } from '../lib/deploy/boot-accounts';
+import { accountFailed, bootAccountsPrefix, readBootAccount } from '../lib/deploy/boot-accounts';
 import { type DeployTarget, type LiveRecord, type LiveRole, recordRole } from '../lib/deploy/live-record';
 import { manifestKey, renderMachineUserData, renderManifest } from '../lib/deploy/machine-user-data';
 import { agentImageName, imageRepositoryOf, type ReleaseManifest, releaseArchiveKey } from '../lib/deploy/release-archives';
@@ -243,14 +243,8 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
   const suppliers = proxyEnvSuppliers(run.proxyHeaders);
   const context = supplierContext(run.appConfig);
   const composeContent = renderCompose(machineComposeFile);
-  /** The boot account of the key, or undefined while none is there or when it was stored before its key: a lost deploy key could have written it. */
-  const readAccount = async (key: string) => {
-    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
-    return run.s3.send(new GetObjectCommand({ Bucket: naming.bootDiagBucket, Key: key })).then(
-      (object) => (storedBeforeItsKey(key, object.LastModified) ? undefined : object.Body?.transformToString()),
-      () => undefined,
-    );
-  };
+  /** The boot account of the key, or undefined while none can be read. */
+  const readAccount = (key: string) => readBootAccount(run.s3, naming.bootDiagBucket, key.slice(bootAccountsPrefix.length)).catch(() => undefined);
   const envOf = (role: string) => {
     const env = ctx.envs.find((entry) => entry.service === role);
     if (!env) throw new Error(`switch: the compose step wrote no env file for ${role}`);

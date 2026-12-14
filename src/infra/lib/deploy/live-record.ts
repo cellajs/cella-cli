@@ -6,6 +6,7 @@ import {
   type ConditionalWrite,
   conditionOn,
   controlPrefix,
+  deleteObject,
   putJsonObject,
   type Rotations,
   readObjectText,
@@ -14,7 +15,6 @@ import {
 } from '../stack/control-store';
 import { errorMessage } from '../utils/errors';
 import { isRecord, parseJson } from '../utils/guards';
-import { sleep as defaultSleep } from '../utils/sleep';
 
 /**
  * What one role serves: the slot whose machine takes its traffic, that machine, the commit it runs, and the retry counter and rotation it
@@ -114,8 +114,7 @@ export async function readLiveRecordForDeploy(
 
 /** Delete the live record, as a teardown does with the machines it names. */
 export async function deleteLiveRecord(s3: S3Like, bucket: string, stack: string): Promise<void> {
-  const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: liveRecordKey(stack) }));
+  await deleteObject(s3, bucket, liveRecordKey(stack));
 }
 
 /** Write the live record under a condition: the etag it was read with, or create-only. */
@@ -123,12 +122,10 @@ async function writeLiveRecord(s3: S3Like, bucket: string, stack: string, record
   await putJsonObject(s3, bucket, liveRecordKey(stack), `${JSON.stringify(record, null, 2)}\n`, opts);
 }
 
-/** How many times `recordRole` writes before a conflict ends it. */
-const recordRoleAttempts = 8;
-
 /**
- * Set or clear one role's entry, read-modify-write under `If-Match`, and again after a jittered pause on a conflict: each writer writes only
- * its own entry over the winner's record. The deploy writes one entry at a time (tasks/switch-machines.ts), so a conflict is another process.
+ * Set or clear one role's entry, read-modify-write under `If-Match`. Every writer holds the environment's lease, and the deploy writes one
+ * entry at a time (tasks/switch-machines.ts): a conflict means this run lost the lease, and ends it.
+ * @throws on a conflict
  */
 export async function recordRole(
   s3: S3Like,
@@ -136,23 +133,17 @@ export async function recordRole(
   stack: string,
   role: string,
   entry: LiveRole | undefined,
-  opts: { by: string; now?: () => Date; sleep?: (ms: number) => Promise<void> },
+  opts: { by: string; now?: () => Date },
 ): Promise<void> {
-  const sleep = opts.sleep ?? defaultSleep;
-  for (let attempt = 1; ; attempt++) {
-    const { record, etag } = await readLiveRecord(s3, bucket, stack);
-    const roles = { ...record.roles };
-    if (entry) roles[role] = entry;
-    else delete roles[role];
-    const next: LiveRecord = { schemaVersion: 1, roles, updatedAt: (opts.now?.() ?? new Date()).toISOString(), updatedBy: opts.by };
-    try {
-      await writeLiveRecord(s3, bucket, stack, next, conditionOn(etag));
-      return;
-    } catch (err) {
-      if (!isPreconditionFailed(err) || attempt >= recordRoleAttempts) throw err;
-      await sleep(200 * attempt + Math.floor(Math.random() * 300));
-    }
-  }
+  const { record, etag } = await readLiveRecord(s3, bucket, stack);
+  const roles = { ...record.roles };
+  if (entry) roles[role] = entry;
+  else delete roles[role];
+  const next: LiveRecord = { schemaVersion: 1, roles, updatedAt: (opts.now?.() ?? new Date()).toISOString(), updatedBy: opts.by };
+  await writeLiveRecord(s3, bucket, stack, next, conditionOn(etag)).catch((error: unknown) => {
+    if (!isPreconditionFailed(error)) throw error;
+    throw new Error(`the live record changed while this run wrote ${role}: another run holds the lease`);
+  });
 }
 
 /** What a deploy of a commit is: the target, the retry counter of its environments line, and the rotation counter of the environment. */

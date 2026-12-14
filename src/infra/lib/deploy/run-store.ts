@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { GetObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
-import { bootAccountsPrefix } from './boot-accounts';
+import { readBootAccount } from './boot-accounts';
 import {
   type Growth,
   isRunRecord,
@@ -25,7 +25,7 @@ export interface RunStore {
   currentRecord(run: string): Promise<RunRecord | undefined>;
   /** A run's log read the same way. */
   readLog(run: string): Promise<Growth<string> | undefined>;
-  /** A machine's boot account a record names, by its key under the boot accounts' prefix. */
+  /** A machine's boot account a record names, by its key under the boot accounts' prefix (lib/deploy/boot-accounts.ts readBootAccount). */
   readBootAccount(key: string): Promise<string | undefined>;
 }
 
@@ -108,7 +108,7 @@ export function bucketRunStore(s3: Pick<S3Client, 'send'>, bucket: string): RunS
       return body === undefined ? undefined : parseRecord(body);
     },
     readLog: (run) => readByGrowth(versions(runLogKey(run)), logGrows, 'the log'),
-    readBootAccount: (key) => read(`${bootAccountsPrefix}${key}`),
+    readBootAccount: (key) => readBootAccount(s3, bucket, key),
   };
 }
 
