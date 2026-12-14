@@ -190,12 +190,18 @@ export async function runIdentity(context: InfraContext): Promise<void> {
     if (!(await confirmOrDefault({ message: 'Write them?', default: false }))) return;
   }
   // The install makes the deploy application with its key; an update makes a missing keyed one as the install does.
+  const made: string[] = [];
   for (const keyed of keyedApplications({ ...registry, projectId })) {
     if (!plan.missingApplications.includes(keyed.key.application)) continue;
     await ensureApplication({ ...registry, callerSecretKey: ownerKey.secretKey, projectId, organizationId: ownerKey.organizationId }, keyed);
+    made.push(keyed.key.application);
   }
+  // A policy of an application still missing cannot be written: the deploy application comes with rotate-keys.
+  const stillMissing = plan.missingApplications.filter((name) => !made.includes(name));
   await writeDeclaredPolicies(auth, ownerKey.organizationId, [
-    ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies,
+    ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies.filter(
+      (policy) => !stillMissing.includes(policy.applicationName),
+    ),
     ...(await observerPolicies(auth, ownerKey.organizationId, context)),
   ]);
   const secrets = environmentSecrets(context, ownerKey.secretKey);

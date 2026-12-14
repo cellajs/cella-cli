@@ -1,7 +1,9 @@
 // review status:unreviewed
 
+import { menuPath } from '../lib/operator-actions';
 import { type DeclaredPolicy, declaredIdentities, keyedApplications } from '../lib/scaleway/declared-identities';
 import { listOrganizationPolicies, resolveApplicationIdByName } from '../lib/scaleway/iam-client';
+import { principalNames } from '../lib/scaleway/principals';
 import type { ScwAuth } from '../lib/scaleway/scw-fetch';
 import { type ApplicationKeySecrets, type ApplicationKeyStep, planApplicationKey } from './application-keys';
 import { type DeclaredPolicyStep, planDeclaredPolicies } from './declared-policies';
@@ -16,6 +18,8 @@ export interface ExtraPolicy {
 /** Where an environment's identities differ from what its code declares; every list empty when they are as declared. */
 export interface IdentityChanges {
   missingApplications: string[];
+  /** The deploy application's name: `rotate-keys` makes it with its key, `identities` does not. */
+  deployApplication: string;
   policies: DeclaredPolicyStep[];
   /** The step of each key the engine keeps: the uploads key, then each bucket access's. */
   keys: ApplicationKeyStep[];
@@ -58,6 +62,7 @@ export async function planIdentityChanges(opts: {
   }
   return {
     missingApplications,
+    deployApplication: principalNames(slug, mode).ciDeploy,
     policies: await planDeclaredPolicies(auth, organizationId, declared.policies),
     keys,
     extraPolicies: await extraPolicies(auth, organizationId, declared.policies),
@@ -73,7 +78,9 @@ export function identityChangeLines(changes: IdentityChanges): string[] {
     'missing-application': 'to create once its application exists',
   };
   return [
-    ...changes.missingApplications.map((name) => `application ${name}: to create`),
+    ...changes.missingApplications.map((name) =>
+      name === changes.deployApplication ? `application ${name}: to create with "${menuPath('rotate-keys')}"` : `application ${name}: to create`,
+    ),
     ...changes.policies.filter((step) => step.change !== 'none').map((step) => `policy ${step.policy}: ${words[step.change]}`),
     ...changes.keys.flatMap(({ key, change, extra }) => {
       const named = `${key.label.toLowerCase()} of ${key.application}`;
