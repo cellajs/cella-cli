@@ -106,12 +106,13 @@ function arrange(
   });
   vi.mocked(buildRelease).mockImplementation(async () => {
     ops.push('task:build-release');
-    return {
+    const manifest = {
       release: testSha,
       images: {},
       ...(opts.description === null ? {} : { description: opts.description ?? description }),
       ...(opts.describes ? { describes: opts.describes } : {}),
     };
+    return { outcome: 'built', manifest };
   });
   vi.mocked(writeEnvFiles).mockImplementation(async () => {
     ops.push('task:write-env');

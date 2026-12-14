@@ -158,7 +158,7 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
       // A manifest or a GeoIP file stored before the last key rotation is made again: a lost deploy key could have written it.
       const { keysRotatedAt } = live;
       const distDir = env.frontendBucket ? await mkdtemp(join(tmpdir(), 'release-')) : undefined;
-      const manifest = await step('Build the release', () =>
+      const { manifest } = await step('Build the release', () =>
         buildRelease(run, { sha: opts.sha, buildImages: env.buildImages, services: env.enabledServices, distDir, keysRotatedAt }),
       );
 
