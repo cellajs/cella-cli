@@ -7,26 +7,22 @@ import { Project, SyntaxKind } from 'ts-morph';
 /** Glob patterns (relative to repo root) for module definition files. */
 const moduleFileGlobs = ['backend/src/modules/*/*-module.ts', 'frontend/src/modules/*/*-module.ts', 'frontend/src/modules/*/*-module.tsx'];
 
-/** Call names that register a module and carry its `maintainer` in the first argument. */
-const moduleRegisterCalls = new Set(['registerModule', 'defineBackendModule', 'defineFrontendModule']);
+/** Call names that declare a module and carry its `maintainer` in the first argument. */
+const moduleRegisterCalls = new Set(['defineBackendModule', 'defineFrontendModule']);
 const frontendStaticRoot = 'frontend/public/static';
 
-/**
- * The string value of an object literal's `maintainer` property, else of `owner`: its name before the template renamed
- * it, read until 1.0. Undefined when it has neither.
- */
+/** The string value of the first argument's `maintainer` property; undefined when it has none. */
 function readMaintainer(call: import('ts-morph').CallExpression): string | undefined {
   const arg = call.getArguments()[0]?.asKind(SyntaxKind.ObjectLiteralExpression);
-  const property = arg?.getProperty('maintainer') ?? arg?.getProperty('owner');
+  const property = arg?.getProperty('maintainer');
   const initializer = property?.asKind(SyntaxKind.PropertyAssignment)?.getInitializer();
   return initializer?.asKind(SyntaxKind.StringLiteral)?.getLiteralValue();
 }
 
 /**
- * Scan a repository for the folders of the modules whose `registerModule`, `defineBackendModule` or
- * `defineFrontendModule` call declares `maintainer`: each source folder, plus a matching frontend static asset folder. A
- * `maintainer: 'app'` module is app territory, which never merges and is never offered back upstream. The parse is
- * syntax-only (ts-morph, no type-checker).
+ * Scan a repository for the folders of the modules whose `defineBackendModule` or `defineFrontendModule` call declares
+ * `maintainer`: each source folder, plus a matching frontend static asset folder. A `maintainer: 'app'` module is app
+ * territory, which never merges and is never offered back upstream. The parse is syntax-only (ts-morph, no type-checker).
  *
  * @param repoPath - Absolute path to the repository root to scan.
  * @returns Repo-relative folder paths (POSIX separators), deduplicated.

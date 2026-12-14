@@ -51,18 +51,14 @@ type TestbedData = 'seed' | 'showcase';
 
 /** The app's showcase, relative to its root. */
 const showcaseFile = 'backend/scripts/seeds/showcase.app.json';
-/** Its name before the template gave app files an `.app.` name, read until 1.0. */
-const showcaseFileBefore = 'backend/scripts/seeds/showcase.json';
-const showcasePath = (repoRoot: string) => [showcaseFile, showcaseFileBefore].map((file) => join(repoRoot, file)).find((path) => existsSync(path));
 
 /** Whether the app keeps a showcase for its screenshots. */
-export const hasShowcase = (repoRoot: string) => showcasePath(repoRoot) !== undefined;
+export const hasShowcase = (repoRoot: string) => existsSync(join(repoRoot, showcaseFile));
 
 /** The user the showcase seed creates as its admin, and the one a command signs in as. */
 function showcaseAdmin(repoRoot: string): string {
-  const path = showcasePath(repoRoot);
-  if (!path) throw new Error(`this app keeps no ${showcaseFile}`);
-  const { admin } = JSON.parse(readFileSync(path, 'utf8'));
+  if (!hasShowcase(repoRoot)) throw new Error(`this app keeps no ${showcaseFile}`);
+  const { admin } = JSON.parse(readFileSync(join(repoRoot, showcaseFile), 'utf8'));
   if (typeof admin?.email !== 'string') throw new Error(`${showcaseFile} names no admin email`);
   return admin.email;
 }
@@ -108,8 +104,7 @@ interface Lock {
   repoRoot: string;
   frontendUrl: string;
   data: TestbedData;
-  /** Absent in a lock an older CLI wrote, which counts as not measured. */
-  measured?: boolean;
+  measured: boolean;
 }
 
 const shiftPort = (url: string) => {

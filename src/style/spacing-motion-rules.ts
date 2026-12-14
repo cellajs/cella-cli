@@ -8,8 +8,8 @@ import { isFrontendStylesheet } from './tailwind-class-rules';
 const childSpacing = /^(?:-?space-[xy]-.+|divide-[xy](?:-.+)?)$/;
 const enterExit = /^animate-(?:in|out)$/;
 const easingStylesheet = 'frontend/src/styling/tailwind.css';
-/** The app's own stylesheet, where it declares easing tokens of its own; an app that has not upgraded keeps them in `app.css`. */
-const appStylesheets = ['frontend/src/styling/tailwind.app.css', 'frontend/src/styling/app.css'];
+/** The app's own stylesheet, where it declares easing tokens of its own. */
+const appStylesheet = 'frontend/src/styling/tailwind.app.css';
 const motionMessage =
   "a state change is a Tailwind transition on its attribute, with timing from the motion presets; an easing curve is a token declared in styling/tailwind.css, or an app's own --ease-* token in styling/tailwind.app.css";
 
@@ -46,7 +46,7 @@ export const motionTimingRule: Rule = {
   reads: (file) => (isFrontendSource(file) || isFrontendStylesheet(file)) && file !== easingStylesheet,
   check: (file, source) => {
     const curves = [...source.matchAll(/(--ease-[\w-]+\s*:\s*)?cubic-bezier\(/g)].flatMap(({ index, 1: token = '' }): Finding[] =>
-      token && appStylesheets.includes(file)
+      token && file === appStylesheet
         ? []
         : [{ file, ...lineColumn(source, index + token.length), rule: 'motion-timing', term: 'cubic-bezier(', message: motionMessage }],
     );

@@ -94,7 +94,7 @@ async function runStyle(root: string, { paths }: StyleOptions): Promise<number> 
     root,
     files,
     stores: frontendStores(root, files),
-    tailwind: await tailwindContext(root, files, templateExceptions.markerClasses),
+    tailwind: await tailwindContext(root, files),
     branch,
     owned: branch ? await ownedPaths(root) : [],
   };

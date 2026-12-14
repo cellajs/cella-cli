@@ -2,7 +2,7 @@
 
 import pc from '../utils/colors';
 import { checkMark, warningMark, writeStdout } from '../utils/display';
-import { type Locales, namespaceTexts, pluralForm, readLocales, sourceLanguage, textsOf } from './locales';
+import { type Locales, localesDir, namespaceTexts, pluralForm, readLocales, sourceLanguage, textsOf } from './locales';
 import { categoriesOf, compare, englishFor, isPluralOf, type Mismatch, placeholdersOf, pluralGaps, tagsOf } from './parity';
 
 /** One runtime namespace in one language, measured against English. */
@@ -135,9 +135,9 @@ function printList(title: string, items: string[]): void {
 
 const describe = ({ key, missing, extra }: Mismatch) => [key, ...missing.map((name) => `-${name}`), ...extra.map((name) => `+${name}`)].join(' ');
 
-function printStatus(report: StatusReport, dir: string): void {
+function printStatus(report: StatusReport, defects: number): void {
   const label = ({ name, files }: NamespaceStatus) => (files.length > 1 || files[0] !== name ? `${name} (${files.join(' + ')})` : name);
-  console.info(`${pc.bold(`${dir}/`)} ${pc.dim(`${report.languages.join(', ')} · namespaces ${report.namespaces.map(label).join(', ')}`)}`);
+  console.info(`${pc.bold(`${localesDir}/`)} ${pc.dim(`${report.languages.join(', ')} · namespaces ${report.namespaces.map(label).join(', ')}`)}`);
   console.info();
   console.info(pc.dim(row(columns.map(([title]) => title))));
   for (const namespace of report.namespaces) {
@@ -179,7 +179,6 @@ function printStatus(report: StatusReport, dir: string): void {
     }
   }
 
-  const defects = defectCount(report);
   console.info(defects === 0 ? `${checkMark} no orphans, placeholder, tag or plural mismatches` : `${pc.red('✗')} ${defects} findings above`);
   for (const language of report.languages.filter((language) => language !== sourceLanguage)) {
     const statuses = report.namespaces.map((namespace) => namespace.languages[language]).filter((status) => !!status);
@@ -195,9 +194,9 @@ function printStatus(report: StatusReport, dir: string): void {
 
 /** `cella i18n`: per runtime namespace and language, what is missing, orphaned or mismatched. Exit 1 on a mismatch. */
 export function runStatus(repoRoot: string, json: boolean): number {
-  const locales = readLocales(repoRoot);
-  const report = buildStatus(locales);
+  const report = buildStatus(readLocales(repoRoot));
+  const defects = defectCount(report);
   if (json) writeStdout(JSON.stringify(report, null, 2));
-  else printStatus(report, locales.dir);
-  return defectCount(report) === 0 ? 0 : 1;
+  else printStatus(report, defects);
+  return defects === 0 ? 0 : 1;
 }

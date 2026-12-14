@@ -2,24 +2,15 @@
 
 import { z } from 'zod';
 
-// Public API for cella/cella.config.ts.
-
-/**
- * Configuration for a downstream fork repository that cella interacts with.
- *
- * Cella is the upstream/source-of-truth: the adopt command pulls contributions FROM the fork's `pullBranch`.
- */
+/** A fork whose `pullBranch` the template's `cella adopt` pulls contributions from. */
 export interface ForkConfig {
   /** Display name for the fork (also used as the contrib/<name> branch slug) */
   name: string;
   /** Local path to the fork repository (relative to this config or absolute) */
   localPath: string;
   /**
-   * Git remote URL of the fork (e.g. 'git@github.com:org/fork.git').
-   * When set, the adopt command fetches the fork's `pullBranch` from this
-   * remote (the authoritative committed ref), so the comparison does not depend on
-   * the local checkout being up to date. The local clone is still used to read the
-   * fork's owned-folder territory when available.
+   * Git remote URL of the fork, such as 'git@github.com:org/fork.git': adopt fetches `pullBranch` from it, whatever the
+   * local checkout holds. The local clone still gives the fork's app-maintained folders.
    */
   remoteUrl?: string;
   /** Fork branch that cella pulls contributions from (adopt command) */
@@ -60,24 +51,12 @@ export interface CellaCliConfig {
   forks?: ForkConfig[];
 }
 
-/**
- * Helper function for defining cella/cella.config.ts with type checking.
- */
+/** Types the app's cella/cella.config.ts. */
 export function defineConfig(config: CellaCliConfig): CellaCliConfig {
   return config;
 }
 
-/**
- * Strict runtime schema mirroring {@link CellaCliConfig}.
- *
- * The TS interfaces above stay the source of truth (and keep their hover docs for
- * config authors). This schema is what's enforced at load time: `.strict()` rejects
- * unknown keys, so a typo like `ignoredFolders` for `ignored` fails closed; a silent
- * fallback would drop upgrade protection (tsx does not typecheck the config).
- *
- * The `satisfies z.ZodType<CellaCliConfig>` assertion keeps schema and interface in
- * lockstep: if either drifts (a renamed/removed/mis-typed field), TypeScript errors here.
- */
+/** What the load enforces: strict, so a typo such as `ignoredFolders` fails the load, since tsx does not typecheck the config. */
 export const cellaConfigSchema = z
   .object({
     upstreamUrl: z.string().min(1),
@@ -105,29 +84,16 @@ export const cellaConfigSchema = z
 
 /** How one analyze or upgrade run picks and merges upstream. */
 export interface EngineOptions {
-  /**
-   * Override upstream tracking for this run (analyze/upgrade), ignoring the config's `upstreamTrack`.
-   * 'branch' follows the upstream branch tip (bleeding edge); 'release' uses a release tag.
-   */
+  /** Overrides the config's `upstreamTrack` for this run. */
   track?: 'release' | 'branch';
 
-  /**
-   * Pin the upstream ref for this run (analyze/upgrade), overriding `track`: a commit sha, a release
-   * tag or an upstream branch name. Must be on the upstream branch or in an upstream release.
-   */
+  /** The upstream ref this run merges, over `track`: a commit, a tag or a branch on the upstream branch or in a release. */
   ref?: string;
 
-  /**
-   * Merge with the app's CLI config as it stands (upgrade). Without it, a new merge stops
-   * before anything changes when upstream changed its own `ignored` or `pinned` in ways
-   * the app config does not follow.
-   */
+  /** Merge with the app's config as it stands; without it a merge stops when upstream's `ignored` or `pinned` moved past it. */
   keepConfig?: boolean;
 
-  /**
-   * Lift every pinned entry for this run (analyze, upgrade): managed files stay pinned, and the merge
-   * uses the full upstream history, so upstream changes that earlier upgrades dropped come back too.
-   */
+  /** Lift every pin but managed files' for this run: the merge reads upstream's full history, earlier dropped changes included. */
   unpinned?: boolean;
 }
 

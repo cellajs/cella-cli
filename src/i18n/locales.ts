@@ -26,8 +26,6 @@ export interface LocaleFile {
 }
 
 export interface Locales {
-  /** The folder the files come from, relative to the app root. */
-  dir: string;
   /** The source language first, the others sorted. */
   languages: string[];
   /** Each runtime namespace and the files it reads, in merge order. */
@@ -99,9 +97,7 @@ export function readLocales(repoRoot: string): Locales {
     }
   }
 
-  const manifestPath = join(dir, manifest);
-  if (!existsSync(manifestPath)) throw new Error(`no ${localesDir}/${manifest}: upgrade the app from cella first`);
-  const merged = readJsonObject(manifestPath);
+  const merged = readJsonObject(join(dir, manifest));
   const namespaces = new Map<string, string[]>();
   for (const [namespace, sources] of Object.entries(merged)) {
     if (!Array.isArray(sources) || !sources.every((source) => typeof source === 'string')) {
@@ -113,7 +109,7 @@ export function readLocales(repoRoot: string): Locales {
   const ownFiles = [...new Set([...files.keys()].map((key) => key.split('/')[1]))].filter((file) => !mergedFiles.has(file));
   for (const file of ownFiles.sort()) namespaces.set(file, [file]);
 
-  return { dir: localesDir, languages, namespaces, files };
+  return { languages, namespaces, files };
 }
 
 /** A runtime namespace's texts in one language, merged as the app loads them. */
@@ -125,7 +121,10 @@ export function namespaceTexts(locales: Locales, language: string, namespace: st
 /** The 1-based line of a key in a file, for a link into it. */
 export const lineOf = (file: LocaleFile, key: string): number => file.entries.findIndex((entry) => entry.key === key) + 2;
 
-const pluralSuffix = /_(ordinal_)?(zero|one|two|few|many|other)$/;
+/** The plural categories i18next looks a key up by, as `<key>_<category>` or `<key>_ordinal_<category>`. */
+export const pluralCategories = ['zero', 'one', 'two', 'few', 'many', 'other'];
+
+const pluralSuffix = new RegExp(`_(ordinal_)?(${pluralCategories.join('|')})$`);
 
 /** A plural form's base key and category: `member_other` is `member` for `other`; any other key has none. */
 export function pluralForm(key: string): { base: string; category: string; ordinal: boolean } | undefined {
@@ -137,5 +136,5 @@ export function pluralForm(key: string): { base: string; category: string; ordin
 /** A key with every plural form i18next may look it up by. */
 export const withPluralForms = (key: string): string[] => [
   key,
-  ...['zero', 'one', 'two', 'few', 'many', 'other'].flatMap((category) => [`${key}_${category}`, `${key}_ordinal_${category}`]),
+  ...pluralCategories.flatMap((category) => [`${key}_${category}`, `${key}_ordinal_${category}`]),
 ];

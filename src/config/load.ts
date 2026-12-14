@@ -17,13 +17,7 @@ export const defaultUpstreamRemote = 'cella-upstream';
  */
 export const defaultBranch = 'main';
 
-/**
- * Prefix for the temporary integration branches that `cella upgrade` cuts per run
- * (e.g. `cella/upgrade/20260702-1430`).
- *
- * The three-segment shape (`cella/upgrade/<stamp>`) means it can never collide with a real branch
- * named `cella` or `cella/upgrade`.
- */
+/** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
 export const upgradeBranchPrefix = 'cella/upgrade';
 
 /** Whether the repo at `repoPath` is upstream cella itself (its root package.json is named 'cella'). */
@@ -36,11 +30,7 @@ export function isUpgradeBranch(branch: string): boolean {
   return branch.startsWith(`${upgradeBranchPrefix}/`);
 }
 
-/**
- * Build a unique temporary integration branch name for an upgrade cycle, e.g.
- * `cella/upgrade/20260702-1430`. Cutting a fresh branch per cycle keeps each PR
- * scoped to that upgrade's upstream delta.
- */
+/** A new branch per upgrade run, so each PR holds that upgrade's upstream changes alone. */
 export function buildUpgradeBranchName(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -48,16 +38,7 @@ export function buildUpgradeBranchName(): string {
   return `${upgradeBranchPrefix}/${stamp}`;
 }
 
-/**
- * Resolve the upstream tracking plan from the config.
- *
- * Single source of truth shared by the CLI entry point and the merge engine.
- * The concrete ref for release tracking (latest tag) can only be resolved after
- * fetching, so this returns a plan; the merge engine turns it into a ref.
- *
- * - `track`: 'release' (default) upgrades to the latest release tag; 'branch' follows the tip.
- * - `branchRef`: `<defaultUpstreamRemote>/<branch>`, the branch-track ref and static fallback.
- */
+/** The track a run follows, `release` by default, and the upstream branch's ref, which the branch track merges. */
 export function resolveUpstream(config: CellaCliConfig): {
   track: 'release' | 'branch';
   branchRef: string;
@@ -68,9 +49,7 @@ export function resolveUpstream(config: CellaCliConfig): {
   return { track, branchRef };
 }
 
-/**
- * Load cella/cella.config.ts from a repository path.
- */
+/** Loads cella/cella.config.ts of `repoRoot`. */
 export async function loadConfig(repoRoot: string): Promise<CellaCliConfig> {
   const configPath = join(repoRoot, configFile);
 
@@ -101,11 +80,7 @@ export async function loadConfig(repoRoot: string): Promise<CellaCliConfig> {
   }
   const config: CellaCliConfig = result.data;
 
-  // Auto-derive app-owned module folders (modules declaring `maintainer: 'app'`) and merge
-  // them into ignored. This keeps app modules as app territory: upstream never
-  // adds/modifies/deletes them during upgrade, and the adopt command never offers
-  // them back upstream. Derived entries always exist (they come from real files), so
-  // config validation never warns about them.
+  // The folders of `maintainer: 'app'` modules are app territory: they join `ignored`
   const appModuleFolders = resolveModuleFolders(realRepoRoot, 'app');
   if (appModuleFolders.length > 0) config.ignored = [...new Set([...(config.ignored ?? []), ...appModuleFolders])];
 

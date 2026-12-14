@@ -218,7 +218,7 @@ function readAhead(environment: Environment): { startedAt: number; context: Prom
 export async function runInfraCli(args: CliArgs): Promise<void> {
   // The actions read their flags on process.argv, where `--sha=<sha>` must read as `--sha <sha>` too.
   process.argv = splitFlagValues(process.argv);
-  if (jsonAsked()) setJsonMode(true);
+  if (jsonAsked()) setJsonMode();
 
   // Load the repo-root .env so infra child tasks share the app's local config; ambient env keeps precedence over the file.
   loadRootEnvFile();

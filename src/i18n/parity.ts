@@ -55,13 +55,13 @@ export function categoriesOf(language: string, ordinal: boolean): string[] {
 
 const groupKey = (base: string, ordinal: boolean) => `${base}${ordinal ? '_ordinal' : ''}`;
 
+const groupsCache = new WeakMap<Record<string, string>, Map<string, { base: string; ordinal: boolean }>>();
+
 /**
  * The plural groups of the English texts, by base (`_ordinal` appended for ordinals). A group holds the `_other` form
  * and the base or another form: `send_one` beside no `send_other` is a plain key, and so is an `_other` key called by
  * its full name with nothing beside it.
  */
-const groupsCache = new WeakMap<Record<string, string>, Map<string, { base: string; ordinal: boolean }>>();
-
 function pluralGroups(english: Record<string, string>): Map<string, { base: string; ordinal: boolean }> {
   const cached = groupsCache.get(english);
   if (cached) return cached;

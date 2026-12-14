@@ -47,7 +47,7 @@ async function main(): Promise<number> {
 
 /** Run a command the command line or the menu picked, and resolve to its exit code. */
 async function runCommand(repoRoot: string, { command, options, machineOutput }: Selection): Promise<number> {
-  if (machineOutput) setJsonMode(true);
+  if (machineOutput) setJsonMode();
   // A gate prints its verdict alone: CI logs and agents read it. A command that hands over prints all its output itself
   const quiet = command.group === 'gate' || command.handsOver === true;
   if (!quiet) printHeader();

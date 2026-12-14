@@ -202,7 +202,6 @@ describe('product-cache-write', () => {
 
   it('accepts the helpers themselves, and a channel module', () => {
     expect(found('frontend/src/query/lists/cache-mutations.ts', `${write}\n${cancel}`)).toEqual([]);
-    expect(found('frontend/src/query/basic/cache-mutations.ts', `${write}\n${cancel}`)).toEqual([]);
     expect(found('frontend/src/modules/organization/query.ts', registration("'organization', keys"))).toEqual([]);
     expect(found('frontend/src/modules/organization/organization-page.tsx', cancel)).toEqual([]);
   });

@@ -5,10 +5,8 @@ import packageJson from '../../package.json' with { type: 'json' };
 import pc from './colors';
 import { spinnerFrames, terminalColumns } from './layout';
 
-/** Version from package.json */
 export const version = packageJson.version;
 
-/** Line divider */
 export const divider = '─'.repeat(60);
 
 /** Width of the label column of step lines (`✓ upstream   …`) */
@@ -17,32 +15,21 @@ const stepLabelWidth = 9;
 /** Where the detail of a step line starts: the mark, the label column and two spaces */
 export const stepIndent = 2 + stepLabelWidth + 2;
 
-/** Warning mark for non-fatal warnings */
 export const warningMark = pc.yellow('⚠');
 
-/** Check mark for successful status lines */
 export const checkMark = pc.green('✓');
 
 /** A progress line: `text` is read on every frame, `stop()` clears the line. */
 type Spinner = { text: string; stop(): void };
 
-/** Active spinner reference */
 let activeSpinner: Spinner | null = null;
 
-/**
- * When true, stdout is reserved for machine-readable payloads (e.g. `--json`),
- * so all human-facing output (header, warnings, steps, spinner) is routed to stderr.
- */
+/** Set by `--json`: stdout holds the machine-readable payload alone. */
 let jsonMode = false;
 
-/**
- * Enable JSON mode: keep stdout clean for the JSON payload by sending every
- * human-facing line (console.info/console.warn, header, spinner) to stderr.
- * This makes `cella --json ... | jq` pipe cleanly.
- */
-export function setJsonMode(enabled: boolean): void {
-  jsonMode = enabled;
-  if (!enabled) return;
+/** Sends every human-facing line (console.info, console.warn, the header, the spinner) to stderr for `--json`. */
+export function setJsonMode(): void {
+  jsonMode = true;
   const toStderr = (...args: unknown[]) => {
     process.stderr.write(`${args.map((a) => (typeof a === 'string' ? a : String(a))).join(' ')}\n`);
   };
@@ -165,10 +152,7 @@ function stopSpinner(): void {
   }
 }
 
-/**
- * Create a clickable hyperlink for terminals that support OSC 8.
- * Falls back to just the label if no URL provided.
- */
+/** A clickable hyperlink for terminals that support OSC 8; the label alone without a URL. */
 export function hyperlink(label: string, url?: string): string {
   if (!url) return label;
   // Strip control characters from URL to prevent terminal escape injection (CWE-116)

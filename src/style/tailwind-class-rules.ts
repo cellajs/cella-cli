@@ -6,6 +6,7 @@ import { dirname, join, relative } from 'node:path';
 import { importFromWorkspace } from '../utils/app';
 import { isGeneratedFile } from '../utils/repo-files';
 import { classTexts, classTokens, splitToken } from './class-strings';
+import { templateExceptions } from './exceptions';
 import { type Finding, lineColumn, parseSource, type Rule } from './rule';
 
 /** Third-party class prefixes: the library's own stylesheet or DOM code reads them. */
@@ -113,12 +114,12 @@ function tailwindEntry(root: string, files: string[]): string | undefined {
 }
 
 /** The design system from the stylesheet the app loads Tailwind through; undefined in a repo without one. */
-export async function tailwindContext(root: string, files: string[], markerClasses: string[]): Promise<TailwindContext | undefined> {
+export async function tailwindContext(root: string, files: string[]): Promise<TailwindContext | undefined> {
   const entry = tailwindEntry(root, files);
   if (!entry) return undefined;
   const path = join(root, entry);
   const knownClasses = usedClassNames(root, files);
-  for (const name of markerClasses) knownClasses.add(name);
+  for (const name of templateExceptions.markerClasses) knownClasses.add(name);
   const context: TailwindContext = { entry, knownClasses, compiles: new Map() };
   try {
     context.designSystem = await (await loadTailwindNode(root)).__unstable__loadDesignSystem(readFileSync(path, 'utf8'), {
