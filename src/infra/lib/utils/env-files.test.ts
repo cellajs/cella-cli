@@ -1,10 +1,10 @@
 // review status:unreviewed
 
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { dropPromptOnlyEnv, modeEnvValues, parseEnvFile, parseEnvText, refuseFilesLeftBehind, retiredKeyNames, writeEnvValues } from './env-files';
+import { dropPromptOnlyEnv, modeEnvValues, parseEnvFile, parseEnvText, writeEnvValues } from './env-files';
 
 describe('parseEnvText', () => {
   it.each([
@@ -51,16 +51,6 @@ describe('dropPromptOnlyEnv', () => {
 });
 
 describe('modeEnvValues', () => {
-  it('must not read the retired admin application key, under its own names or the superseded ones, and says to remove them', () => {
-    const { values, warnings } = modeEnvValues(
-      { SCW_ADMIN_ACCESS_KEY: 'SCWA', SCW_ADMIN_SECRET_KEY: 's', SCW_ACCESS_KEY: 'OLD', SCW_SECRET_KEY: 'o', SCW_DEFAULT_PROJECT_ID: 'p' },
-      'production',
-    );
-    expect(values).toEqual({ SCW_DEFAULT_PROJECT_ID: 'p' });
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/infra\/\.env\.production: SCW_ADMIN_ACCESS_KEY, SCW_ADMIN_SECRET_KEY, SCW_ACCESS_KEY, SCW_SECRET_KEY are not read/);
-  });
-
   it('must not export a privileged key from the file, in any form: a value on disk would run the CLI unattended', () => {
     const { values, warnings } = modeEnvValues(
       {
@@ -69,12 +59,14 @@ describe('modeEnvValues', () => {
         SCW_OWNER_ACCESS_KEY: 'SCWOWNER',
         SCW_OWNER_SECRET_KEY: 's',
         SCW_BOOTSTRAP_KEY: 'SCWOLD',
+        SCW_ACCESS_KEY: 'SCWPROCESS',
+        SCW_SECRET_KEY: 'p',
       },
       'production',
     );
     expect(values).toEqual({ SCW_OBSERVER_ACCESS_KEY: 'SCWO', SCW_OBSERVER_SECRET_KEY: 's' });
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/SCW_OWNER_ACCESS_KEY, SCW_OWNER_SECRET_KEY, SCW_BOOTSTRAP_KEY are not read/);
+    expect(warnings[0]).toMatch(/SCW_OWNER_ACCESS_KEY, SCW_OWNER_SECRET_KEY, SCW_BOOTSTRAP_KEY, SCW_ACCESS_KEY, SCW_SECRET_KEY are not read/);
   });
 
   it('passes the observer key through untouched', () => {
@@ -106,7 +98,11 @@ describe('writeEnvValues', () => {
   it('removes superseded names on request and reports which ones it found', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'envw-')), '.env.production');
     writeFileSync(path, 'SCW_ADMIN_ACCESS_KEY=old\nSCW_ADMIN_SECRET_KEY=o\nSCW_STATE_ACCESS_KEY=st\nINFRA_MODE=production\n');
-    const removed = writeEnvValues(path, { SCW_OBSERVER_ACCESS_KEY: 'SCWO', SCW_OBSERVER_SECRET_KEY: 's' }, { remove: retiredKeyNames });
+    const removed = writeEnvValues(
+      path,
+      { SCW_OBSERVER_ACCESS_KEY: 'SCWO', SCW_OBSERVER_SECRET_KEY: 's' },
+      { remove: ['SCW_ADMIN_ACCESS_KEY', 'SCW_ADMIN_SECRET_KEY', 'SCW_STATE_ACCESS_KEY', 'SCW_STATE_SECRET_KEY'] },
+    );
     expect(removed).toEqual(['SCW_ADMIN_ACCESS_KEY', 'SCW_ADMIN_SECRET_KEY', 'SCW_STATE_ACCESS_KEY']);
     expect(readFileSync(path, 'utf8')).toBe('INFRA_MODE=production\nSCW_OBSERVER_ACCESS_KEY=SCWO\nSCW_OBSERVER_SECRET_KEY=s\n');
   });
@@ -114,36 +110,5 @@ describe('writeEnvValues', () => {
   it('refuses a value that spans lines', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'envw-')), '.env.staging');
     expect(() => writeEnvValues(path, { X: 'a\nb' })).toThrow(/cannot span lines/);
-  });
-});
-
-// An operator's key files and exposure overlays are ignored by git, and a stack file the template does not have stays where the move found it
-describe('files left in infra/', () => {
-  it.each([
-    // A stack file the engine cannot find reads as a new app, and the install would run against the live stack
-    [
-      'refuses a stack file with no twin in cella/infra/',
-      ['infra/Pulumi.staging.yaml'],
-      /\n {2}mv infra\/Pulumi\.staging\.yaml cella\/infra\/Pulumi\.staging\.yaml$/,
-    ],
-    [
-      'refuses an exposure overlay with no twin',
-      ['infra/Pulumi.production.exposure.yaml'],
-      /mv infra\/Pulumi\.production\.exposure\.yaml cella\/infra\/Pulumi\.production\.exposure\.yaml$/,
-    ],
-    ['refuses a key file with no twin', ['infra/.env.production'], /mv infra\/\.env\.production cella\/infra\/\.env\.production$/],
-    [
-      'warns in one line when both copies are there',
-      ['infra/.env.production', 'cella/infra/.env.production'],
-      ['infra/.env.production is not read: the engine reads the copies in cella/infra/.'],
-    ],
-  ])('%s', (_case, files, expected) => {
-    const root = mkdtempSync(join(tmpdir(), 'left-behind-'));
-    for (const file of files) {
-      mkdirSync(join(root, file, '..'), { recursive: true });
-      writeFileSync(join(root, file), 'SCW_DEFAULT_PROJECT_ID=p\n');
-    }
-    if (expected instanceof RegExp) expect(() => refuseFilesLeftBehind(root)).toThrow(expected);
-    else expect(refuseFilesLeftBehind(root)).toEqual(expected);
   });
 });

@@ -13,7 +13,6 @@ import { errorMessage } from '../lib/utils/errors';
 import { repoRoot } from '../lib/utils/paths';
 
 const renderTask = 'privileged-footprint';
-const renderFile = join('tasks', 'privileged-footprint.ts');
 
 /** A command line and the folder it runs in. */
 interface RenderCommand {
@@ -22,18 +21,11 @@ interface RenderCommand {
 }
 
 /**
- * How a checkout renders its footprint with its own engine: by the engine's task when it keeps its infra in `cella/infra/`, else by the
- * script of its `infra` workspace, else by the file a base from before the script names.
- * @returns undefined when the checkout can do none of these
+ * How a checkout renders its footprint with its own engine: by the engine's task.
+ * @returns undefined for a checkout without `cella/infra/description.yml`
  */
 function renderCommand(root: string): RenderCommand | undefined {
   if (existsSync(join(root, 'cella', 'infra', 'description.yml'))) return { argv: engineTaskCommand(root, renderTask), cwd: root };
-  const workspace = join(root, 'infra');
-  const manifestPath = join(workspace, 'package.json');
-  if (!existsSync(manifestPath)) return undefined;
-  const manifest: { scripts?: Record<string, string> } = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  if (manifest.scripts?.[renderTask]) return { argv: ['pnpm', '--silent', 'run', renderTask], cwd: workspace };
-  if (existsSync(join(workspace, renderFile))) return { argv: ['pnpm', '--silent', 'exec', 'tsx', renderFile], cwd: workspace };
   return undefined;
 }
 

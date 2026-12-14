@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { EngineConfig } from '../description/schema';
 import { loadModeEnvFile, loadObserverKey, ownProjectId, sharedFileProjectId } from '../utils/env-files';
 import { detectStackState, type StackState } from './bootstrap-stack-state';
-import { type Environment, environments } from './environment';
+import type { Environment } from './environment';
 import { type ProjectIdSource, resolveModeProject, stackFilePath, stackFileProjectId } from './project-per-mode';
 
 /** What an operator entry (the CLI menu, the standalone status task) knows about the target stack once its env file and config are loaded. */
@@ -18,7 +18,7 @@ export interface StackContext {
   projectId: string;
   /** Where the id comes from. `env-file` is an id the CLI still has to move to the stack file. */
   projectIdSource: ProjectIdSource;
-  /** Superseded key names the env file still uses, for the CLI to print once. */
+  /** Names the mode env file sets but may not, for the CLI to print once. */
   envWarnings: string[];
 }
 
@@ -35,7 +35,7 @@ export async function loadStackContext(environment: Environment, log?: (message:
   process.env.APP_MODE = environment;
   const { engineConfig: appConfig } = await import('../description/app');
   if (appConfig.mode !== environment) throw new Error(`Mode mismatch: requested "${environment}" but loaded config is "${appConfig.mode}"`);
-  envWarnings.push(...loadObserverKey(appConfig.appSlug, environments));
+  loadObserverKey(appConfig.appSlug);
   const project = resolveModeProject({
     stack: stackFileProjectId(stackYaml),
     own: ownProjectId(environment),

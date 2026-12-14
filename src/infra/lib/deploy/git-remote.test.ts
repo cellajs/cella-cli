@@ -45,16 +45,10 @@ describe('defaultBranchContains', () => {
   });
 });
 
-// An environment applied before the move reaches the default branch reads the file where that branch still keeps it
 describe('readEnvironmentsFile', () => {
   it.each([
     [
-      'reads infra/environments on a default branch the move has not reached',
-      { 'infra/environments': 'staging branch:main\n' },
-      'staging branch:main\n',
-    ],
-    [
-      'reads cella/infra/environments first',
+      'reads cella/infra/environments',
       { 'infra/environments': 'staging branch:main\n', 'cella/infra/environments': 'staging releases\n' },
       'staging releases\n',
     ],
