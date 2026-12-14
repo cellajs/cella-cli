@@ -17,7 +17,7 @@ import { runEnvImport } from './env-import';
 import { runIdentity } from './identity';
 import { runInstall } from './install';
 import { runOperators } from './operators';
-import { runPreview } from './preview';
+import { runPreview } from './plan';
 import { runReleases } from './releases';
 import { runRepositoryKey } from './repository-key';
 import { runResetDatabase } from './reset-database';

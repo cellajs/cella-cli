@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { deriveInfra } from '../../lib/naming';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
+import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { forceUnlock, type LockInfo, leaseLive, lockKey, makeControlClient, peekLock, type S3Like, stateBucket } from '../../lib/stack/control-store';
 import {
   checkpointKey,
@@ -19,7 +20,7 @@ import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-outpu
 import { errorMessage } from '../../lib/utils/errors';
 import { infraDir } from '../../lib/utils/paths';
 import { acquireStackLockOrEnd, confirmOrDefault, endAction, type InfraContext, openStack, pointTo, stackNameFor } from '../shared';
-import { operatorKeys } from './operator-unlock';
+import { acquireOperatorKey } from './operator-unlock';
 
 /** Gitignored folder for the state exports taken before a state edit: the rollback copies. */
 const stateBackupDir = resolve(infraDir, '.state-backups');
@@ -42,7 +43,8 @@ export async function runUnlock(context: InfraContext): Promise<void> {
   const targetStack = stackNameFor(context);
 
   // The operator key, as Apply locks with: the boot-diag bucket's policy on the lease admits the operator, the observer (read) and the deploy key.
-  const { state: key } = await operatorKeys(context);
+  // Its state side names the environment's project, since Object Storage works in a key's preferred project otherwise.
+  const key = stateKeyOf(await acquireOperatorKey(context), context.projectId);
 
   const s3 = await makeControlClient(appConfig.s3.region, key.accessKey, key.secretKey);
   const leaseBucket = deriveInfra(appConfig).naming.bootDiagBucket;

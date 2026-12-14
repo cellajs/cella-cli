@@ -8,7 +8,8 @@ import { Interrupted, shieldInterrupt } from '../prompts/abort';
 import { confirm } from '../prompts/back';
 import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
 import { detectPublicIp, openEndpoint, prepareClose, prepareExpose, readDbCa, readPublicDsn, removeExposureOverlay } from './db-exposure';
-import { runOperatorApply } from './operator-apply';
+import { endOnIdentityChanges } from './identity';
+import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
 
 /**
  * Demo data on a non-production environment: expose the database to THIS machine's IP, run the backend seeds, and close the endpoint again, including on failure.
@@ -31,8 +32,10 @@ export async function runSeedDatabase(context: InfraContext): Promise<void> {
     return;
   }
 
+  const operator = await acquireAdmittedOperatorKey(context);
+  await endOnIdentityChanges(context, operator);
   // Exposure keys go into the gitignored overlay, never the committed stack config; see db-exposure.ts.
-  const { env, stack, completed } = await runOperatorApply(context, {
+  const { env, stack, completed } = await runOperatorApply(context, operator, {
     operation: 'seed-db',
     prepare: prepareExpose(context, `${detected}/32`),
   }).catch((error: unknown) => {
@@ -66,7 +69,7 @@ export async function runSeedDatabase(context: InfraContext): Promise<void> {
     console.info(`\n${checkMark} ${pc.bold('Seeds completed.')}`);
   } finally {
     console.info(pc.dim('\n-> Closing the public endpoint...\n'));
-    const closed = await runOperatorApply(context, { operation: 'unseed-db', prepare: prepareClose(context) }).then(
+    const closed = await runOperatorApply(context, operator, { operation: 'unseed-db', prepare: prepareClose(context) }).then(
       (result) => {
         if (!result.completed) return false;
         removeExposureOverlay(context.environment);

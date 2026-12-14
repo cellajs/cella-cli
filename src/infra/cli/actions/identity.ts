@@ -82,12 +82,11 @@ function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | '
 
 /**
  * End a run on the operator key when the identities differ from the declared ones: they are IAM, which that key cannot write, and an `up`
- * would fail on them halfway. `release` lets go of what the run holds first.
+ * would fail on them halfway.
  */
 export async function endOnIdentityChanges(
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
   key: { secretKey: string; organizationId: string },
-  release?: () => Promise<void>,
 ): Promise<void> {
   const plan = await planChanges(context, key.secretKey, key.organizationId).catch((error) => {
     console.warn(`${warningMark} Could not read the identities (${errorMessage(error)}).`);
@@ -95,7 +94,6 @@ export async function endOnIdentityChanges(
   });
   const changes = plan ? identityChangeLines(plan) : [];
   if (changes.length === 0) return;
-  await release?.();
   console.error(`${warningMark} The identities of ${context.environment} differ from the declared ones:`);
   for (const line of changes) console.error(`  ${tildeMark} ${line}`);
   console.error(`  ${pointTo('identities')} writes them. Nothing applied.`);

@@ -2,15 +2,14 @@
 
 import { spawnSync } from 'node:child_process';
 import { replacedValues } from '../../lib/description';
-import { type KeyPair, organizationIdOfKey } from '../../lib/scaleway/operator-identity';
 import { projectAccessKey } from '../../lib/scaleway/s3-client';
 import { makeControlClient, readObjectEtag, stateBucket } from '../../lib/stack/control-store';
 import { checkpointKey } from '../../lib/stack/pending-operations';
 import { pc, warningMark } from '../../lib/utils/cli-output';
-import { errorMessage } from '../../lib/utils/errors';
 import { infraDir } from '../../lib/utils/paths';
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext, openStack } from '../shared';
+import { acquireOperatorKey, type OperatorKey } from './operator-unlock';
 
 /** The `pulumi preview` arguments of a plan an operator reviews. `--refresh` reads every resource live first, so drift made outside Pulumi (a rule re-scoped in the console) is part of the diff. */
 export function planArgs(stack: string, configFile?: string): string[] {
@@ -42,22 +41,11 @@ export interface ReviewedPlan {
  * Show the plan of what an apply would change, with the operator key, before anything is locked or written. The provider authenticates from SCW_* env, never from stack config, in the environment the operator apply builds
  * (organization id). Nothing is locked or written: the returned checkpoint lets the apply tell whether the plan still holds once it is.
  */
-export async function reviewPlan(context: InfraContext, key: KeyPair, opts: { engineImage?: string } = {}): Promise<ReviewedPlan> {
+export async function reviewPlan(context: InfraContext, key: OperatorKey, opts: { engineImage?: string } = {}): Promise<ReviewedPlan> {
   const { projectId, appConfig } = context;
 
-  // The Pulumi program requires the organization id (pulumi-context.ts requireEnv): SCW_DEFAULT_ORGANIZATION_ID from the env, else what IAM says about the key.
-  let organizationId: string;
-  try {
-    organizationId = await organizationIdOfKey(key, projectId);
-  } catch (error) {
-    console.error(
-      `${warningMark} Could not resolve the organization id (${errorMessage(error)}). Set SCW_DEFAULT_ORGANIZATION_ID (.env) and re-run.`,
-    );
-    endAction(1);
-  }
-
   // The operator key serves both sides: the provider reads and the state bucket, which admits it.
-  const { stack, env } = openStack(context, { ...key, organizationId });
+  const { stack, env } = openStack(context, key);
   // The engine image the apply just pushed, which the plan shows on the main job; without one the program keeps the applied engine's.
   if (opts.engineImage) env.INFRA_ENGINE_IMAGE = opts.engineImage;
 
@@ -79,4 +67,11 @@ export async function reviewPlan(context: InfraContext, key: KeyPair, opts: { en
     endAction(status);
   }
   return { checkpoint };
+}
+
+/** The plan of `apply` without its question: for a script, or a look that must never reach an apply. */
+export async function runPreview(context: InfraContext): Promise<void> {
+  console.info(pc.dim('\npreview: what an apply would change. Nothing is applied.\n'));
+  await reviewPlan(context, await acquireOperatorKey(context));
+  console.info(`\n${pc.dim('A clean "no changes" result means the stack matches the code.')}`);
 }

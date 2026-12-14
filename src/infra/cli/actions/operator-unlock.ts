@@ -2,7 +2,6 @@
 
 import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-identity';
 import { type AppPrincipalNames, allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
-import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { findGroup } from '../../lib/scaleway/scaleway-iam';
 import { scwErrorStatus, scwUnanswered } from '../../lib/scaleway/scw-fetch';
 import { crossMark, pc, withSpinner } from '../../lib/utils/cli-output';
@@ -102,13 +101,6 @@ function describeMintedKey(pair: KeyPair): Promise<KeyDescription> {
   });
 }
 
-interface Unlocked {
-  /** The operator key: it authenticates API calls and every privileged action of the session. */
-  accessKey: string;
-  secret: string;
-  organizationId: string;
-}
-
 /** What Scaleway said of a key: the organization it unlocks, or why not, and whether that was a verdict on the key. */
 type Judgement = { organizationId: string } | { lines: string[]; refused: boolean; status?: number };
 
@@ -159,32 +151,6 @@ function keyWaysOut(judged: { refused: boolean; status?: number }): Promise<KeyW
   return whatNow([...rows, leaveRow()], note);
 }
 
-/**
- * Unlock the session: the operator key, both halves, typed once per run. It is proven by asking IAM who bears it, with the key itself: that
- * names the application or the user and its organization, and needs no right beyond the IAM read the operators hold. A key Scaleway refuses
- * is dropped and another is asked for in place; one it never answered on is kept and read again.
- */
-async function unlock(stack: StackRef): Promise<Unlocked> {
-  const names = appPrincipalNames(stack.appConfig.appSlug);
-  let pair = rememberedOperatorKey();
-  for (;;) {
-    pair ??= await keyPairPrompt({ label: 'Operator key', howto: `Paste a key of '${names.operator}' that expires today.` });
-    const judged = await judgeKey(pair, names);
-    if ('organizationId' in judged) {
-      rememberOperatorKey(pair);
-      return { accessKey: pair.accessKey, secret: pair.secretKey, organizationId: judged.organizationId };
-    }
-    if (judged.refused) forgetOperatorKey();
-    const [first, ...rest] = judged.lines;
-    console.error(`${crossMark} ${first}`);
-    for (const line of rest) console.error(`  ${pc.dim(line)}`);
-    const picked = await keyWaysOut(judged);
-    if (picked === leaveChoice) return endAction(1, { left: true });
-    if (picked === 'wait') await withSpinner('Waiting 30 s for the key to hold', () => sleep(settleWaitMs));
-    if (picked === 'another') pair = undefined;
-  }
-}
-
 /** The operator key a run holds: it ends within the day, writes no IAM, and is kept in memory for the session. */
 export interface OperatorKey extends KeyPair {
   organizationId: string;
@@ -195,19 +161,30 @@ export interface OperatorKey extends KeyPair {
  * per session or minted by an install's Owner moment, and kept in this process's memory. It holds no IAM write: nothing is minted from it.
  * It ends by itself within the day, and nothing is left to revoke when the action ends. An Owner key never runs one, as the buckets
  * admit no Owner; an app without operators gets them from `operators` or its install, with an Owner API key.
+ *
+ * Both halves are typed once per run. The key is proven by asking IAM who bears it, with the key itself: that names the application or
+ * the user and its organization, and needs no right beyond the IAM read the operators hold. A key Scaleway refuses is dropped and another
+ * is asked for in place; one it never answered on is kept and read again.
  */
 export async function acquireOperatorKey(stack: StackRef): Promise<OperatorKey> {
-  const unlocked = await unlock(stack);
-  return { accessKey: unlocked.accessKey, secretKey: unlocked.secret, organizationId: unlocked.organizationId };
-}
-
-/**
- * The operator key, and the same key as the state side takes it: its access key names the environment's project, since Object Storage works
- * in a key's preferred project otherwise. The provider takes the plain key and finds the project by itself.
- */
-export async function operatorKeys(stack: StackRef): Promise<{ key: KeyPair; state: KeyPair }> {
-  const { accessKey, secretKey } = await acquireOperatorKey(stack);
-  return { key: { accessKey, secretKey }, state: stateKeyOf({ accessKey, secretKey }, stack.projectId) };
+  const names = appPrincipalNames(stack.appConfig.appSlug);
+  let pair = rememberedOperatorKey();
+  for (;;) {
+    pair ??= await keyPairPrompt({ label: 'Operator key', howto: `Paste a key of '${names.operator}' that expires today.` });
+    const judged = await judgeKey(pair, names);
+    if ('organizationId' in judged) {
+      rememberOperatorKey(pair);
+      return { accessKey: pair.accessKey, secretKey: pair.secretKey, organizationId: judged.organizationId };
+    }
+    if (judged.refused) forgetOperatorKey();
+    const [first, ...rest] = judged.lines;
+    console.error(`${crossMark} ${first}`);
+    for (const line of rest) console.error(`  ${pc.dim(line)}`);
+    const picked = await keyWaysOut(judged);
+    if (picked === leaveChoice) return endAction(1, { left: true });
+    if (picked === 'wait') await withSpinner('Waiting 30 s for the key to hold', () => sleep(settleWaitMs));
+    if (picked === 'another') pair = undefined;
+  }
 }
 
 /**

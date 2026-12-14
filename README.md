@@ -142,7 +142,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 
 <!-- review-count -->
 <details>
-<summary>Reviewed so far: 0 files fully and 0 partly out of about 650 (0%)</summary>
+<summary>Reviewed so far: 0 files fully and 0 partly out of about 640 (0%)</summary>
 
 | Folder | Files | Reviewed | Partly | Share |
 | :-- | --: | --: | --: | --: |
@@ -167,7 +167,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | .github | 2 | 0 | 0 | 0% |
 | scripts | 1 | 0 | 0 | 0% |
 | src/testbed | 1 | 0 | 0 | 0% |
-| **total** | **650** | **0** | **0** | **0%** |
+| **total** | **640** | **0** | **0** | **0%** |
 
 </details>
 <!-- /review-count -->

@@ -22,7 +22,8 @@ import { within } from '../../lib/utils/retry';
 import { rolePasswordSecretName } from '../../tasks/ensure-database';
 import { confirm, input, steps } from '../prompts/back';
 import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
-import { type OperatorApplyOptions, runOperatorApply } from './operator-apply';
+import { endOnIdentityChanges } from './identity';
+import { acquireAdmittedOperatorKey, type OperatorApplyOptions, runOperatorApply } from './operator-apply';
 import { acquireOperatorKey } from './operator-unlock';
 
 // Pulumi config key consumed by resources/database.ts and the outputs it exports.
@@ -190,11 +191,13 @@ export async function openEndpoint(context: InfraContext, env: NodeJS.ProcessEnv
 async function convergeOrEnd(
   context: InfraContext,
   operation: string,
-  hooks: Pick<OperatorApplyOptions, 'prepare' | 'afterUp'>,
+  prepare: NonNullable<OperatorApplyOptions['prepare']>,
 ): Promise<{ env: NodeJS.ProcessEnv; stack: string }> {
+  const operator = await acquireAdmittedOperatorKey(context);
+  await endOnIdentityChanges(context, operator);
   let result: Awaited<ReturnType<typeof runOperatorApply>>;
   try {
-    result = await runOperatorApply(context, { operation, ...hooks });
+    result = await runOperatorApply(context, operator, { operation, prepare });
   } catch (error) {
     if (endsAction(error)) throw error;
     console.error(`${crossMark} ${operation} stopped: ${errorMessage(error)}`);
@@ -246,7 +249,7 @@ export async function runExposeDatabase(context: InfraContext): Promise<void> {
     },
   ]);
 
-  const { env, stack } = await convergeOrEnd(context, 'expose-db', { prepare: prepareExpose(context, acl) });
+  const { env, stack } = await convergeOrEnd(context, 'expose-db', prepareExpose(context, acl));
   const endpoint = await openEndpoint(context, env).catch((error: unknown) => {
     console.error(`${crossMark} db-open stopped: ${errorMessage(error)}. Run ${pointTo('db-close')} to undo the ACL.`);
     return endAction(1);
@@ -286,13 +289,14 @@ export async function runUnexposeDatabase(context: InfraContext): Promise<void> 
     return;
   }
 
-  let left: RdbEndpoint[] | undefined;
-  await convergeOrEnd(context, 'unexpose-db', {
-    prepare: prepareClose(context),
-    afterUp: async (env) => {
-      left = (await readDbExposure(context, convergeSecretKey(env))).endpoints;
+  const { env } = await convergeOrEnd(context, 'unexpose-db', prepareClose(context));
+  const left = await readDbExposure(context, convergeSecretKey(env)).then(
+    (exposure) => exposure.endpoints,
+    (error: unknown) => {
+      console.warn(`${warningMark} ${errorMessage(error)}`);
+      return undefined;
     },
-  });
+  );
   removeExposureOverlay(context.environment);
 
   if (!left) {
