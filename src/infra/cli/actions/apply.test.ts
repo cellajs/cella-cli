@@ -34,7 +34,6 @@ vi.mock('./db-exposure', () => ({
   removeExposureOverlay: (...args: unknown[]) => removeExposureOverlay(...args),
 }));
 vi.mock('../prompts/back', () => ({ confirm: (...args: unknown[]) => confirm(...args) }));
-vi.mock('./drop-passphrase', () => ({ dropKeptPassphrase: async () => {} }));
 vi.mock('./owner-key', () => ({ printRevokeReminder: () => {} }));
 vi.mock('./identity', () => ({ endOnIdentityChanges: async () => {} }));
 vi.mock('./releases', () => ({ checkWaitingRelease: async () => {} }));

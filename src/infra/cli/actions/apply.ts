@@ -6,7 +6,6 @@ import { discardEngine, type PublishedEngine, publishEngine } from '../../tasks/
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext, pointTo } from '../shared';
 import { openDbEndpoints, prepareClose, removeExposureOverlay } from './db-exposure';
-import { dropKeptPassphrase } from './drop-passphrase';
 import { endOnIdentityChanges } from './identity';
 import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
 import { askToApply, reviewPlan } from './plan';
@@ -45,8 +44,6 @@ export async function runApply(context: InfraContext): Promise<void> {
 
   // The plan is made before the lock, so the operator says yes before anything is held; the lock comes with the `up`.
   const operator = await acquireAdmittedOperatorKey(context);
-  // Before anything runs Pulumi, the close of an open endpoint included.
-  await dropKeptPassphrase(context, operator);
   const openEndpoints = await openDbEndpoints(context, operator.secretKey);
   if (openEndpoints.length > 0 && !(await askToCloseDbEndpoint(openEndpoints))) return;
   // Under the apply's lease, right before its `up`: the endpoint goes over the database API, and the `up` then removes the ACL.
