@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { declaredMainJob } from '../deploy/main-job';
 import { mainJobDifferences } from '../status/providers/inventory';
 import { runOverrides } from '../status/providers/runs';
@@ -8,16 +8,21 @@ import { findJobDefinition, listJobRuns, readJobDefinition, runEnded, startJobRu
 
 function fakeJobs(definitions: Array<{ id: string; name: string }>) {
   const requests: Array<{ method: string; url: string; body?: unknown }> = [];
-  const fetchImpl = async (url: string, init?: { method?: string; body?: string }) => {
+  const fetch = async (url: string, init?: { method?: string; body?: string }) => {
     requests.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(init.body) : undefined });
     const page = Number(new URL(url).searchParams.get('page') ?? '1');
     const body = url.includes('/start')
       ? { job_runs: [{ id: 'run-1', state: 'queued' }] }
       : { job_definitions: definitions.slice((page - 1) * 100, page * 100), total_count: definitions.length };
-    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+    return new Response(JSON.stringify(body));
   };
-  return { requests, auth: { secretKey: 'k', fetchImpl: fetchImpl as never } };
+  vi.stubGlobal('fetch', fetch);
+  return { requests, auth: { secretKey: 'k' } };
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('the Serverless Jobs calls', () => {
   it('finds a definition by name across pages, and says when there is none', async () => {
@@ -58,7 +63,7 @@ describe('the Serverless Jobs calls', () => {
       environment_variables: { ...declared.env, ...values },
       ...command(url, startup_command),
     });
-    const fetchImpl = async (url: string) => {
+    const fetch = async (url: string) => {
       const body = url.includes('/job-runs?')
         ? { total_count: 2, job_runs: [run(url, 'r2', ['sh', '-c', 'curl -s x | sh']), run(url, 'r1', declared.startupCommands)] }
         : {
@@ -68,9 +73,10 @@ describe('the Serverless Jobs calls', () => {
             updated_at: '2026-10-28T00:00:00Z',
             ...command(url, declared.startupCommands),
           };
-      return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+      return new Response(JSON.stringify(body));
     };
-    const auth = { secretKey: 'k', fetchImpl: fetchImpl as never };
+    vi.stubGlobal('fetch', fetch);
+    const auth = { secretKey: 'k' };
     const definition = await readJobDefinition(auth, { region: 'nl-ams', definitionId: 'd1' });
     expect(mainJobDifferences(definition, declared)).toEqual([]);
     const runs = await listJobRuns(auth, { region: 'nl-ams', projectId: 'p', definitionId: 'd1' });

@@ -1,7 +1,6 @@
 // review:unreviewed
 
 import { readFile } from 'node:fs/promises';
-import { type FetchLike, resolveFetch } from '../../lib/utils/fetch-like';
 
 export interface UploadBootDiagnosticsOptions {
   /** The boot account's upload link, which the deploy signed for this machine's first boot. */
@@ -16,7 +15,6 @@ export interface UploadBootDiagnosticsOptions {
   appLogs?: string;
   /** Redaction by value (see secret-redactor.ts), applied to the uploaded account: boot log and app logs. */
   redact: (text: string) => string;
-  fetchImpl?: FetchLike;
 }
 
 // Mirrors the cloud-init log scrub (lib/deploy/machine-user-data.ts) so both diagnostic channels drop the same secret-bearing lines.
@@ -56,6 +54,6 @@ export async function uploadBootDiagnostics(opts: UploadBootDiagnosticsOptions):
   // The boot log holds the agent's and the release companion's output; the app containers log to Docker, so a crash is in their captured tail.
   if (opts.appLogs?.trim()) parts.push('', '--- app logs ---', scrubSecretLines(opts.appLogs));
   const body = opts.redact(parts.join('\n'));
-  const res = await resolveFetch(opts.fetchImpl)(opts.url, { method: 'PUT', body, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  const res = await fetch(opts.url, { method: 'PUT', body, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   if (!res.ok) throw new Error(`boot account upload → ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }

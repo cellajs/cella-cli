@@ -24,7 +24,7 @@ describe('createSecretManagerClient', () => {
     ]);
     vi.stubGlobal('fetch', fn);
 
-    const client = createSecretManagerClient({ ...baseOptions, fetchImpl: fn });
+    const client = createSecretManagerClient(baseOptions);
     const secret = await client.getSecretByName('vm-reader-key', '/demo-production/');
 
     expect(secret?.id).toBe('secret-9');
@@ -39,7 +39,8 @@ describe('listSecrets pages', () => {
       { method: 'GET', match: 'page=1', body: { secrets: [{ id: 's-1', name: 'one', path: '/backend' }], total_count: 2 } },
       { method: 'GET', match: 'page=2', body: { secrets: [{ id: 's-2', name: 'two', path: '/cella-production/jobs' }], total_count: 2 } },
     ]);
-    const client = createSecretManagerClient({ ...baseOptions, fetchImpl: fn });
+    vi.stubGlobal('fetch', fn);
+    const client = createSecretManagerClient(baseOptions);
     expect((await client.listSecrets()).map((secret) => secret.id)).toEqual(['s-1', 's-2']);
     expect(calls).toHaveLength(2);
   });

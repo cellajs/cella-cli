@@ -2,7 +2,6 @@
 
 import { observerKeyNames } from '../utils/env-files';
 import { errorMessage } from '../utils/errors';
-import type { FetchLike } from '../utils/fetch-like';
 import { getApiKey, iamBase, listOrganizationPolicies, policyRules, resolveOrganizationIdViaProject } from './iam-client';
 import type { AppPrincipalNames, PrincipalNames } from './principals';
 import { type ScwAuth, scwFetch } from './scw-fetch';
@@ -66,8 +65,8 @@ export interface KeyDescription {
  * Describe an API key by asking IAM who bears it, authenticating with the key itself (every application the engine creates and every Owner key
  * holds IAM read). A key that cannot read IAM throws: it is neither an engine application nor an Owner API key, and the caller says so.
  */
-export async function describeKey(pair: KeyPair, opts: { fetchImpl?: FetchLike } = {}): Promise<KeyDescription> {
-  const auth: ScwAuth = { secretKey: pair.secretKey, fetchImpl: opts.fetchImpl };
+export async function describeKey(pair: KeyPair): Promise<KeyDescription> {
+  const auth: ScwAuth = { secretKey: pair.secretKey };
   const record = await getApiKey(auth, pair.accessKey);
   const base = { accessKey: pair.accessKey, expiresAt: record.expires_at ?? undefined, description: record.description || undefined };
   if (record.user_id) {
@@ -98,15 +97,15 @@ export async function describeKey(pair: KeyPair, opts: { fetchImpl?: FetchLike }
  * bearer, else the owner of the project through the Account API: the given project, or the key's default one before a project is known. An
  * application key holds IAM read and no right over the Account API, so the last ways serve user keys.
  */
-export async function organizationIdOfKey(pair: KeyPair, projectId?: string, opts: { fetchImpl?: FetchLike } = {}): Promise<string> {
+export async function organizationIdOfKey(pair: KeyPair, projectId?: string): Promise<string> {
   const fromEnv = process.env.SCW_DEFAULT_ORGANIZATION_ID;
   if (fromEnv) return fromEnv;
-  const described = await describeKey(pair, opts).then(
+  const described = await describeKey(pair).then(
     (desc) => desc.organizationId,
     () => undefined,
   );
   if (described) return described;
-  const auth = { secretKey: pair.secretKey, fetchImpl: opts.fetchImpl };
+  const auth = { secretKey: pair.secretKey };
   const project = projectId ?? (await getApiKey(auth, pair.accessKey)).default_project_id;
   if (!project) throw new Error(`API key ${pair.accessKey} names no project to find its organization by: set SCW_DEFAULT_ORGANIZATION_ID.`);
   return resolveOrganizationIdViaProject(auth, project);
@@ -180,11 +179,10 @@ export async function assertIamManager(opts: {
   pair: KeyPair;
   names: PrincipalNames & AppPrincipalNames;
   organizationId: string;
-  fetchImpl?: FetchLike;
 }): Promise<{ desc: KeyDescription; role: PrincipalRole }> {
   let desc: KeyDescription;
   try {
-    desc = await describeKey(opts.pair, { fetchImpl: opts.fetchImpl });
+    desc = await describeKey(opts.pair);
   } catch (error) {
     throw new Error(
       `The supplied key cannot describe itself in IAM (${errorMessage(error)}). An Owner API key is ${ownerKeyHowto}, or the key of an application holding ProjectManager + IAMManager.`,
@@ -197,7 +195,7 @@ export async function assertIamManager(opts: {
     );
   }
   if (role === 'owner') return { desc, role };
-  const auth: ScwAuth = { secretKey: opts.pair.secretKey, fetchImpl: opts.fetchImpl };
+  const auth: ScwAuth = { secretKey: opts.pair.secretKey };
   const policies = await listOrganizationPolicies(auth, opts.organizationId);
   const bound = policies.filter((policy) =>
     desc.bearer === 'application' ? policy.application_id === desc.bearerId : policy.user_id === desc.bearerId,

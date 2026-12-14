@@ -36,6 +36,7 @@ describe('a Scaleway call that is answered with an error status', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   // A POST that met a 5xx may have made its resource: only a 429, which did no work, sends it again.
@@ -49,13 +50,12 @@ describe('a Scaleway call that is answered with an error status', () => {
     ['GET', 500, 1],
     ['GET', 404, 1],
   ])('%s answered %i is sent %i times, and the error carries the status', async (method, status, sent) => {
-    const fetchImpl = vi.fn(async () => ({ ok: false, status, text: async () => 'a body that names 404 and 503' }));
-    const failure = scwSend({ secretKey: 'k', fetchImpl }, method, 'https://api.scaleway.com/lb/v1/certificates/404').catch(
-      (error: unknown) => error,
-    );
+    const fetch = vi.fn(async () => new Response('a body that names 404 and 503', { status }));
+    vi.stubGlobal('fetch', fetch);
+    const failure = scwSend({ secretKey: 'k' }, method, 'https://api.scaleway.com/lb/v1/certificates/404').catch((error: unknown) => error);
     await vi.runAllTimersAsync();
     expect(scwErrorStatus(await failure)).toBe(status);
-    expect(fetchImpl).toHaveBeenCalledTimes(sent);
+    expect(fetch).toHaveBeenCalledTimes(sent);
   });
 
   it('reads Retry-After as seconds or a date, held to half a minute', () => {

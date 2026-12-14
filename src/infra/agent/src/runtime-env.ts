@@ -1,7 +1,6 @@
 // review:unreviewed
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { type FetchLike, resolveFetch } from '../../lib/utils/fetch-like';
 import { retry } from '../../lib/utils/retry';
 
 /** Ceiling on one fetch of the env file, a few kilobytes: a stalled one fails and is retried. */
@@ -24,14 +23,12 @@ export async function fetchRuntimeEnv(opts: {
   outputPath: string;
   attempts: number;
   retryDelayMs: number;
-  fetchImpl?: FetchLike;
 }): Promise<{ content: string; fetched: boolean }> {
   const kept = await readFile(opts.outputPath, 'utf-8').catch(() => undefined);
   if (kept !== undefined) return { content: kept, fetched: false };
-  const fetchImpl = resolveFetch(opts.fetchImpl);
   const content = await retry(
     async () => {
-      const res = await fetchImpl(opts.url, { method: 'GET', signal: AbortSignal.timeout(fetchAttemptTimeoutSeconds * 1000) });
+      const res = await fetch(opts.url, { method: 'GET', signal: AbortSignal.timeout(fetchAttemptTimeoutSeconds * 1000) });
       if (!res.ok) throw new Error(`the env file's link answered ${res.status}`);
       return res.text();
     },

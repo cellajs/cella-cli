@@ -1,6 +1,5 @@
 // review:unreviewed
 
-import type { FetchLike } from '../utils/fetch-like';
 import { type ScwAuth, scwFetch, scwListAll, scwSend } from './scw-fetch';
 
 const secretManagerBase = 'https://api.scaleway.com/secret-manager/v1beta1';
@@ -39,7 +38,6 @@ export interface SecretManagerClientOptions {
   secretKey: string;
   region: string;
   projectId: string;
-  fetchImpl?: FetchLike;
 }
 
 export interface EnsureSecretInput {
@@ -67,7 +65,7 @@ function normalizeSecretPath(path: string): string {
 }
 
 export function createSecretManagerClient(options: SecretManagerClientOptions) {
-  const auth: ScwAuth = { secretKey: options.secretKey, fetchImpl: options.fetchImpl };
+  const auth: ScwAuth = { secretKey: options.secretKey };
 
   return {
     /** Every secret of the project, or of one folder, page by page at the API's page size: a project holds more secrets than one page. */

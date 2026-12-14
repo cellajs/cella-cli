@@ -1,6 +1,5 @@
 // review:unreviewed
 
-import type { FetchLike } from '../utils/fetch-like';
 import { sleep as defaultSleep } from '../utils/sleep';
 import { type ScwAuth, scwFetch, scwSend } from './scw-fetch';
 
@@ -100,7 +99,6 @@ interface AclListResponse {
 export interface RdbClientOptions {
   secretKey: string;
   region: string;
-  fetchImpl?: FetchLike;
 }
 
 /**
@@ -108,7 +106,7 @@ export interface RdbClientOptions {
  * `deleteDatabase` has no active-use interlock; its caller must confirm the target.
  */
 export function createRdbClient(opts: RdbClientOptions) {
-  const auth: ScwAuth = { secretKey: opts.secretKey, fetchImpl: opts.fetchImpl };
+  const auth: ScwAuth = { secretKey: opts.secretKey };
   const region = encodeURIComponent(opts.region);
   const base = `${rdbBase}/regions/${region}`;
   const instanceBase = (instanceId: string) => `${base}/instances/${encodeURIComponent(instanceId)}`;

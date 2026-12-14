@@ -1,10 +1,17 @@
 // review:unreviewed
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeFetch } from '../../tests/helpers/fake-fetch';
 import { createRdbClient, type RdbClient, waitForBackupReady } from './scaleway-rdb';
 
-const client = (fetchImpl: ReturnType<typeof makeFetch>['fn']) => createRdbClient({ secretKey: 'scw-secret', region: 'nl-ams', fetchImpl });
+function client(fetch: ReturnType<typeof makeFetch>['fn']) {
+  vi.stubGlobal('fetch', fetch);
+  return createRdbClient({ secretKey: 'scw-secret', region: 'nl-ams' });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('createRdbClient', () => {
   it('finds an instance by exact name', async () => {
