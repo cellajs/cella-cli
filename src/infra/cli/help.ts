@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { Help } from 'commander';
 import { menuRows, moreSections, type OperatorActionId, operatorActions } from '../lib/operator-actions';
 

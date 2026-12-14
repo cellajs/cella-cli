@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import process from 'node:process';
 import { Command as CommanderCommand, Option } from 'commander';
 import type { Command, CommandGroup, MenuContext } from './command';

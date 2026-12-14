@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import checkbox from '@inquirer/checkbox';

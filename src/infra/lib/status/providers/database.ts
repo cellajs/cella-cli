@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { endpointAddress, publicEndpoints } from '../../db-public-endpoint';
 import { deriveInfra } from '../../naming';
 import { createRdbClient } from '../../scaleway/scaleway-rdb';

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import pc from '../utils/colors';
 import { checkMark, plural, warningMark } from '../utils/display';
 import type { VulnerabilitySeverity } from '../utils/pnpm';

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { localesDir } from '../../i18n/locales';

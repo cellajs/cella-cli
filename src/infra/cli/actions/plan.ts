@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { replacedValues } from '../../lib/description';
 import { type KeyPair, organizationIdOfKey } from '../../lib/scaleway/operator-identity';

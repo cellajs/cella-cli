@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 import { printable } from '../../../utils/terminal-text';
 import { listObjectEtags } from '../scaleway/s3-client';

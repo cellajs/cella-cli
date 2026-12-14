@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { writeFileSync } from 'node:fs';
 import type { PrivilegedFootprint } from '../lib/stack/privileged-footprint';
 import { getFlag } from '../lib/utils/args';

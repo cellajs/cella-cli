@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { ts } from 'ts-morph';
 import { isGeneratedFile } from '../utils/repo-files';
 import { type Finding, isUnder, lineColumn, parseSource, type Rule } from './rule';

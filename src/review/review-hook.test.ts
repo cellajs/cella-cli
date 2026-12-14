@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * The review line is a contract every app's commit hook writes and agents read: these cases pin its form, whose review
  * is stamped, and the README count a commit carries.

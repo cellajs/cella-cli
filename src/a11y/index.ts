@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { Command } from '../command';
 import { withTestbed } from '../testbed';
 import { loadAppConfig, toolDir } from '../utils/app';

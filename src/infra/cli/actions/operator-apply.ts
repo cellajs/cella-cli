@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawn } from 'node:child_process';
 import { rerunReleaseCheck } from '../../lib/deploy/release-gate';
 import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';

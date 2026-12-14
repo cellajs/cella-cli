@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { Drawing, SvgElement } from './drawings';
 import { brandImages, servedPath } from './outputs';
 import { type BrandTokens, type Color, cssColor, type GradientStop, hexColor, mailRoles } from './tokens';

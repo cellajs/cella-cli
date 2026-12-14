@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { errorMessage } from './errors';
 
 /** Narrow an unknown value to a plain (non-array) object. */

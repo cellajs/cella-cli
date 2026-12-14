@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * `loadConfig` reads the 0.7 shape: `cella upgrade` installs the new CLI and runs its later stages with it while the
  * app's config, which an upgrade never merges, still has that shape.

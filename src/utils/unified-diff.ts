@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /** One hunk of a zero-context diff. */
 interface DiffHunk {
   /** First line of the new side; with `newCount` 0, the line the removal follows. */

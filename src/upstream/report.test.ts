@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * Unit tests for the upgrade report's step formatting: `formatUpstreamCommits` and
  * `formatMergeInProgressDetail`, including the VS Code open-file links for auto-merged files.

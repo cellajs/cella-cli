@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { createPrompt, isEnterKey, makeTheme, type Status, useKeypress, usePrefix, useState } from '@inquirer/core';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { pc } from '../../lib/utils/cli-output';

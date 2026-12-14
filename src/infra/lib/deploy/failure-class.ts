@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { RunRecord } from './run-record';
 
 /** How a run that did not deploy ended, for a person: whose side it is on. */

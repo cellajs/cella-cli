@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { Page } from 'playwright';
 import { launchBrowser } from '../utils/browser';
 import { type Drawing, svgMarkup } from './drawings';

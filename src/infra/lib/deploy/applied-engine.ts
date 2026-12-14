@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { scwRegistryHost } from '../scaleway/scw-fetch';

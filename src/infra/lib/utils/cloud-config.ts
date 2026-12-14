@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /** A file cloud-init writes before it runs anything. */
 export interface CloudConfigFile {
   path: string;

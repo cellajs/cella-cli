@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /** Tiny CLI arg helpers shared by the tasks and the agent. */
 
 /** Value following `--flag`, or undefined if the flag is absent. */

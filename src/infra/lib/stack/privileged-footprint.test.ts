@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import { owedWork, owedWorkLines, type PrivilegedFootprint } from './privileged-footprint';
 

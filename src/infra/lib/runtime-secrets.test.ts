@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import { buildRuntimeSecrets, type RuntimeSecretDefinition, runtimeSecretsForConsumer, validateRuntimeSecrets } from './runtime-secrets';
 import type { StoreSecretContribution } from './stores';

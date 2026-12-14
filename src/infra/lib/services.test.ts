@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import { appStorageNeeds, deployedServices, enabledServices, placeServices, type ServiceDefinition, services } from './services';
 

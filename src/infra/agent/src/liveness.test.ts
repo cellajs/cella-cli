@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import type { AgentState } from './health';
 import { type ContainerReading, type RestartRecord, type RestartVerdict, restartVerdict } from './liveness';

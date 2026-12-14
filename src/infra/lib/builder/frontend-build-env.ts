@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * Env for the builder's frontend build. APP_MODE selects the baked appConfig (shared/src/config-builder/app-config.ts
  * prefers it over NODE_ENV, which the build script pins to production). APP_ORIGIN is the origin override that same

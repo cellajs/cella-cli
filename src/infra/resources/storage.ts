@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
 import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';

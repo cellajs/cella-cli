@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { formatHeader } from './header';

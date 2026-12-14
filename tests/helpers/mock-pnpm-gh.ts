@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * `node:child_process` with `spawnSync` stubbed for full `runUpgradeCommand` runs: `pnpm`
  * (install + check) succeeds without running, `gh` is reported missing.
