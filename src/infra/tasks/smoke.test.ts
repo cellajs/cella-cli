@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { unhealthyComponents } from '../lib/health-components';
 import type { HttpResponse } from '../lib/health-probes';
-import { main, missingSecurityHeaders, runSmoke, type SmokeOptions, smokeTargets } from './smoke';
+import { missingSecurityHeaders, runSmoke, type SmokeOptions, smokeTargets, smokeTest } from './smoke';
 
 const testSha = 'abc1234';
 
@@ -224,13 +224,13 @@ describe('smokeTargets', () => {
   });
 });
 
-describe('main', () => {
+describe('smokeTest', () => {
   it('hard-fails when dist is set but unreadable, before any network probe', async () => {
     // An explicit unreadable distribution would disable build-hash verification, so fail before probing.
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     await expect(
-      main({
+      smokeTest({
         sha: testSha,
         services: [
           { service: 'api', publicUrl: 'https://api', healthUrl: 'https://api', lbRoute: 'path' },

@@ -247,7 +247,8 @@ export function resolveExpectedAsset(dist: string | undefined): string | undefin
   return expectedAsset;
 }
 
-export async function main(step: SmokeStep): Promise<void> {
+/** The deploy's last step: every smoke check against the release that serves; throws when one fails, and a warning only logs. */
+export async function smokeTest(step: SmokeStep): Promise<void> {
   const { defaultRouteUrl, primaryUrl } = smokeTargets(step);
   const expectedAsset = resolveExpectedAsset(step.dist);
   const results = await runSmoke({

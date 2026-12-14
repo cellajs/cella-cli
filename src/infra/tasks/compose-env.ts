@@ -4,10 +4,9 @@ import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
 import { composeMachineEnvs, machineEnvEntries } from '../lib/deploy/machine-env';
 import { mainJobExit } from '../lib/deploy/main-job';
 import { envObjectKey, releaseMachine } from '../lib/deploy/release-archives';
+import type { RunConfig } from '../lib/deploy/run-config';
 import { runStamp } from '../lib/deploy/run-record';
-import { deriveInfra } from '../lib/naming';
 import { actionCommand } from '../lib/operator-actions';
-import { deployS3Key, makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { ExitCodeError } from '../lib/utils/errors';
@@ -40,14 +39,9 @@ function bootAccountKey(service: string, now: Date): string {
  * @returns each role's env file text, by role
  * @throws an ExitCodeError of `mainJobExit.blocked` naming every value owed: a required one not set, one that is not one line or holds `'`
  */
-export async function composeEnv({ projectId }: { projectId: string }): Promise<Record<string, string>> {
-  const { secretKey } = deployS3Key();
-  if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY and the project id');
-  const { engineConfig: appConfig } = await import('../lib/description/app');
-  const { region } = deriveInfra(appConfig);
-  const machines = machineEnvEntries(appConfig);
-
-  const secrets = createSecretManagerClient({ secretKey, region, projectId });
+export async function composeEnv(run: RunConfig): Promise<Record<string, string>> {
+  const machines = machineEnvEntries(run.appConfig);
+  const secrets = createSecretManagerClient({ secretKey: run.key.secretKey, region: run.region, projectId: run.projectId });
   const listed = await secrets.listSecretsUnder(runtimeFolder);
   const needed = new Set(machines.flatMap((machine) => machine.entries.map((entry) => entry.secretName)));
   const values = new Map<string, string>();
@@ -60,30 +54,18 @@ export async function composeEnv({ projectId }: { projectId: string }): Promise<
   return files;
 }
 
-/** What the deploy hands the write of its env files: the release and each role's env file text. */
-export interface WriteEnvStep {
-  projectId: string;
-  sha: string;
-  files: Readonly<Record<string, string>>;
-}
-
 /**
  * The deploy's step once the release is built and its description checked: write each role's env file to the boot-diag bucket under
  * `env/`, where only the deploy key reads it.
  * @returns each env object with the boot account key its machine uploads to, from which the deploy hands each new machine its links
  */
-export async function writeEnvFiles({ projectId, sha, files }: WriteEnvStep): Promise<MachineEnv[]> {
-  const { accessKey, secretKey } = deployS3Key();
-  if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY and the project id');
-  const { engineConfig: appConfig } = await import('../lib/description/app');
-  const { naming, region } = deriveInfra(appConfig);
+export async function writeEnvFiles(run: RunConfig, sha: string, files: Readonly<Record<string, string>>): Promise<MachineEnv[]> {
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
-  const s3 = await makeS3Client(region, projectAccessKey(accessKey, projectId), secretKey);
   const now = new Date();
   const written: MachineEnv[] = [];
   for (const [service, text] of Object.entries(files)) {
     const key = envObjectKey(releaseMachine(service, sha));
-    const put = await s3.send(new PutObjectCommand({ Bucket: naming.bootDiagBucket, Key: key, Body: text, ContentType: 'text/plain' }));
+    const put = await run.s3.send(new PutObjectCommand({ Bucket: run.naming.bootDiagBucket, Key: key, Body: text, ContentType: 'text/plain' }));
     written.push({ service, env: key, ...(put.VersionId ? { envVersion: put.VersionId } : {}), bootAccount: bootAccountKey(service, now) });
     console.info(`[compose-env] ${service}: ${key}`);
   }

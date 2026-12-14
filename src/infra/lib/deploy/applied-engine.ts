@@ -160,11 +160,14 @@ export class ApplyNeededError extends ExitCodeError {
   }
 }
 
-/** Why this run's engine may deploy nothing, before any build: it started from no engine image, or from one built for another environment. */
-export function engineMismatch(stamp: EngineStamp | undefined, mode: string): ApplyNeededError | undefined {
-  if (!stamp) return new ApplyNeededError('this run did not start from the engine image an apply publishes', 'apply');
-  if (stamp.mode !== mode) return new ApplyNeededError(`the engine image was built for ${stamp.mode}, not ${mode}`, 'apply');
-  return undefined;
+/**
+ * The stamp of the engine image the run started from, built for the run's environment.
+ * @throws ApplyNeededError outside an engine image, or for one built for another environment
+ */
+export function requireEngineStamp(stamp: EngineStamp | undefined, mode: string): EngineStamp {
+  if (!stamp) throw new ApplyNeededError('this run did not start from the engine image an apply publishes', 'apply');
+  if (stamp.mode !== mode) throw new ApplyNeededError(`the engine image was built for ${stamp.mode}, not ${mode}`, 'apply');
+  return stamp;
 }
 
 /**

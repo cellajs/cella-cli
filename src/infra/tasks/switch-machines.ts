@@ -1,13 +1,15 @@
 // review status:unreviewed
 
-import { appComposeFile } from '../compose/compose';
-import { accountFailed } from '../lib/deploy/boot-accounts';
-import type { DeployTarget, LiveRecord, LiveRole } from '../lib/deploy/live-record';
+import { appComposeFile, machineComposeFile } from '../compose/compose';
+import { renderCompose } from '../compose/synth';
+import { accountFailed, storedBeforeItsKey } from '../lib/deploy/boot-accounts';
+import { type DeployTarget, type LiveRecord, type LiveRole, recordRole } from '../lib/deploy/live-record';
 import { manifestKey, renderMachineUserData, renderManifest } from '../lib/deploy/machine-user-data';
 import { agentImageName, imageRepositoryOf, type ReleaseManifest, releaseArchiveKey } from '../lib/deploy/release-archives';
-import { staticEnv } from '../lib/deploy/static-env';
+import type { RunConfig } from '../lib/deploy/run-config';
+import { staticEnv, supplierContext } from '../lib/deploy/static-env';
 import { generalConfig } from '../lib/description';
-import type { EnvSupplier, EnvSupplierContext } from '../lib/env-suppliers';
+import { proxyEnvSuppliers } from '../lib/env-suppliers';
 import { resolvePerMode } from '../lib/general-config';
 import {
   agentPort,
@@ -22,12 +24,12 @@ import {
   startServicesOf,
 } from '../lib/machine-roles';
 import type { InfraDerivations } from '../lib/naming';
-import type { Foundation } from '../lib/scaleway/foundation';
+import { type Foundation, readFoundation } from '../lib/scaleway/foundation';
 import { lbServerStats, waitForPools } from '../lib/scaleway/lb-pools';
 import { createMachine, deleteMachine, getUserData, listMachines, readMachine, setUserData } from '../lib/scaleway/machines';
-import type { Presigner } from '../lib/scaleway/presign';
+import { bucketPresigner, type Presigner } from '../lib/scaleway/presign';
 import { scwRegistryHost } from '../lib/scaleway/scw-fetch';
-import type { Environment } from '../lib/stack/environment';
+import { controlActor } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 import { sleep } from '../lib/utils/sleep';
 import type { MachineEnv } from './compose-env';
@@ -208,26 +210,14 @@ const fetchLinkSeconds = 15 * 60;
 /** How long a machine's boot account link lasts: through a boot that fails at the end of the deploy's wait. */
 const accountLinkSeconds = 30 * 60;
 
-/** What the live effects work from: the deploy key, the foundation the last apply made, and the release the build checked. */
-export interface LiveSwitchContext {
-  secretKey: string;
-  projectId: string;
-  zone: string;
-  mode: Environment;
-  naming: InfraDerivations['naming'];
+/** What the live effects work from: the run's config and deploy key, the foundation the last apply made, and the release the build checked. */
+interface LiveSwitchContext {
+  run: RunConfig;
   foundation: Foundation;
   sha: string;
   manifest: ReleaseManifest;
   envs: readonly MachineEnv[];
   presigner: Presigner;
-  /** The boot account of the key, or undefined while none is there. */
-  readAccount(key: string): Promise<string | undefined>;
-  /** Set or clear one role's entry of the live record. */
-  record(role: string, entry: LiveRole | undefined): Promise<void>;
-  suppliers: Readonly<Record<string, EnvSupplier>>;
-  supplierContext: EnvSupplierContext;
-  composeContent: string;
-  log(message: string): void;
 }
 
 /** The role's machines through the Instance API, each by the slot its name holds. */
@@ -243,10 +233,23 @@ export async function listRoleMachines(
 }
 
 /** The switch's effects on Scaleway, with the deploy key: machines through the Instance API, the pools read through their stats. */
-export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
-  const auth = { secretKey: ctx.secretKey };
-  const stats = lbServerStats(auth, ctx.zone, ctx.foundation.lbId);
-  const registry = `${scwRegistryHost(ctx.supplierContext.region)}/${ctx.naming.registryNamespace}`;
+function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
+  const { run } = ctx;
+  const { zone, projectId, naming } = run;
+  const auth = { secretKey: run.key.secretKey };
+  const stats = lbServerStats(auth, zone, ctx.foundation.lbId);
+  const registry = `${scwRegistryHost(run.region)}/${naming.registryNamespace}`;
+  const suppliers = proxyEnvSuppliers(run.proxyHeaders);
+  const context = supplierContext(run.appConfig);
+  const composeContent = renderCompose(machineComposeFile);
+  /** The boot account of the key, or undefined while none is there or when it was stored before its key: a lost deploy key could have written it. */
+  const readAccount = async (key: string) => {
+    const { GetObjectCommand } = await import('@aws-sdk/client-s3');
+    return run.s3.send(new GetObjectCommand({ Bucket: naming.bootDiagBucket, Key: key })).then(
+      (object) => (storedBeforeItsKey(key, object.LastModified) ? undefined : object.Body?.transformToString()),
+      () => undefined,
+    );
+  };
   const envOf = (role: string) => {
     const env = ctx.envs.find((entry) => entry.service === role);
     if (!env) throw new Error(`switch: the compose step wrote no env file for ${role}`);
@@ -259,13 +262,13 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
     return { name, image: `${registry}/${name}:${ctx.sha}`, url, sha256: digest.sha256 };
   };
   const failed = async (role: string) => {
-    const body = await ctx.readAccount(envOf(role).bootAccount);
+    const body = await readAccount(envOf(role).bootAccount);
     return body !== undefined && accountFailed(body);
   };
   const poolsOf = (role: MachineRole) => role.pools.map((pool) => ctx.foundation.backends[pool.key] ?? '');
   const addressOf = (role: MachineRole, slot: Slot) => ctx.foundation.slots[role.role]?.[slot];
   return {
-    machinesOf: (role) => listRoleMachines(auth, { zone: ctx.zone, projectId: ctx.projectId, naming: ctx.naming, role }),
+    machinesOf: (role) => listRoleMachines(auth, { zone, projectId, naming, role }),
     async boot(role, slot) {
       const own = role.services.find((service) => service.slug === role.role);
       if (!own) throw new Error(`switch: ${role.role} carries no service of its own name`);
@@ -274,7 +277,7 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       const archives = [...new Set(startServices.map((slug) => imageRepositoryOf(appComposeFile.services[slug]?.image ?? '')))];
       const agent = await archive(agentImageName);
       const cloudInit = renderMachineUserData({
-        slug: ctx.naming.slug,
+        slug: naming.slug,
         role: role.role,
         startServices,
         releaseSha: ctx.sha,
@@ -283,10 +286,10 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
           registry,
           release: ctx.sha,
           internalAddress: (_slug, internalPort) => ({ host: ctx.foundation.lbPrivateAddress, port: internalLbPort(internalPort) }),
-          suppliers: ctx.suppliers,
-          context: ctx.supplierContext,
+          suppliers,
+          context,
         }),
-        composeContent: ctx.composeContent,
+        composeContent,
         agentImage: { image: agent.image, url: agent.url, sha256: agent.sha256 },
         links: {
           env: await ctx.presigner.get(env.env, fetchLinkSeconds),
@@ -302,11 +305,11 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       });
       const securityGroupId = ctx.foundation.securityGroups[role.role];
       if (!securityGroupId) throw new Error(`switch: no security group for ${role.role}; an apply makes it`);
-      const server = await createMachine(auth, ctx.zone, {
-        name: machineName(ctx.naming.resource, role.role, slot),
-        type: resolvePerMode(own.instanceType, ctx.mode),
+      const server = await createMachine(auth, zone, {
+        name: machineName(naming.resource, role.role, slot),
+        type: resolvePerMode(own.instanceType, run.mode),
         image: generalConfig.compute.image,
-        projectId: ctx.projectId,
+        projectId,
         securityGroupId,
         tags: ['machine', `role=${role.role}`, `slot=${slot}`, `sha=${ctx.sha}`],
         userData: { 'cloud-init': cloudInit, [manifestKey]: renderManifest({ role: role.role, release: ctx.sha, drain: false }) },
@@ -330,7 +333,7 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       }
       // No pool checks this role: its boot account says whether its release started.
       while (Date.now() < deadline) {
-        const body = await ctx.readAccount(envOf(role.role).bootAccount).catch(() => undefined);
+        const body = await readAccount(envOf(role.role).bootAccount).catch(() => undefined);
         if (body !== undefined) return accountFailed(body) ? 'failed' : 'serving';
         await sleep(5_000);
       }
@@ -338,15 +341,15 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
     },
     async drain(role, machine) {
       // A machine already gone is drained as asked: the next step deletes nothing.
-      if (!(await readMachine(auth, ctx.zone, machine))) return;
-      const current = await getUserData(auth, ctx.zone, machine, manifestKey).catch(() => '');
+      if (!(await readMachine(auth, zone, machine))) return;
+      const current = await getUserData(auth, zone, machine, manifestKey).catch(() => '');
       let release = '';
       try {
         release = (JSON.parse(current) as { release?: string }).release ?? '';
       } catch {
         // A machine of an engine before the agent holds no manifest: the drain order is written all the same.
       }
-      await setUserData(auth, ctx.zone, machine, manifestKey, renderManifest({ role, release, drain: true }));
+      await setUserData(auth, zone, machine, manifestKey, renderManifest({ role, release, drain: true }));
     },
     async out(role, slot) {
       const outcome = await waitForPools({
@@ -359,9 +362,24 @@ export function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
       });
       return outcome === 'done';
     },
-    remove: (machine) => deleteMachine(auth, ctx.zone, machine),
-    record: ctx.record,
+    remove: (machine) => deleteMachine(auth, zone, machine),
+    record: (role, entry) => recordRole(run.control, naming.bootDiagBucket, run.mode, role, entry, { by: controlActor() }),
     sleep,
-    log: ctx.log,
+    log: (message) => console.info(message),
   };
+}
+
+/**
+ * Switch the roles given to the release the build checked, with the deploy key: on the foundation the last apply made, each new machine
+ * handed links to its env object and archives, and each switch written to the live record.
+ */
+export async function switchToRelease(
+  run: RunConfig,
+  request: Parameters<typeof switchMachines>[0] & { manifest: ReleaseManifest; envs: readonly MachineEnv[] },
+): Promise<void> {
+  const { key, region, zone, projectId, naming, mode } = run;
+  const foundation = await readFoundation({ secretKey: key.secretKey }, { region, zone, projectId, naming, mode, roles: request.roles });
+  const presigner = await bucketPresigner({ region, bucket: naming.bootDiagBucket, accessKey: key.accessKey, secretKey: key.secretKey });
+  const { manifest, envs } = request;
+  await switchMachines(request, liveSwitchEffects({ run, foundation, sha: request.target.sha, manifest, envs, presigner }));
 }

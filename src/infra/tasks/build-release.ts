@@ -27,11 +27,10 @@ import {
   releaseManifestKey,
 } from '../lib/deploy/release-archives';
 import { readRepositoryKey, repositoryUrl } from '../lib/deploy/repository-key';
-import { deriveInfra } from '../lib/naming';
+import type { RunConfig } from '../lib/deploy/run-config';
 import { actionCommand } from '../lib/operator-actions';
 import { createMachine, removeMachines } from '../lib/scaleway/machines';
 import { bucketPresigner } from '../lib/scaleway/presign';
-import { makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { scwErrorStatus, scwFetch, scwRegistryHost } from '../lib/scaleway/scw-fetch';
 import { storedBeforeKeyRotation } from '../lib/stack/control-store';
@@ -110,7 +109,7 @@ async function missingParts(opts: BuildReleaseOptions, fx: BuildEffects, manifes
  * deleted first, and this one is deleted when it is done or the wait ends. The frontend files are uploaded from their archive, and the
  * release's entry files are then written to `distDir`. Returns the release's manifest, checked.
  */
-export async function buildRelease(
+export async function ensureRelease(
   opts: BuildReleaseOptions,
   fx: BuildEffects,
 ): Promise<{ outcome: 'present' | 'built'; manifest: ReleaseManifest }> {
@@ -241,27 +240,16 @@ export async function removeBuilderMachines(opts: {
 }
 
 /** The builder's effects on Scaleway, with the deploy key: it signs every link the builder writes through, and reads what the builder wrote. */
-function liveEffects(opts: {
-  secretKey: string;
-  accessKey: string;
-  projectId: string;
-  region: string;
-  zones: readonly string[];
-  sha: string;
-  frontendBucket: string;
-  diagBucket: string;
-  builderPrefix: string;
-  securityGroupName: string;
-}): BuildEffects {
-  const auth = { secretKey: opts.secretKey };
+function liveEffects(run: RunConfig, sha: string, withFrontend: boolean): BuildEffects {
+  const { key, projectId, region, zones, naming } = run;
+  const opts = { sha, frontendBucket: naming.frontendBucket, diagBucket: naming.bootDiagBucket, securityGroupName: naming.resource('compute-sg') };
+  const auth = { secretKey: key.secretKey };
   const instance = (zone: string) => `https://api.scaleway.com/instance/v1/zones/${zone}`;
-  const secrets = createSecretManagerClient({ secretKey: opts.secretKey, region: opts.region, projectId: opts.projectId });
-  const accessKey = projectAccessKey(opts.accessKey, opts.projectId);
-  const s3 = makeS3Client(opts.region, accessKey, opts.secretKey);
-  const presigner = bucketPresigner({ region: opts.region, bucket: opts.diagBucket, accessKey, secretKey: opts.secretKey });
-  const getObject = async (key: string) => {
+  const secrets = createSecretManagerClient({ secretKey: key.secretKey, region, projectId });
+  const presigner = bucketPresigner({ region, bucket: opts.diagBucket, accessKey: key.accessKey, secretKey: key.secretKey });
+  const getObject = async (objectKey: string) => {
     const { GetObjectCommand } = await import('@aws-sdk/client-s3');
-    return (await s3).send(new GetObjectCommand({ Bucket: opts.diagBucket, Key: key }));
+    return run.s3.send(new GetObjectCommand({ Bucket: opts.diagBucket, Key: objectKey }));
   };
 
   return {
@@ -270,9 +258,9 @@ function liveEffects(opts: {
       const text = await object?.Body?.transformToString();
       return text === undefined ? undefined : { manifest: parseReleaseManifest(text, opts.sha), modified: object?.LastModified };
     },
-    archiveMatches: async (key, digest) => {
+    archiveMatches: async (objectKey, digest) => {
       const { HeadObjectCommand } = await import('@aws-sdk/client-s3');
-      const head = await (await s3).send(new HeadObjectCommand({ Bucket: opts.diagBucket, Key: key })).catch(() => undefined);
+      const head = await run.s3.send(new HeadObjectCommand({ Bucket: opts.diagBucket, Key: objectKey })).catch(() => undefined);
       return head?.ContentLength === digest.bytes && head.ETag?.replaceAll('"', '') === digest.md5;
     },
     links: async (archives) => {
@@ -284,13 +272,13 @@ function liveEffects(opts: {
         log: await put(`${report}log`),
         result: await put(`${report}result`),
         manifest: await put(releaseManifestKey(opts.sha)),
-        ...(opts.frontendBucket ? { frontend: await put(frontendArchiveKey(opts.sha)) } : {}),
+        ...(withFrontend ? { frontend: await put(frontendArchiveKey(opts.sha)) } : {}),
       };
       for (const name of archives) links[`image:${name}`] = await put(releaseArchiveKey(opts.sha, name));
       return links;
     },
     repositoryKey: () => readRepositoryKey(secrets),
-    entryFile: (name) => publicFrontendFile(opts.frontendBucket, opts.region, `${releaseEntryPrefix(opts.sha)}${name}`),
+    entryFile: (name) => publicFrontendFile(opts.frontendBucket, region, `${releaseEntryPrefix(opts.sha)}${name}`),
     uploadFrontend: async (digest) => {
       const object = await getObject(frontendArchiveKey(opts.sha));
       const archive = Buffer.from((await object.Body?.transformToByteArray()) ?? []);
@@ -299,15 +287,14 @@ function liveEffects(opts: {
       }
       const dir = await mkdtemp(join(tmpdir(), 'frontend-'));
       await writeArchiveFiles(readUstar(archive), dir);
-      await uploadFrontendAssets({ distDir: dir, bucket: opts.frontendBucket, region: opts.region, sha: opts.sha });
+      await uploadFrontendAssets({ distDir: dir, bucket: opts.frontendBucket, region, sha: opts.sha });
     },
-    removeBuilders: () =>
-      removeBuilderMachines({ secretKey: opts.secretKey, projectId: opts.projectId, zones: opts.zones, prefix: opts.builderPrefix }),
+    removeBuilders: () => removeBuilderMachines({ secretKey: key.secretKey, projectId, zones, prefix: builderPrefix(naming.resource) }),
     startBuilder: async (zone, name, cloudConfig) => {
       const { security_groups } = await scwFetch<{ security_groups: Array<{ id: string; name: string }> }>(
         auth,
         'GET',
-        `${instance(zone)}/security_groups?project=${opts.projectId}&name=${encodeURIComponent(opts.securityGroupName)}`,
+        `${instance(zone)}/security_groups?project=${projectId}&name=${encodeURIComponent(opts.securityGroupName)}`,
       );
       const securityGroup = security_groups.find((group) => group.name === opts.securityGroupName);
       if (!securityGroup) throw new Error(`no security group '${opts.securityGroupName}' in ${zone} to put the builder in: an apply makes one`);
@@ -316,7 +303,7 @@ function liveEffects(opts: {
         name,
         type: builderType,
         image: builderImage,
-        projectId: opts.projectId,
+        projectId,
         securityGroupId: securityGroup.id,
         tags: ['builder', `sha=${opts.sha}`],
         volumeBytes: builderDiskBytes,
@@ -339,8 +326,6 @@ function liveEffects(opts: {
 /** What the deploy hands its build step. */
 export interface BuildReleaseStep {
   sha: string;
-  mode: string;
-  projectId: string;
   buildImages: BuildImageRow[];
   services: { service: string; publicUrl?: string }[];
   /** The folder the release's entry files wait in for the publish; absent for an app without a frontend. */
@@ -350,17 +335,12 @@ export interface BuildReleaseStep {
 }
 
 /**
- * The deploy's step: the deploy key in `SCW_ACCESS_KEY` / `SCW_SECRET_KEY`; names, the repository and the pnpm version from the config.
+ * The deploy's step, with the deploy key; names, the repository and the pnpm version from the config.
  * @returns the checked manifest, from which the deploy hands each new machine the digests of the archives it loads
  */
-export async function main(step: BuildReleaseStep): Promise<ReleaseManifest> {
-  const accessKey = process.env.SCW_ACCESS_KEY;
-  const secretKey = process.env.SCW_SECRET_KEY;
-  const { sha, mode, projectId, distDir, keysRotatedAt } = step;
-  if (!accessKey || !secretKey || !projectId) throw new Error('Required: SCW_ACCESS_KEY, SCW_SECRET_KEY and the project id');
-  process.env.APP_MODE = mode;
-  const { engineConfig: appConfig } = await import('../lib/description/app');
-  const { naming, region, zones } = deriveInfra(appConfig);
+export async function buildRelease(run: RunConfig, step: BuildReleaseStep): Promise<ReleaseManifest> {
+  const { sha, distDir, keysRotatedAt } = step;
+  const { mode, naming, region, zones } = run;
   const pkg = rootPackage(repoRoot);
   const repository = repositoryUrl();
   const pnpmVersion = pkg.packageManager?.match(/^pnpm@(.+)$/)?.[1];
@@ -369,16 +349,15 @@ export async function main(step: BuildReleaseStep): Promise<ReleaseManifest> {
   if (!nodeVersion) throw new Error("the builder builds on the Node the root package.json's 'engines.node' names");
 
   const rows = step.buildImages;
-  const frontendBucket = distDir ? naming.frontendBucket : '';
-  const prefix = builderPrefix(naming.resource);
+  const withFrontend = distDir !== undefined;
 
-  const { manifest } = await buildRelease(
+  const { manifest } = await ensureRelease(
     {
       sha,
-      builderName: `${prefix}${sha.slice(0, 10)}`,
+      builderName: `${builderPrefix(naming.resource)}${sha.slice(0, 10)}`,
       zones,
       archives: [...rows.map((row) => row.service), agentImageName],
-      withFrontend: Boolean(frontendBucket),
+      withFrontend,
       distDir,
       keysRotatedAt: keysRotatedAt ? new Date(keysRotatedAt) : undefined,
       cloudConfig: ({ links, repositoryKey }) =>
@@ -389,11 +368,11 @@ export async function main(step: BuildReleaseStep): Promise<ReleaseManifest> {
             REPO_KEY: repositoryKey ?? '',
             // The agent image's base, at the root `engines.node`, by digest.
             NODE_IMAGE: pinnedNodeImage(nodeVersion, 'bookworm-slim'),
-            FRONTEND: frontendBucket ? '1' : '',
+            FRONTEND: withFrontend ? '1' : '',
             APP_MODE: mode,
           },
           links,
-          frontendEnv: frontendBucket ? frontendBuildEnv(mode, step.services, sha) : {},
+          frontendEnv: withFrontend ? frontendBuildEnv(mode, step.services, sha) : {},
           bake: bakeDefinition(rows, {
             registry: scwRegistryHost(region),
             namespace: naming.registryNamespace,
@@ -403,21 +382,10 @@ export async function main(step: BuildReleaseStep): Promise<ReleaseManifest> {
             archiveDir: builderArchiveDir,
           }),
           agent: agentBundleScript(pnpmVersion),
-          frontend: frontendBucket ? frontendScript(pnpmVersion) : '',
+          frontend: withFrontend ? frontendScript(pnpmVersion) : '',
         }),
     },
-    liveEffects({
-      secretKey,
-      accessKey,
-      projectId,
-      region,
-      zones,
-      sha,
-      frontendBucket,
-      diagBucket: naming.bootDiagBucket,
-      builderPrefix: prefix,
-      securityGroupName: naming.resource('compute-sg'),
-    }),
+    liveEffects(run, sha, withFrontend),
   );
   return manifest;
 }

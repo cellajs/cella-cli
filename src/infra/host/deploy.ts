@@ -264,7 +264,7 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
         await step('Publish', () => publishEntryFiles({ distDir: paths.frontend, sha, retentionDays, ...frontend }));
       }
       await step('Smoke', async () =>
-        (await import('../tasks/smoke')).main({
+        (await import('../tasks/smoke')).smokeTest({
           sha,
           services: env.enabledServices,
           primary: env.primaryRole,

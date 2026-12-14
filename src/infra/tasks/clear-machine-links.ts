@@ -1,9 +1,9 @@
 // review status:unreviewed
 
-import { deriveInfra } from '../lib/naming';
+import type { RunConfig } from '../lib/deploy/run-config';
 import { getUserData, setUserData } from '../lib/scaleway/machines';
 import { withoutLinks } from '../lib/scaleway/presign';
-import { deployS3Key, isNotFound, makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
+import { isNotFound } from '../lib/scaleway/s3-client';
 import { errorMessage } from '../lib/utils/errors';
 import { sleep } from '../lib/utils/sleep';
 import type { MachineEnv } from './compose-env';
@@ -66,39 +66,32 @@ export async function clearMachineLinks(
   return cleared;
 }
 
-/** What the deploy hands the step: the env objects the compose step wrote and the machines the switches made. */
-export interface ClearMachineLinksStep {
-  envs: readonly MachineEnv[];
-  machines: readonly MadeMachine[];
-  /** False at the end of a run, where a machine that never reported loses its links all the same. */
-  wait: boolean;
-}
-
-/** The deploy's step after the switches, and its last act. */
-export async function main({ envs, machines, wait }: ClearMachineLinksStep): Promise<void> {
-  const projectId = process.env.SCW_DEFAULT_PROJECT_ID;
-  const { accessKey, secretKey } = deployS3Key();
-  if (!projectId || !secretKey) throw new Error('Required: SCW_SECRET_KEY, SCW_DEFAULT_PROJECT_ID');
-  const { engineConfig } = await import('../lib/description/app');
-  const { naming, region, zone } = deriveInfra(engineConfig);
+/**
+ * The deploy's step after the switches, and its last act: the links off the machines the switches made, and the env objects the compose step
+ * wrote deleted. With `wait` false, at the end of a run, a machine that never reported loses its links all the same.
+ */
+export async function takeLinksOff(
+  run: RunConfig,
+  { envs, machines, wait }: { envs: readonly MachineEnv[]; machines: readonly MadeMachine[]; wait: boolean },
+): Promise<void> {
   const { DeleteObjectCommand, HeadObjectCommand } = await import('@aws-sdk/client-s3');
-  const s3 = await makeS3Client(region, projectAccessKey(accessKey, projectId), secretKey);
-  const auth = { secretKey };
+  const bucket = run.naming.bootDiagBucket;
+  const auth = { secretKey: run.key.secretKey };
   await clearMachineLinks(
     envs,
     machines,
     {
       accountArrived: (key) =>
-        s3.send(new HeadObjectCommand({ Bucket: naming.bootDiagBucket, Key: key })).then(
+        run.s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key })).then(
           () => true,
           () => false,
         ),
-      userData: (serverId) => getUserData(auth, zone, serverId, 'cloud-init'),
-      setUserData: (serverId, text) => setUserData(auth, zone, serverId, 'cloud-init', text),
+      userData: (serverId) => getUserData(auth, run.zone, serverId, 'cloud-init'),
+      setUserData: (serverId, text) => setUserData(auth, run.zone, serverId, 'cloud-init', text),
       // A version an earlier attempt deleted is gone as asked.
       deleteEnv: async (env) => {
         const version = env.envVersion ? { VersionId: env.envVersion } : {};
-        await s3.send(new DeleteObjectCommand({ Bucket: naming.bootDiagBucket, Key: env.env, ...version })).catch((error: unknown) => {
+        await run.s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: env.env, ...version })).catch((error: unknown) => {
           if (!isNotFound(error)) throw error;
         });
       },

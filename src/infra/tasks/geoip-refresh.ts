@@ -21,7 +21,7 @@ export interface GeoipManifest {
 /**
  * Publishing the DB-IP Lite GeoIP databases (CC BY 4.0) to the `geoip/` prefix of the app's public bucket, where every
  * API process downloads them from at boot and daily (backend/src/lib/geoip.ts). Effects are injected like
- * reset-database, so unit tests check every guard; `main` supplies the live ones for the deploy, which runs it staleness-gated.
+ * reset-database, so unit tests check every guard; `refreshGeoip` supplies the live ones for the deploy, which runs it staleness-gated.
  */
 export interface GeoipRefreshPlan {
   bucket: string;
@@ -189,7 +189,7 @@ export interface GeoipRefreshStep {
 }
 
 /** The deploy's GeoIP step, this month's data under the default prefix. Needs SCW_ACCESS_KEY / SCW_SECRET_KEY (or AWS_*) with write access to the bucket. */
-export async function main({ bucket, region, maxAgeDays, keysRotatedAt }: GeoipRefreshStep): Promise<void> {
+export async function refreshGeoip({ bucket, region, maxAgeDays, keysRotatedAt }: GeoipRefreshStep): Promise<void> {
   const prefix = defaultPrefix;
   const effects = await liveEffects({ bucket, region, prefix });
   const result = await sequenceGeoipRefresh({
