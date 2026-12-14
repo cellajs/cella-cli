@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { ApplicationKey } from '../lib/scaleway/declared-identities';
 import { createApiKey, deleteApiKey, listApiKeys, resolveApplicationIdByName } from '../lib/scaleway/iam-client';

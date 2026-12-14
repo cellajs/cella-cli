@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { listApiKeys, resolveApplicationIdByName } from '../../scaleway/iam-client';
 import { organizationIdOfKey } from '../../scaleway/operator-identity';

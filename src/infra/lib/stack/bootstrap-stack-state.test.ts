@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describe, expect, it } from 'vitest';
 import { detectComputeDeferred, detectDbPublicEndpoint, detectStackState, inFirstProvisioning, pickStackShort } from './bootstrap-stack-state';

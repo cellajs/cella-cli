@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { posix } from 'node:path';
 import { isRecord } from '../../lib/utils/guards';

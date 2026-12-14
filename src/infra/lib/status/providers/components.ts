@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../../health-components';
 import { healthContract } from '../../health-contract';

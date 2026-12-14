@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describe, expect, it } from 'vitest';
 import { parsePulumiVersion, pulumiCliLagWarning, sdkPulumiVersion } from './pulumi-version';

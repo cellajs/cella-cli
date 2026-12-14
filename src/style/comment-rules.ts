@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { extname } from 'node:path';
 import { ts } from 'ts-morph';

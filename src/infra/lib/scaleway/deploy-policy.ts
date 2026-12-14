@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { DeclaredPolicy } from './declared-identities';
 import { deployProjectPermissionSets, deploySecretMetadataSets, deploySecretValueSets } from './permissions';

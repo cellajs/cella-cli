@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { operatorManagedRuntimeSecrets } from '../lib/runtime-secrets';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';

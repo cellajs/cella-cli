@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { parseAclInput } from '../../lib/db-exposure-acl';
 import { secretIdOf, storedNameOf } from '../../lib/runtime-secrets-config';

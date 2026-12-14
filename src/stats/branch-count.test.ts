@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Tests for the branch mode of the stats service (`cella stats --since <ref>`).

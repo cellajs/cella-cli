@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
 import { sameRules } from '../lib/scaleway/declared-identities';

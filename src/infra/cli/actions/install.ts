@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { principalNames } from '../../lib/scaleway/principals';
 import { crossMark, warningMark } from '../../lib/utils/cli-output';

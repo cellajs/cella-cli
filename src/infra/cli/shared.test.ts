@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { failWithHint } from '../lib/utils/cli-output';

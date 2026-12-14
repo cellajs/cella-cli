@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };

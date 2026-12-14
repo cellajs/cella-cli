@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { resolveUpstream } from '../config/load';
 import type { RuntimeConfig } from '../config/types';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import semver from 'semver';
 import { defaultUpstreamRemote, resolveUpstream } from '../config/load';

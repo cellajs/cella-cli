@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Env for the builder's frontend build. APP_MODE selects the baked appConfig (shared/src/config-builder/app-config.ts

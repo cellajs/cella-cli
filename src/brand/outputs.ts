@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** The brand folder's files, from the app's root. */
 export const brandInputs = {

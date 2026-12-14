@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { alignmentId, alignmentsDir, bodyLines, caughtBy, isCodemodFile, splitList } from '../upstream/alignments';
 import { isAppFile } from '../utils/repo-files';

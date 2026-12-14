@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { fileComments, isCommentSource } from './comments';
 import { isDoc, markdownProse } from './doc-rules';

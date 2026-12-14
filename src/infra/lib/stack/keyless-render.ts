@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type * as PulumiNS from '@pulumi/pulumi';
 

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Rewrite a break-glass public DSN for verified TLS: `sslmode=verify-ca` with

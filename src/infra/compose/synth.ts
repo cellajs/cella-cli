@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { variableName } from '../lib/description/schema';
 import { machineComposeFile } from './compose';

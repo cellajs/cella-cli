@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';

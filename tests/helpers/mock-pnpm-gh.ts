@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * `node:child_process` with `spawnSync` stubbed for full `runUpgradeCommand` runs: `pnpm`

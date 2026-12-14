@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * E2E tests for ensureUpgradePoint on an app with unrelated history.

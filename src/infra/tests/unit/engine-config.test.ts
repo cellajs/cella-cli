@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';

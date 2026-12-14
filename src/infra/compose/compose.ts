@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appServices, processIdentityEnv } from '../lib/description';
 import { assembleCompose } from './infrastructure';

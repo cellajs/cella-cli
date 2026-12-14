@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { promises as dnsPromises } from 'node:dns';
 import { deriveInfra } from '../../naming';

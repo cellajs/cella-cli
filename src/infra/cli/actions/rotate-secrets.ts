@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { commandTitle } from '../../../utils/display';
 import { deriveInfra } from '../../lib/naming';

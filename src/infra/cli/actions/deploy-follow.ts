@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { accountExcerpt, bootAccountsPrefix } from '../../lib/deploy/boot-accounts';
 import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';

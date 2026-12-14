@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { forgetOwnerKey, forgetSession, rememberedOwnerKey, rememberOwnerKey } from './session';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Text from outside the checkout (a commit subject, a pull request title, a machine's boot account) as a terminal can print it:

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** One hunk of a zero-context diff. */
 interface DiffHunk {

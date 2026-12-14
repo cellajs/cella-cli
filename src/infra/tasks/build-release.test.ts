@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

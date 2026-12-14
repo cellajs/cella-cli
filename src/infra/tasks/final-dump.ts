@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { extname } from 'node:path';
 import { Readable } from 'node:stream';

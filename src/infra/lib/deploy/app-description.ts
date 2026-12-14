@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { rootPackage } from '../../../utils/app';
 import { supportedImageContract, supportedSchemaVersion } from '../../agent/src/plan';

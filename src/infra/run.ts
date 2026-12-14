@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type CliArgs, parseCliArgs } from './cli/args';
 import { infraHelp } from './cli/help';

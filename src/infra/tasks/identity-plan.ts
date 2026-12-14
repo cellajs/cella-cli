@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type DeclaredPolicy, declaredIdentities, keyedApplications } from '../lib/scaleway/declared-identities';
 import { listOrganizationPolicies, resolveApplicationIdByName } from '../lib/scaleway/iam-client';

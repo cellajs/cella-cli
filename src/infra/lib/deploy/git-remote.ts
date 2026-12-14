@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { execFile } from 'node:child_process';
 import { devNull, tmpdir } from 'node:os';

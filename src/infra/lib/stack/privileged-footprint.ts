@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { DeclaredIdentities } from '../scaleway/declared-identities';
 

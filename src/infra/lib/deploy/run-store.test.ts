@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { GetObjectCommand, ListObjectVersionsCommand } from '@aws-sdk/client-s3';
 import { describe, expect, it } from 'vitest';

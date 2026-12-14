@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { readFile } from 'node:fs/promises';
 import { deriveInfra } from '../lib/naming';

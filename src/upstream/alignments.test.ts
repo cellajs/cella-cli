@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Unit tests for upstream alignments: README parsing, the grep hits, the info line, the

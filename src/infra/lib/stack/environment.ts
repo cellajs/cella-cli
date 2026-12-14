@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** Every environment the CLI can install. */
 export const environments = ['production', 'staging'] as const;

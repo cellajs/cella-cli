@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { deriveInfra } from '../../lib/naming';
 import { allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';

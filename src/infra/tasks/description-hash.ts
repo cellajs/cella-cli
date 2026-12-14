@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** Sets `APP_MODE` from `--mode`, or keeps the one set. False, after printing `usage`, when neither names a mode. */
 function setMode(words: string[], usage: string): boolean {

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { commitName, type RemoteRef } from '../deploy/target';
 import { actionCommand, menuPath } from '../operator-actions';

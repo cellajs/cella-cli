@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { RuntimeSecretDefinition } from './runtime-secrets';
 import { secretIdOf, storedNameOf } from './runtime-secrets-config';

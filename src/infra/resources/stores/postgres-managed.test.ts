@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ProvisionContext } from '../../lib/stores';

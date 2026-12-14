@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describe, expect, it } from 'vitest';
 import { compare, placeholdersOf, pluralGaps, tagsOf } from './parity';

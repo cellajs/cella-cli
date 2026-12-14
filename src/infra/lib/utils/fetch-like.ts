@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** Minimal structural `fetch` type for raw HTTP against the Scaleway APIs. Shaped so native `fetch` is directly assignable and `resolveFetch` needs no cast. */
 export type FetchLike = (

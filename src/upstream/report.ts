@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { resolve } from 'node:path';
 import { defaultUpstreamRemote, resolveUpstream } from '../config/load';

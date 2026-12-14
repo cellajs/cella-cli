@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { allSlots, isRouted, type MachineRole, type Slot, slotName } from '../machine-roles';
 import type { InfraDerivations } from '../naming';

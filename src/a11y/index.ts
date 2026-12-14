@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { Command } from '../command';
 import { withTestbed } from '../testbed';

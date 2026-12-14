@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import axe from 'axe-core';
 import type { Page } from 'playwright';

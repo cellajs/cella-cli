@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 export { type Distribution, distributionOf } from '../bench/metrics';
 export { defineScenario } from '../bench/run';

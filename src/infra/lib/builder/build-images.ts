@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { basename, dirname, join, relative } from 'node:path';
 import { agentProfile } from '../../compose/machine';

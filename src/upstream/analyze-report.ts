@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { basename } from 'node:path';
 import pc from '../utils/colors';

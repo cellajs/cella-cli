@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # Deploy engine
 
 The engine behind `pnpm cella infra`: it installs a cella app on [Scaleway](https://www.scaleway.com/) with [Pulumi](https://www.pulumi.com/docs/) and deploys its releases.

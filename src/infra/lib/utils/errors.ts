@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Message of a caught value without assuming it is an `Error`; a thrown

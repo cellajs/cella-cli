@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { ChildProcess } from 'node:child_process';
 import { errorMessage } from './errors';

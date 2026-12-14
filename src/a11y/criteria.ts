@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** The browser probes. A criterion names one as `probe:<name>`, and the probe's findings carry that name. */
 const probes = [

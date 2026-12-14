@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Tests for `next steps`, the section analyze and upgrade end with: the numbered layout, and the

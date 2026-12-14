@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
 import { observerOrgPermissionSets, observerProjectPermissionSets } from '../lib/scaleway/permissions';

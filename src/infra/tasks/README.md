@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # tasks
 
 The deploy's steps and the operator tasks. Each sequencer takes its live effects as arguments: `geoip-refresh` and `reset-database` as functions on their plan, `deploy-run`, `build-release`, `switch-machines`, `clear-machine-links` and `main-job` as an effects object beside it. Unit tests pass fakes and assert step order and every guard.

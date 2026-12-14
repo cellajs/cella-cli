@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { findPolicy, type IamPolicy, type LiveRule, policyRules } from './iam-client';
 import type { ScwAuth } from './scw-fetch';

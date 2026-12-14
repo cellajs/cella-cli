@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { scheduleEveryMinutes } from '../../deploy/main-job';
 import { actionCommand } from '../../operator-actions';

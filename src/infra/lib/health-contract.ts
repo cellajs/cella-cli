@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** The health contract every deployed service implements: the engine probes `path` and reads the release version from `versionHeader`. */
 export const healthContract = {

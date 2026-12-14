@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** What `cella style` exempts: the files and folders each rule skips, and class names no stylesheet selects. */
 interface StyleExceptions {
