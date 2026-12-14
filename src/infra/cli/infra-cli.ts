@@ -98,7 +98,7 @@ function menuState(context: InfraContext, home?: HomeFacts): MenuState {
   return {
     stackState: context.state,
     environment: context.environment,
-    dbExposed: dbExposureConfigured(context.environment, context.stackYaml),
+    dbExposed: dbExposureConfigured(context.environment),
     liveEndpoints: home?.liveEndpoints,
     upNext: home ? upNextOf(home.report, home.refs) : undefined,
   };

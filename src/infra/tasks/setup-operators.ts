@@ -27,15 +27,6 @@ export interface SetupOperatorsOptions {
 /** What the operators' policy needed: made, its rules replaced in place, or nothing. */
 export type PolicyChange = 'created' | 'updated' | 'unchanged';
 
-/** What `operators` did; the application and the group log their own creation. */
-export interface OperatorsResult {
-  policy: PolicyChange;
-  /** True when the application held a policy of its own, which was deleted: the group's grants to it as a member. */
-  applicationPolicyDeleted: boolean;
-  /** True when an address condition went with a rewrite or that deletion: a durable key made under it works from every address now. */
-  conditionDropped: boolean;
-}
-
 /** The description the operators' policy carries, by which an old one is told from the declared one. */
 export const operatorPolicyDescription = "Operator policy: all products of the app's projects + IAM read, no condition (auto-generated)";
 
@@ -90,12 +81,11 @@ async function writeOperatorsPolicy(
 
 /**
  * Set up the app's operators, at an Owner moment: the `<app>-operator` application as a member of the `<app>-operators` group, and one
- * policy, the group's, written in place when it exists, over `projectIds` and every project the operators reach today. The application
- * holds no policy of its own: one an earlier setup gave it is deleted once the group's grants to it. No key is made: a person makes a
- * one-day key of the application, or of their own user as a member of the group, in the console at each sitting. Runs on an Owner API
- * key, as the operators hold no IAM write.
+ * policy, the group's, written in place when it exists, over `projectIds` and every project the operators reach today. No key is made: a
+ * person makes a one-day key of the application, or of their own user as a member of the group, in the console at each sitting. Runs on
+ * an Owner API key, as the operators hold no IAM write.
  */
-export async function setupOperators(opts: SetupOperatorsOptions): Promise<OperatorsResult> {
+export async function setupOperators(opts: SetupOperatorsOptions): Promise<void> {
   if (!opts.projectIds.includes(opts.projectId)) throw new Error(`setupOperators: project ${opts.projectId} is not among the app's projects.`);
   const log = opts.log ?? ((message) => console.info(message));
   const auth = { secretKey: opts.callerSecretKey };
@@ -118,14 +108,10 @@ export async function setupOperators(opts: SetupOperatorsOptions): Promise<Opera
   });
   if (!group) throw new Error(`the group '${names.operators}' could be neither found nor made`);
 
-  // Both are read once: for the projects the operators reach today, and for the writes below. A policy of either name that grants to
-  // another principal adds no project.
+  // Read once: for the projects the operators reach today, and for the write below. A policy of that name that grants to another
+  // principal adds no project.
   const live = await readPolicy(auth, opts.organizationId, policyName);
-  const named = await readPolicy(auth, opts.organizationId, `${names.operator}-policy`);
-  const ownPolicy = named?.application_id === application.id ? named : undefined;
-  const reached = [live?.group_id === group.id ? live : undefined, ownPolicy].flatMap((policy) =>
-    policy ? operatorPolicyReach(policy.rules).projectIds : [],
-  );
+  const reached = live?.group_id === group.id ? operatorPolicyReach(live.rules).projectIds : [];
   const projectIds = [...new Set([...opts.projectIds, ...reached])];
   const dnsProjectIds = await resolveDnsProjectIds(auth, opts.dnsZone ?? '', opts.projectId);
   const rules = operatorRules({ projectIds, organizationId: opts.organizationId, dnsProjectIds });
@@ -135,17 +121,7 @@ export async function setupOperators(opts: SetupOperatorsOptions): Promise<Opera
   else if (written.change === 'updated') log(`  ${changeMark} Replaced the rules of ${policyName} in place; its keys keep working`);
   else log(`  ${checkMark} ${policyName} grants what the code declares`);
   if (await addApplicationToGroup(opts.callerSecretKey, group, application.id)) log(`  ${changeMark} '${names.operator}' joined ${names.operators}`);
-
-  // Deleted last: by now the group's policy grants to the application, and a key of it keeps its rights in between.
-  if (ownPolicy) {
-    await scwSend(auth, 'DELETE', `${iamBase}/policies/${ownPolicy.id}`);
-    log(`  ${changeMark} Deleted ${names.operator}-policy: ${policyName} grants to '${names.operator}' as a member`);
-  } else if (named) {
-    log(`  ${warningMark} '${names.operator}-policy' grants to another principal than '${names.operator}': fix it in the console.`);
-  }
-  const conditionDropped = written.conditionDropped || Boolean(ownPolicy?.rules.some((rule) => rule.condition));
-  if (conditionDropped) log(`  ${warningMark} ${durableKeyRevokeNotice(names)}`);
-  return { policy: written.change, applicationPolicyDeleted: Boolean(ownPolicy), conditionDropped };
+  if (written.conditionDropped) log(`  ${warningMark} ${durableKeyRevokeNotice(names)}`);
 }
 
 /** The projects the operators' policy gives every product in. */

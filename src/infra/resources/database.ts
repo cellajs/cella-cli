@@ -20,14 +20,11 @@ import { dbInstanceResource } from './stores/postgres-managed';
 export function provisionDatabase() {
   const infraConfig = new pulumi.Config('infra');
 
-  // Opt-in public access for scoped operator tasks: `infra:dbPublicEndpoint` turns on the ACL of `infra:dbPublicAcl`, and unsetting both removes
-  // it. The CLI makes and deletes the endpoint itself (`openEndpoint` in cli/actions/db-exposure.ts).
-  const dbPublicEndpoint = infraConfig.getBoolean('dbPublicEndpoint') ?? false;
-
-  // Checked here too, not only in the CLI prompt: a hand-set config reaches this resource directly, and without an ACL the endpoint opens on Scaleway's default rule 0.0.0.0/0. `infra:dbPublicAclAllowWide` admits prefixes wider than /24, never the whole internet.
-  const acl = dbPublicEndpoint
-    ? parseAclInput(infraConfig.get('dbPublicAcl') ?? '', infraConfig.getBoolean('dbPublicAclAllowWide') ?? false)
-    : undefined;
+  // Opt-in public access for scoped operator tasks: `infra:dbPublicAcl`, which only the exposure overlay sets, declares the ACL, and an up
+  // without it removes the ACL. The CLI makes and deletes the endpoint itself (`openEndpoint` in cli/actions/db-exposure.ts).
+  // Checked here too, not only in the CLI prompt: a hand-set config reaches this resource directly.
+  const aclText = infraConfig.get('dbPublicAcl');
+  const acl = aclText === undefined ? undefined : parseAclInput(aclText);
   if (acl && !acl.ok) throw new Error(`Security: infra:dbPublicAcl is refused: ${acl.reason}.`);
 
   // Scaleway exposes logical replication only as vendor settings; feedback and synchronized slots preserve CDC across managed HA failovers.

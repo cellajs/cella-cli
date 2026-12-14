@@ -128,7 +128,7 @@ export function buildSession(ctx: StatusContext): ProbeSession {
     secretKey,
     operatorKey: ctx.operatorKey,
     hasDomain,
-    dbExposureConfigured: dbExposureConfigured(ctx.mode, ctx.stackYaml),
+    dbExposureConfigured: dbExposureConfigured(ctx.mode),
     scalewayFacts,
   };
 }

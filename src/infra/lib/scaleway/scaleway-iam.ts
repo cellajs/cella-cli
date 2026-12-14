@@ -316,19 +316,3 @@ export async function deleteGroup(opts: { callerSecretKey: string; organizationI
   const group = await findGroup(opts.callerSecretKey, opts.organizationId, principalNames(opts.slug, opts.mode).group);
   if (group) await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/groups/${group.id}`);
 }
-
-/** Remove the org-wide `<slug>-bootstrap-dns` policy: the widest grant the engine creates, and it must not outlive the install that needed it. */
-export async function removeBootstrapDnsGrant(opts: {
-  callerSecretKey: string;
-  organizationId: string;
-  slug: string;
-  log?: (msg: string) => void;
-}): Promise<boolean> {
-  const log = opts.log ?? ((msg) => console.info(msg));
-  const policyName = `${opts.slug}-bootstrap-dns`;
-  const id = (await findPolicy({ secretKey: opts.callerSecretKey }, opts.organizationId, policyName))?.id;
-  if (!id) return false;
-  await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/policies/${id}`);
-  log(`  ${tildeMark} Removed org-wide bootstrap DNS grant '${policyName}'`);
-  return true;
-}

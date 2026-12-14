@@ -5,7 +5,6 @@ import {
   type CloseEndpointsEffects,
   closePublicEndpoints,
   closureVerdict,
-  dbExposureConfigured,
   endpointAddress,
   type OpenEndpointEffects,
   openPublicEndpoint,
@@ -26,13 +25,6 @@ const privateEndpoint: RdbEndpoint = {
 const lbEndpoint: RdbEndpoint = { id: 'ep-lb', ip: '51.158.210.62', port: 6317, hostname: null, private_network: null, load_balancer: {} };
 
 const instance = (status: string, endpoints: RdbEndpoint[]): RdbInstance => ({ id: 'i-1', name: 'cella-postgres', status, endpoints });
-
-describe('dbExposureConfigured', () => {
-  it('reads the committed stack config when no exposure overlay exists', () => {
-    expect(dbExposureConfigured('no-such-mode', 'config:\n  infra:dbPublicEndpoint: "true"\n')).toBe(true);
-    expect(dbExposureConfigured('no-such-mode', 'config:\n  infra:region: fr-par\n')).toBe(false);
-  });
-});
 
 describe('publicEndpoints', () => {
   it('selects the load-balancer endpoint and never the private-network one the services use', () => {

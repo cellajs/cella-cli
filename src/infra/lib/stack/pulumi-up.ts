@@ -33,12 +33,6 @@ export function pulumiConfigSet(
   if (result.status !== 0) throw new Error(`pulumi config set ${key} exited ${result.status}`);
 }
 
-/** Remove one stack config key. Best-effort: a missing key is not an error here. */
-export function pulumiConfigRm(env: NodeJS.ProcessEnv, stack: string, key: string): void {
-  const result = spawnSync('pulumi', ['config', 'rm', key, '--stack', stack], { cwd: infraDir, env, stdio: 'inherit' });
-  if (result.status !== 0) console.warn(`${warningMark} pulumi config rm ${key} exited ${result.status} (already unset?): continuing.`);
-}
-
 /** The resource of a Scaleway "insufficient permissions: write <resource>" diagnostic in pulumi-up stderr. */
 function deniedResource(stderr: string): string | undefined {
   return stderr.match(/insufficient permissions:\s*write\s+([\w_]+)/i)?.[1];

@@ -2,7 +2,7 @@
 
 import { isIP } from 'node:net';
 
-/** Narrowest prefix an entry may have without `allowWide` (`infra:dbPublicAclAllowWide`). */
+/** The shortest prefix an entry may have: a /24 is the widest range it opens. */
 const minPrefix = 24;
 
 /**
@@ -14,7 +14,7 @@ const mappedIpv4Pattern = /^::ffff:(\d+(?:\.\d+){3})(?:\/(9[6-9]|1[01]\d|12[0-8]
 type EntryCheck = { ok: true; cidr: string; size: number } | { ok: false; reason: string };
 
 /** The canonical CIDR one entry names and the number of addresses it opens, after the single-entry rules. */
-function checkEntry(entry: string, allowWide: boolean): EntryCheck {
+function checkEntry(entry: string): EntryCheck {
   const mapped = mappedIpv4Pattern.exec(entry);
   const text = mapped ? `${mapped[1]}/${Number(mapped[2] ?? 128) - 96}` : entry;
   const [ip = '', prefixText, ...extra] = text.split('/');
@@ -30,9 +30,7 @@ function checkEntry(entry: string, allowWide: boolean): EntryCheck {
   if (network === 0 || prefix === 0) {
     return { ok: false, reason: `'${cidr}' would expose the database to the entire internet` };
   }
-  if (!allowWide && prefix < minPrefix) {
-    return { ok: false, reason: `'${cidr}' is wider than /${minPrefix}; set infra:dbPublicAclAllowWide=true to allow it` };
-  }
+  if (prefix < minPrefix) return { ok: false, reason: `'${cidr}' is wider than /${minPrefix}` };
   return { ok: true, cidr, size };
 }
 
@@ -43,13 +41,12 @@ export type AclParse = { ok: true; cidrs: string[] } | { ok: false; reason: stri
  * Parse a comma-separated operator ACL into de-duplicated canonical IPv4 CIDRs, or return the first refusal. Each
  * entry becomes the network it names: a bare address gains `/32`, host bits are cleared, and an IPv4-mapped IPv6
  * entry becomes the IPv4 range it names. Refused: IPv6 and malformed input, any range opening the database to the
- * whole internet (a `/0` or the unspecified network), a prefix wider than `/24` unless `allowWide`, and entries that
- * together open more than half of IPv4, the most one entry may open. Sizes add up as written, so nested wide ranges
- * count twice; they are redundant anyway. Free of prompts and I/O: the CLI checks the operator's input with it, and the
+ * whole internet (a `/0` or the unspecified network), a prefix wider than `/24`, and entries that
+ * together open more than half of IPv4. Sizes add up as written, so nested ranges count twice; they are redundant anyway. Free of prompts and I/O: the CLI checks the operator's input with it, and the
  * postgres store checks the stack config again before it creates the ACL. Scaleway's database ACL takes IPv4 CIDRs only,
  * and the provider refuses IPv6 at apply time.
  */
-export function parseAclInput(raw: string, allowWide = false): AclParse {
+export function parseAclInput(raw: string): AclParse {
   const entries = raw
     .split(',')
     .map((entry) => entry.trim())
@@ -59,7 +56,7 @@ export function parseAclInput(raw: string, allowWide = false): AclParse {
   const cidrs: string[] = [];
   let opened = 0;
   for (const entry of entries) {
-    const check = checkEntry(entry, allowWide);
+    const check = checkEntry(entry);
     if (!check.ok) return check;
     if (cidrs.includes(check.cidr)) continue;
     cidrs.push(check.cidr);

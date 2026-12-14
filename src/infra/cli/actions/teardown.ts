@@ -13,7 +13,7 @@ import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';
 import { removeMachines } from '../../lib/scaleway/machines';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
-import { deleteApplicationCascade, deleteGroup, listManagedPrincipals, removeBootstrapDnsGrant } from '../../lib/scaleway/scaleway-iam';
+import { deleteApplicationCascade, deleteGroup, listManagedPrincipals } from '../../lib/scaleway/scaleway-iam';
 import { createRdbClient } from '../../lib/scaleway/scaleway-rdb';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
@@ -251,7 +251,6 @@ async function deleteIdentities(context: InfraContext, ownerKey: OwnerKey): Prom
       return;
     }
     await deleteGroup({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug, mode });
-    await removeBootstrapDnsGrant({ callerSecretKey: secretKey, organizationId, slug: appConfig.slug }).catch(() => false);
     console.info(`${checkMark} Identities deleted.`);
   } catch (error) {
     console.warn(`${warningMark} Identities not all deleted: ${errorMessage(error)}. Delete the rest in the console (group ${group}).`);

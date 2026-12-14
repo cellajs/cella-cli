@@ -16,7 +16,7 @@ beforeAll(async () => {
 });
 
 describe('the database public endpoint ACL', () => {
-  const configKeys = ['infra:dbPublicEndpoint', 'infra:dbPublicAcl', 'infra:dbPublicAclAllowWide'];
+  const configKeys = ['infra:dbPublicAcl'];
 
   /** Renders the database with the given `infra:*` stack config and returns the ACL rules it declared, if any. */
   async function render(config: Record<string, string>) {
@@ -49,16 +49,16 @@ describe('the database public endpoint ACL', () => {
     expect(harness.byType('random:index/randomPassword:RandomPassword')).toEqual([]);
   });
 
-  it("must not open the endpoint without an ACL: it would run on Scaleway's default rule 0.0.0.0/0", async () => {
-    await expect(render({ 'infra:dbPublicEndpoint': 'true' })).rejects.toThrow(/Security: infra:dbPublicAcl/);
+  it('must not declare an ACL that names no address', async () => {
+    await expect(render({ 'infra:dbPublicAcl': '' })).rejects.toThrow(/Security: infra:dbPublicAcl/);
   });
 
   it('must not expose the database to a wide range via a short prefix', async () => {
-    await expect(render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': '198.51.0.0/16' })).rejects.toThrow(/dbPublicAclAllowWide/);
+    await expect(render({ 'infra:dbPublicAcl': '198.51.0.0/16' })).rejects.toThrow(/wider than \/24/);
   });
 
   it('declares the operator ACL as canonical CIDRs, and leaves the endpoint to the CLI (positive control)', async () => {
-    const { instance, rules } = await render({ 'infra:dbPublicEndpoint': 'true', 'infra:dbPublicAcl': '203.0.113.7, 198.51.100.0/24' });
+    const { instance, rules } = await render({ 'infra:dbPublicAcl': '203.0.113.7, 198.51.100.0/24' });
     expect(instance.inputs.loadBalancer).toBeUndefined();
     expect(rules?.map((rule) => rule.ip)).toEqual(['203.0.113.7/32', '198.51.100.0/24']);
   });

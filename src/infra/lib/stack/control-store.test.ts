@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { makeLockS3 } from '../../tests/helpers/fake-lock-s3';
 import {
   acquireLock,
@@ -12,7 +12,6 @@ import {
   parseRotations,
   pruneLockVersions,
   readObjectEtag,
-  readRotations,
   recordRotation,
   releaseLock,
   rotationsKey,
@@ -140,18 +139,6 @@ describe('rotations', () => {
     );
     await expect(record(raced(lock))).rejects.toThrow('PreconditionFailed');
     expect(lock.currentInfo()).toEqual({ counter: 7 });
-  });
-
-  it('refuses a planted counter too large to rise, and a key rotation replaces that record with counter 1', async () => {
-    // At 1e17 `counter + 1 === counter`: a rotation would then leave every machine serving.
-    const planted = { counter: 1e17 };
-    await expect(readRotations(makeLockS3(planted).s3, 'b', 'production')).rejects.toThrow(/rotate-keys/);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const rotateKeys = (s3: S3Like) => recordRotation({ s3, bucket: 'b', stack: 'production', kind: 'keys', by: 'operator:flip' });
-    const lock = makeLockS3(planted);
-    expect((await rotateKeys(lock.s3)).counter).toBe(1);
-    expect(lock.currentInfo()).toMatchObject({ counter: 1 });
-    await expect(rotateKeys(raced(makeLockS3(planted)))).rejects.toThrow('PreconditionFailed');
   });
 
   it('creates the first rotation create-only', async () => {

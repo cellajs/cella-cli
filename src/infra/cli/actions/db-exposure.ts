@@ -12,7 +12,7 @@ import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { createRdbClient, type RdbEndpoint } from '../../lib/scaleway/scaleway-rdb';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { engineFolder } from '../../lib/scaleway/secret-paths';
-import { pulumiConfigRm, pulumiConfigSet } from '../../lib/stack/pulumi-up';
+import { pulumiConfigSet } from '../../lib/stack/pulumi-up';
 import { readDatabaseOutputs } from '../../lib/stack/store-outputs';
 import { postgresRoleNames } from '../../lib/stores';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -25,8 +25,7 @@ import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
 import { type OperatorApplyOptions, runOperatorApply } from './operator-apply';
 import { acquireOperatorKey } from './operator-unlock';
 
-// Pulumi config keys consumed by resources/database.ts and the outputs it exports.
-const dbEndpointKey = 'infra:dbPublicEndpoint';
+// Pulumi config key consumed by resources/database.ts and the outputs it exports.
 const dbAclKey = 'infra:dbPublicAcl';
 // Key within the database's outputs.
 const dbCaOutput = 'caCertificate';
@@ -145,7 +144,6 @@ export async function liveDbEndpoints(context: InfraContext, budgetMs = 4_000): 
 export function prepareExpose(context: InfraContext, acl: string): NonNullable<OperatorApplyOptions['prepare']> {
   return (env, stack) => {
     const overlay = writeExposureOverlay(context.stackPath, context.environment);
-    pulumiConfigSet(env, stack, dbEndpointKey, 'true', { configFile: overlay });
     // Encrypt the ACL: it records the operator's source IP and must not sit in plaintext in the overlay.
     pulumiConfigSet(env, stack, dbAclKey, acl, { secret: true, configFile: overlay });
     return overlay;
@@ -157,10 +155,7 @@ export function prepareExpose(context: InfraContext, acl: string): NonNullable<O
  * `up` after it removes the ACL.
  */
 export function prepareClose(context: InfraContext): NonNullable<OperatorApplyOptions['prepare']> {
-  return async (env, stack) => {
-    // Compat: stacks predating the overlay hold the exposure keys in the committed config.
-    if (context.stackYaml?.includes(dbEndpointKey)) pulumiConfigRm(env, stack, dbEndpointKey);
-    if (context.stackYaml?.includes(dbAclKey)) pulumiConfigRm(env, stack, dbAclKey);
+  return async (env) => {
     const { client, instanceId } = await findDbInstance(context, convergeSecretKey(env));
     const { deleted } = await closePublicEndpoints({
       getInstance: () => client.getInstance(instanceId),

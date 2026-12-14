@@ -1,9 +1,8 @@
 // review status:unreviewed
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RdbAclRule, RdbEndpoint, RdbInstance } from './scaleway/scaleway-rdb';
-import { detectDbPublicEndpoint } from './stack/bootstrap-stack-state';
 import { infraDir } from './utils/paths';
 import { pollUntil } from './utils/retry';
 
@@ -15,10 +14,9 @@ export function exposureOverlayPath(environment: string): string {
   return join(infraDir, `Pulumi.${environment}.exposure.yaml`);
 }
 
-/** True when the exposure overlay, else the committed stack config (stacks predating the overlay), turns the public endpoint on. */
-export function dbExposureConfigured(environment: string, stackYaml?: string): boolean {
-  const overlayPath = exposureOverlayPath(environment);
-  return detectDbPublicEndpoint(existsSync(overlayPath) ? readFileSync(overlayPath, 'utf8') : stackYaml);
+/** True while the exposure overlay exists: the one record of an opened database. */
+export function dbExposureConfigured(environment: string): boolean {
+  return existsSync(exposureOverlayPath(environment));
 }
 
 /** The instance's public endpoints: its load-balancer ones. The private-network endpoint every service connects through never qualifies. */
