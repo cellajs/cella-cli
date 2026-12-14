@@ -5,9 +5,9 @@ import { formatPostgresUrl } from '../lib/postgres-url';
 import type { RuntimeSecretDefinition } from '../lib/runtime-secrets';
 import { engineLogins } from '../lib/scaleway/db-privileges';
 import type { RdbPrivilege } from '../lib/scaleway/scaleway-rdb';
-import type { SecretManagerSecret } from '../lib/scaleway/scaleway-secret-manager';
 import { engineFolder } from '../lib/scaleway/secret-paths';
 import { type DatabaseLogin, postgresRoleNames } from '../lib/stores';
+import { fakeSecretStore } from '../tests/helpers/fake-secrets';
 import { type EnsureDatabaseRdb, type EnsureDatabaseSecrets, ensureDatabase, generateRolePassword } from './ensure-database';
 
 /** Where ensure-database keeps each role's password. */
@@ -24,28 +24,6 @@ const definitions = [
 ] as unknown as RuntimeSecretDefinition[];
 const dsn = (role: keyof typeof postgresRoleNames, password: string, ip = endpoint.privateIp) =>
   formatPostgresUrl(postgresRoleNames[role], password, ip, 5432, 'app');
-
-/** Secret Manager as a fake: `path + name` → latest value, or undefined for an empty container; writes recorded. */
-function fakeSecrets(store: Record<string, string | undefined>) {
-  const writes: Record<string, string> = {};
-  const secrets: EnsureDatabaseSecrets = {
-    getSecretByName: async (name, path) =>
-      `${path}${name}` in store
-        ? ({ id: `${path}${name}`, name, path, version_count: store[`${path}${name}`] === undefined ? 0 : 1 } as SecretManagerSecret)
-        : undefined,
-    accessLatestValue: async (id) => store[id] ?? '',
-    ensureSecret: async (input) => {
-      store[`${input.path}${input.name}`] = undefined;
-      return { id: `${input.path}${input.name}`, name: input.name, path: input.path };
-    },
-    putSecretValue: async (input) => {
-      writes[input.secretId] = input.value;
-      store[input.secretId] = input.value;
-      return { revision: 1, secret_id: input.secretId };
-    },
-  };
-  return { secrets, writes };
-}
 
 /** The database API as a fake: the users that exist and the privileges they hold; every call recorded. */
 function fakeRdb(users: string[], privileges: RdbPrivilege[] = []) {
@@ -66,19 +44,12 @@ function fakeRdb(users: string[], privileges: RdbPrivilege[] = []) {
   return { rdb, calls };
 }
 
-const run = (rdb: EnsureDatabaseRdb, secrets: EnsureDatabaseSecrets, ip = endpoint.privateIp) =>
-  ensureDatabase({
-    rdb,
-    secrets,
-    endpoint: { ...endpoint, privateIp: ip },
-    definitions,
-    generate: () => 'fresh',
-    log: () => {},
-  });
+const run = (rdb: EnsureDatabaseRdb, secrets: EnsureDatabaseSecrets, overrides: Partial<Parameters<typeof ensureDatabase>[0]> = {}) =>
+  ensureDatabase({ rdb, secrets, endpoint, definitions, generate: () => 'fresh', log: () => {}, ...overrides });
 
 describe('ensureDatabase', () => {
   it('makes the roles of a fresh database: only the migration role is a Scaleway admin, and only it takes `all`', async () => {
-    const { secrets, writes } = fakeSecrets({ '/runtime/database-url-runtime': undefined, '/runtime/database-url-cdc': undefined });
+    const { client: secrets, writes } = fakeSecretStore({ '/runtime/database-url-runtime': undefined, '/runtime/database-url-cdc': undefined });
     const { rdb, calls } = fakeRdb([]);
     await run(rdb, secrets);
     expect(calls.filter((call) => call.startsWith('create'))).toEqual([
@@ -97,7 +68,7 @@ describe('ensureDatabase', () => {
   });
 
   it('must not grant a role that holds a privilege: on a migrated database a level set again covers every table', async () => {
-    const { secrets } = fakeSecrets({ [adminKept]: 'adm-pw', [runtimeKept]: 'run-pw' });
+    const { client: secrets } = fakeSecretStore({ [adminKept]: 'adm-pw', [runtimeKept]: 'run-pw' });
     // A database an earlier engine made: no relay role yet, and a runtime role whose level reads `custom`.
     const { rdb, calls } = fakeRdb(
       [postgresRoleNames.admin, postgresRoleNames.runtime],
@@ -114,7 +85,7 @@ describe('ensureDatabase', () => {
   });
 
   it('rewrites a connection string that names another endpoint', async () => {
-    const { secrets, writes } = fakeSecrets({
+    const { client: secrets, writes } = fakeSecretStore({
       [adminKept]: 'adm-pw',
       [runtimeKept]: 'run-pw',
       [yjsKept]: 'yjs-pw',
@@ -125,14 +96,14 @@ describe('ensureDatabase', () => {
   });
 
   it('gives a role that exists a fresh password only when the engine folder keeps none', async () => {
-    const { secrets } = fakeSecrets({ [adminKept]: 'adm-pw' });
+    const { client: secrets } = fakeSecretStore({ [adminKept]: 'adm-pw' });
     const { rdb, calls } = fakeRdb([postgresRoleNames.admin, postgresRoleNames.runtime]);
     await run(rdb, secrets);
     expect(calls.filter((call) => call.startsWith('password'))).toEqual([`password ${postgresRoleNames.runtime}`]);
   });
 
   it('rotates: a fresh password on every live role, kept and written into every connection string', async () => {
-    const { secrets, writes } = fakeSecrets({
+    const { client: secrets, writes } = fakeSecretStore({
       [adminKept]: 'adm-pw',
       [runtimeKept]: 'run-pw',
       [yjsKept]: 'yjs-pw',
@@ -141,15 +112,7 @@ describe('ensureDatabase', () => {
       '/runtime/database-url-yjs': dsn('yjs', 'yjs-pw'),
     });
     const { rdb, calls } = fakeRdb(everyRole);
-    await ensureDatabase({
-      rdb,
-      secrets,
-      endpoint,
-      definitions,
-      generate: () => 'rotated',
-      rotate: true,
-      log: () => {},
-    });
+    await run(rdb, secrets, { generate: () => 'rotated', rotate: true });
     expect(calls.filter((call) => call.startsWith('password'))).toEqual(everyRole.map((name) => `password ${name}`));
     expect(writes[adminKept]).toBe('rotated');
     expect(writes['/runtime/database-url-runtime']).toBe(dsn('runtime', 'rotated'));
@@ -158,40 +121,24 @@ describe('ensureDatabase', () => {
   });
 
   it('must not keep a password the role never got: a failed role update leaves the engine folder as it was', async () => {
-    const { secrets, writes } = fakeSecrets({ [adminKept]: 'adm-pw', [runtimeKept]: 'run-pw' });
+    const { client: secrets, writes } = fakeSecretStore({ [adminKept]: 'adm-pw', [runtimeKept]: 'run-pw' });
     const { rdb } = fakeRdb([postgresRoleNames.admin, postgresRoleNames.runtime]);
     rdb.setUserPassword = async () => {
       throw new Error('400 from the database API');
     };
-    await expect(
-      ensureDatabase({
-        rdb,
-        secrets,
-        endpoint,
-        definitions,
-        generate: () => 'rotated',
-        rotate: true,
-        log: () => {},
-      }),
-    ).rejects.toThrow(/400/);
+    await expect(run(rdb, secrets, { generate: () => 'rotated', rotate: true })).rejects.toThrow(/400/);
     expect(writes).toEqual({});
   });
 
   it('addresses the instance by its uuid, as the database API takes it, when the store output names its region', async () => {
-    const { secrets } = fakeSecrets({});
+    const { client: secrets } = fakeSecretStore({});
     const instances: string[] = [];
     const { rdb } = fakeRdb([]);
     rdb.listUsers = async (instance) => {
       instances.push(instance);
       return [];
     };
-    await ensureDatabase({
-      rdb,
-      secrets,
-      endpoint: { ...endpoint, instanceId: 'nl-ams/inst-uuid' },
-      definitions,
-      log: () => {},
-    });
+    await run(rdb, secrets, { endpoint: { ...endpoint, instanceId: 'nl-ams/inst-uuid' } });
     expect(instances).toEqual(['inst-uuid']);
   });
 
@@ -209,17 +156,9 @@ describe('ensureDatabase', () => {
       services: ['ingest'],
       database: { login: telemetry.name },
     } satisfies RuntimeSecretDefinition;
-    const { secrets, writes } = fakeSecrets({ '/runtime/database-url-telemetry': undefined });
+    const { client: secrets, writes } = fakeSecretStore({ '/runtime/database-url-telemetry': undefined });
     const { rdb, calls } = fakeRdb([]);
-    await ensureDatabase({
-      rdb,
-      secrets,
-      endpoint,
-      definitions: [...definitions, telemetryUrl],
-      logins: [...engineLogins, telemetry],
-      generate: () => 'fresh',
-      log: () => {},
-    });
+    await run(rdb, secrets, { definitions: [...definitions, telemetryUrl], logins: [...engineLogins, telemetry] });
     expect(calls).toContain('create telemetry_writer admin=false');
     expect(calls).toContain('privilege telemetry_writer app readwrite');
     expect(writes[`${engineFolder}db-password-telemetry-writer`]).toBe('fresh');

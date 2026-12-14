@@ -1,5 +1,6 @@
 // review status:unreviewed
 
+import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { describe, expect, it, vi } from 'vitest';
 import { makeLockS3 } from '../../tests/helpers/fake-lock-s3';
 import {
@@ -15,31 +16,19 @@ import {
   recordRotation,
   releaseLock,
   rotationsKey,
+  type S3Like,
   stateBucket,
   withRotation,
 } from './control-store';
 
-/** Mock S3 client dispatching on command constructor name, mirroring
- *  ensure-state-bucket.test.ts. GET pops from `get`, PUT records inputs. */
-function makeS3(opts: { get?: Array<{ body?: string; etag?: string } | { status: number } | { name: string }>; putEtag?: string }) {
-  const getQueue = [...(opts.get ?? [])];
-  const puts: Array<Record<string, unknown>> = [];
-  const send = vi.fn(async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
-    const kind = cmd.constructor.name;
-    if (kind === 'GetObjectCommand') {
-      const r = getQueue.shift();
-      if (r === undefined) throw new Error('no more GET responses queued');
-      if ('status' in r) throw Object.assign(new Error('get error'), { $metadata: { httpStatusCode: r.status } });
-      if ('name' in r) throw Object.assign(new Error(r.name), { name: r.name });
-      return { Body: r.body === undefined ? undefined : { transformToString: async () => r.body }, ETag: r.etag };
-    }
-    if (kind === 'PutObjectCommand') {
-      puts.push(cmd.input);
-      return { ETag: opts.putEtag };
-    }
-    throw new Error(`unexpected command ${kind}`);
-  });
-  return { s3: { send } as any, puts };
+/** The store as another writer races it: that writer's rotation lands between this one's read and its write. */
+function raced(lock: ReturnType<typeof makeLockS3>): S3Like {
+  return {
+    send: async (command) => {
+      if (command instanceof PutObjectCommand) lock.overwrite({ counter: 7 });
+      return lock.s3.send(command);
+    },
+  };
 }
 
 describe('control-store keys', () => {
@@ -52,9 +41,6 @@ describe('control-store keys', () => {
     expect(rotationsKey('staging')).toBe('control/staging/rotations.json');
   });
 });
-
-/** Stateful single-object S3 mock honouring If-None-Match/If-Match preconditions,
- *  so the lock's create-if-absent and stale-break paths are exercised for real. */
 
 describe('acquireLock / releaseLock', () => {
   const opts = { owner: 'operator:a', operation: 'apply', ttlMs: 60_000, now: 1_000_000 };
@@ -136,34 +122,43 @@ describe('rotations', () => {
   });
 
   it('writes the rotation conditional on the object it read, so a racing write fails loudly', async () => {
-    const { s3, puts } = makeS3({ get: [{ body: JSON.stringify({ counter: 1 }), etag: '"e1"' }] });
-    const rotations = await recordRotation({
-      s3,
-      bucket: 'b',
-      stack: 'organization/infra/staging',
-      kind: 'secrets',
-      by: 'operator:flip',
-      now: new Date('2026-10-14T10:00:00Z'),
-    });
+    const record = (s3: S3Like) =>
+      recordRotation({
+        s3,
+        bucket: 'b',
+        stack: 'organization/infra/staging',
+        kind: 'secrets',
+        by: 'operator:flip',
+        now: new Date('2026-10-14T10:00:00Z'),
+      });
+    const lock = makeLockS3({ counter: 1 });
+    const rotations = await record(lock.s3);
     expect(rotations).toEqual({ counter: 2, secrets: { at: '2026-10-14T10:00:00.000Z', by: 'operator:flip' } });
-    expect(puts[0]!.IfMatch).toBe('"e1"');
-    expect(puts[0]!.Key).toBe('control/staging/rotations.json');
+    expect(lock.currentInfo()).toEqual(rotations);
+    expect(lock.s3.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ input: expect.objectContaining({ Key: 'control/staging/rotations.json' }) }),
+    );
+    await expect(record(raced(lock))).rejects.toThrow('PreconditionFailed');
+    expect(lock.currentInfo()).toEqual({ counter: 7 });
   });
 
   it('refuses a planted counter too large to rise, and a key rotation replaces that record with counter 1', async () => {
     // At 1e17 `counter + 1 === counter`: a rotation would then leave every machine serving.
-    const planted = { body: JSON.stringify({ counter: 1e17 }), etag: '"e1"' };
-    await expect(readRotations(makeS3({ get: [planted] }).s3, 'b', 'production')).rejects.toThrow(/rotate-keys/);
+    const planted = { counter: 1e17 };
+    await expect(readRotations(makeLockS3(planted).s3, 'b', 'production')).rejects.toThrow(/rotate-keys/);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { s3, puts } = makeS3({ get: [planted] });
-    expect((await recordRotation({ s3, bucket: 'b', stack: 'production', kind: 'keys', by: 'operator:flip' })).counter).toBe(1);
-    expect(puts[0]!.IfMatch).toBe('"e1"');
+    const rotateKeys = (s3: S3Like) => recordRotation({ s3, bucket: 'b', stack: 'production', kind: 'keys', by: 'operator:flip' });
+    const lock = makeLockS3(planted);
+    expect((await rotateKeys(lock.s3)).counter).toBe(1);
+    expect(lock.currentInfo()).toMatchObject({ counter: 1 });
+    await expect(rotateKeys(raced(makeLockS3(planted)))).rejects.toThrow('PreconditionFailed');
   });
 
   it('creates the first rotation create-only', async () => {
-    const { s3, puts } = makeS3({ get: [{ status: 404 }] });
-    await recordRotation({ s3, bucket: 'b', stack: 'production', kind: 'keys', by: 'operator:flip' });
-    expect(puts[0]!.IfNoneMatch).toBe('*');
+    const first = raced(makeLockS3());
+    await expect(recordRotation({ s3: first, bucket: 'b', stack: 'production', kind: 'keys', by: 'operator:flip' })).rejects.toThrow(
+      'PreconditionFailed',
+    );
   });
 });
 

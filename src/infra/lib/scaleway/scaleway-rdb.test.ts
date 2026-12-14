@@ -1,25 +1,8 @@
 // review status:unreviewed
 
 import { describe, expect, it, vi } from 'vitest';
+import { makeFetch } from '../../tests/helpers/fake-fetch';
 import { createRdbClient, type RdbClient, waitForBackupReady } from './scaleway-rdb';
-
-type Call = { url: string; method: string; body: unknown };
-
-/** Record requests so destructive endpoint methods and paths remain pinned to the live API, as `scw --debug` showed it. */
-function makeFetch(routes: Array<{ method: string; match: string; body?: unknown; status?: number }>) {
-  const calls: Call[] = [];
-  const fn = vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    const method = (init.method ?? 'GET').toUpperCase();
-    calls.push({ url, method, body: init.body ? JSON.parse(init.body as string) : undefined });
-
-    const route = routes.find((candidate) => candidate.method === method && url.includes(candidate.match));
-    if (!route) return new Response(`no mock for ${method} ${url}`, { status: 599 });
-    if (route.status === 204) return new Response(null, { status: 204 });
-    return new Response(JSON.stringify(route.body ?? {}), { status: route.status ?? 200, headers: { 'Content-Type': 'application/json' } });
-  });
-  return { fn, calls };
-}
 
 const client = (fetchImpl: ReturnType<typeof makeFetch>['fn']) => createRdbClient({ secretKey: 'scw-secret', region: 'nl-ams', fetchImpl });
 

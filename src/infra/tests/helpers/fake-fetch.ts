@@ -2,7 +2,8 @@
 
 import { afterEach, beforeEach, vi } from 'vitest';
 
-export type FetchArgs = { url: string; init: RequestInit };
+/** One request the fake answered, its JSON body parsed. */
+export type FetchArgs = { url: string; method: string; body: unknown };
 
 /**
  * Routed `fetch` fake for Scaleway API tests: the first route whose method matches and whose `match` is a substring of the URL answers,
@@ -13,7 +14,7 @@ export function makeFetch(routes: Array<{ method: string; match: string; body?: 
   const fn = vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = typeof input === 'string' ? input : input.toString();
     const method = (init.method ?? 'GET').toUpperCase();
-    calls.push({ url, init });
+    calls.push({ url, method, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
 
     const route = routes.find((r) => r.method === method && url.includes(r.match));
     if (!route) return new Response(`no mock for ${method} ${url}`, { status: 599 });

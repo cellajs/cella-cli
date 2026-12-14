@@ -59,13 +59,13 @@ describe('provisionScopedKey', () => {
 
     await provisionScopedKey(baseOpts, config);
 
-    expect(calls.some((c) => c.url.includes('/applications') && c.init.method === 'POST')).toBe(false);
-    expect(calls.some((c) => c.url.includes('/policies/pol-1') && c.init.method === 'DELETE')).toBe(true);
-    const apiKeyDeletes = calls.filter((c) => c.init.method === 'DELETE' && c.url.includes('/api-keys/'));
+    expect(calls.some((c) => c.url.includes('/applications') && c.method === 'POST')).toBe(false);
+    expect(calls.some((c) => c.url.includes('/policies/pol-1') && c.method === 'DELETE')).toBe(true);
+    const apiKeyDeletes = calls.filter((c) => c.method === 'DELETE' && c.url.includes('/api-keys/'));
     expect(apiKeyDeletes.map((c) => c.url)).toEqual([expect.stringContaining('/api-keys/OLD1'), expect.stringContaining('/api-keys/OLD2')]);
     // The fresh key is minted before the old ones go: a failed mint leaves no keyless window.
-    const mintIndex = calls.findIndex((c) => c.init.method === 'POST' && c.url.endsWith('/api-keys'));
-    const firstDeleteIndex = calls.findIndex((c) => c.init.method === 'DELETE' && c.url.includes('/api-keys/'));
+    const mintIndex = calls.findIndex((c) => c.method === 'POST' && c.url.endsWith('/api-keys'));
+    const firstDeleteIndex = calls.findIndex((c) => c.method === 'DELETE' && c.url.includes('/api-keys/'));
     expect(mintIndex).toBeGreaterThanOrEqual(0);
     expect(firstDeleteIndex).toBeGreaterThan(mintIndex);
   });
@@ -93,7 +93,7 @@ describe('provisionScopedKey', () => {
       id: 'app-1',
       name: 'demo-demo-key',
     });
-    expect(existing.calls.some((c) => c.init.method === 'POST')).toBe(false);
+    expect(existing.calls.some((c) => c.method === 'POST')).toBe(false);
     expect(lines).toEqual([]);
   });
 });
