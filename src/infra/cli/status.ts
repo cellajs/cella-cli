@@ -4,7 +4,7 @@ import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import type { KeyPair } from '../lib/scaleway/operator-identity';
 import type { StackState } from '../lib/stack/bootstrap-stack-state';
 import { nameSubject, rowText } from '../lib/status/check';

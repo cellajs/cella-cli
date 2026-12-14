@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { spawnSync } from 'node:child_process';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { deriveInfra } from '../lib/naming';
 import { actionCommand, menuPath, type OperatorActionId } from '../lib/operator-actions';
 import type { KeyPair } from '../lib/scaleway/operator-identity';

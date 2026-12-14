@@ -12,7 +12,7 @@ import { RunRecorder, runId } from '../lib/deploy/run-record';
 import { staticEnv, supplierContext } from '../lib/deploy/static-env';
 import { generalConfig } from '../lib/description';
 import { engineConfig, pathPrefixes, proxyHeaders } from '../lib/description/app';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { proxyEnvSuppliers } from '../lib/env-suppliers';
 import { resolvePerMode } from '../lib/general-config';
 import { type MachineRole, machineRoles, roleOf, startServicesOf } from '../lib/machine-roles';

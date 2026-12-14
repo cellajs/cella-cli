@@ -1,10 +1,10 @@
 // review status:unreviewed
 
 import { parseAclInput } from '../../lib/db-exposure-acl';
+import type { LoginLevel } from '../../lib/description/schema';
 import { secretIdOf, storedNameOf } from '../../lib/runtime-secrets-config';
 import {
   type DatabaseLogin,
-  type LoginLevel,
   type ProvisionContext,
   type ProvisionedStore,
   postgresRoleNames,

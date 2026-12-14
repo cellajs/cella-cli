@@ -1,8 +1,8 @@
 // review status:unreviewed
 
 import * as pulumi from '@pulumi/pulumi';
-import type { ServiceName } from './compose/compose';
 import { engineConfig as appConfig } from './lib/description/app';
+import type { ServiceName } from './lib/description/schema';
 import { deriveInfra } from './lib/naming';
 import { serviceEndpoints } from './lib/services';
 import { type Environment, isEnvironment } from './lib/stack/environment';

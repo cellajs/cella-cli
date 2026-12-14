@@ -1,26 +1,8 @@
 // review status:unreviewed
 
+import type { AppServiceConfig, AppServices } from '../lib/description/schema';
 import { healthContract } from '../lib/health-contract';
-import type { AppServiceConfig, AppServices, ComposeFile, ComposeService, HealthCheck, ServiceMeta } from './types';
-
-/**
- * Checks a service registry's internal ports, which the description loader runs on the services it resolved. An internal listener must be
- * a port of its own: sharing one with a public listener would let the public LB pool reach the server-to-server routes, and a singleVM
- * host publishes every service's ports side by side.
- * @throws for an internal port that is no port or that another service holds
- */
-export function validateServices(services: AppServices): void {
-  const owners = new Map<number, string>();
-  for (const [slug, cfg] of Object.entries(services)) owners.set(cfg.port, slug);
-  for (const [slug, cfg] of Object.entries(services)) {
-    const port = cfg.internalPort;
-    if (port === undefined) continue;
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`'${slug}' internalPort ${port} is not a valid port.`);
-    const owner = owners.get(port);
-    if (owner) throw new Error(`'${slug}' internalPort ${port} is also the port of '${owner}': an internal listener needs a port of its own.`);
-    owners.set(port, slug);
-  }
-}
+import type { ComposeFile, ComposeService, HealthCheck, ServiceMeta } from './types';
 
 /** The static env, then the runtime one: optional, as a machine on Scaleway starts its agent before that file exists. */
 const envFiles = ['.env', { path: '.env.runtime', required: false as const }];

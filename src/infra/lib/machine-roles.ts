@@ -1,9 +1,7 @@
 // review status:unreviewed
 
-import type { ServiceName } from '../compose/compose';
 import { agentPortOffset } from '../compose/machine';
-import type { ReplacementStrategy } from '../compose/types';
-import type { EngineConfig } from './engine-config';
+import type { AppServiceConfig, EngineConfig, ServiceName } from './description/schema';
 import type { PerMode } from './general-config';
 import { carriedServices, deployedServices, type ServiceDefinition, services } from './services';
 import type { Environment } from './stack/environment';
@@ -49,7 +47,7 @@ export interface MachineRole {
   /** The services the machine runs: its own, and on the single-process host every co-hosted and collocated one. */
   services: readonly ServiceDefinition[];
   pools: readonly RolePool[];
-  strategy: ReplacementStrategy;
+  strategy: AppServiceConfig['replacementStrategy'];
   /** Seconds a draining machine keeps its connections after its check turns red: the longest of its services'. */
   drainSeconds: number;
   /** Booted first and alone: its release companion migrates before any other role starts the new release. */

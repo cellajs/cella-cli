@@ -2,7 +2,7 @@
 
 import { rootPackage } from '../../../utils/app';
 import { generalConfig } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { resolvePerMode } from '../general-config';
 import { engineFolder } from '../scaleway/secret-paths';
 import { findJobDefinition } from '../scaleway/serverless-jobs';

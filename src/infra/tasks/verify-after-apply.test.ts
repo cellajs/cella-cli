@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { expectedDbPrivileges } from '../lib/scaleway/db-privileges';
 import { postgresRoleNames } from '../lib/stores';
 import type { FetchLike } from '../lib/utils/fetch-like';

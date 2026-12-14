@@ -2,15 +2,22 @@
 
 import { z } from 'zod';
 import { withFormerKey } from '../../../utils/app';
-import { bucketRights } from '../app-buckets';
 import { environments } from '../stack/environment';
-import { loginLevels } from '../stores';
 
 /** A value fixed for every mode, or one per mode. */
 const perMode = <T extends z.ZodType>(value: T) => z.union([value, z.partialRecord(z.enum(environments), value)]);
 
 /** Lowercase kebab-case: a service slug, a stored secret name, the app's slug. */
 const kebab = z.string().regex(/^[a-z][a-z0-9-]*$/, 'takes lowercase kebab-case');
+
+/** Kebab-case with no leading, trailing or doubled hyphen: what a stored name the engine derives must be. */
+export const strictKebab = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/** A bucket's id or an access's name, which the names of the bucket, its applications and their policies end in. */
+const nameSegment = z.string().regex(strictKebab, 'takes kebab-case with no hyphen at its end or doubled');
+
+/** A service's slug: a key of the description's `services`. */
+export type ServiceName = string;
 
 /** An environment variable's name, as a regular expression's source: an `env` key, a runtime secret's key, a `${NAME}` of the Compose file. */
 export const variableName = '[A-Z_][A-Z0-9_]*';
@@ -36,32 +43,60 @@ const envMap = z.record(variable, envValue);
 
 /** An entry of `services`: one container the engine deploys, keyed by its slug. */
 export const serviceSchema = z.strictObject({
+  /** Signs S3 requests (uploads, presigned URLs) with the uploads key: the upload buckets exist, and its env file holds the key. */
   s3Access: z.boolean().optional(),
+  /** The one port the service listens on: its pools forward there, and its health check and agent port follow it. */
   port: z.int().min(1),
+  /** The health check's grace window before failed probes count, about the container's cold boot. */
   startPeriod: z.string(),
+  /** `start-first` serves the new machine beside the old behind the LB; `stop-first` frees a singleton, as the CDC replication slot, first. */
   replacementStrategy: z.enum(['start-first', 'stop-first']),
+  /** A one-shot step a new machine runs before the service starts, gated on exit 0: the service image as a companion, with this env. */
   release: z.strictObject({ env: envMap.optional() }).optional(),
+  /** This service's role switches first, as the primary, and under singleVM its machine is the host. At most one enabled service sets it. */
   primaryRollout: z.boolean().optional(),
+  /** How the old machine drains off the LB: `requests` lets in-flight requests finish, `reconnect` lets WebSocket clients re-dial the new one. */
   drainPolicy: z.enum(['requests', 'reconnect']).optional(),
+  /** Seconds a draining machine keeps its connections after its check turned red; defaults to 0. */
   drainSeconds: z.number().min(0).optional(),
+  /** `default` is the LB's fallback backend, `path` the path of its `appConfig` URL on the app origin, unstripped. Absent keeps it internal. */
   lbRoute: z.enum(['default', 'path']).optional(),
+  /** Long-lived LB timeouts (1h server and tunnel) for a service that speaks WebSockets through the LB. */
   lbWebsockets: z.boolean().optional(),
-  internalPort: z.int().optional(),
+  /** A second listener for server-to-server routes, which only the private ACL-guarded LB frontend reaches, on a port no listener shares. */
+  internalPort: z.int().min(1).max(65535).optional(),
+  /** The service whose image this one runs, so CI builds none for it (mcp runs the backend's). */
   reusesImageOf: kebab.optional(),
   /** A path, or `engine:proxy` for the engine's frontend proxy. */
   dockerfile: z.string().optional(),
+  /** The build stage (`docker build --target`) of a multi-target `dockerfile`. */
   target: z.string().optional(),
+  /** Under singleVM, the service runs in-process on the host machine. */
   coHosted: z.boolean().optional(),
+  /** Under singleVM, `host` runs the service as a second container on the host machine; `vm`, the default, gives it a machine of its own. */
   placement: z.enum(['vm', 'host']).optional(),
+  /** The service's machine type: one for every mode, or one per mode. */
   instanceType: perMode(z.string()),
+  /** Linux capabilities the container keeps; Compose drops every other one. */
   capabilities: z.array(z.string()).optional(),
   /** A value holding `@{` is a binding template; any other value is literal. */
   env: envMap.optional(),
+  /** Injects `NODE_ENV`, `APP_MODE` and `TZ`; defaults to true, false for the SPA proxy. */
   includeStandardEnv: z.boolean().optional(),
+  /** Mounts `.env` and `.env.runtime`; defaults to true, false for the SPA proxy. */
   includeEnvFile: z.boolean().optional(),
   /** The proxy's header values: required on the `engine:proxy` service, refused on any other. */
   headers: referenceSchema.optional(),
 });
+
+/** A service as the loader resolves it: the image it names, and each env value that holds `@{` as a `${NAME}` placeholder and its binding. */
+export type AppServiceConfig = Omit<z.infer<typeof serviceSchema>, 'headers'> & {
+  image: string;
+  /** The binding templates of the env's placeholders, which a deploy resolves into a machine's static env (lib/deploy/static-env.ts). */
+  bindings?: Record<string, string>;
+};
+
+export type AppServices = Readonly<Record<string, AppServiceConfig>>;
 
 /** An entry of `runtimeSecrets`, keyed by its variable. */
 export const runtimeSecretSchema = z.strictObject({
@@ -80,6 +115,10 @@ export const runtimeSecretSchema = z.strictObject({
   /** False for a value the operator sets that is no secret, such as an email address or a public client id: `env` shows it as it is typed. */
   secret: z.boolean().optional(),
 });
+
+/** The provider's levels a login takes on the app database. Scaleway also reads back `custom` and `none`, which no login is given. */
+export const loginLevels = ['readonly', 'readwrite', 'all'] as const;
+export type LoginLevel = (typeof loginLevels)[number];
 
 /** A login's SQL role name, which no SQL text quotes. */
 const loginName = z
@@ -102,6 +141,13 @@ export const storeSchema = z.strictObject({
   logins: z.record(loginName, loginSchema).optional(),
 });
 
+/** What an access may do with its bucket's objects. `read` lists them too. */
+export const bucketRights = ['read', 'write', 'delete'] as const;
+export type BucketRight = (typeof bucketRights)[number];
+
+/** A bucket policy holds at most ten statements: the operators' one, and one per access. */
+export const maxBucketAccesses = 9;
+
 /** An access of an app bucket, keyed by its name: an application of its own with the rights of its key, and the variables its halves fill. */
 const bucketAccessSchema = z.strictObject({
   rights: z.array(z.enum(bucketRights)).min(1),
@@ -115,27 +161,52 @@ export const bucketSchema = z.strictObject({
   versioned: z.boolean().optional(),
   /** The runtime secret that holds the bucket as an `s3://` path, and the services that read it. */
   path: z.strictObject({ variable, services: z.array(kebab).min(1) }).optional(),
-  access: z.record(kebab, bucketAccessSchema),
+  access: z
+    .record(nameSegment, bucketAccessSchema)
+    .refine(
+      (access) => Object.keys(access).length <= maxBucketAccesses,
+      `takes at most ${maxBucketAccesses} accesses: a bucket policy holds ten statements, one of them the operators'`,
+    ),
 });
+
+export type AppBucketConfig = Omit<z.infer<typeof bucketSchema>, 'versioned'> & { versioned: boolean };
 
 /** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */
 export const managedKeySchema = z.strictObject({
+  /** The IAM application's and policy's name end, `<slug>-<mode>-<suffix>`, and the prefix of the API key's description. */
   suffix: z.string(),
+  /** The key's name in prompts and summaries. */
   label: z.string(),
+  /** The IAM application's description in the Scaleway console. */
   appDescription: z.string(),
+  /** The IAM policy's description in the Scaleway console. */
   policyDescription: z.string(),
+  /** The project-scoped permission sets the minted key's policy holds. */
   permissionSets: z.array(z.string()),
+  /** The opt-in prompt: a mint always waits on the operator. */
   prompt: z.strictObject({ message: z.string(), default: z.boolean() }),
   /** Each minted key half's runtime secret, named by its variable. */
   assign: z.strictObject({ accessKey: variable.optional(), secretKey: variable.optional() }),
 });
 
+/** A managed key as the loader resolves it: `assign` names each half's runtime secret by its id. */
+export type ManagedKeyConfig = z.infer<typeof managedKeySchema>;
+
+/** A half of a minted key: a single-token key fills only `secretKey`. */
+export type MintedKeyField = keyof ManagedKeyConfig['assign'];
+
 const generalSchema = z.strictObject({
+  /** The machines' image: a name resolves to the newest matching Scaleway image when a deploy makes a machine, a UUID pins one. */
   compute: z.strictObject({ image: z.string() }),
+  /** The managed PostgreSQL node type, as `DB-DEV-S`, and the volume's size. */
   database: z.strictObject({ nodeType: perMode(z.string()), volumeSizeGb: perMode(z.number()) }),
+  /** Days a replaced release's assets stay, counted from the publish that replaced it. */
   assets: z.strictObject({ retentionDays: perMode(z.number()) }),
-  schedule: z.strictObject({ everyMinutes: perMode(z.number()) }),
+  /** Minutes between the main job's scheduled runs. */
+  schedule: z.strictObject({ everyMinutes: perMode(z.int().min(1).max(60)) }),
 });
+
+export type GeneralConfig = z.infer<typeof generalSchema>;
 
 /** `cella/infra/description.yml`: the app's services, secrets, stores, keys and general settings. */
 export const descriptionSchema = z.strictObject({
@@ -145,7 +216,7 @@ export const descriptionSchema = z.strictObject({
   runtimeSecrets: z.record(variable, runtimeSecretSchema),
   stores: z.record(z.string(), storeSchema),
   managedKeys: z.record(z.string(), managedKeySchema),
-  buckets: z.record(kebab, bucketSchema).optional(),
+  buckets: z.record(nameSegment, bucketSchema).optional(),
 });
 
 export type DescriptionFile = z.infer<typeof descriptionSchema>;
@@ -198,4 +269,5 @@ const engineConfigFields = z.object({
 /** The engine's part of the app's `appConfig`: every other field is dropped. */
 export const engineConfigSchema = withFormerKey(engineConfigFields, 'apiUrl', 'backendUrl');
 
-export type DescribedEngineConfig = z.infer<typeof engineConfigSchema>;
+/** The fields of `appConfig` the engine reads: a new one belongs in this schema and in the applied description (lib/deploy/app-description.ts). */
+export type EngineConfig = z.infer<typeof engineConfigSchema>;

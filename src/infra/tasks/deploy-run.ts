@@ -9,7 +9,7 @@ import { type DeployTarget, type LiveRecord, rolesToReplace } from '../lib/deplo
 import { mainJobExit } from '../lib/deploy/main-job';
 import { parseReleaseManifest, type ReleaseManifest } from '../lib/deploy/release-archives';
 import { type RunBootAccount, type RunRecord, RunRecorder, runId, runLogKey, runRecordKey, runStartedAt } from '../lib/deploy/run-record';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import type { MachineRole } from '../lib/machine-roles';
 import { deriveInfra } from '../lib/naming';
 import { actionCommand } from '../lib/operator-actions';

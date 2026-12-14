@@ -1,10 +1,10 @@
 // review status:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import type { ServiceName } from '../compose/compose';
 import type { EngineStamp } from '../lib/deploy/applied-engine';
 import type { LiveRecord } from '../lib/deploy/live-record';
 import type { RunRecord } from '../lib/deploy/run-record';
+import type { ServiceName } from '../lib/description/schema';
 import type { MachineRole } from '../lib/machine-roles';
 import { ExitCodeError } from '../lib/utils/errors';
 import type { DeployEnv } from './deploy-env';

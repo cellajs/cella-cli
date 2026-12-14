@@ -18,7 +18,7 @@ import { pinnedNodeImage } from '../lib/deploy/node-image';
 import { publishAppliedDescription } from '../lib/deploy/release-gate';
 import { runStamp } from '../lib/deploy/run-record';
 import { fullCommitPattern } from '../lib/deploy/target';
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { deriveInfra } from '../lib/naming';
 import { projectAccessKey } from '../lib/scaleway/s3-client';
 import { type ScwAuth, scwFetch, scwRegistryHost, scwSend } from '../lib/scaleway/scw-fetch';

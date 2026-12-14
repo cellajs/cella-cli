@@ -2,7 +2,7 @@
 
 import type { AppliedEngine } from '../deploy/applied-engine';
 import type { LiveRecord } from '../deploy/live-record';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import type { KeyPair } from '../scaleway/operator-identity';
 import type { JobDefinitionFacts, JobRun } from '../scaleway/serverless-jobs';
 import type { StackState } from '../stack/bootstrap-stack-state';

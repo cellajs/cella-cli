@@ -1,9 +1,9 @@
 // review status:unreviewed
 
-import { appComposeFile, type ServiceName } from '../../compose/compose';
+import { appComposeFile } from '../../compose/compose';
 import { imageTagVariable } from '../description/resolve';
+import type { EngineConfig, ServiceName } from '../description/schema';
 import { variableName } from '../description/schema';
-import type { EngineConfig } from '../engine-config';
 import type { EnvSupplier, EnvSupplierContext } from '../env-suppliers';
 import type { MachineRole } from '../machine-roles';
 import { deriveInfra } from '../naming';

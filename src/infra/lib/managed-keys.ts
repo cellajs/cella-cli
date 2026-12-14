@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { managedKeysConfig } from './description';
-import type { ManagedKeyConfig, MintedKeyField } from './managed-keys-config';
+import type { ManagedKeyConfig, MintedKeyField } from './description/schema';
 import { type RuntimeSecretId, runtimeSecrets } from './runtime-secrets';
 
 /** A managed key's id: a key of the description's `managedKeys`. */

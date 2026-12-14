@@ -1,7 +1,7 @@
 // review status:unreviewed
 
+import type { MintedKeyField } from '../lib/description/schema';
 import type { ManagedKeyDefinition } from '../lib/managed-keys';
-import type { MintedKeyField } from '../lib/managed-keys-config';
 import { actionCommand } from '../lib/operator-actions';
 import { type RuntimeSecretDefinition, runtimeSecrets } from '../lib/runtime-secrets';
 import { provisionScopedKey } from '../lib/scaleway/scaleway-iam';

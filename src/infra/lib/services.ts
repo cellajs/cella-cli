@@ -1,8 +1,8 @@
 // review status:unreviewed
 
-import { services as composeServices, type ServiceName } from '../compose/compose';
+import { services as composeServices } from '../compose/compose';
 import type { ServiceMeta } from '../compose/types';
-import type { EngineConfig, EngineServiceEndpoint } from './engine-config';
+import type { EngineConfig, ServiceName } from './description/schema';
 
 /** One deployable service: the Compose model's `x-service` (`ServiceMeta`) narrowed to this app's slug. Field meanings live on `ServiceMeta` in `../compose/types.ts`. */
 export interface ServiceDefinition extends ServiceMeta {
@@ -19,7 +19,7 @@ export const serviceNames = services.map((s) => s.slug);
 export const servicesByName = new Map<ServiceName, ServiceDefinition>(services.map((s) => [s.slug, s]));
 
 /** Services enabled for an app. Enabled by default; an entry opts out with `{ enabled: false }`. Compute and the load balancer both derive from this list. */
-export function enabledServices(serviceConfig: Record<string, EngineServiceEndpoint>): readonly ServiceDefinition[] {
+export function enabledServices(serviceConfig: EngineConfig['services']): readonly ServiceDefinition[] {
   return services.filter((s) => serviceConfig[s.slug]?.enabled !== false);
 }
 
@@ -51,13 +51,13 @@ export function placeServices(definitions: readonly ServiceDefinition[], singleV
 }
 
 /** Enabled services that get a machine of their own. singleVM drops co-hosted workers and host-collocated containers from the machines while keeping their routing through the host target. */
-export function deployedServices(serviceConfig: Record<string, EngineServiceEndpoint>, singleVM: boolean): readonly ServiceDefinition[] {
+export function deployedServices(serviceConfig: EngineConfig['services'], singleVM: boolean): readonly ServiceDefinition[] {
   return placeServices(enabledServices(serviceConfig), singleVM).vm;
 }
 
 /** The services one machine carries: its own, and on the singleVM host every co-hosted worker and collocated container. */
 export function carriedServices(
-  serviceConfig: Record<string, EngineServiceEndpoint>,
+  serviceConfig: EngineConfig['services'],
   singleVM: boolean,
   machine: ServiceDefinition,
 ): readonly ServiceDefinition[] {

@@ -3,7 +3,7 @@
 import { GetBucketPolicyCommand } from '@aws-sdk/client-s3';
 import { appBucketName } from '../app-buckets';
 import { appBuckets } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { deriveInfra } from '../naming';
 import type { KeyPair } from './operator-identity';
 import { isAccessDenied, makeS3Client, stateKeyOf } from './s3-client';

@@ -1,8 +1,9 @@
 // review status:unreviewed
 
+import type { LoginLevel } from '../lib/description/schema';
 import { formatPostgresUrl } from '../lib/postgres-url';
 import type { RuntimeSecretDefinition } from '../lib/runtime-secrets';
-import { type LoginLevel, postgresRoleNames as roleNames } from '../lib/stores';
+import { postgresRoleNames as roleNames } from '../lib/stores';
 import { databaseSslCaSecretName } from '../resources/stores/postgres-managed';
 
 /** By digest, as a tag moves. A bump takes the index digest `docker buildx imagetools inspect postgres:<version>` prints. */

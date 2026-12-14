@@ -1,6 +1,6 @@
 // review status:unreviewed
 
-import type { EngineConfig } from '../../lib/engine-config';
+import type { EngineConfig } from '../../lib/description/schema';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { makeS3Client } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';

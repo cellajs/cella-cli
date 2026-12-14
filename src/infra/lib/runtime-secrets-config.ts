@@ -1,6 +1,6 @@
 // review status:unreviewed
 
-import type { ServiceName } from '../compose/compose';
+import type { ServiceName } from './description/schema';
 
 export type RuntimeSecretValueSource = 'engine' | 'operator';
 export type RuntimeSecretGeneration = 'manual' | 'random';
@@ -33,6 +33,20 @@ export interface RuntimeSecretConfig {
    * one follows it.
    */
   rotatable?: boolean;
+}
+
+/** A runtime-secret id. Store contributions register ids outside the app-config key union, so this stays a plain string and load-time validation rejects duplicates. */
+export type RuntimeSecretId = string;
+
+/** A runtime secret definition: registry data plus the id it is addressed by. */
+export interface RuntimeSecretDefinition extends Omit<RuntimeSecretConfig, 'services'> {
+  id: RuntimeSecretId;
+  /** Consuming services; store contributions are runtime-validated against the registry. */
+  services: readonly string[];
+  /** A database connection string the operator task ensure-database assembles for the login of this SQL role name. */
+  database?: { login: string };
+  /** A value of an app bucket: its path, which the program writes, or with `key` a half of an access's key, which `identities` writes. */
+  bucket?: { id: string; key?: { access: string; half: 'accessKey' | 'secretKey' } };
 }
 
 /** `COOKIE_SECRET` gives `cookieSecret`: the id code addresses a runtime secret by. */

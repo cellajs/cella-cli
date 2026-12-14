@@ -2,9 +2,9 @@
 
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
-import type { ServiceName } from '../compose/compose';
 import { engineConfig as appConfig, pathPrefixes } from '../lib/description/app';
 import { createdBaseNames } from '../lib/description/resolve';
+import type { ServiceName } from '../lib/description/schema';
 import { agentHealthPath, agentPort, internalLbPort } from '../lib/machine-roles';
 import { apexHostIssue, redirectedApexOrigin, routedHostIssue } from '../lib/naming';
 import { enabledServices, type ServiceDefinition } from '../lib/services';

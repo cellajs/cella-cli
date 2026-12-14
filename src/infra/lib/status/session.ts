@@ -4,7 +4,7 @@ import { dbExposureConfigured } from '../db-public-endpoint';
 import { readAppliedEngine } from '../deploy/applied-engine';
 import { readLiveRecord } from '../deploy/live-record';
 import { findMainJob } from '../deploy/main-job';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { deriveInfra, hasDomain as hasDeployDomain } from '../naming';
 import { type KeyPair, resolveOperatorIdentity } from '../scaleway/operator-identity';
 import { projectAccessKey } from '../scaleway/s3-client';

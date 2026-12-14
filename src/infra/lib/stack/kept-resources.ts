@@ -3,7 +3,7 @@
 import type { ImportResource } from '@pulumi/pulumi/automation';
 import { appBucketName } from '../app-buckets';
 import { appBuckets } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { deriveInfra } from '../naming';
 import { protectsStoredData, runtimeSecrets } from '../runtime-secrets';
 import type { SecretManagerSecret } from '../scaleway/scaleway-secret-manager';

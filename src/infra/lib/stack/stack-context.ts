@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { existsSync, readFileSync } from 'node:fs';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { loadModeEnvFile, loadObserverKey, ownProjectId, sharedFileProjectId } from '../utils/env-files';
 import { detectStackState, type StackState } from './bootstrap-stack-state';
 import { type Environment, environments } from './environment';

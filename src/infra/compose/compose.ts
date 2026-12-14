@@ -11,9 +11,6 @@ export const appComposeFile = assembleCompose(appServices, { processIdentityEnv 
 /** The Compose file a machine on Scaleway runs, which the task `compose` prints. */
 export const machineComposeFile = machineCompose(appComposeFile, appServices);
 
-/** A service's slug: a key of the description's `services`. */
-export type ServiceName = string;
-
 /** Ordered logical-service metadata, derived from the app's Compose model. */
 export const services: readonly ServiceMeta[] = Object.values(appComposeFile.services)
   .map((svc) => svc['x-service'])

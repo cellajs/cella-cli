@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import type { LiveRecord } from '../../deploy/live-record';
-import type { EngineConfig } from '../../engine-config';
+import type { EngineConfig } from '../../description/schema';
 import { healthContract } from '../../health-contract';
 import { createFetchProbe } from '../../health-probes';
 import { roleOf } from '../../machine-roles';

@@ -1,6 +1,7 @@
 // review status:unreviewed
 
 import type * as pulumi from '@pulumi/pulumi';
+import type { LoginLevel } from './description/schema';
 import type { RuntimeSecretConfig } from './runtime-secrets-config';
 
 /** A store's provisioned outputs, keyed by a store-defined name (`connectionStringRuntime`, `host`, `caCertificate`). These become stack outputs. */
@@ -32,10 +33,6 @@ export type DatabaseRole = (typeof databaseRoles)[number];
 
 /** The PostgreSQL roles the engine provisions; the names are also the SQL role names the migrations reference. */
 export const postgresRoleNames = { admin: 'admin_role', runtime: 'runtime_role', yjs: 'yjs_role' } as const satisfies Record<DatabaseRole, string>;
-
-/** The provider's levels a login takes on the app database. Scaleway also reads back `custom` and `none`, which no login is given. */
-export const loginLevels = ['readonly', 'readwrite', 'all'] as const;
-export type LoginLevel = (typeof loginLevels)[number];
 
 /** A login the operator task ensure-database makes on the app database: the engine's three, then each one a store declares for the app. */
 export interface DatabaseLogin {

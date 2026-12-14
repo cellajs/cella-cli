@@ -1,6 +1,6 @@
 // review status:unreviewed
 
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { type RuntimeEnvEntry, runtimeEnvEntries } from '../runtime-secrets';
 import { carriedServices, deployedServices } from '../services';
 import { isEnvFileDeliverable } from '../utils/compose-env-value';

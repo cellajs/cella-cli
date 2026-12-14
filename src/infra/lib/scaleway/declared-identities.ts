@@ -2,7 +2,7 @@
 
 import { bucketAccessApplication, bucketAccessSets, bucketAccessSuffix, bucketKeySecretNames } from '../app-buckets';
 import { appBuckets } from '../description';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { uploadsKeySecrets } from '../runtime-secrets-config';
 import { appStorageNeeds, services } from '../services';
 import { deployPolicy } from './deploy-policy';

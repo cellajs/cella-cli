@@ -1,6 +1,6 @@
 // review status:unreviewed
 
-import type { EngineConfig } from '../lib/engine-config';
+import type { EngineConfig } from '../lib/description/schema';
 import { deriveInfra } from '../lib/naming';
 import { expectedDbPrivileges } from '../lib/scaleway/db-privileges';
 import { createRdbClient } from '../lib/scaleway/scaleway-rdb';

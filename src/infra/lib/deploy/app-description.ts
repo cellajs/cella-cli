@@ -2,7 +2,7 @@
 
 import { rootPackage } from '../../../utils/app';
 import { supportedImageContract, supportedSchemaVersion } from '../../agent/src/plan';
-import type { EngineConfig } from '../engine-config';
+import type { EngineConfig } from '../description/schema';
 import { type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
 import { repoRoot } from '../utils/paths';
 import { descriptionHash } from './applied-engine';
