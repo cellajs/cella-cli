@@ -92,7 +92,7 @@ describe('style check', () => {
   it('reports every required finding in file order, changelogs and infra wording excluded', () => {
     expect(run(dirty)).toEqual({
       status: 1,
-      stdout: lines(`[style] ${required.length} finding(s):`, ...required),
+      stdout: lines(`[style] ${required.length} findings:`, ...required),
       stderr: lines(noBase),
     });
   });
@@ -100,7 +100,7 @@ describe('style check', () => {
   it('limits the files checked to the requested paths and still knows every store', () => {
     expect(run(dirty, 'backend/src/long.ts', 'frontend/src/comp.tsx').stdout).toBe(
       lines(
-        '[style] 4 finding(s):',
+        '[style] 4 findings:',
         placement,
         '  frontend/src/comp.tsx:2:14 [component-declaration] Arrow is an ordinary component; use a named function declaration',
         tokenBoundary,
@@ -127,7 +127,7 @@ describe("the app's files", () => {
     const finding = (file: string, at: string) => `  ${file}:${at} [em-dash] "${dash}": split the sentence, use a colon, or drop the clause`;
     try {
       expect(run(root).stdout).toBe(
-        lines('[style] 3 finding(s):', finding('.github/README.md', '1:1'), finding('NOTES.md', '1:1'), finding('src/new.ts', '1:4')),
+        lines('[style] 3 findings:', finding('.github/README.md', '1:1'), finding('NOTES.md', '1:1'), finding('src/new.ts', '1:4')),
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -195,7 +195,7 @@ describe('tailwind classes', () => {
         status: 1,
         stderr: lines(noBase),
         stdout: lines(
-          '[style] 13 finding(s):',
+          '[style] 13 findings:',
           dead('4:32', 'bad-base'),
           dead('5:32', 'bad-variant'),
           dead('5:60', 'bad-array'),
@@ -228,7 +228,7 @@ describe('tailwind classes', () => {
     );
     try {
       expect(run(root, 'frontend/src/card.tsx').stdout).toBe(
-        lines('[style] 1 finding(s):', `  frontend/src/card.tsx:1:58 [tailwind-class] "bad-card": ${deadMessage}`),
+        lines('[style] 1 finding:', `  frontend/src/card.tsx:1:58 [tailwind-class] "bad-card": ${deadMessage}`),
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -242,7 +242,7 @@ describe('tailwind classes', () => {
         status: 1,
         stderr: lines(noBase),
         stdout: lines(
-          '[style] 1 finding(s):',
+          '[style] 1 finding:',
           '  frontend/src/styling/app.css [tailwind-class] Tailwind cannot load this stylesheet: Cannot apply unknown utility class `bad-apply`',
         ),
       });

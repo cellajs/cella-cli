@@ -406,7 +406,7 @@ export async function runPackages(
   const them = kept.length === 1 ? 'it' : 'them';
   printWarnList(`kept ${plural(kept.length, 'entry', 'entries')} upstream dropped, the app still uses ${them}:`, kept);
   printWarnList(
-    `skipped ${skipped.length} conflicted package.json file(s), whose keys were not merged: resolve the conflicts, merge their keys by hand against upstream's package.json, then rerun \`pnpm cella upgrade\`:`,
+    `skipped ${plural(skipped.length, 'conflicted package.json file')}, whose keys were not merged: resolve the conflicts, merge their keys by hand against upstream's package.json, then rerun \`pnpm cella upgrade\`:`,
     skipped,
   );
 }

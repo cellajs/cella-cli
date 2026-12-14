@@ -1,10 +1,9 @@
 // review status:unreviewed
 
 import process from 'node:process';
-import { defaultUpstreamRemote } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, type NextStep, plural, writeStdout } from '../utils/display';
+import { checkMark, hyperlink, plural, writeStdout } from '../utils/display';
 import { ensureRemote, git, gitHubRepo, revParse } from '../utils/git';
 import { isAppFile, isGeneratedFile } from '../utils/repo-files';
 import { printable } from '../utils/terminal-text';
@@ -32,8 +31,10 @@ import {
 import { isManagedFile } from './managed-files';
 import type { MergeResult } from './model';
 import { isUnderAnyFolder } from './protection';
+import type { NextStep } from './report';
 import { readGenerateLead, readUpgradeLeads, referenceModules } from './upgrade-leads';
 import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
+import { defaultUpstreamRemote } from './upstream-ref';
 
 /** How many paths or grep hits `align show` lists per block before it cuts the list short. */
 const showListMax = 30;

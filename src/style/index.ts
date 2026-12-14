@@ -6,6 +6,7 @@ import type { Command } from '../command';
 import { resolveModuleFolders } from '../config/app-modules';
 import { loadConfig } from '../config/load';
 import { getWorkspacePackages } from '../stats/file-kinds';
+import { plural } from '../utils/display';
 import { git } from '../utils/git';
 import { isGeneratedFile, listRepoFiles } from '../utils/repo-files';
 import { alignmentRule, owedAlignmentRule } from './alignment-rules';
@@ -123,7 +124,7 @@ async function runStyle(root: string, { paths }: StyleOptions): Promise<number> 
   }
 
   if (kept.length > 0) {
-    console.info([`[style] ${kept.length} finding(s):`, ...kept.map((finding) => `  ${formatFinding(finding)}`)].join('\n'));
+    console.info([`[style] ${plural(kept.length, 'finding')}:`, ...kept.map((finding) => `  ${formatFinding(finding)}`)].join('\n'));
     return 1;
   }
   console.info('[style] OK, terminology, documentation, comments and frontend code follow the required style.');

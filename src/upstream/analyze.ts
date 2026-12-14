@@ -2,14 +2,14 @@
 
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { createSpinner, type NextStep, plural, printNextSteps, printStep, warningMark, writeStdout } from '../utils/display';
+import { createSpinner, plural, printStep, warningMark, writeStdout } from '../utils/display';
 import { alignmentsStep } from './align';
 import { printAnalysisFileGroups } from './analyze-report';
 import { caseCollisionText, changedFromUpstream, classifiedResult, classifyUpgradeRun, enrichChangeInfo } from './classify';
 import { openUpgradeRange } from './gates';
 import { configFile } from './managed-files';
 import type { MergeResult } from './model';
-import { printMaskingPinWarning, printSummary, printUpstreamOverrideChanges, readUpstreamReports } from './report';
+import { type NextStep, printMaskingPinWarning, printNextSteps, printSummary, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { reportReviewPage, reviewStep } from './review-page';
 
 const scopeStatuses = {

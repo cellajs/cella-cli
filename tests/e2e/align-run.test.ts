@@ -147,7 +147,7 @@ describe('align run e2e', () => {
     expect(git(`diff --name-only ${upstreamCommit} -- frontend/src/template.ts frontend/src/removed.ts`)).toBe('');
 
     const out = lines.join('\n');
-    expect(out).toContain(`restored 2 file(s) to upstream ${upstreamCommit.slice(0, 9)}`);
+    expect(out).toContain(`restored 2 files to upstream ${upstreamCommit.slice(0, 9)}`);
     expect(out).toContain('    frontend/src/removed.ts');
     expect(out).toContain('    frontend/src/template.ts');
     expect(out).not.toContain('frontend/src/app-only.ts');
@@ -166,14 +166,14 @@ describe('align run e2e', () => {
     // No longer identical to upstream: the app owns the edit, so the rewrite stays
     expect(readRepoFile(env.repoRoot, 'frontend/src/template.ts')).toBe('export const template = "size-3 app";\n');
     expect(readRepoFile(env.repoRoot, 'frontend/src/removed.ts')).toBe('export const removed = "icon-xs";\n');
-    expect(lines.join('\n')).toContain(`restored 1 file(s) to upstream ${upstreamCommit.slice(0, 9)}`);
+    expect(lines.join('\n')).toContain(`restored 1 file to upstream ${upstreamCommit.slice(0, 9)}`);
   });
 
   it('covers the roots named after --, whichever they are', async () => {
     await run(codemodId, ['rewrite', 'backend/src']);
 
     expect(readRepoFile(env.repoRoot, 'backend/src/template.ts')).toBe('export const backend = "icon-xs";\n');
-    expect(lines.join('\n')).toContain('restored 1 file(s)');
+    expect(lines.join('\n')).toContain('restored 1 file');
   });
 
   it("defaults to a report-only run over the alignment's roots", async () => {
@@ -193,7 +193,7 @@ describe('align run e2e', () => {
 
     expect(readRepoFile(env.repoRoot, 'frontend/src/template.ts')).toBe('export const template = "icon-xs";\n');
     expect(readRepoFile(env.repoRoot, 'frontend/src/removed.ts')).toBe('export const removed = "icon-xs";\n');
-    expect(lines.join('\n')).toContain('restored 2 file(s)');
+    expect(lines.join('\n')).toContain('restored 2 files');
   });
 
   it('refuses an alignment without a script, and an unknown alignment', async () => {
@@ -210,6 +210,6 @@ describe('align run e2e', () => {
 
     expect(readRepoFile(env.repoRoot, 'mcp/src/[id].ts')).toBe('export const route = "icon-xs";\n');
     expect(readRepoFile(env.repoRoot, 'mcp/src/i.ts')).toBe('export const index = "size-3 app";\n');
-    expect(lines.join('\n')).toContain('restored 1 file(s)');
+    expect(lines.join('\n')).toContain('restored 1 file');
   });
 });

@@ -1,11 +1,25 @@
 // review status:unreviewed
 
 import semver from 'semver';
-import { defaultUpstreamRemote, resolveUpstream } from '../config/load';
-import type { RuntimeConfig } from '../config/types';
+import { defaultBranch } from '../config/load';
+import type { CellaCliConfig, RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { printStep, spinnerText, warningMark } from '../utils/display';
 import { ensureRemote, git, revParse } from '../utils/git';
+
+/** Default git remote name used to point at the upstream repository. */
+export const defaultUpstreamRemote = 'cella-upstream';
+
+/** The track a run follows, `release` by default, and the upstream branch's ref, which the branch track merges. */
+export function resolveUpstream(config: CellaCliConfig): {
+  track: 'release' | 'branch';
+  branchRef: string;
+} {
+  const track = config.upstreamTrack ?? 'release';
+  const branch = config.upstreamBranch ?? defaultBranch;
+  const branchRef = `${defaultUpstreamRemote}/${branch}`;
+  return { track, branchRef };
+}
 
 /** The upstream ref a run merges from, and its release tag when it is a release. */
 export interface UpstreamRef {

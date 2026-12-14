@@ -9,8 +9,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRepo, exec, write } from '../../tests/helpers/test-env';
 import type { RuntimeConfig } from '../config/types';
-import type { NextStep } from '../utils/display';
 import { alignmentsStep } from './align';
+import type { NextStep } from './report';
 
 const plain = (step: NextStep | undefined) => (step ? [step.line, ...(step.details ?? [])].map((line) => stripVTControlCharacters(line)) : undefined);
 

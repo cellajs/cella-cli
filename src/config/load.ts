@@ -8,45 +8,15 @@ import { errorMessage } from '../utils/errors';
 import { resolveModuleFolders } from './app-modules';
 import { type CellaCliConfig, cellaConfigSchema } from './types';
 
-/** Default git remote name used to point at the upstream repository. */
-export const defaultUpstreamRemote = 'cella-upstream';
-
 /**
  * The app's trunk, which `cella upgrade` cuts its branch from and opens the PR into; also the upstream branch when a
  * config omits `upstreamBranch`, and cella's fork-compare base.
  */
 export const defaultBranch = 'main';
 
-/** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
-export const upgradeBranchPrefix = 'cella/upgrade';
-
 /** Whether the repo at `repoPath` is upstream cella itself (its root package.json is named 'cella'). */
 export function isUpstreamRepo(repoPath: string): boolean {
   return JSON.parse(readFileSync(join(repoPath, 'package.json'), 'utf8')).name === 'cella';
-}
-
-/** Whether `branch` is one of the temporary integration branches `cella upgrade` cuts. */
-export function isUpgradeBranch(branch: string): boolean {
-  return branch.startsWith(`${upgradeBranchPrefix}/`);
-}
-
-/** A new branch per upgrade run, so each PR holds that upgrade's upstream changes alone. */
-export function buildUpgradeBranchName(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-  return `${upgradeBranchPrefix}/${stamp}`;
-}
-
-/** The track a run follows, `release` by default, and the upstream branch's ref, which the branch track merges. */
-export function resolveUpstream(config: CellaCliConfig): {
-  track: 'release' | 'branch';
-  branchRef: string;
-} {
-  const track = config.upstreamTrack ?? 'release';
-  const branch = config.upstreamBranch ?? defaultBranch;
-  const branchRef = `${defaultUpstreamRemote}/${branch}`;
-  return { track, branchRef };
 }
 
 /** Loads cella/cella.config.ts of `repoRoot`. */

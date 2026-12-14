@@ -6,21 +6,14 @@ import checkbox from '@inquirer/checkbox';
 import { Separator } from '@inquirer/core';
 import pc from '../utils/colors';
 import { createSpinner, hyperlink, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
-import {
-  type OutdatedPackage,
-  readReleaseAgeMinutes,
-  runPnpmAudit,
-  runPnpmJson,
-  severities,
-  type VulnerabilitySeverity,
-  worstSeverity,
-} from '../utils/pnpm';
+import { readReleaseAgeMinutes } from '../utils/pnpm';
 import { confirm } from '../utils/prompts';
 import { isBreakingJump } from '../utils/versions';
 import { readTopLevel } from '../utils/workspace-yaml';
 import { fetchFeeds, missingNodeImages } from './feeds';
 import { formatDependents, installedVerdict, middleTruncate, printAdvisoryRows, severityDot } from './format';
 import { type LocalToolCheck, planLocalTools, readLocalTools } from './machine';
+import { type OutdatedPackage, runPnpmAudit, runPnpmJson, severities, type VulnerabilitySeverity, worstSeverity } from './pnpm';
 import { applyRuntimeUpdate, editJsonText, pinLocation, planRuntimeUpdates, type RuntimeUpdate, readRuntimePins } from './runtimes';
 import { runSecurityPass, type SecurityPassOutcome, type WorkspaceEdits } from './security-pass';
 import { type Advisory, advisoriesFromAudit } from './security-plan';

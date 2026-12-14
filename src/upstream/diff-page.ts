@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
+import { plural } from '../utils/display';
 import { git, maxBuffer } from '../utils/git';
 
 /**
@@ -79,9 +80,7 @@ export async function renderDiffPage(sections: DiffPageSection[], meta: DiffPage
     const files: string[] = [];
     for (const file of section.files) files.push(await renderFile(file));
     const count = section.files.length + (section.omitted?.length ?? 0);
-    const title = section.title
-      ? `<h2>${escapeHtml(section.title)} <span class="count">· ${count} ${count === 1 ? 'file' : 'files'}</span></h2>`
-      : '';
+    const title = section.title ? `<h2>${escapeHtml(section.title)} <span class="count">· ${plural(count, 'file')}</span></h2>` : '';
     const hint = section.hint ? `<p class="hint">${escapeHtml(section.hint)}</p>` : '';
     const omitted = section.omitted?.length
       ? `<p class="hint">Not shown here (binary, too large, or past the page limit):</p><ul class="omitted">${section.omitted

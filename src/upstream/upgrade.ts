@@ -1,10 +1,9 @@
 // review status:unreviewed
 
 import { spawnSync } from 'node:child_process';
-import { isUpgradeBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { createSpinner, type NextStep, plural, printNextSteps, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
+import { createSpinner, plural, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
 import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress } from '../utils/git';
 import { upgradeAlignmentsStep } from './align';
 import { applyDirectMerge, settleMerge } from './apply';
@@ -13,7 +12,7 @@ import { BehindUpgradePointError, openUpgradeRange, requireUpstreamConfigFollowe
 import type { MergeResult } from './model';
 import { runPackages } from './package-json-merge';
 import { buildUpgradeCommitMessage, guardAgainstOpenUpgradePr, shipUpgradeBranch } from './pull-requests';
-import { printEngineReports, printUpgradeComplete, printUpstreamOverrideChanges, readUpstreamReports } from './report';
+import { type NextStep, printEngineReports, printNextSteps, printUpgradeComplete, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { existingUpgradeReviewPage, type ReviewPageReport, reportReviewPage, reviewStep } from './review-page';
 import { listRunChanges, printRunChanges, type RunChange } from './run-changes';
 import {
@@ -21,6 +20,7 @@ import {
   cutUpgradeBranch,
   discardUnusedUpgradeBranch,
   discardUpgradeBranch,
+  isUpgradeBranch,
   recordReviewStop,
   reviewStopShown,
   undoUnfinishedMerge,

@@ -61,7 +61,7 @@ describe('buildUpgradePrBody', () => {
       commits: [{ hash: shaB, message: 'feat: latest', date: 'today' }],
     });
     expect(body).toContain('**60 upstream commits since the last upgrade**');
-    expect(body).toContain('- …59 earlier commit(s) not shown');
+    expect(body).toContain('- …59 earlier commits not shown');
   });
 
   it('omits the commit section when the range is unknown', () => {

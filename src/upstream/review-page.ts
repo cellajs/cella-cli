@@ -5,10 +5,10 @@ import { basename } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import pc from '../utils/colors';
-import { createSpinner, hyperlink, type NextStep, plural, spinnerSuccess } from '../utils/display';
+import { createSpinner, hyperlink, plural, spinnerSuccess } from '../utils/display';
 import { type DiffPageSection, diffPagePath, gitDiffFile, openInBrowser, writeDiffPage } from './diff-page';
 import type { MergeResult } from './model';
-import { filesWithStatus, findMaskingPins, findProtectedBehindUpstream, keptAppVersion } from './report';
+import { filesWithStatus, findMaskingPins, findProtectedBehindUpstream, keptAppVersion, type NextStep } from './report';
 
 /**
  * What one page renders at most; the rest is listed by path. A rendered patch line costs about

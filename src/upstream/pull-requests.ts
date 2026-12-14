@@ -3,10 +3,10 @@
 import { spawnSync } from 'node:child_process';
 import select from '@inquirer/select';
 import semver from 'semver';
-import { defaultBranch, upgradeBranchPrefix } from '../config/load';
+import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, type NextStep, printNextSteps, warningMark } from '../utils/display';
+import { checkMark, hyperlink, plural, warningMark } from '../utils/display';
 import { errorMessage } from '../utils/errors';
 import {
   type CommitRangeEntry,
@@ -25,8 +25,9 @@ import {
 import { printable } from '../utils/terminal-text';
 import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
+import { type NextStep, printNextSteps } from './report';
 import { listRunChanges, printRunChanges } from './run-changes';
-import { resolveTrunkRef, returnToTrunk } from './upgrade-branch';
+import { resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
 import { readManifest, readManifestAtRef, readUpgradePointAtRef } from './upgrade-point';
 
 /** An open pull request, as returned by `gh pr list --json`. */
@@ -221,8 +222,8 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
 
   if (totalCount > 0 && fromSha) {
     const compare = githubUrl ? ` ([compare](${githubUrl}/compare/${short(fromSha)}...${short(toSha)}))` : '';
-    lines.push('', `**${totalCount} upstream commit${totalCount === 1 ? '' : 's'} since the last upgrade**${compare}:`, '');
-    if (totalCount > commits.length) lines.push(`- …${totalCount - commits.length} earlier commit(s) not shown`);
+    lines.push('', `**${plural(totalCount, 'upstream commit')} since the last upgrade**${compare}:`, '');
+    if (totalCount > commits.length) lines.push(`- …${plural(totalCount - commits.length, 'earlier commit')} not shown`);
     for (const commit of commits) {
       lines.push(`- ${commitRef(commit.hash)} ${codeSpan(qualifyPrRefs(commit.message, repoSlug))}`);
     }
@@ -292,7 +293,7 @@ async function flattenUpgradeBranch(repoRoot: string, branch: string, trunk: str
   // The most recent merge's second parent is the upstream tip that was merged in.
   const message = await buildUpgradeCommitMessage(repoRoot, `${mergeCommits[0]}^2`);
 
-  console.info(pc.yellow(`'${branch}' contains ${mergeCommits.length} merge commit(s): the PR would list the entire upstream history.`));
+  console.info(pc.yellow(`'${branch}' contains ${plural(mergeCommits.length, 'merge commit')}: the PR would list the entire upstream history.`));
   console.info(pc.dim(`flattening '${branch}' to a single commit (same content)...`));
   await flattenBranch(repoRoot, trunk, message);
   return true;

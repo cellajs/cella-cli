@@ -1,9 +1,9 @@
 // review status:unreviewed
 
 import semver from 'semver';
-import { type AuditResult, severities, type VulnerabilitySeverity, worstSeverity } from '../utils/pnpm';
 import { isBreakingJump } from '../utils/versions';
-import type { AuditSettings } from '../utils/workspace-yaml';
+import { type AuditResult, severities, type VulnerabilitySeverity, worstSeverity } from './pnpm';
+import type { AuditSettings } from './workspace-yaml';
 
 /** One advisory from `pnpm audit --json`, reduced to what the plan needs. */
 export interface Advisory {

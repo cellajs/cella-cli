@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import pc from '../utils/colors';
-import { checkMark } from '../utils/display';
+import { checkMark, plural } from '../utils/display';
 import { git, listIdenticalToRef, maxBuffer, noHooks, restoreWorktreeFromRef } from '../utils/git';
 import { alignmentsDir, readAlignment } from './alignments';
 
@@ -62,7 +62,7 @@ export async function runAlignment(repoRoot: string, ref: string, id: string, co
   const upstreamShort = ref.slice(0, 9);
   console.info();
   if (restored.length > 0) {
-    console.info(`${checkMark} restored ${restored.length} file(s) to upstream ${upstreamShort}`);
+    console.info(`${checkMark} restored ${plural(restored.length, 'file')} to upstream ${upstreamShort}`);
     console.info(pc.dim('  the codemod changed them, and they were identical to upstream before the run:'));
     for (const path of restored.slice(0, restoredListMax)) console.info(pc.dim(`    ${path}`));
     if (restored.length > restoredListMax) console.info(pc.dim(`    ... + ${restored.length - restoredListMax} more`));

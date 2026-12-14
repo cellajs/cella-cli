@@ -2,11 +2,11 @@
 
 import { basename } from 'node:path';
 import pc from '../utils/colors';
-import { hyperlink, plural, printSectionHeader, warningMark } from '../utils/display';
+import { hyperlink, plural, warningMark } from '../utils/display';
 import { compactCount, padVisible, shortAge, terminalColumns, visibleWidth } from '../utils/layout';
 import type { AnalyzedFile, MergeResult } from './model';
 import { isUnderAnyFolder, normalizeEntry } from './protection';
-import { filesWithStatus, findProtectedBehindUpstream, type LinkOptions, protectionIcon } from './report';
+import { filesWithStatus, findProtectedBehindUpstream, type LinkOptions, printSectionHeader, protectionIcon } from './report';
 
 /** Behind files listed one per row up to this count; more collapse to one row per folder. */
 const behindFlatMax = 15;

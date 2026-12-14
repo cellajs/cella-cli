@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hyperlink } from '../utils/display';
-import { runPnpmJson } from '../utils/pnpm';
 import { runAudit } from './audit';
+import { runPnpmJson } from './pnpm';
 
 const securityPass = vi.hoisted(() => vi.fn());
 vi.mock('./security-pass', () => ({ runSecurityPass: securityPass }));

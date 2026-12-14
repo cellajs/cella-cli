@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import semver from 'semver';
-import { fetchPublishTimes, severities, type VulnerabilitySeverity } from '../utils/pnpm';
+import { fetchPublishTimes, severities, type VulnerabilitySeverity } from './pnpm';
 
 const day = 24 * 60 * 60 * 1000;
 

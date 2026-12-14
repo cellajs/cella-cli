@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { buildUpgradeBranchName, defaultBranch } from '../config/load';
+import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { plural } from '../utils/display';
@@ -24,6 +24,22 @@ import {
   revParse,
 } from '../utils/git';
 import { readUpgradePoint, readUpgradePointAtRef } from './upgrade-point';
+
+/** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
+export const upgradeBranchPrefix = 'cella/upgrade';
+
+/** Whether `branch` is one of the temporary integration branches `cella upgrade` cuts. */
+export function isUpgradeBranch(branch: string): boolean {
+  return branch.startsWith(`${upgradeBranchPrefix}/`);
+}
+
+/** A new branch per upgrade run, so each PR holds that upgrade's upstream changes alone. */
+function buildUpgradeBranchName(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `${upgradeBranchPrefix}/${stamp}`;
+}
 
 /** The temporary branch an upgrade cycle runs on. */
 interface UpgradeBranch {
@@ -81,7 +97,7 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
   }
 
   if (ahead > 0) {
-    console.info(pc.dim(`'${trunk}' is ${ahead} commit(s) ahead of '${tracking}' (unpushed); continuing.`));
+    console.info(pc.dim(`'${trunk}' is ${plural(ahead, 'commit')} ahead of '${tracking}' (unpushed); continuing.`));
   }
   return trunk;
 }

@@ -149,11 +149,11 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | src/infra | 400 | 0 | 0 | 0% |
 | src/upstream | 43 | 0 | 0 | 0% |
 | src/style | 29 | 0 | 0 | 0% |
-| src/utils | 26 | 0 | 0 | 0% |
+| src/utils | 24 | 0 | 0 | 0% |
 | src/a11y | 20 | 0 | 0 | 0% |
 | src/bench | 20 | 0 | 0 | 0% |
+| src/audit | 18 | 0 | 0 | 0% |
 | tests | 16 | 0 | 0 | 0% |
-| src/audit | 14 | 0 | 0 | 0% |
 | src/pentest | 12 | 0 | 0 | 0% |
 | (root) | 11 | 0 | 0 | 0% |
 | src/i18n | 9 | 0 | 0 | 0% |

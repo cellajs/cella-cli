@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import semver from 'semver';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readAuditSettings } from '../utils/workspace-yaml';
+import { readAuditSettings } from './workspace-yaml';
 
 interface SimulatedPackage {
   /** What the parent's range admits. */
@@ -54,9 +54,6 @@ const lockedIn = (dir: string): Record<string, string> => {
 
 vi.mock('../utils/pnpm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/pnpm')>()),
-  runPnpmJson: async (_args: string[], cwd: string) => [{ path: cwd }],
-  fetchPublishTimes: async (name: string) =>
-    Object.fromEntries((world.packages[name]?.published ?? []).map((version) => [version, '2024-01-01T00:00:00Z'])),
   runPnpm: async (args: string[], cwd: string) => {
     if (args[0] !== 'install') return { ok: true, stdout: '1440', stderr: '' };
     const { overrides } = readAuditSettings(readFileSync(join(cwd, 'pnpm-workspace.yaml'), 'utf8'));
@@ -71,6 +68,13 @@ vi.mock('../utils/pnpm', async (importOriginal) => ({
     writeFileSync(join(cwd, 'pnpm-lock.yaml'), lockOf(resolved));
     return { ok: true, stdout: '', stderr: '' };
   },
+}));
+
+vi.mock('./pnpm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./pnpm')>()),
+  runPnpmJson: async (_args: string[], cwd: string) => [{ path: cwd }],
+  fetchPublishTimes: async (name: string) =>
+    Object.fromEntries((world.packages[name]?.published ?? []).map((version) => [version, '2024-01-01T00:00:00Z'])),
   runPnpmAudit: async (cwd: string) => {
     if (!world.auditAnswers) return null;
     const { ignoredGhsas } = readAuditSettings(readFileSync(join(cwd, 'pnpm-workspace.yaml'), 'utf8'));

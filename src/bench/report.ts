@@ -3,6 +3,7 @@
 import process from 'node:process';
 import { stripVTControlCharacters } from 'node:util';
 import pc from '../utils/colors';
+import { plural } from '../utils/display';
 import { padVisible } from '../utils/layout';
 import { type Baseline, type BaselineEntry, compareBaseline, runnerEpoch } from './baseline';
 import type { Distribution } from './metrics';
@@ -202,7 +203,7 @@ export function summaryLines(view: SummaryView): string[] {
       const stack = view.current.stack === 'testbed' ? ' · testbed' : '';
       lines.push(pc.dim(`  no comparable baseline: first ${runnerEpoch} run${stack}${rttText(view.rttMs)}${older}`));
     }
-    if (view.saved !== null) lines.push(pc.dim(`  baseline saved (${view.saved} run${view.saved === 1 ? '' : 's'})`));
+    if (view.saved !== null) lines.push(pc.dim(`  baseline saved (${plural(view.saved, 'run')})`));
   }
   lines.push(pc.dim(`  log ${view.logFile}`));
   return lines;

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getWorkspacePackages, matchPackage, type RowKind, rowKindOf } from '../stats/file-kinds';
+import { plural } from '../utils/display';
 import { git } from '../utils/git';
 import { countMarkers, isReviewable, markLineIndex, readMark } from './review-line';
 
@@ -58,7 +59,7 @@ const share = ({ files, partly, reviewed }: Tally) => `${files ? Math.round(((pa
 
 /** The README's count block: one line that unfolds a table by package or folder. */
 export function formatReviewMarkdown(count: ReviewCount): string[] {
-  const wholly = `${count.reviewed} ${count.reviewed === 1 ? 'file' : 'files'} fully`;
+  const wholly = `${plural(count.reviewed, 'file')} fully`;
   return [
     countMarkers.start,
     '<details>',

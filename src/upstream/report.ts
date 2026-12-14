@@ -1,10 +1,9 @@
 // review status:unreviewed
 
 import { resolve } from 'node:path';
-import { defaultUpstreamRemote, resolveUpstream } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, plural, printProgressStep, printSectionHeader, stepIndent, warningMark } from '../utils/display';
+import { checkMark, divider, hyperlink, plural, printProgressStep, stepIndent, warningMark } from '../utils/display';
 import {
   type CommitRangeEntry,
   getCurrentBranch,
@@ -21,6 +20,36 @@ import { compareUpstreamOverrides } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
 import type { AnalysisSummary, AnalyzedFile, FileStatus, MergeResult, UpstreamContext } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
+import { defaultUpstreamRemote, resolveUpstream } from './upstream-ref';
+
+/** One step of `next steps`: a label for what to do, the command or link, and lines under it. */
+export interface NextStep {
+  label: string;
+  line: string;
+  details?: string[];
+}
+
+/**
+ * The `next steps` section that closes a command, numbered in the order to take them. The line and
+ * details of each step start at the column step details do.
+ */
+export function printNextSteps(steps: NextStep[]): void {
+  if (steps.length === 0) return;
+  printSectionHeader(pc.cyan('next steps'));
+  for (const [index, step] of steps.entries()) {
+    const label = step.label.padEnd(stepIndent - 5);
+    console.info(`  ${pc.dim(String(index + 1))} ${pc.bold(label)} ${step.line}`.trimEnd());
+    for (const detail of step.details ?? []) console.info(`${' '.repeat(stepIndent)}${detail}`);
+  }
+}
+
+/** A section header: a blank line, the title, the divider under it, and a blank line. */
+export function printSectionHeader(title: string): void {
+  console.info();
+  console.info(title);
+  console.info(divider);
+  console.info();
+}
 
 /** Options for generating links in CLI output */
 export interface LinkOptions {

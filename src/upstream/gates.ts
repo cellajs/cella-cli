@@ -1,6 +1,5 @@
 // review status:unreviewed
 
-import { resolveUpstream } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import { version } from '../utils/display';
 import { getShortSha, git, isAncestor } from '../utils/git';
@@ -11,7 +10,7 @@ import { configFile } from './managed-files';
 import type { MergeResult, UpstreamContext, UpstreamOverridesReport } from './model';
 import { printCheckoutStep, printUpstreamStep } from './report';
 import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange } from './upgrade-point';
-import { fetchUpstream, resolveUpstreamRef } from './upstream-ref';
+import { fetchUpstream, resolveUpstream, resolveUpstreamRef } from './upstream-ref';
 
 const cliPackage = '@cellajs/cli';
 
