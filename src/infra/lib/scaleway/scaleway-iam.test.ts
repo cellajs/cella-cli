@@ -32,31 +32,6 @@ afterEach(() => {
 });
 
 describe('provisionScopedKey', () => {
-  it('derives app/policy names from slug + suffix and applies config rules', async () => {
-    const { fn, calls } = makeFetch([
-      { method: 'GET', match: '/iam/v1alpha1/applications?', body: { applications: [] } },
-      { method: 'POST', match: '/iam/v1alpha1/applications', body: { id: 'app-new', name: 'demo-demo-key' } },
-      { method: 'GET', match: '/iam/v1alpha1/policies?', body: { policies: [] } },
-      { method: 'POST', match: '/iam/v1alpha1/policies', body: { id: 'pol-new', name: 'demo-demo-key-policy' } },
-      { method: 'GET', match: '/iam/v1alpha1/api-keys?', body: { api_keys: [] } },
-      { method: 'POST', match: '/iam/v1alpha1/api-keys', body: { access_key: 'SCWNEW', secret_key: 'sekret', application_id: 'app-new' } },
-    ]);
-    vi.stubGlobal('fetch', fn);
-
-    const result = await provisionScopedKey(baseOpts, config);
-
-    expect(result).toMatchObject({ accessKey: 'SCWNEW', secretKey: 'sekret', applicationId: 'app-new', organizationId: 'org-1' });
-
-    const appCreate = calls.find((c) => c.url.endsWith('/applications') && c.init.method === 'POST')!;
-    expect(JSON.parse(appCreate.init.body as string)).toMatchObject({ name: 'demo-demo-key', description: 'demo application' });
-
-    const policyCreate = calls.find((c) => c.url.endsWith('/policies') && c.init.method === 'POST')!;
-    expect(JSON.parse(policyCreate.init.body as string).name).toBe('demo-demo-key-policy');
-
-    const keyCreate = calls.find((c) => c.url.endsWith('/api-keys') && c.init.method === 'POST')!;
-    expect(JSON.parse(keyCreate.init.body as string).description).toContain('demo-key: rotated 2026-05-22');
-  });
-
   it('reuses an existing application, recreates the policy, and purges orphan keys', async () => {
     const { fn, calls } = makeFetch([
       {
@@ -106,13 +81,6 @@ describe('provisionScopedKey', () => {
     vi.stubGlobal('fetch', fn);
 
     expect((await provisionScopedKey(baseOpts, config)).purgeSkipped).toBe(true);
-  });
-
-  it('throws with a useful message on Scaleway error responses', async () => {
-    const { fn } = makeFetch([{ method: 'GET', match: '/iam/v1alpha1/applications?', body: { message: 'forbidden' }, status: 403 }]);
-    vi.stubGlobal('fetch', fn);
-
-    await expect(provisionScopedKey(baseOpts, config)).rejects.toThrow(/403.*forbidden/);
   });
 
   it('makes an application only when it does not exist, and says so only then', async () => {

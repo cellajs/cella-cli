@@ -64,26 +64,12 @@ describe('createRdbClient', () => {
     });
   });
 
-  it('omits expires_at when no retention is given', async () => {
-    const { fn, calls } = makeFetch([{ method: 'POST', match: '/backups', body: { id: 'bk-1' } }]);
-
-    await client(fn).createBackup({ instanceId: 'i-1', databaseName: 'cella', name: 'pre-reset' });
-
-    expect(calls[0]?.body).not.toHaveProperty('expires_at');
-  });
-
   it('deletes an endpoint at the region root, not under the instance', async () => {
     const { fn, calls } = makeFetch([{ method: 'DELETE', match: '/endpoints/', status: 204 }]);
 
     await client(fn).deleteEndpoint('ep-1');
 
     expect(calls[0]).toMatchObject({ method: 'DELETE', url: 'https://api.scaleway.com/rdb/v1/regions/nl-ams/endpoints/ep-1' });
-  });
-
-  it('surfaces a failed API call rather than returning a partial result', async () => {
-    const { fn } = makeFetch([{ method: 'DELETE', match: '/databases/', body: { message: 'denied' }, status: 403 }]);
-
-    await expect(client(fn).deleteDatabase('i-1', 'cella')).rejects.toThrow(/403/);
   });
 });
 

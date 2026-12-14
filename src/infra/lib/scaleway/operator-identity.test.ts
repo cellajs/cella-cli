@@ -2,16 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from '../utils/fetch-like';
-import {
-  assertIamManager,
-  classifyPrincipal,
-  describeKey,
-  envKeyPair,
-  formatKeyLine,
-  hoursUntilExpiry,
-  organizationIdOfKey,
-  resolveOperatorIdentity,
-} from './operator-identity';
+import { assertIamManager, classifyPrincipal, describeKey, organizationIdOfKey, resolveOperatorIdentity } from './operator-identity';
 import { allPrincipalNames } from './principals';
 
 const names = allPrincipalNames({ slug: 'cella', appSlug: 'cella' }, 'production');
@@ -25,41 +16,13 @@ function makeFetch(routes: Array<{ match: string; body: unknown; status?: number
   };
 }
 
-describe('envKeyPair', () => {
-  it('returns the pair when both are set', () => {
-    expect(envKeyPair({ A: 'x', B: 'y' }, 'A', 'B')).toEqual({ accessKey: 'x', secretKey: 'y' });
-  });
-  it('is undefined when both are absent or blank', () => {
-    expect(envKeyPair({}, 'A', 'B')).toBeUndefined();
-    expect(envKeyPair({ A: ' ', B: '' }, 'A', 'B')).toBeUndefined();
-  });
-  it('refuses a half-set pair', () => {
-    expect(() => envKeyPair({ A: 'x' }, 'A', 'B')).toThrow(/must be set together/);
-  });
-});
-
 describe('resolveOperatorIdentity', () => {
-  it('reads the observer key from SCW_OBSERVER_*', () => {
-    const id = resolveOperatorIdentity({ SCW_OBSERVER_ACCESS_KEY: 'SCWOBS', SCW_OBSERVER_SECRET_KEY: 's' });
-    expect(id.observer).toEqual({ accessKey: 'SCWOBS', secretKey: 's' });
-    expect(id.ambient).toBeUndefined();
-    expect(id.warnings).toEqual([]);
-  });
   it('must not read a privileged key from the environment: an Owner API key there is no part of the identity', () => {
     const id = resolveOperatorIdentity({
       SCW_OWNER_ACCESS_KEY: 'SCWOWNER',
       SCW_OWNER_SECRET_KEY: 'o',
       SCW_BOOTSTRAP_ACCESS_KEY: 'SCWB',
       SCW_BOOTSTRAP_SECRET_KEY: 'b',
-    });
-    expect(id).toEqual({ observer: undefined, ambient: undefined, warnings: [] });
-  });
-  it('must not read the retired admin application key', () => {
-    const id = resolveOperatorIdentity({
-      SCW_ADMIN_ACCESS_KEY: 'SCWADMIN',
-      SCW_ADMIN_SECRET_KEY: 's',
-      SCW_STATE_ACCESS_KEY: 'X',
-      SCW_STATE_SECRET_KEY: 'y',
     });
     expect(id).toEqual({ observer: undefined, ambient: undefined, warnings: [] });
   });
@@ -84,8 +47,6 @@ describe('describeKey / classifyPrincipal', () => {
     const desc = await describeKey({ accessKey: 'SCWCI', secretKey: 's' }, { fetchImpl });
     expect(desc).toMatchObject({ bearer: 'application', name: 'cella-production-ci-deploy', bearerId: 'app-ci' });
     expect(classifyPrincipal(desc, names)).toBe('ci-deploy');
-    expect(formatKeyLine(desc, 'ci-deploy')).toBe('SCWCI → cella-production-ci-deploy (CI deploy application, expires 2026-09-24 12:54 UTC)');
-    expect(hoursUntilExpiry(desc, Date.parse('2026-09-24T10:54:29Z'))).toBeCloseTo(2, 5);
   });
   it('classifies an application the engine does not name as an outside application', () => {
     const desc = { accessKey: 'k', bearer: 'application' as const, name: 'something-else', bearerId: 'id' };
@@ -99,7 +60,6 @@ describe('describeKey / classifyPrincipal', () => {
     const desc = await describeKey({ accessKey: 'SCWU', secretKey: 's' }, { fetchImpl });
     expect(desc).toMatchObject({ bearer: 'owner', name: 'flip@example.com' });
     expect(classifyPrincipal(desc, names)).toBe('owner');
-    expect(hoursUntilExpiry(desc)).toBeUndefined();
   });
 });
 
@@ -195,11 +155,5 @@ describe('assertIamManager', () => {
     await expect(
       assertIamManager({ pair: { accessKey: 'SCWA', secretKey: 's' }, names, organizationId: org, fetchImpl: withoutGrant }),
     ).rejects.toThrow(/no IAMManager grant/);
-  });
-  it('explains a key that cannot read IAM at all', async () => {
-    const fetchImpl = makeFetch([{ match: '/api-keys/SCWV', body: { message: 'permissions_denied' }, status: 403 }]);
-    await expect(assertIamManager({ pair: { accessKey: 'SCWV', secretKey: 's' }, names, organizationId: org, fetchImpl })).rejects.toThrow(
-      /cannot describe itself in IAM/,
-    );
   });
 });

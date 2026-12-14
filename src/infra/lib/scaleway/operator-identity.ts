@@ -12,14 +12,6 @@ export interface KeyPair {
   secretKey: string;
 }
 
-/** All-or-nothing env pair: a half-set pair is a configuration error, never a fallback (an access key from one pair with the secret of another produced unexplainable 403s). */
-export function envKeyPair(env: NodeJS.ProcessEnv, accessVar: string, secretVar: string): KeyPair | undefined {
-  const accessKey = env[accessVar]?.trim() || undefined;
-  const secretKey = env[secretVar]?.trim() || undefined;
-  if (!!accessKey !== !!secretKey) throw new Error(`${accessVar} and ${secretVar} must be set together`);
-  return accessKey && secretKey ? { accessKey, secretKey } : undefined;
-}
-
 /**
  * Every API key an operator process may hold, resolved in one place so the CLI actions cannot drift apart in which env pair they read.
  * - `observer`: `SCW_OBSERVER_ACCESS_KEY` / `SCW_OBSERVER_SECRET_KEY` from this machine's observer file, the observer application's key: read-only.
@@ -33,14 +25,18 @@ export interface OperatorIdentity {
   warnings: string[];
 }
 
-/** Like {@link envKeyPair}, but a half-set pair is reported through `warnings` and treated as absent: every pair is optional (actions prompt), so none may abort the CLI at startup. */
+/**
+ * All-or-nothing env pair: a half-set pair is never a fallback (an access key from one pair with the secret of another produced unexplainable
+ * 403s). It is reported through `warnings` and treated as absent: every pair is optional (actions prompt), so none may abort the CLI at startup.
+ */
 function optionalKeyPair(env: NodeJS.ProcessEnv, accessVar: string, secretVar: string, warnings: string[]): KeyPair | undefined {
-  try {
-    return envKeyPair(env, accessVar, secretVar);
-  } catch (error) {
-    warnings.push(`${errorMessage(error)}: ignoring the half-set pair.`);
+  const accessKey = env[accessVar]?.trim() || undefined;
+  const secretKey = env[secretVar]?.trim() || undefined;
+  if (!!accessKey !== !!secretKey) {
+    warnings.push(`${accessVar} and ${secretVar} must be set together: ignoring the half-set pair.`);
     return undefined;
   }
+  return accessKey && secretKey ? { accessKey, secretKey } : undefined;
 }
 
 export function resolveOperatorIdentity(env: NodeJS.ProcessEnv = process.env): OperatorIdentity {
@@ -137,7 +133,7 @@ const roleLabels: Record<PrincipalRole, string> = {
 };
 
 /** One human line per key: bearer, role and expiry. */
-export function formatKeyLine(desc: KeyDescription, role: PrincipalRole): string {
+function formatKeyLine(desc: KeyDescription, role: PrincipalRole): string {
   return `${desc.accessKey} → ${formatBearer(desc, role)}`;
 }
 
@@ -148,7 +144,7 @@ export function formatBearer(desc: KeyDescription, role: PrincipalRole): string 
 }
 
 /** Hours until a key expires, negative when already expired, undefined for a key without expiry. */
-export function hoursUntilExpiry(desc: Pick<KeyDescription, 'expiresAt'>, now = Date.now()): number | undefined {
+function hoursUntilExpiry(desc: Pick<KeyDescription, 'expiresAt'>, now = Date.now()): number | undefined {
   if (!desc.expiresAt) return undefined;
   return (Date.parse(desc.expiresAt) - now) / 3_600_000;
 }
