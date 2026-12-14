@@ -21,15 +21,13 @@ export interface GeoipManifest {
 /**
  * Publishing the DB-IP Lite GeoIP databases (CC BY 4.0) to the `geoip/` prefix of the app's public bucket, where every
  * API process downloads them from at boot and daily (backend/src/lib/geoip.ts). Effects are injected like
- * reset-database, so unit tests assert the order and every guard; `main` supplies the live ones for the deploy, which runs it staleness-gated.
+ * reset-database, so unit tests check every guard; `main` supplies the live ones for the deploy, which runs it staleness-gated.
  */
 export interface GeoipRefreshPlan {
   bucket: string;
   prefix: string;
   /** Target DB-IP release, `YYYY-MM`. The previous month is the fallback when this one is not published yet. */
   month: string;
-  /** Publish even when the manifest already carries `month`. */
-  force: boolean;
   /** Skip when the manifest is younger than this many days (the deploy pipeline's gate). */
   maxAgeDays?: number;
   /** The last key rotation: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and is due. */
@@ -93,7 +91,7 @@ export async function sequenceGeoipRefresh(plan: GeoipRefreshPlan): Promise<Geoi
   // A date in the future would keep the manifest younger than any age.
   const due = existing !== undefined && (stale || new Date(existing.publishedAt).getTime() > plan.now().getTime());
   if (due) plan.log('The GeoIP manifest was stored before the last key rotation, or is dated in the future: publishing again.');
-  if (existing && !plan.force && !due) {
+  if (existing && !due) {
     if (existing.month === plan.month) {
       plan.log(`GeoIP data for ${plan.month} already published (${printable(existing.publishedAt)}); nothing to do.`);
       return { published: false, skipped: 'up-to-date', manifest: existing };
@@ -198,7 +196,6 @@ export async function main({ bucket, region, maxAgeDays, keysRotatedAt }: GeoipR
     bucket,
     prefix,
     month: monthOf(new Date()),
-    force: false,
     maxAgeDays,
     keysRotatedAt: keysRotatedAt ? new Date(keysRotatedAt) : undefined,
     kinds: geoipKinds,

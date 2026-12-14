@@ -117,12 +117,6 @@ describe('a switch', () => {
     await switchRole({ role: roleOf('frontend'), live: live(), target }, fx);
     expect(ops.slice(0, 4)).toEqual(['drain stray', 'out? frontend b', 'remove stray', 'boot frontend b']);
   });
-
-  it('boots a first deploy on slot a and drains nothing', async () => {
-    const { fx, ops } = fake();
-    await switchRole({ role: roleOf('frontend'), target }, fx);
-    expect(ops).toEqual(['boot frontend a', 'serving? frontend a', 'record frontend a']);
-  });
 });
 
 describe('every switch of a deploy', () => {

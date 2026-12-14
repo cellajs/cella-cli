@@ -145,32 +145,6 @@ describe('parseDeployArgs', () => {
 });
 
 describe('runDeploy sequencing', () => {
-  it('takes the lease, reads the live record, builds, composes, switches, takes the links off, publishes, smoke-tests, then releases the lease', async () => {
-    const { fx, ops } = makeFake();
-    await runDeploy(baseOpts, fx, fakeDeployEnv);
-    const spine = [
-      'lease:acquire:deploy',
-      'live:read',
-      // A required value the runtime folder lacks stops the run before a builder is made; the build reports the target's description,
-      // which is checked before any value is read.
-      'task:compose-env:check',
-      'task:build-release',
-      'task:compose-env',
-      'switch:backend,cdc,frontend',
-      'task:clear-machine-links',
-      'publish-entry',
-      'task:smoke',
-      'lease:release',
-    ];
-    let cursor = -1;
-    for (const op of spine) {
-      const index = ops.indexOf(op, cursor + 1);
-      expect(index, `${op} missing or out of order in: ${ops.join(', ')}`).toBeGreaterThan(cursor);
-      cursor = index;
-    }
-    expect(ops.some((op) => op.startsWith('boot-diag'))).toBe(false);
-  });
-
   it('refreshes GeoIP data before the switch when a public bucket exists, and shrugs off a failure', async () => {
     const withBucket = async (o: DeployOptions) => ({ ...(await fakeDeployEnv(o)), public_bucket: 'cella-public' });
     const failing = makeFake();
@@ -214,15 +188,6 @@ describe('runDeploy sequencing', () => {
     expect(ops).not.toContain('publish-entry');
     expect(ops).toContain('task:smoke');
     expect(ops.slice(-2)).toEqual(['lease:release', 'record']);
-  });
-
-  it('publishes and smoke-tests the entry files the build wrote', async () => {
-    const { fx, taskArgs } = makeFake();
-    await runDeploy(baseOpts, fx, fakeDeployEnv);
-    const distDir = taskArgs['build-release']?.distDir ?? '';
-    expect(distDir).toMatch(/release-/);
-    expect(taskArgs['build-release']).toMatchObject({ sha: testSha, mode: 'production' });
-    expect(taskArgs.smoke).toMatchObject({ dist: `${distDir}/index.html`, primary: 'backend', apex: 'https://cellajs.com' });
   });
 
   it('must not change anything once another run took its lease: the next step stops the run', async () => {

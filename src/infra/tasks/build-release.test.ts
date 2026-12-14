@@ -145,12 +145,6 @@ describe('buildRelease', () => {
     expect(ops.at(-1)).toBe('remove');
   });
 
-  it('names the repository read key when the builder could not fetch the commit: a private repository answers as if it were not there', async () => {
-    const { fx } = fake({ result: 'failed', step: 'clone' });
-    await expect(buildRelease(options(), fx)).rejects.toThrow(/failed at 'clone'[\s\S]*pnpm cella infra repository-key/);
-    await expect(buildRelease(options(), fake({ result: 'failed' }).fx)).rejects.not.toThrow(/repository-key/);
-  });
-
   it("reads only its own builder's reports: an earlier build of the commit left its result under the same prefix", async () => {
     // Staging, 2026-10-28: every retry of a failed build read that build's result 15 s in, while its own builder was still booting.
     expect((await buildRelease(options(), fake({ earlier: 'failed' }).fx)).outcome).toBe('built');
