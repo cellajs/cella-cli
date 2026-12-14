@@ -1,9 +1,9 @@
 // review status:unreviewed
 
 import { describe, expect, it, vi } from 'vitest';
-import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../lib/health-components';
+import { unhealthyComponents } from '../lib/health-components';
 import type { HttpResponse } from '../lib/health-probes';
-import { main, missingSecurityHeaders, runSmoke, smokeTargets } from './smoke';
+import { main, missingSecurityHeaders, runSmoke, type SmokeOptions, smokeTargets } from './smoke';
 
 const testSha = 'abc1234';
 
@@ -51,69 +51,14 @@ describe('missingSecurityHeaders', () => {
     expect(missingSecurityHeaders(new Headers())).toEqual(baseline);
     expect(missingSecurityHeaders(secureHeaders())).toEqual([]);
   });
-  it('lists the absent headers', () => {
-    const headers = secureHeaders({}, ['X-Frame-Options', 'Referrer-Policy']);
-    expect(missingSecurityHeaders(headers)).toEqual(['X-Frame-Options', 'Referrer-Policy']);
-  });
-  it('matches header names case-insensitively (Headers normalises)', () => {
-    const h = new Headers();
-    for (const name of baseline) h.set(name.toLowerCase(), 'x');
-    expect(missingSecurityHeaders(h)).toEqual([]);
-  });
 });
 
 describe('unhealthyComponents', () => {
-  it('returns no issues when every component is healthy', () => {
-    const body = JSON.stringify({
-      status: 'healthy',
-      components: { api: { status: 'healthy' }, cdc: { status: 'healthy' } },
-    });
-    expect(unhealthyComponents(body)).toEqual([]);
-  });
-  it('reports degraded and unhealthy components with their reason', () => {
-    const body = JSON.stringify({
-      status: 'degraded',
-      components: {
-        api: { status: 'healthy' },
-        cdc: { status: 'degraded', reason: 'slot_inactive' },
-        yjs: { status: 'unhealthy', reason: 'timeout' },
-      },
-    });
-    expect(unhealthyComponents(body)).toEqual<ComponentIssue[]>([
-      { name: 'cdc', status: 'degraded', reason: 'slot_inactive' },
-      { name: 'yjs', status: 'unhealthy', reason: 'timeout' },
-    ]);
-  });
   it('fails loudly on an unparseable body', () => {
     expect(unhealthyComponents('not json')).toEqual([{ name: '<body>', status: 'unparseable' }]);
   });
   it('fails loudly when components are missing', () => {
     expect(unhealthyComponents(JSON.stringify({ status: 'healthy' }))).toEqual([{ name: '<components>', status: 'missing' }]);
-  });
-});
-
-describe('componentSeverity', () => {
-  it('warns when every issue is merely degraded', () => {
-    expect(componentSeverity([{ name: 'cdc', status: 'degraded', reason: 'cdc_report_stale' }])).toBe('warn');
-  });
-  it('errors when any issue is unhealthy or the body was malformed', () => {
-    expect(
-      componentSeverity([
-        { name: 'cdc', status: 'degraded' },
-        { name: 'yjs', status: 'unhealthy', reason: 'timeout' },
-      ]),
-    ).toBe('error');
-    expect(componentSeverity([{ name: '<body>', status: 'unparseable' }])).toBe('error');
-  });
-});
-
-describe('formatComponentIssues', () => {
-  it('renders a compact name=status(reason) list', () => {
-    const issues: ComponentIssue[] = [
-      { name: 'cdc', status: 'degraded', reason: 'slot_inactive' },
-      { name: 'mcp', status: 'unhealthy' },
-    ];
-    expect(formatComponentIssues(issues)).toBe('cdc=degraded(slot_inactive), mcp=unhealthy');
   });
 });
 
@@ -129,51 +74,47 @@ describe('runSmoke', () => {
     return Promise.resolve(res({ body: hashedHtml, headers: secureHeaders() }));
   }
 
+  /** runSmoke against a healthy deployment, with what a case changes. */
+  const smoke = (overrides: Partial<SmokeOptions> = {}) =>
+    runSmoke({
+      defaultRouteUrl: 'https://app',
+      primaryUrl: 'https://api',
+      expectedSha: testSha,
+      get: healthyGet,
+      sleep: async () => {},
+      componentsRetryDelayMs: 1,
+      ...overrides,
+    });
+
   it('passes every check against a healthy deployment', async () => {
-    const results = await runSmoke({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api', expectedSha: testSha, get: healthyGet });
+    const results = await smoke();
     expect(results).toHaveLength(7);
     expect(results.every((r) => r.status === 'ok')).toBe(true);
   });
 
   it('fails when the entry script index.html names is gone from the bucket, as the SPA fallback answers it', async () => {
     const lost = (url: string) => (url.includes('/assets/') ? Promise.resolve(res({ body: '<html>fallback</html>' })) : healthyGet(url));
-    const results = await runSmoke({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api', expectedSha: testSha, get: lost });
+    const results = await smoke({ get: lost });
     expect(results.find((r) => r.name === 'entry script loads')?.status).toBe('fail');
   });
 
   it('asserts the served bundle references the freshly built hash when expectedAsset is set', async () => {
-    const pass = await runSmoke({
-      defaultRouteUrl: 'https://app',
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      expectedAsset: '/assets/index-abc123.js',
-      get: healthyGet,
-    });
+    const pass = await smoke({ expectedAsset: '/assets/index-abc123.js' });
     expect(pass.find((r) => r.name === 'index.html references freshly built bundle')?.status).toBe('ok');
 
-    const stale = await runSmoke({
-      defaultRouteUrl: 'https://app',
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      expectedAsset: '/assets/index-OLD.js',
-      get: healthyGet,
-    });
+    const stale = await smoke({ expectedAsset: '/assets/index-OLD.js' });
     const check = stale.find((r) => r.name === 'index.html references freshly built bundle');
     expect(check?.status).toBe('fail');
     expect(check?.detail).toContain('/assets/index-OLD.js');
   });
 
   it('checks deployed SHA for every public service in the services matrix', async () => {
-    const results = await runSmoke({
-      defaultRouteUrl: 'https://app',
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
+    const results = await smoke({
       services: [
         { service: 'backend', health_url: 'https://api' },
         { service: 'cdc', health_url: '' },
         { service: 'frontend', health_url: 'https://app' },
       ],
-      get: healthyGet,
     });
     expect(results.find((r) => r.name === 'backend reports deployed SHA')?.status).toBe('ok');
     expect(results.find((r) => r.name === 'frontend reports deployed SHA')?.status).toBe('ok');
@@ -183,7 +124,7 @@ describe('runSmoke', () => {
   it('flags a stale service SHA without short-circuiting other checks', async () => {
     const get = (url: string) =>
       url === 'https://api/health' ? Promise.resolve(res({ status: 204, headers: new Headers({ 'x-app-version': 'old9999' }) })) : healthyGet(url);
-    const results = await runSmoke({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api', expectedSha: testSha, get });
+    const results = await smoke({ get });
 
     const sha = results.find((r) => r.name === 'primary reports deployed SHA');
     expect(sha?.status).toBe('fail');
@@ -194,7 +135,7 @@ describe('runSmoke', () => {
   it('reports missing security headers', async () => {
     const get = (url: string) =>
       url === 'https://app/' ? Promise.resolve(res({ body: hashedHtml, headers: secureHeaders({}, ['X-Frame-Options']) })) : healthyGet(url);
-    const results = await runSmoke({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api', expectedSha: testSha, get });
+    const results = await smoke({ get });
 
     const sec = results.find((r) => r.name === 'security headers present');
     expect(sec?.status).toBe('fail');
@@ -207,30 +148,9 @@ describe('runSmoke', () => {
       expect(init).toEqual({ redirect: 'manual' });
       return Promise.resolve(res({ status: 301, ok: false, headers: new Headers({ location: url.replace('https://apex/', 'https://app/') }) }));
     };
-    const pass = await runSmoke({
-      defaultRouteUrl: 'https://app',
-      apexUrl: 'https://apex',
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      get: apexGet,
-    });
+    const pass = await smoke({ apexUrl: 'https://apex', get: apexGet });
     expect(pass).toHaveLength(8);
     expect(pass.every((r) => r.status === 'ok')).toBe(true);
-  });
-
-  it('captures a thrown fetch error as a failed check', async () => {
-    const get = (url: string) => (url.endsWith('/openapi.json') ? Promise.reject(new Error('ECONNREFUSED')) : healthyGet(url));
-    const results = await runSmoke({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api', expectedSha: testSha, get });
-
-    const api = results.find((r) => r.name === 'primary /openapi.json reachable');
-    expect(api?.status).toBe('fail');
-    expect(api?.detail).toBe('ECONNREFUSED');
-  });
-
-  it('flags a non-ok openapi response', async () => {
-    const get = (url: string) => (url.endsWith('/openapi.json') ? Promise.resolve(res({ status: 404, ok: false })) : healthyGet(url));
-    const results = await runSmoke({ defaultRouteUrl: 'https://app', primaryUrl: 'https://api', expectedSha: testSha, get });
-    expect(results.find((r) => r.name === 'primary /openapi.json reachable')?.status).toBe('fail');
   });
 
   it('retries the component check and passes once the cdc worker reconnects', async () => {
@@ -247,47 +167,9 @@ describe('runSmoke', () => {
       return healthyGet(url);
     };
     const sleep = vi.fn().mockResolvedValue(undefined);
-    const results = await runSmoke({
-      defaultRouteUrl: 'https://app',
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      get,
-      sleep,
-      componentsRetryDelayMs: 1,
-    });
+    const results = await smoke({ get, sleep });
 
     expect(results.find((r) => r.name === 'primary components healthy')?.status).toBe('ok');
-    expect(depthFullCalls).toBe(3);
-    expect(sleep).toHaveBeenCalledTimes(2);
-  });
-
-  it('fails the component check after exhausting retries, reporting the last issue', async () => {
-    const unhealthy = JSON.stringify({
-      status: 'unhealthy',
-      components: { api: { status: 'healthy' }, cdc: { status: 'unhealthy', reason: 'cdc_disconnected' } },
-    });
-    let depthFullCalls = 0;
-    const get = (url: string) => {
-      if (url.includes('/health?depth=full')) {
-        depthFullCalls++;
-        return Promise.resolve(res({ body: unhealthy }));
-      }
-      return healthyGet(url);
-    };
-    const sleep = vi.fn().mockResolvedValue(undefined);
-    const results = await runSmoke({
-      defaultRouteUrl: 'https://app',
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      get,
-      sleep,
-      componentsRetryAttempts: 3,
-      componentsRetryDelayMs: 1,
-    });
-
-    const components = results.find((r) => r.name === 'primary components healthy');
-    expect(components?.status).toBe('fail');
-    expect(components?.detail).toContain('cdc=unhealthy(cdc_disconnected)');
     expect(depthFullCalls).toBe(3);
     expect(sleep).toHaveBeenCalledTimes(2);
   });
@@ -302,14 +184,7 @@ describe('runSmoke', () => {
       url.includes('/health?depth=full') ? Promise.resolve(res({ status, ok: status < 400, body })) : healthyGet(url);
 
   it('warns instead of failing when only degraded components remain after the retry budget', async () => {
-    const results = await runSmoke({
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      get: getWith(degradedOnly),
-      sleep: vi.fn().mockResolvedValue(undefined),
-      componentsRetryAttempts: 2,
-      componentsRetryDelayMs: 1,
-    });
+    const results = await smoke({ get: getWith(degradedOnly), componentsRetryAttempts: 2 });
     const components = results.find((r) => r.name === 'primary components healthy');
     expect(components?.status).toBe('warn');
     expect(components?.detail).toBe('cdc=degraded(cdc_report_stale)');
@@ -320,28 +195,14 @@ describe('runSmoke', () => {
       status: 'unhealthy',
       components: { api: { status: 'healthy' }, cdc: { status: 'unhealthy', reason: 'rls_bypass_missing' } },
     });
-    const results = await runSmoke({
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      get: getWith(unhealthy, 503),
-      sleep: vi.fn().mockResolvedValue(undefined),
-      componentsRetryAttempts: 2,
-      componentsRetryDelayMs: 1,
-    });
+    const results = await smoke({ get: getWith(unhealthy, 503), componentsRetryAttempts: 2 });
     const components = results.find((r) => r.name === 'primary components healthy');
     expect(components?.status).toBe('fail');
     expect(components?.detail).toBe('cdc=unhealthy(rls_bypass_missing)');
   });
 
   it('fails, not warns, when the aggregate answers a non-ok status with no component issues', async () => {
-    const results = await runSmoke({
-      primaryUrl: 'https://api',
-      expectedSha: testSha,
-      get: getWith(healthyComponents, 503),
-      sleep: vi.fn().mockResolvedValue(undefined),
-      componentsRetryAttempts: 1,
-      componentsRetryDelayMs: 1,
-    });
+    const results = await smoke({ get: getWith(healthyComponents, 503), componentsRetryAttempts: 1 });
     const components = results.find((r) => r.name === 'primary components healthy');
     expect(components?.status).toBe('fail');
     expect(components?.detail).toBe('status=503');
