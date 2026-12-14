@@ -43,7 +43,7 @@ function dbBlock(image: string): ComposeService {
 
 /**
  * Caddy on the host's ports 80 and 443. Inside the project the app's public host names are the ingress: a container that calls the app's
- * own address, as the API's health probe of a worker does, reaches it whether or not the router sends the public address back in.
+ * own address, as the API's health probe of another service does, reaches it whether or not the router sends the public address back in.
  */
 function ingressBlock(image: string, hosts: readonly string[]): ComposeService {
   return {
@@ -62,7 +62,7 @@ function ingressBlock(image: string, hosts: readonly string[]): ComposeService {
 
 /**
  * The host's Compose file: each app block some role starts, loading its role's env files, then the database and the ingress.
- * A block no role starts, such as a worker the host process carries under singleVM, is left out.
+ * A block no role starts, such as a service the host process carries under singleVM, is left out.
  * @param hosts the app's public host names, which the ingress serves
  */
 export function hostCompose(app: ComposeFile, roles: readonly MachineRole[], images: HostImages, hosts: readonly string[]): ComposeFile {

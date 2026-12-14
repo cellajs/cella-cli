@@ -225,7 +225,7 @@ export interface SuiteRow {
   current: BaselineEntry;
   baseline: BaselineEntry | null;
   disturbed: boolean;
-  /** The app's own cells by column, such as how long the CDC worker needed after the run. */
+  /** The app's own cells by column, such as how long CDC needed after the run. */
   columns: Record<string, string>;
 }
 

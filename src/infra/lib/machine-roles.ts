@@ -67,13 +67,13 @@ function servicePools(service: ServiceDefinition): RolePool[] {
 export function machineRoles(appConfig: Pick<EngineConfig, 'services' | 'singleVM'>): MachineRole[] {
   const placed = placeServices(enabledServices(appConfig.services), appConfig.singleVM);
   const roles = placed.vm.map((machine): MachineRole => {
-    // The singleVM host carries every co-hosted worker and collocated container beside its own service
+    // The singleVM host carries every co-hosted service and collocated container beside its own service
     const carried = appConfig.singleVM && machine.primaryRollout ? [machine, ...placed.coHosted, ...placed.collocated] : [machine];
     return {
       role: machine.slug,
       services: carried,
       pools: carried.flatMap(servicePools),
-      // A stop-first worker on the host leaves it start-first: the new copy waits for the cdc slot and the cron claim until the old machine goes.
+      // A stop-first service on the host leaves it start-first: the new copy waits for the cdc slot and the cron claim until the old machine goes.
       strategy: machine.replacementStrategy,
       drainSeconds: Math.max(0, ...carried.map((service) => service.drainSeconds)),
       primary: machine.primaryRollout === true,

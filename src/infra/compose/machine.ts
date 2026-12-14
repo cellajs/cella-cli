@@ -47,7 +47,7 @@ function publishedPorts(cfg: AppServiceConfig): string[] {
 
 /**
  * The Compose file a machine on Scaleway runs: the app's services with their host ports published, then the agent's block. The singleVM
- * host, the `primaryRollout` service, also publishes every co-hosted worker's ports for load-balancer access; split mode keeps them in the
+ * host, the `primaryRollout` service, also publishes every co-hosted service's ports for load-balancer access; split mode keeps them in the
  * shared Compose output, where nothing binds them and network policy keeps them unreachable.
  */
 export function machineCompose(app: ComposeFile, appServices: AppServices): ComposeFile {

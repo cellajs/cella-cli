@@ -336,7 +336,7 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
     stack = spawn('sh', ['-c', `${relay}pnpm offline`], {
       cwd: testbed.repoRoot,
       env: testbed.env,
-      // Its own process group, so one signal stops the servers, the workers and the frontend preview together
+      // Its own process group: one signal stops the API, CDC, the Yjs relay and the frontend preview together
       detached: true,
       stdio: ['ignore', log, log],
     });

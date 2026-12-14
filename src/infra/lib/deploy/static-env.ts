@@ -38,7 +38,7 @@ export interface StaticEnvInput {
   context: EnvSupplierContext;
 }
 
-/** A binding owned by the service or folded in from a co-hosted worker; `loopback` collapses its host's address to 127.0.0.1. */
+/** A binding owned by the service or folded in from a co-hosted service; `loopback` collapses its host's address to 127.0.0.1. */
 interface EffectiveBinding {
   template: string;
   owner: ServiceName;
@@ -46,7 +46,7 @@ interface EffectiveBinding {
 }
 
 /**
- * A role's own bindings, and on the single-process host every service it carries: a co-hosted worker's resolve its host to loopback, as
+ * A role's own bindings, and on the single-process host every service it carries: a co-hosted service's resolve its host to loopback, as
  * they share one process, and a collocated container's resolve as written. Two templates for one variable throw.
  */
 function effectiveBindings(role: MachineRole): Record<string, EffectiveBinding> {
@@ -105,7 +105,7 @@ export function staticEnv(input: StaticEnvInput): string {
   };
   for (const service of role.services) env[imageTagVariable(service.slug)] = input.release;
   const bindings = effectiveBindings(role);
-  // The host block folds every co-hosted worker's env, so its placeholders show up even for a worker this deploy leaves off.
+  // The host block folds every co-hosted service's env. Its placeholders then show up even for a service this deploy leaves off.
   const carried = new Set(role.services.map((service) => service.slug));
   const skippable = new Set(
     [...servicesByName.values()]

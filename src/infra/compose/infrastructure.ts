@@ -80,7 +80,7 @@ function releaseBlock(slug: string, cfg: AppServiceConfig): ComposeService {
  * where its ports reach; zero-downtime overlap happens at the load balancer between two machines, not inside one.
  * A `release` step additionally emits a one-shot companion run at the new machine's boot before the app starts.
  * `processIdentityEnv` names the env keys selecting a container's process identity (which service);
- * they are never folded from a co-hosted worker into the singleVM host.
+ * they are never folded from a co-hosted service into the singleVM host.
  */
 export function assembleCompose(appServices: AppServices, processIdentityEnv: readonly string[]): ComposeFile {
   const services: Record<string, ComposeService> = {};
@@ -100,8 +100,8 @@ function singleVmHost(appServices: AppServices, blocks: Record<string, ComposeSe
 }
 
 /**
- * Fold co-hosted service environments into the singleVM host block, which supplies their placeholders because worker blocks do not start.
- * Equal collisions are accepted, conflicting values fail synthesis, and process-identity keys are skipped (folded workers boot under the host's identity).
+ * Fold co-hosted service environments into the singleVM host block, which supplies their placeholders because co-hosted blocks do not start.
+ * Equal collisions are accepted, conflicting values fail synthesis, and process-identity keys are skipped (folded services boot under the host's identity).
  */
 function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, ComposeService>, processIdentityEnv: ReadonlySet<string>): void {
   const host = singleVmHost(appServices, blocks);

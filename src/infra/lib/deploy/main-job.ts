@@ -38,11 +38,11 @@ export function mainJobOutcome(run: { state: string; exit_code?: number | null }
 }
 
 /** The id of the environment's main job definition, read with `key`; undefined before an apply made it. */
-export async function findMainJob(scope: { appConfig: EngineConfig; projectId: string }, key: { secretKey: string }): Promise<string | undefined> {
+export async function findMainJob(location: { appConfig: EngineConfig; projectId: string }, key: { secretKey: string }): Promise<string | undefined> {
   // Lazy: naming loads the description's service registry.
   const { deriveInfra } = await import('../naming');
-  const { naming, region } = deriveInfra(scope.appConfig);
-  return findJobDefinition(key, { region, projectId: scope.projectId, name: naming.resource('main') });
+  const { naming, region } = deriveInfra(location.appConfig);
+  return findJobDefinition(key, { region, projectId: location.projectId, name: naming.resource('main') });
 }
 
 /**

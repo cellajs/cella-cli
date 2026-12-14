@@ -40,8 +40,8 @@ export function missingSecurityHeaders(headers: Headers): string[] {
 }
 
 /**
- * Component-health retry budget. The old cdc worker frees its replication slot only when its machine is deleted (and PostgreSQL notices, up to a minute
- * later), and the fresh worker's WebSocket reconnect backs off up to 30s, so a non-healthy `cdc` can persist for ~2 minutes after a switch. The 120s budget outlasts that.
+ * Component-health retry budget: 120s, which outlasts the ~2 minutes a `cdc` can stay non-healthy after a switch. The old CDC frees its replication
+ * slot only when its machine is deleted (and PostgreSQL notices, up to a minute later), and the new CDC's WebSocket reconnect backs off up to 30s.
  */
 const componentsRetryAttempts = 15;
 const componentsRetryDelayMs = 8_000;
@@ -148,7 +148,7 @@ export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResu
     });
   }
 
-  // Retry aggregate health across one worker reconnect interval after the switches: the first clean read passes and the
+  // Retry aggregate health across one CDC reconnect interval after the switches: the first clean read passes and the
   // budget absorbs transient issues. What is still wrong when it runs out decides the verdict through
   // componentSeverity: only-degraded warns (slow, not down), anything unhealthy fails.
   await check('primary components healthy', async () => {

@@ -3,7 +3,7 @@
 import { healthContract } from './health-contract';
 
 /**
- * Fetch `url` and `read` its answer, both aborted once `timeoutMs` passed. A ws(s):// URL is fetched over http(s)://: a WebSocket worker's
+ * Fetch `url` and `read` its answer, both aborted once `timeoutMs` passed. A ws(s):// URL is fetched over http(s)://: a WebSocket service's
  * health endpoint speaks HTTP, and fetch rejects the ws scheme.
  */
 async function fetchWithTimeout<T>(url: string, timeoutMs: number, init: RequestInit, read: (res: Response) => T | Promise<T>): Promise<T> {

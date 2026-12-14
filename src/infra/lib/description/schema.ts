@@ -250,7 +250,7 @@ const engineConfigFields = z.object({
   domain: z.string(),
   frontendUrl: z.string(),
   apiUrl: z.string(),
-  /** The backend co-hosts every enabled worker in its process. */
+  /** The backend co-hosts every enabled service in its process. */
   singleVM: z.boolean(),
   s3: z.object({
     region: z.string(),

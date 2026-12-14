@@ -20,9 +20,9 @@ The placement is the command. `cella infra host <verb>` runs this folder, and no
 
 The buckets stay where they are: the app's files and the built frontend live in Object Storage, and the frontend proxy reads them there.
 
-Inside the project the app's public host names are the ingress. A container that calls the app's own address, as the API's health probe of a worker does, stays on the host.
+Inside the project the app's public host names are the ingress. A container that calls the app's own address, as the API's health probe of another service does, stays on the host.
 
-Both forms run. Under `singleVM` the host process carries the workers, and in split form each service is a container of its own. The app's mode config decides, as it does on Scaleway.
+Both forms run. Under `singleVM` the host process carries the co-hosted services, and in split form each service is a container of its own. The app's mode config decides, as it does on Scaleway.
 
 ## Commands
 
