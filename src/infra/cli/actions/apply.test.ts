@@ -36,7 +36,11 @@ vi.mock('./db-exposure', () => ({
 vi.mock('../prompts/back', () => ({ confirm: (...args: unknown[]) => confirm(...args) }));
 vi.mock('./owner-key', () => ({ printRevokeReminder: () => {} }));
 vi.mock('./identity', () => ({ endOnIdentityChanges: async () => {} }));
-vi.mock('./releases', () => ({ checkWaitingRelease: async () => {} }));
+vi.mock('../../lib/deploy/boot-diag', () => ({
+  bootDiagOn: async () => {
+    throw new Error('the runs are not read in these tests');
+  },
+}));
 vi.mock('../../lib/deploy/release-gate', () => ({ rerunReleaseCheck: async () => {} }));
 vi.mock('../../tasks/publish-engine', () => ({
   publishEngine: (...args: unknown[]) => publishEngine(...args),

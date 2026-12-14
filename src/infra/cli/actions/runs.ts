@@ -11,11 +11,12 @@ import {
   releaseAccounts,
   serviceAccountKeys,
 } from '../../lib/deploy/boot-accounts';
+import { bootDiagOn, failedAccountLines } from '../../lib/deploy/boot-diag';
 import { classifyRun, scalewayStatus } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { findMainJob } from '../../lib/deploy/main-job';
 import { type Growth, type RunRecord, rewriteNote, runSummaryLine, stepLine, wroteRecord } from '../../lib/deploy/run-record';
-import { bucketRunStore, type RunStore } from '../../lib/deploy/run-store';
+import type { RunStore } from '../../lib/deploy/run-store';
 import { commitName, type RemoteRef } from '../../lib/deploy/target';
 import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
@@ -30,7 +31,7 @@ import {
   readJobDefinition,
   runEnded,
 } from '../../lib/scaleway/serverless-jobs';
-import { type LockInfo, leaseHeldByRun, lockKey, makeControlClient, peekLock } from '../../lib/stack/control-store';
+import { type LockInfo, leaseHeldByRun, lockKey, peekLock } from '../../lib/stack/control-store';
 import { runOverrides } from '../../lib/status/providers/runs';
 import { getFlag } from '../../lib/utils/args';
 import { crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -56,9 +57,7 @@ async function bootLines(record: RunRecord, store: RunStore): Promise<string[]> 
       continue;
     }
     if (!entry.failed) continue;
-    const body = await store.readBootAccount(entry.key).catch(() => undefined);
-    lines.push('', pc.dim(`  ${entry.service}: boot failed (${bootAccountsPrefix}${entry.key})`));
-    lines.push(...(body ? accountExcerpt(body).map((line) => `  ${line}`) : ['  (the account has expired or cannot be read)']));
+    lines.push('', ...(await failedAccountLines(store, { ...entry, key: entry.key })));
   }
   return lines;
 }
@@ -257,7 +256,6 @@ export async function runRuns(context: InfraContext): Promise<void> {
     return endAction(1);
   }
   const { naming, region } = deriveInfra(context.appConfig);
-  const s3 = await makeS3Client(context.appConfig.s3.region, projectAccessKey(observer.accessKey, context.projectId), observer.secretKey);
   const sha = getFlag(process.argv, '--sha');
   if (sha !== undefined && !/^[0-9a-f]{7,40}$/.test(sha)) {
     console.error(`${crossMark} --sha takes a git SHA of 7 to 40 hex characters, got '${sha}'`);
@@ -265,6 +263,7 @@ export async function runRuns(context: InfraContext): Promise<void> {
   }
   if (sha || process.argv.includes('--machines')) {
     const services = machineRoles(context.appConfig).map((role) => role.role);
+    const s3 = await makeS3Client(context.appConfig.s3.region, projectAccessKey(observer.accessKey, context.projectId), observer.secretKey);
     return showMachines(bucketBootAccountReader(s3, naming.bootDiagBucket), services, { sha });
   }
   const auth = { secretKey: observer.secretKey };
@@ -284,10 +283,10 @@ export async function runRuns(context: InfraContext): Promise<void> {
     }),
     commitRefs(),
   ]);
-  const control = await makeControlClient(context.appConfig.s3.region, projectAccessKey(observer.accessKey, context.projectId), observer.secretKey);
-  const lock = await peekLock(control, naming.bootDiagBucket, lockKey(context.environment)).catch(() => undefined);
+  const { store, control, bucket } = await bootDiagOn(context, observer);
+  const lock = await peekLock(control, bucket, lockKey(context.environment)).catch(() => undefined);
   console.info(pc.dim(`\nDeploys of ${context.environment}, newest first:\n`));
-  await showRuns(bucketRunStore(s3, naming.bootDiagBucket), {
+  await showRuns(store, {
     pick: asksPerson(),
     jobRuns,
     definition,

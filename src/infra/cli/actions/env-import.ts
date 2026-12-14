@@ -11,9 +11,9 @@ import { parseEnvText, rootEnvFile } from '../../lib/utils/env-files';
 import { errorMessage } from '../../lib/utils/errors';
 import { confirm, input } from '../prompts/back';
 import type { InfraContext } from '../shared';
-import { formatEnvImport, planEnvImport, readContainers, setValue } from './manage-runtime-secrets';
 import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { applyFirst, offerDeploy } from './secrets';
+import { formatEnvImport, planEnvImport, readContainers, setValue } from './secrets-table';
 
 export interface EnvImportOptions {
   /** The key the runtime folder is read with: the observer key, or the operator key on a machine without one. */

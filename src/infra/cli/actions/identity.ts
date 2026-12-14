@@ -6,7 +6,6 @@ import { iamBase } from '../../lib/scaleway/iam-client';
 import { organizationIdOfKey, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { type ScwAuth, scwSend } from '../../lib/scaleway/scw-fetch';
 import { changeMark, checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
@@ -15,10 +14,9 @@ import { planDeclaredPolicies, writeDeclaredPolicies } from '../../tasks/declare
 import { type IdentityChanges, identityChangeLines, planIdentityChanges } from '../../tasks/identity-plan';
 import { declaredObserverPolicy } from '../../tasks/setup-observer-app';
 import { planTransloadit, type TransloaditStep, writeTransloadit } from '../../tasks/transloadit-key';
-import { confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
+import { confirmOrDefault, endAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
 import { ensureObserverForEnvironment, type ObserverStep, observerStep } from './observer-key';
-import { acquireIdentityKey } from './operator-key';
-import { printRevokeReminder } from './owner-key';
+import { acquireOwnerKey, printRevokeReminder } from './owner-key';
 
 /**
  * What an identity update would change: the identity plan with the policies of the app's observer and Transloadit application among its
@@ -63,11 +61,6 @@ function identityPlanLines(plan: IdentityPlan, names: Pick<AppPrincipalNames, 'o
   ];
 }
 
-/** A Secret Manager client in the environment's project. */
-function secretsFor(context: Pick<InfraContext, 'appConfig' | 'projectId'>, secretKey: string) {
-  return createSecretManagerClient({ secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
-}
-
 /** The identity plan of the environment, read with `secretKey`. */
 function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>, secretKey: string, organizationId: string) {
   return planIdentityChanges({
@@ -76,7 +69,7 @@ function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | '
     projectId: context.projectId,
     slug: context.appConfig.slug,
     mode: context.environment,
-    secrets: secretsFor(context, secretKey),
+    secrets: environmentSecrets(context, secretKey),
   });
 }
 
@@ -122,7 +115,7 @@ async function planIdentities(
   const observer = await observerPolicies(auth, organizationId, context);
   const transloadit = await planTransloadit({
     auth,
-    secrets: secretsFor(context, auth.secretKey),
+    secrets: environmentSecrets(context, auth.secretKey),
     organizationId,
     projectId: context.projectId,
     slug: context.appConfig.appSlug,
@@ -189,7 +182,7 @@ export async function runIdentity(context: InfraContext): Promise<void> {
     if (!(await confirmOrDefault({ message: 'Write them with your Owner API key?', default: false }))) return;
   }
 
-  const ownerKey = await acquireIdentityKey(context, 'Updating identities writes applications and policies.');
+  const ownerKey = await acquireOwnerKey(context, 'Updating identities writes applications and policies.');
   const auth = { secretKey: ownerKey.secretKey };
   if (!plan) {
     plan = await planIdentities(auth, ownerKey.organizationId, context);
@@ -205,7 +198,7 @@ export async function runIdentity(context: InfraContext): Promise<void> {
     ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies,
     ...(await observerPolicies(auth, ownerKey.organizationId, context)),
   ]);
-  const secrets = secretsFor(context, ownerKey.secretKey);
+  const secrets = environmentSecrets(context, ownerKey.secretKey);
   for (const step of plan.keys) await writeApplicationKey({ auth, secrets, organizationId: ownerKey.organizationId, projectId, step });
   for (const policy of plan.extraPolicies) {
     await scwSend(auth, 'DELETE', `${iamBase}/policies/${policy.id}`);

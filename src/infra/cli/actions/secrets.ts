@@ -2,6 +2,7 @@
 
 import { commandTitle } from '../../../utils/display';
 import { escaped, type MenuChoice, type MenuSelectOptions, menuSelect, rule } from '../../../utils/menu';
+import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues } from '../../lib/deploy/failure-class';
 import { type ManagedKeyDefinition, managedKeys } from '../../lib/managed-keys';
 import { byMaker, type RuntimeSecretDefinition, runtimeSecrets } from '../../lib/runtime-secrets';
@@ -16,19 +17,10 @@ import { confirm, input, PromptBack } from '../prompts/back';
 import { maskedSecret } from '../prompts/masked-secret';
 import { leaveRow } from '../prompts/what-now';
 import { asksPerson, confirmOrDefault, endsAction, type InfraContext, pointTo } from '../shared';
-import { bootDiagOn, liveCommit } from './deploy-follow';
-import {
-  formatSecretsTable,
-  type RuntimeContainer,
-  readContainers,
-  type SecretRow,
-  secretRow,
-  secretsTable,
-  setValue,
-} from './manage-runtime-secrets';
-import { acquireIdentityKey, acquireOperatorKey, type OperatorKey } from './operator-key';
-import { type OwnerKey, printRevokeReminder } from './owner-key';
+import { acquireOperatorKey, type OperatorKey } from './operator-key';
+import { acquireOwnerKey, type OwnerKey, printRevokeReminder } from './owner-key';
 import { lastSecretsRotation, runRotateSecrets } from './rotate-secrets';
+import { formatSecretsTable, type RuntimeContainer, readContainers, type SecretRow, secretRow, secretsTable, setValue } from './secrets-table';
 import { recordRotationUnderLease, redeployAfterRotation, startBlockedTarget } from './start-deploy';
 
 /** The prompts of the pick: Esc in a select steps back and resolves to {@link escaped}. */
@@ -418,7 +410,7 @@ export async function runSecrets(context: InfraContext): Promise<void> {
     readKey: reader.secretKey,
     writeKey: async () => (await operatorKey()).secretKey,
     identityKey: async () => {
-      identityKey ??= await acquireIdentityKey(context, 'Minting a managed key creates an application, a policy and a key.');
+      identityKey ??= await acquireOwnerKey(context, 'Minting a managed key creates an application, a policy and a key.');
       return identityKey;
     },
     projectId,

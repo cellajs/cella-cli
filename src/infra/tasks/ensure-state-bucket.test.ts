@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { describe, expect, it, vi } from 'vitest';
-import { assertBucketProject, ensureBucket, hardenStateBucket } from './ensure-state-bucket';
+import { ensureBucket, hardenStateBucket, requireBucketInProject } from './ensure-state-bucket';
 
 /** An S3 client whose HEAD answers 200 or throws with this status, and whose CREATE answers 200 or throws an error of this name. */
 function makeS3(head: number, create?: 200 | string) {
@@ -69,21 +69,25 @@ describe('hardenStateBucket', () => {
   });
 });
 
-describe('assertBucketProject', () => {
+describe('requireBucketInProject', () => {
   const listClient = (ownerId: string, buckets: string[]) =>
     ({ send: async () => ({ Owner: { ID: ownerId }, Buckets: buckets.map((Name) => ({ Name })) }) }) as never;
 
   it('passes when the bucket is visible in the expected project', async () => {
-    await expect(assertBucketProject(listClient('proj-a:proj-a', ['cella-pulumi-state']), 'cella-pulumi-state', 'proj-a')).resolves.toBeUndefined();
+    await expect(
+      requireBucketInProject(listClient('proj-a:proj-a', ['cella-pulumi-state']), 'cella-pulumi-state', 'proj-a'),
+    ).resolves.toBeUndefined();
   });
 
   it('fails when the key operates in another project', async () => {
-    await expect(assertBucketProject(listClient('org-default:org-default', ['cella-pulumi-state']), 'cella-pulumi-state', 'proj-a')).rejects.toThrow(
-      /preferred project/,
-    );
+    await expect(
+      requireBucketInProject(listClient('org-default:org-default', ['cella-pulumi-state']), 'cella-pulumi-state', 'proj-a'),
+    ).rejects.toThrow(/preferred project/);
   });
 
   it('fails when the bucket is not visible from the expected project', async () => {
-    await expect(assertBucketProject(listClient('proj-a:proj-a', ['other-bucket']), 'cella-pulumi-state', 'proj-a')).rejects.toThrow(/not visible/);
+    await expect(requireBucketInProject(listClient('proj-a:proj-a', ['other-bucket']), 'cella-pulumi-state', 'proj-a')).rejects.toThrow(
+      /not visible/,
+    );
   });
 });

@@ -6,7 +6,6 @@ import type { InfraContext } from '../shared';
 
 const maskedSecret = vi.fn();
 const input = vi.fn();
-const acquireOwnerKey = vi.fn();
 
 // The terminal prompts and the Owner key's own action: the effects a person answers. Scaleway is the fake below, behind fetch.
 // The key prompt as the person answers it: the access key, then the secret key, as the two fakes resolve them.
@@ -17,9 +16,8 @@ vi.mock('../prompts/key-pair', () => ({
     return { accessKey, secretKey: ((await maskedSecret(opts)) as string).trim() };
   },
 }));
-vi.mock('./owner-key', () => ({ acquireOwnerKey: (...args: unknown[]) => acquireOwnerKey(...args) }));
 
-const { acquireIdentityKey, acquireOperatorKey } = await import('./operator-key');
+const { acquireOperatorKey } = await import('./operator-key');
 const { actionCommand } = await import('../../lib/operator-actions');
 const { forgetSession, rememberedOperatorKey, rememberOperatorKey } = await import('../session');
 
@@ -223,17 +221,5 @@ describe('acquireOperatorKey with the key an install minted', () => {
     expect(keyReads).toHaveLength(7);
     expect(errorsPrinted()).toContain('Scaleway does not know that secret key.');
     expect(rememberedOperatorKey()).toBeUndefined();
-  });
-});
-
-describe('acquireIdentityKey', () => {
-  it('must not write IAM with the operator key: an identity change takes an Owner API key, whatever the stack has', async () => {
-    acquireOwnerKey.mockResolvedValue({ accessKey: 'SCWOWNER' });
-
-    const key = await acquireIdentityKey(stack, 'A teardown deletes the identities.');
-
-    expect(key.accessKey).toBe('SCWOWNER');
-    expect(input).not.toHaveBeenCalled();
-    expect(acquireOwnerKey).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', slug: 'cella', mode: 'production' }));
   });
 });

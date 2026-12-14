@@ -10,13 +10,13 @@ import {
   organizationIdOfKey,
   type PrincipalRole,
 } from '../../lib/scaleway/operator-identity';
-import type { AppPrincipalNames, PrincipalNames } from '../../lib/scaleway/principals';
+import { allPrincipalNames } from '../../lib/scaleway/principals';
 import { scwUnanswered } from '../../lib/scaleway/scw-fetch';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { keyPairPrompt } from '../prompts/key-pair';
 import { forgetOwnerKey, rememberedOwnerKey, rememberOwnerKey } from '../session';
-import { endAction } from '../shared';
+import { endAction, type InfraContext } from '../shared';
 
 export interface OwnerKey extends KeyPair {
   organizationId: string;
@@ -32,15 +32,15 @@ export interface OwnerKey extends KeyPair {
  * write IAM from every address between Owner moments, and so is one about to end (`endingKeyMinutes`). Every failure names the fix and
  * exits before the stack is touched.
  * A key typed at the prompt is kept in memory for this run of the CLI, so a menu session asks once; every action validates it again.
- * `projectId` is the environment's, when it has one yet: a first install picks the project with the key.
+ * The stack's project is empty before a first install, which picks the project with the key. `why` is printed first when given.
  */
-export async function acquireOwnerKey(opts: {
-  names: PrincipalNames & AppPrincipalNames;
-  projectId?: string;
-  slug: string;
-  mode: string;
-}): Promise<OwnerKey> {
-  const { names, projectId } = opts;
+export async function acquireOwnerKey(
+  stack: Pick<InfraContext, 'environment' | 'projectId'> & { appConfig: { slug: string; appSlug: string } },
+  why?: string,
+): Promise<OwnerKey> {
+  const names = allPrincipalNames(stack.appConfig, stack.environment);
+  const projectId = stack.projectId || undefined;
+  if (why) console.info(pc.dim(`${why} It takes your Owner key.`));
   // A key typed earlier in this run is used again, and validated again below: it may have been revoked since.
   const remembered = rememberedOwnerKey();
   const pair =

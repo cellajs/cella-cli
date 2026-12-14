@@ -1,8 +1,7 @@
 // review status:unreviewed
 
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend } from '../lib/scaleway/scw-fetch';
-import { getFlag } from '../lib/utils/args';
 import { infraDir } from '../lib/utils/paths';
 
 const certType = 'scaleway:loadbalancers/certificate:Certificate';
@@ -53,9 +52,18 @@ export function planCertRepairs(stateCerts: StateCert[], liveById: Map<string, L
   return repairs;
 }
 
+/** Run `pulumi` in the infra folder as a child the event loop waits for, so the stack lease keeps renewing while it runs. */
+function pulumi(env: NodeJS.ProcessEnv, args: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile('pulumi', args, { cwd: infraDir, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+      resolve({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout, stderr });
+    });
+  });
+}
+
 /** Certificates currently in the stack's Pulumi state. */
-function certsInState(stack: string): StateCert[] {
-  const result = spawnSync('pulumi', ['stack', 'export', '--stack', stack], { cwd: infraDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+async function certsInState(env: NodeJS.ProcessEnv, stack: string): Promise<StateCert[]> {
+  const result = await pulumi(env, ['stack', 'export', '--stack', stack]);
   if (result.status !== 0) throw new Error(`pulumi stack export failed: ${result.stderr}`);
   const deployment = JSON.parse(result.stdout) as {
     deployment?: { resources?: Array<{ urn: string; type: string; id?: string }> };
@@ -80,14 +88,14 @@ async function liveStatus(auth: ScwAuth, id: string): Promise<LiveCertStatus> {
   }
 }
 
-export async function main(words: string[]): Promise<void> {
-  const stack = getFlag(words, '--stack');
-  if (!stack) throw new Error('Usage: repair-certs --stack <stack>');
-  const secretKey = process.env.SCW_SECRET_KEY;
-  if (!secretKey) throw new Error('SCW_SECRET_KEY must be set');
-  const auth: ScwAuth = { secretKey };
-
-  const stateCerts = certsInState(stack);
+/**
+ * Clear the stack's errored load balancer certificates before an apply: each leaves the state, and an errored one leaves Scaleway too, so
+ * the `up` makes it anew behind its DNS gate. A certificate the state keeps for a dependent stays, in the state and live.
+ * @param env the provider env of the stack, which `pulumi` reads the backend from
+ * @throws when the state cannot be exported or Scaleway does not answer
+ */
+export async function repairCerts(env: NodeJS.ProcessEnv, stack: string, auth: ScwAuth): Promise<void> {
+  const stateCerts = await certsInState(env, stack);
   const liveById = new Map<string, LiveCertStatus>();
   for (const cert of stateCerts) liveById.set(cert.id, await liveStatus(auth, cert.id));
 
@@ -99,7 +107,7 @@ export async function main(words: string[]): Promise<void> {
 
   for (const repair of repairs) {
     console.info(`repair-certs: ${repair.certId}: ${repair.reason}`);
-    const stateDelete = spawnSync('pulumi', ['state', 'delete', repair.urn, '--stack', stack, '--yes'], { cwd: infraDir, encoding: 'utf8' });
+    const stateDelete = await pulumi(env, ['state', 'delete', repair.urn, '--stack', stack, '--yes']);
     if (stateDelete.status !== 0) {
       // A dependent (attached frontend) still references it: leave the live
       // object alone too: never delete TLS material something may serve.

@@ -24,8 +24,6 @@ export const tasks: Record<string, (words: string[]) => Promise<unknown>> = {
   'privileged-footprint': async (words) => (await import('./tasks/privileged-footprint')).main(words),
   'privileged-check': async (words) => (await import('./tasks/privileged-check')).main(words),
   'release-applied-check': async () => (await import('./tasks/release-applied-check')).main(),
-  'ensure-state-bucket': async () => (await import('./tasks/ensure-state-bucket')).main(),
-  'repair-certs': async (words) => (await import('./tasks/repair-certs')).main(words),
 };
 
 /** Why the CLI cannot start on `args`, then where the help lists what it takes; undefined when it can. */

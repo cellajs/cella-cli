@@ -3,9 +3,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { printable } from '../../../utils/terminal-text';
+import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { commitRefs, listRemoteRefs } from '../../lib/deploy/git-remote';
-import { readLiveRecord } from '../../lib/deploy/live-record';
-import { findMainJob, mainJobOutcome } from '../../lib/deploy/main-job';
+import { findMainJob, mainJobOutcome, startTargetRun } from '../../lib/deploy/main-job';
 import { repositoryUrl } from '../../lib/deploy/repository-key';
 import { commitRecords } from '../../lib/deploy/run-store';
 import { rotationTarget } from '../../lib/deploy/scheduled-run';
@@ -13,13 +13,12 @@ import { commitName, environmentsFile, parseEnvironmentsFile, resolveTarget, typ
 import { deriveInfra } from '../../lib/naming';
 import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
-import { listJobRuns, runEnded, startJobRun } from '../../lib/scaleway/serverless-jobs';
+import { listJobRuns, runEnded } from '../../lib/scaleway/serverless-jobs';
 import {
   controlActor,
   leaseDeploys,
   leaseLive,
   lockKey,
-  makeControlClient,
   peekLock,
   type Rotations,
   readObjectModified,
@@ -29,7 +28,7 @@ import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-outpu
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
 import { acquireStackLockOrEnd, confirmOrDefault, endAction, endsAction, type InfraContext, pointTo, stackNameFor } from '../shared';
-import { bootDiagOn, deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveCommit, liveDeploy } from './deploy-follow';
+import { deployAndFollow, deployFixes, type FollowOutcome, followLiveDeploy, liveDeploy } from './deploy-follow';
 import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { releaseFit } from './release-fit';
 import { settleRepositoryKey } from './repository-key';
@@ -97,23 +96,6 @@ export async function environmentTarget(context: InfraContext): Promise<Target |
 }
 
 /**
- * Whether the environment never deployed: no run record and no live record, read on the operator key.
- * @returns False when either read fails, said in a line, so no first deploy is offered on a guess.
- */
-export async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Promise<boolean> {
-  try {
-    const diag = await bootDiagOn(context, key);
-    const [runs, live] = await Promise.all([diag.store.listRuns(1), readLiveRecord(diag.control, diag.bucket, stackNameFor(context))]);
-    return runs.length === 0 && Object.keys(live.record.roles).length === 0;
-  } catch (error) {
-    console.warn(
-      `${warningMark} The deploy history could not be read (${errorMessage(error)}): ${pointTo('deploy-now')} deploys ${context.environment}.`,
-    );
-    return false;
-  }
-}
-
-/**
  * Record a rotation of keys or values beside the live record, under the lease, with the operator key. A key rotation is stamped with the
  * time Object Storage stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever
  * this machine's clock says.
@@ -132,11 +114,10 @@ export async function recordRotationUnderLease(
   const operation = kind === 'keys' ? 'rotate-keys' : 'record-values';
   const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation, refusal });
   try {
-    const s3 = await makeControlClient(appConfig.s3.region, state.accessKey, state.secretKey);
-    const bucket = deriveInfra(appConfig).naming.bootDiagBucket;
-    const now = kind === 'keys' ? await readObjectModified(s3, bucket, lockKey(stack)) : new Date();
+    const { control, bucket } = await bootDiagOn(context, operator);
+    const now = kind === 'keys' ? await readObjectModified(control, bucket, lockKey(stack)) : new Date();
     if (!now) throw new Error(`the lease of ${stack} is gone and no rotation was recorded: run ${pointTo('rotate-keys')} again`);
-    return await recordRotation({ s3, bucket, stack, kind, by: controlActor(), now });
+    return await recordRotation({ s3: control, bucket, stack, kind, by: controlActor(), now });
   } finally {
     await lock.release();
   }
@@ -210,7 +191,7 @@ async function redeployLiveThenTarget(context: InfraContext, key: KeyPair): Prom
     );
     return;
   }
-  await startJobRun(auth, { region, definitionId, values: { TARGET_SHA: target.sha, RETRY: String(target.retry) } });
+  await startTargetRun(auth, region, definitionId, target);
   console.info(`${checkMark} Deploying ${commitName(await commitRefs(), target.sha)}.`);
 }
 
@@ -269,9 +250,9 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair, af
   const sha = ended?.environment_variables?.TARGET_SHA;
   const unrecorded = ended && sha && mainJobOutcome(ended) === 'blocked' && (!record || (ended.created_at ?? '') > record.startedAt);
   const last = unrecorded
-    ? { target: sha, retry: ended.environment_variables?.RETRY ?? '0', outcome: 'blocked' }
+    ? { target: sha, retry: Number(ended.environment_variables?.RETRY ?? 0), outcome: 'blocked' }
     : record && (record.outcome === 'blocked' || record.outcome === 'apply needed')
-      ? { target: record.target, retry: String(record.retry ?? 0), outcome: record.outcome }
+      ? { target: record.target, retry: record.retry ?? 0, outcome: record.outcome }
       : undefined;
   if (!last) return false;
   const name = commitName(await commitRefs(), last.target);
@@ -288,7 +269,7 @@ export async function startBlockedTarget(context: InfraContext, key: KeyPair, af
     );
     return false;
   }
-  await startJobRun(auth, { region, definitionId, values: { TARGET_SHA: last.target, RETRY: last.retry } });
+  await startTargetRun(auth, region, definitionId, { sha: last.target, retry: last.retry });
   console.info(`${checkMark} The last deploy was ${last.outcome}: deploying ${name} again.`);
   return true;
 }

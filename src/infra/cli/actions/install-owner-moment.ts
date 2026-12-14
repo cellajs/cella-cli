@@ -3,7 +3,7 @@
 import { keyedApplications } from '../../lib/scaleway/declared-identities';
 import { createApiKey, deleteApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
-import { allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
+import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { createProject, listProjects } from '../../lib/scaleway/scaleway-account';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
@@ -166,12 +166,7 @@ export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSt
   const { appConfig } = context;
   const environment = context.environment;
   console.info(pc.dim(`\n→ Account owner sign-in: ${steps.does}.`));
-  const ownerKey = await acquireOwnerKey({
-    names: allPrincipalNames(appConfig, environment),
-    projectId: context.projectId || undefined,
-    slug: appConfig.slug,
-    mode: environment,
-  });
+  const ownerKey = await acquireOwnerKey(context);
   const { organizationId } = ownerKey;
   const pair: KeyPair = { accessKey: ownerKey.accessKey, secretKey: ownerKey.secretKey };
   const projectId =

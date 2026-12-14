@@ -8,14 +8,13 @@ import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-ke
 import { defaultRule, environmentsFile, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
 import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { detectComputeDeferred, detectStackState, type StackState } from '../../lib/stack/bootstrap-stack-state';
 import { checkMark, pc } from '../../lib/utils/cli-output';
 import { repoRoot } from '../../lib/utils/paths';
 import { installedPulumiVersion } from '../../lib/utils/pulumi-version';
 import { rememberedOperatorKey } from '../session';
-import { type InfraContext, pointTo } from '../shared';
+import { environmentSecrets, type InfraContext, pointTo } from '../shared';
 
 /** What the launch checklist ticks, read from this checkout, this machine and, with an operator key, the account. */
 export interface ChecklistFacts {
@@ -187,7 +186,7 @@ async function readAdminEmailSet(context: InfraContext, stackState: StackState):
   const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
   const secretName = runtimeSecrets.find((secret) => secret.id === 'adminEmail')?.secretName;
   if (!key || !secretName || stackState === 'fresh' || !context.projectId) return undefined;
-  const client = createSecretManagerClient({ secretKey: key.secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
+  const client = environmentSecrets(context, key.secretKey);
   return client.getSecretByName(secretName, runtimeFolder).then(
     (secret) => (secret?.version_count ?? 0) > 0,
     () => undefined,
@@ -206,7 +205,7 @@ async function readRepositoryAccess(
   if (stackState === 'fresh' || !context.projectId) return 'missing';
   const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
   if (!key) return undefined;
-  const client = createSecretManagerClient({ secretKey: key.secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
+  const client = environmentSecrets(context, key.secretKey);
   return client.getSecretByName(repositoryKeyName, runtimeFolder).then(
     (secret) => ((secret?.version_count ?? 0) > 0 ? 'stored' : 'missing'),
     () => undefined,

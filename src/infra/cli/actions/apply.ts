@@ -1,17 +1,24 @@
 // review status:unreviewed
 
+import { appDescription } from '../../lib/deploy/app-description';
+import { applyNeeded, descriptionHash } from '../../lib/deploy/applied-engine';
+import { bootDiagOn } from '../../lib/deploy/boot-diag';
+import { describeChanges } from '../../lib/deploy/description-diff';
+import { commitRefs } from '../../lib/deploy/git-remote';
 import { rerunReleaseCheck } from '../../lib/deploy/release-gate';
-import { crossMark, pc, warningMark } from '../../lib/utils/cli-output';
+import { commitName, sortedReleases } from '../../lib/deploy/target';
+import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { discardEngine, type PublishedEngine, publishEngine } from '../../tasks/publish-engine';
 import { confirm } from '../prompts/back';
-import { endAction, type InfraContext, pointTo } from '../shared';
+import { confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
 import { openDbEndpoints, prepareClose, removeExposureOverlay } from './db-exposure';
 import { endOnIdentityChanges } from './identity';
 import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
 import { askToApply, reviewPlan } from './plan';
-import { checkWaitingRelease } from './releases';
-import { startBlockedTarget } from './start-deploy';
+import { checkoutIsPast, reusedManifest } from './release-fit';
+import { environmentTarget, startBlockedTarget } from './start-deploy';
 
 /**
  * End the action while the database has a public endpoint, before an install's resume runs `pulumi up`. The committed stack config never
@@ -95,4 +102,55 @@ export async function runApply(context: InfraContext): Promise<void> {
   );
   // A database the apply could not settle is reported, not a failure of the apply: the target still starts, and the exit code says to look.
   if (databaseFailed) endAction(1);
+}
+
+/** The target the newest run left waiting on an apply, with the description its manifest holds; none when it ended otherwise or has none. */
+async function waitingRelease(
+  context: InfraContext,
+  key: KeyPair,
+): Promise<{ sha: string; hash: string; describes: Record<string, unknown> } | undefined> {
+  const diag = await bootDiagOn(context, key);
+  const [run] = await diag.store.listRuns(1);
+  const record = run ? await diag.store.currentRecord(run) : undefined;
+  if (record?.outcome !== applyNeeded) return undefined;
+  const manifest = await reusedManifest(context, diag, record.target);
+  return manifest?.description && manifest.describes ? { sha: record.target, hash: manifest.description, describes: manifest.describes } : undefined;
+}
+
+/**
+ * Before an apply builds its engine: when the newest run ended apply needed and its target's manifest holds the description, say whether
+ * this checkout describes the app as the target does. When it does not, the target would wait again: a checkout past the target goes on, as
+ * its apply serves a later release, and any other ends the action. Nothing is said when any of it cannot be read.
+ */
+async function checkWaitingRelease(context: InfraContext, key: KeyPair): Promise<void> {
+  const waiting = await waitingRelease(context, key).catch(() => undefined);
+  if (!waiting) return;
+  const refs = await commitRefs();
+  const name = commitName(refs, waiting.sha);
+  // The schedule deploys the environment's target: a release that waited and was overtaken by a newer target is no longer what this apply serves.
+  const target = await environmentTarget(context).catch(() => undefined);
+  if (target && target.sha !== waiting.sha) {
+    console.info(
+      pc.dim(
+        `${name} waited for an apply, and the target moved on to ${commitName(refs, target.sha)}: this apply publishes this checkout's description.`,
+      ),
+    );
+    return;
+  }
+  const here = await appDescription();
+  if (descriptionHash(here) === waiting.hash) {
+    console.info(`${checkMark} This checkout describes the app as ${name} does: this apply publishes it and starts ${name} again.`);
+    return;
+  }
+  const ref = sortedReleases(refs ?? []).find((release) => release.sha === waiting.sha)?.tag ?? waiting.sha;
+  if (await checkoutIsPast(waiting.sha)) {
+    console.info(`This checkout is past ${name}, which waits for an apply: this one serves the next release, and ${name} stays waiting.`);
+    console.info(pc.dim(`  To deploy ${name} itself, apply from it: git switch --detach ${ref}`));
+    return;
+  }
+  console.error(`${crossMark} ${name} waits for an apply, and this checkout describes the app otherwise than it does:`);
+  console.error(`    ${describeChanges(here, waiting.describes).join(', ')}`);
+  console.error(`  Check out ${ref} first: git switch --detach ${ref}, then apply from there.`);
+  if (await confirmOrDefault({ message: 'Apply from this checkout anyway?', default: false })) return;
+  return endAction(1);
 }

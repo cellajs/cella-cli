@@ -3,7 +3,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { RuntimeSecretDefinition } from '../../lib/runtime-secrets';
-import { formatSecretsTable, planEnvImport, secretsTable } from './manage-runtime-secrets';
+import { formatSecretsTable, planEnvImport, secretsTable } from './secrets-table';
 
 const definition = (overrides: Partial<RuntimeSecretDefinition>): RuntimeSecretDefinition => ({
   id: 'x',

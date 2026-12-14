@@ -9,7 +9,10 @@ import {
   PutBucketVersioningCommand,
   type S3Client,
 } from '@aws-sdk/client-s3';
-import { isAccessDenied, makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
+import type { EngineConfig } from '../lib/description/schema';
+import type { KeyPair } from '../lib/scaleway/operator-identity';
+import { isAccessDenied, makeS3Client } from '../lib/scaleway/s3-client';
+import { stateBucket } from '../lib/stack/control-store';
 
 export type EnsureResult = 'exists' | 'created';
 
@@ -123,7 +126,7 @@ export async function hardenStateBucket(s3: S3Client, bucketName: string, log: (
  * Post-condition: the bucket this key sees must live in the expected project, catching a pre-existing bucket in the wrong project, which the bucket's HEAD alone cannot tell.
  * ListBuckets' Owner ID is the project the key operates in, and the bucket must appear in the listing.
  */
-export async function assertBucketProject(s3: S3Client, bucketName: string, expectedProjectId: string): Promise<void> {
+export async function requireBucketInProject(s3: S3Client, bucketName: string, expectedProjectId: string): Promise<void> {
   const listing = await s3.send(new ListBucketsCommand({}));
   const ownerId = listing.Owner?.ID ?? '';
   if (!ownerId.startsWith(expectedProjectId)) {
@@ -138,25 +141,17 @@ export async function assertBucketProject(s3: S3Client, bucketName: string, expe
   }
 }
 
-/** The install's step: make the bucket in the environment's project and harden it, on the operator key. */
-export async function main(): Promise<void> {
-  const accessKey = process.env.SCW_ACCESS_KEY;
-  const secretKey = process.env.SCW_SECRET_KEY;
-  if (!accessKey || !secretKey) throw new Error('SCW_ACCESS_KEY and SCW_SECRET_KEY must be set');
-  process.env.APP_MODE = process.env.APP_MODE ?? 'production';
-  const { engineConfig: appConfig } = await import('../lib/description/app');
-  const { stateBucket } = await import('../lib/stack/control-store');
+/**
+ * The install's step: make the Pulumi state bucket in the environment's project and harden it.
+ * @param stateKey the operator key naming `projectId`, so the bucket lands there whatever the key's preferred project is
+ * @throws when the bucket's name is taken elsewhere or the bucket lives in another project
+ */
+export async function ensureStateBucket(appConfig: EngineConfig, stateKey: KeyPair, projectId: string): Promise<void> {
   const bucketName = stateBucket(appConfig.slug);
   const region = appConfig.s3.region;
-
-  // The key names the app's project, so the bucket lands there whatever the key's preferred project is: with a project per environment, a
-  // key made for one environment sets up another. Without a project id the bucket follows the key's preferred project.
-  const expectedProjectId = process.env.SCW_DEFAULT_PROJECT_ID;
-  if (!expectedProjectId) console.warn("⚠ SCW_DEFAULT_PROJECT_ID not set: the state bucket follows the key's preferred project.");
-
-  const s3 = await makeS3Client(region, expectedProjectId ? projectAccessKey(accessKey, expectedProjectId) : accessKey, secretKey);
+  const s3 = await makeS3Client(region, stateKey.accessKey, stateKey.secretKey);
   const result = await ensureBucket(s3, bucketName);
-  if (expectedProjectId) await assertBucketProject(s3, bucketName, expectedProjectId);
+  await requireBucketInProject(s3, bucketName, projectId);
   await hardenStateBucket(s3, bucketName);
   if (result === 'exists') console.info(`Pulumi state bucket already exists: s3://${bucketName} (${region})`);
   else console.info(`Created Pulumi state bucket: s3://${bucketName} (${region})`);

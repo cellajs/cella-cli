@@ -5,14 +5,13 @@ import { join } from 'node:path';
 import { machineEnvEntries, requiredWithoutValue } from '../../lib/deploy/machine-env';
 import { defaultRule, environmentsFile, parseEnvironmentsFile } from '../../lib/deploy/target';
 import { byMaker, runtimeSecrets } from '../../lib/runtime-secrets';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { changeMark, checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { repoRoot } from '../../lib/utils/paths';
 import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
 import { input } from '../prompts/back';
-import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
+import { ActionEnded, asksPerson, autoAcceptDefaults, confirmOrDefault, endAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
 import { defaultBranch, environmentsTarget, gitFileState, newestReleaseTag, printLaunchChecklist } from './install-checklist';
 import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { settleRepositoryKey } from './repository-key';
@@ -76,7 +75,7 @@ export async function askAdminEmail(): Promise<string> {
 async function settleRequiredValues(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   const { appConfig, projectId } = context;
   const region = appConfig.s3.region;
-  const secrets = createSecretManagerClient({ secretKey: operator.secretKey, region, projectId });
+  const secrets = environmentSecrets(context, operator.secretKey);
   const unset = async () => requiredWithoutValue(machineEnvEntries(appConfig), await secrets.listSecretsUnder(runtimeFolder));
   let missing = await unset();
   const admin = runtimeSecrets.find((secret) => secret.id === 'adminEmail');

@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-identity';
-import { type AppPrincipalNames, allPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
+import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { findGroup } from '../../lib/scaleway/scaleway-iam';
 import { scwErrorStatus, scwUnanswered } from '../../lib/scaleway/scw-fetch';
 import { crossMark, pc, withSpinner } from '../../lib/utils/cli-output';
@@ -11,7 +11,6 @@ import { keyPairPrompt } from '../prompts/key-pair';
 import { keptKeyNote, leaveChoice, leaveRow, type WayOut, whatNow } from '../prompts/what-now';
 import { forgetOperatorKey, operatorKeyMintedThisRun, rememberedOperatorKey, rememberOperatorKey } from '../session';
 import { endAction, type InfraContext, pointTo } from '../shared';
-import { acquireOwnerKey, type OwnerKey } from './owner-key';
 
 type StackRef = Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>;
 
@@ -185,14 +184,4 @@ export async function acquireOperatorKey(stack: StackRef): Promise<OperatorKey> 
     if (picked === 'wait') await withSpinner('Waiting 30 s for the key to hold', () => sleep(settleWaitMs));
     if (picked === 'another') pair = undefined;
   }
-}
-
-/**
- * The key for an action that writes IAM: applications, policies, keys. The operator key holds no IAM write, so this is always an Owner API
- * key, made in the console for the occasion and typed at the prompt.
- */
-export async function acquireIdentityKey(stack: StackRef, why: string): Promise<OwnerKey> {
-  const names = allPrincipalNames(stack.appConfig, stack.environment);
-  console.info(pc.dim(`${why} It takes your Owner key.`));
-  return acquireOwnerKey({ names, projectId: stack.projectId, slug: stack.appConfig.slug, mode: stack.environment });
 }

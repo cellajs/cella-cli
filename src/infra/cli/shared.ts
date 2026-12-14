@@ -7,6 +7,7 @@ import { actionCommand, menuPath, type OperatorActionId } from '../lib/operator-
 import type { KeyPair } from '../lib/scaleway/operator-identity';
 import { allPrincipalNames } from '../lib/scaleway/principals';
 import { buildProviderEnv } from '../lib/scaleway/provider-env';
+import { createSecretManagerClient, type SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { controlActor, lockKey, makeControlClient, pruneLockVersions, stateBackendUrl, stateBucket } from '../lib/stack/control-store';
 import type { StackContext } from '../lib/stack/stack-context';
 import { acquireLease, installSignalRelease } from '../lib/stack/stack-lease';
@@ -20,6 +21,11 @@ import { inMenuSession, runEnvironment } from './session';
 /** Stack information and state, passed to every CLI action handler. */
 export interface InfraContext extends StackContext {
   hasCiKey: boolean;
+}
+
+/** A Secret Manager client in the environment's region and project, read and written with `secretKey`. */
+export function environmentSecrets(context: Pick<InfraContext, 'appConfig' | 'projectId'>, secretKey: string): SecretManagerClient {
+  return createSecretManagerClient({ secretKey, region: context.appConfig.s3.region, projectId: context.projectId });
 }
 
 /** What a failed action offers after it printed its failure. */

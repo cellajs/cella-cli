@@ -23,8 +23,8 @@ vi.mock('../../lib/scaleway/serverless-jobs', async (original) => ({
   listJobRuns: async () => [],
   startJobRun: (...args: unknown[]) => startJobRun(...args),
 }));
-vi.mock('./deploy-follow', async (original) => ({
-  ...(await original<typeof import('./deploy-follow')>()),
+vi.mock('../../lib/deploy/boot-diag', async (original) => ({
+  ...(await original<typeof import('../../lib/deploy/boot-diag')>()),
   bootDiagOn: async () => ({
     store: { listRuns: async () => ['run-1'], currentRecord: async () => record() },
     control: {

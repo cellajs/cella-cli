@@ -1,6 +1,8 @@
 // review status:unreviewed
 
 import { spawnSync } from 'node:child_process';
+import { bootDiagOn } from '../../lib/deploy/boot-diag';
+import { readLiveRecord } from '../../lib/deploy/live-record';
 import { storeDeployKeyCopy } from '../../lib/deploy/main-job';
 import { deriveInfra } from '../../lib/naming';
 import { actionCommand } from '../../lib/operator-actions';
@@ -14,11 +16,11 @@ import { keptResources } from '../../lib/stack/kept-resources';
 import { writeStackFileProjectId } from '../../lib/stack/project-per-mode';
 import { runPulumiUpWithHint } from '../../lib/stack/pulumi-up';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { engineTaskCommand } from '../../lib/utils/engine-task';
 import { errorMessage } from '../../lib/utils/errors';
-import { infraDir, repoRoot } from '../../lib/utils/paths';
+import { infraDir } from '../../lib/utils/paths';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
+import { ensureBucket, ensureStateBucket } from '../../tasks/ensure-state-bucket';
 import { type PublishedEngine, pruneEngines, publishEngine, recordAppliedEngine } from '../../tasks/publish-engine';
 import { seedOperatorSecrets } from '../../tasks/seed-operator-secrets';
 import { confirm } from '../prompts/back';
@@ -31,7 +33,6 @@ import { askAdminEmail, offerFirstDeploy, printConnectStep } from './install-con
 import type { OwnerMomentResult } from './install-owner-moment';
 import { endOnShutOutOfBuckets } from './operator-apply';
 import type { OperatorKey } from './operator-key';
-import { awaitsFirstDeploy } from './start-deploy';
 
 /** An optional masked value: empty when the prompt cannot run (no terminal), while a Ctrl-C at it still leaves the wizard. */
 async function optionalSecret(message: string): Promise<string> {
@@ -44,19 +45,12 @@ async function optionalSecret(message: string): Promise<string> {
 }
 
 /**
- * Run a labelled command in `cwd`, the infra folder by default, and end the action on a non-zero exit; with `retry`, a failure first asks to
- * run it again.
+ * Run a labelled command in the infra folder and end the action on a non-zero exit; with `retry`, a failure first asks to run it again.
  */
-async function mustRun(
-  label: string,
-  cmd: string,
-  args: string[],
-  env: NodeJS.ProcessEnv,
-  opts: { retry?: boolean; cwd?: string } = {},
-): Promise<void> {
+async function mustRun(label: string, cmd: string, args: string[], env: NodeJS.ProcessEnv, opts: { retry?: boolean } = {}): Promise<void> {
   while (true) {
     console.info(`\n→ ${label}\n  $ ${cmd} ${args.join(' ')}`);
-    const { status } = spawnSync(cmd, args, { cwd: opts.cwd ?? infraDir, env, stdio: 'inherit' });
+    const { status } = spawnSync(cmd, args, { cwd: infraDir, env, stdio: 'inherit' });
     if (status === 0) return;
     console.error(`\n${crossMark} ${label} failed (exit ${status}).`);
     if (!opts.retry || !(await confirm({ message: 'Retry?', default: true }))) endAction(status ?? 1);
@@ -88,7 +82,6 @@ interface OperatorSecretValues {
  * that configures the bucket: `adoptKept` hands the bare bucket to that `up`.
  */
 async function ensureLeaseBucket(ctx: InstallContext): Promise<void> {
-  const { ensureBucket } = await import('../../tasks/ensure-state-bucket');
   const bucket = deriveInfra(ctx.appConfig).naming.bootDiagBucket;
   const s3 = await makeS3Client(ctx.appConfig.s3.region, ctx.stateKey.accessKey, ctx.stateKey.secretKey);
   if ((await ensureBucket(s3, bucket)) === 'created') console.info(`  ${checkMark} Made the bucket ${bucket}, which holds the stack lease.`);
@@ -270,8 +263,16 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   };
 
   // State backend + stack
-  const [engine, ...ensureBucket] = engineTaskCommand(repoRoot, 'ensure-state-bucket');
-  await mustRun('Ensure Pulumi state bucket', engine, ensureBucket, childEnv, { retry: true, cwd: repoRoot });
+  while (true) {
+    console.info('\n→ Ensure Pulumi state bucket');
+    try {
+      await ensureStateBucket(appConfig, stateKey, projectId);
+      break;
+    } catch (error) {
+      console.error(`\n${crossMark} Ensure Pulumi state bucket failed (${errorMessage(error)}).`);
+      if (!(await confirm({ message: 'Retry?', default: true }))) endAction(1);
+    }
+  }
   await mustRun('Pulumi login (S3 backend)', 'pulumi', ['login', pulumiLoginUrl(appConfig)], childEnv, { retry: true });
   const selected = spawnSync('pulumi', ['stack', 'select', stackName], { cwd: infraDir, env: childEnv, stdio: 'ignore' });
   if (selected.status !== 0) await mustRun('Pulumi stack init', 'pulumi', ['stack', 'init', stackName], childEnv);
@@ -304,6 +305,23 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   const installed = { ...context, projectId };
   printConnectStep(environment);
   if (firstInstall || (await awaitsFirstDeploy(installed, operatorKey))) await offerFirstDeploy(installed);
+}
+
+/**
+ * Whether the environment never deployed: no run record and no live record, read on the operator key.
+ * @returns False when either read fails, said in a line, so no first deploy is offered on a guess.
+ */
+async function awaitsFirstDeploy(context: InfraContext, key: KeyPair): Promise<boolean> {
+  try {
+    const diag = await bootDiagOn(context, key);
+    const [runs, live] = await Promise.all([diag.store.listRuns(1), readLiveRecord(diag.control, diag.bucket, stackNameFor(context))]);
+    return runs.length === 0 && Object.keys(live.record.roles).length === 0;
+  } catch (error) {
+    console.warn(
+      `${warningMark} The deploy history could not be read (${errorMessage(error)}): ${pointTo('deploy-now')} deploys ${context.environment}.`,
+    );
+    return false;
+  }
 }
 
 /**

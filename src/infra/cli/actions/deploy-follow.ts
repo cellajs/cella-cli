@@ -1,35 +1,23 @@
 // review status:unreviewed
 
-import { accountExcerpt, bootAccountsPrefix } from '../../lib/deploy/boot-accounts';
+import { type BootDiag, bootDiagOn, failedAccountLines, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
-import { readLiveRecord } from '../../lib/deploy/live-record';
-import { mainJobOutcome } from '../../lib/deploy/main-job';
+import { mainJobOutcome, startTargetRun } from '../../lib/deploy/main-job';
 import { type RunOutcome, type RunRecord, stepLine, wroteRecord } from '../../lib/deploy/run-record';
-import { bucketRunStore, type RunStore } from '../../lib/deploy/run-store';
+import type { RunStore } from '../../lib/deploy/run-store';
 import { commitName } from '../../lib/deploy/target';
-import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
 import type { OperatorActionId } from '../../lib/operator-actions';
 import { byMaker } from '../../lib/runtime-secrets';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';
-import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
-import { type JobRun, readJobRun, runEnded, startJobRun } from '../../lib/scaleway/serverless-jobs';
-import {
-  type LockInfo,
-  leaseDeploys,
-  leaseHeldByRun,
-  leaseLive,
-  lockKey,
-  makeControlClient,
-  peekLock,
-  type S3Like,
-} from '../../lib/stack/control-store';
+import { type JobRun, readJobRun, runEnded } from '../../lib/scaleway/serverless-jobs';
+import { type LockInfo, leaseDeploys, leaseHeldByRun, leaseLive, lockKey, peekLock } from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { sleep } from '../../lib/utils/sleep';
 import { Interrupted, untilInterrupt } from '../prompts/abort';
 import { confirm } from '../prompts/back';
-import { asksPerson, type InfraContext, pointTo, stackNameFor } from '../shared';
+import { asksPerson, type InfraContext, pointTo } from '../shared';
 
 const pollMs = 5_000;
 const maxTries = 3;
@@ -59,32 +47,6 @@ function blockedLine(record: RunRecord | undefined): string {
   const steps: OperatorActionId[] = groups.map((group) => group.maker);
   if (steps.at(-1) === 'identities') steps.push('deploy-now');
   return `Run ${steps.map((step) => pointTo(step)).join(', then ')}: the commit deploys again at the end.`;
-}
-
-/** The environment's boot-diagnostics bucket on one key: its runs, and its other objects through the control client. */
-export interface BootDiag {
-  store: RunStore;
-  control: S3Like;
-  bucket: string;
-}
-
-/** The boot-diagnostics bucket of the environment, on a key the bucket admits: the observer's for reading, the operator's for both. */
-export async function bootDiagOn(context: InfraContext, key: KeyPair): Promise<BootDiag> {
-  const state = stateKeyOf(key, context.projectId);
-  const { naming } = deriveInfra(context.appConfig);
-  const [s3, control] = await Promise.all([
-    makeS3Client(context.appConfig.s3.region, state.accessKey, state.secretKey),
-    makeControlClient(context.appConfig.s3.region, state.accessKey, state.secretKey),
-  ]);
-  return { store: bucketRunStore(s3, naming.bootDiagBucket), control, bucket: naming.bootDiagBucket };
-}
-
-/** The commit the environment runs: the primary role's in the live record, none before the first deploy. */
-export async function liveCommit(context: InfraContext, diag: BootDiag): Promise<string | undefined> {
-  const primary = machineRoles(context.appConfig).find((role) => role.primary);
-  if (!primary) return undefined;
-  const { record } = await readLiveRecord(diag.control, diag.bucket, stackNameFor(context));
-  return record.roles[primary.role]?.commit;
 }
 
 /** This run's record: the one it names once found, else the newest of the last three that the run wrote. */
@@ -173,11 +135,7 @@ async function reportEnd(
   console.error(`${crossMark} ${verdict?.sentence ?? fallback}`);
   // A crash of the release is read here, without a second screen: the failed machine's own account, as `logs` prints it.
   const crashed = verdict?.side === 'release' ? record?.boot?.find((entry) => entry.failed && entry.key) : undefined;
-  if (crashed?.key) {
-    const body = await diag.store.readBootAccount(crashed.key).catch(() => undefined);
-    console.info(pc.dim(`  ${crashed.service}: boot failed (${bootAccountsPrefix}${crashed.key})`));
-    for (const line of body ? accountExcerpt(body, bootExcerptLines) : ['(the account has expired or cannot be read)']) console.info(`  ${line}`);
-  }
+  if (crashed?.key) console.info((await failedAccountLines(diag.store, { ...crashed, key: crashed.key }, bootExcerptLines)).join('\n'));
   const live = await liveCommit(context, diag).catch(() => undefined);
   if (live) {
     const still = sha.startsWith(live) ? '' : ' still';
@@ -204,7 +162,7 @@ export async function deployAndFollow(
   const { region } = deriveInfra(context.appConfig);
   const diag = await bootDiagOn(context, key);
   for (let tries = 1; ; tries++) {
-    const start = await startJobRun(auth, { region, definitionId, values: { TARGET_SHA: commit.sha, RETRY: String(commit.retry) } });
+    const start = await startTargetRun(auth, region, definitionId, commit);
     console.info(`  ${checkMark} ${started}.`);
     const { run, record } = await stoppable((signal) => followRun(auth, region, diag.store, commit.sha, start, signal));
     const outcome = mainJobOutcome(run);

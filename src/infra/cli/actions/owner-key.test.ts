@@ -1,7 +1,6 @@
 // review status:unreviewed
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { allPrincipalNames } from '../../lib/scaleway/principals';
 
 const keyPairPrompt = vi.fn();
 const assertIamManager = vi.fn();
@@ -24,13 +23,7 @@ const application = {
   role: 'application',
 };
 
-const acquire = () =>
-  acquireOwnerKey({
-    names: allPrincipalNames({ slug: 'cella', appSlug: 'cella' }, 'production'),
-    projectId: 'project-1',
-    slug: 'cella',
-    mode: 'production',
-  });
+const acquire = () => acquireOwnerKey({ appConfig: { slug: 'cella', appSlug: 'cella' }, environment: 'production', projectId: 'project-1' });
 
 beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation(() => {});

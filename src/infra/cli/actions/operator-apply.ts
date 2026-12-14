@@ -1,26 +1,23 @@
 // review status:unreviewed
 
-import { spawn } from 'node:child_process';
 import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';
 import { describeKey } from '../../lib/scaleway/operator-identity';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
-import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { makeControlClient, readObjectEtag, stateBucket } from '../../lib/stack/control-store';
 import { appBucketResources } from '../../lib/stack/kept-resources';
 import { checkpointKey } from '../../lib/stack/pending-operations';
 import { parseOrphanedDeletes, pruneOrphanedDeletes, runPulumiUpWithHint } from '../../lib/stack/pulumi-up';
-import { exitCodeOf } from '../../lib/utils/child-exit';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { engineTaskCommand } from '../../lib/utils/engine-task';
 import { errorMessage } from '../../lib/utils/errors';
-import { debugFile, repoRoot } from '../../lib/utils/paths';
+import { debugFile } from '../../lib/utils/paths';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
 import { type PublishedEngine, pruneEngines, recordAppliedEngine } from '../../tasks/publish-engine';
+import { repairCerts } from '../../tasks/repair-certs';
 import { confirm } from '../prompts/back';
 import { forgetOperatorKey } from '../session';
-import { acquireStackLockOrEnd, endAction, type InfraContext, openStack } from '../shared';
+import { acquireStackLockOrEnd, endAction, environmentSecrets, type InfraContext, openStack } from '../shared';
 import { adoptKept } from './adopt-kept';
 import { acquireOperatorKey, type OperatorKey } from './operator-key';
 import { askToApply, type ReviewedPlan, showPlan } from './plan';
@@ -56,12 +53,6 @@ export interface OperatorApplyResult {
   declined?: boolean;
   /** True when, after a completed `up`, the database roles could not be made or one holds a privilege outside its level. */
   databaseFailed: boolean;
-}
-
-/** One infra task under the lock, as a child that leaves the event loop free, so the stack lease keeps renewing while it runs. */
-async function infraTask(env: NodeJS.ProcessEnv, task: string, words: string[]): Promise<{ status: number }> {
-  const [command, ...args] = engineTaskCommand(repoRoot, task, words);
-  return { status: await exitCodeOf(spawn(command, args, { cwd: repoRoot, env, stdio: 'inherit' })) };
 }
 
 /**
@@ -104,10 +95,11 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
   try {
     // An errored certificate leaves the state and Scaleway here. The `up` makes it anew behind its DNS gate; certificates are the apply's.
     console.info(pc.dim('\n→ Clearing errored load balancer certificates (repair-certs)…'));
-    const repair = await infraTask(env, 'repair-certs', ['--stack', stack]);
-    if (repair.status !== 0) {
-      console.error(`${warningMark} repair-certs failed (exit ${repair.status}). Nothing applied.`);
-      endAction(repair.status ?? 1);
+    try {
+      await repairCerts(env, stack, { secretKey: operator.secretKey });
+    } catch (error) {
+      console.error(`${warningMark} repair-certs failed (${errorMessage(error)}). Nothing applied.`);
+      endAction(1);
     }
 
     // An app bucket made by hand under its declared name joins the stack here, where the `up` would fail to make it again.
@@ -207,7 +199,7 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
     }
 
     if (completed) {
-      const client = createSecretManagerClient({ secretKey: operator.secretKey, region: appConfig.s3.region, projectId });
+      const client = environmentSecrets(context, operator.secretKey);
       // The database roles and connection strings, then the generated and derived values: made outside the state, after the `up` made any
       // new secret's containers, and under the lease, as a rotation of secrets that ran between would see its passwords overwritten.
       const mismatches = await ensureDatabaseForStack({

@@ -5,7 +5,7 @@ import { generalConfig } from '../description';
 import type { EngineConfig } from '../description/schema';
 import { resolvePerMode } from '../general-config';
 import { engineFolder } from '../scaleway/secret-paths';
-import { findJobDefinition } from '../scaleway/serverless-jobs';
+import { findJobDefinition, type JobRun, startJobRun } from '../scaleway/serverless-jobs';
 import { isEnvironment } from '../stack/environment';
 import { engineTaskCommand } from '../utils/engine-task';
 import { repoRoot } from '../utils/paths';
@@ -58,6 +58,16 @@ export function rootNodeVersion(root = repoRoot): string {
  * Node, git or the release check.
  */
 export const mainJobEnvNames = ['TARGET_SHA', 'RETRY', 'DEPLOY_KEY_JSON', 'SCW_DEFAULT_PROJECT_ID', 'SCW_DEFAULT_ORGANIZATION_ID'] as const;
+
+/** Start a run of the main job for one commit under its retry counter, the two values a start by hand sets. */
+export function startTargetRun(
+  key: { secretKey: string },
+  region: string,
+  definitionId: string,
+  target: { sha: string; retry: number },
+): Promise<JobRun> {
+  return startJobRun(key, { region, definitionId, values: { TARGET_SHA: target.sha, RETRY: String(target.retry) } });
+}
 
 /**
  * The run's first program, in the engine image an apply published: it hands over to the image's own `main-job` task with an environment
