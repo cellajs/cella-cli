@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dropPromptOnlyEnv, modeEnvValues, parseEnvFile, parseEnvText, writeEnvValues } from './env-files';
 
 describe('parseEnvText', () => {
@@ -39,14 +39,21 @@ describe('parseEnvText', () => {
 });
 
 describe('dropPromptOnlyEnv', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('takes a privileged key out of the environment and names what it found', () => {
-    const env: NodeJS.ProcessEnv = { SCW_OWNER_SECRET_KEY: 's', SCW_ADMIN_SECRET_KEY: 'a', PATH: '/bin' };
-    expect(dropPromptOnlyEnv(env)).toEqual(['SCW_OWNER_SECRET_KEY']);
-    expect(env).toEqual({ SCW_ADMIN_SECRET_KEY: 'a', PATH: '/bin' });
+    vi.stubEnv('SCW_OWNER_SECRET_KEY', 's');
+    vi.stubEnv('SCW_ADMIN_SECRET_KEY', 'a');
+    expect(dropPromptOnlyEnv()).toEqual(['SCW_OWNER_SECRET_KEY']);
+    expect(process.env.SCW_OWNER_SECRET_KEY).toBeUndefined();
+    expect(process.env.SCW_ADMIN_SECRET_KEY).toBe('a');
   });
 
   it('finds nothing in a clean environment', () => {
-    expect(dropPromptOnlyEnv({ PATH: '/bin' })).toEqual([]);
+    dropPromptOnlyEnv();
+    expect(dropPromptOnlyEnv()).toEqual([]);
   });
 });
 

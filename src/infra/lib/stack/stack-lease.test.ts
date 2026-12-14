@@ -123,12 +123,13 @@ describe('installSignalRelease', () => {
   it('releases and exits 130 on SIGINT, and uninstalls cleanly', async () => {
     const released: string[] = [];
     const lease = { info: {} as LockInfo, lost: false, release: async () => void released.push('released') };
-    const exits: number[] = [];
-    const uninstall = installSignalRelease(lease, { exit: (code) => void exits.push(code) });
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const uninstall = installSignalRelease(lease, { log: () => {} });
     process.emit('SIGINT');
     await new Promise((resolve) => setImmediate(resolve));
     expect(released).toEqual(['released']);
-    expect(exits).toEqual([130]);
+    expect(exit).toHaveBeenCalledWith(130);
+    exit.mockRestore();
     uninstall();
     expect(process.listenerCount('SIGTERM')).toBe(0);
   });

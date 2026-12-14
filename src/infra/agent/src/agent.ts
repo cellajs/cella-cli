@@ -55,7 +55,7 @@ export async function runAgent(planPath: string): Promise<AgentState> {
     await drain();
     return state;
   }
-  const booting = boot({ planPath }).then(
+  const booting = boot(plan).then(
     () => {
       state.booted = true;
       log('serving');

@@ -125,7 +125,8 @@ export type EngineStamp = z.infer<typeof engineStampSchema>;
  * holds for every run of the image.
  * @throws for a stamp that does not parse: the image is broken, and no run of it may guess
  */
-export function readEngineStamp(path = engineStampPath): EngineStamp | undefined {
+export function readEngineStamp(): EngineStamp | undefined {
+  const path = engineStampPath;
   if (!existsSync(path)) return undefined;
   return parseStored(engineStampSchema, readFileSync(path, 'utf8'), `the engine stamp ${path}`);
 }
@@ -163,7 +164,7 @@ export function descriptionMismatch(
   stamp: EngineStamp,
   sha: string,
   description: string | undefined,
-  changes: readonly string[] = [],
+  changes: readonly string[],
 ): ApplyNeededError | undefined {
   const release = sha.slice(0, 10);
   if (!description) {

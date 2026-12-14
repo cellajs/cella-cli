@@ -293,13 +293,7 @@ export async function listManagedPrincipals(opts: {
 }
 
 /** Delete one application with its API keys and bound policies. Requires IAMManager plus IAMReadOnly for the listings. */
-export async function deleteApplicationCascade(opts: {
-  callerSecretKey: string;
-  organizationId: string;
-  applicationId: string;
-  log?: (msg: string) => void;
-}): Promise<void> {
-  const log = opts.log ?? ((msg) => console.info(msg));
+export async function deleteApplicationCascade(opts: { callerSecretKey: string; organizationId: string; applicationId: string }): Promise<void> {
   const auth = { secretKey: opts.callerSecretKey };
   const apiKeys = await listApiKeys(auth, opts.organizationId, opts.applicationId);
   for (const key of apiKeys) await deleteApiKey(auth, key.access_key);
@@ -308,7 +302,7 @@ export async function deleteApplicationCascade(opts: {
     await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/policies/${policy.id}`);
   }
   await scwSend({ secretKey: opts.callerSecretKey }, 'DELETE', `${iamBase}/applications/${opts.applicationId}`);
-  log(`  ${tildeMark} Deleted IAM application ${opts.applicationId} (${apiKeys.length} key(s))`);
+  console.info(`  ${tildeMark} Deleted IAM application ${opts.applicationId} (${apiKeys.length} key(s))`);
 }
 
 /** Delete the per-mode IAM group (after its members are gone). */

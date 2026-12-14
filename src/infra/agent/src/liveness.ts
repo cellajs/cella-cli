@@ -163,11 +163,11 @@ function parseContainerLine(line: string): ContainerReading {
   return { ...reading, health: { status: health.Status, checks } };
 }
 
-/** The containers of the plan's services in the Compose project at `dir`, the stopped ones included, as Docker reports them. */
-export async function readContainers(exec: ExecFn, plan: Pick<BootPlan, 'services'>, dir = appDir): Promise<ContainerReading[]> {
+/** The containers of the plan's services in the app's Compose project, the stopped ones included, as Docker reports them. */
+export async function readContainers(exec: ExecFn, plan: Pick<BootPlan, 'services'>): Promise<ContainerReading[]> {
   const timeoutMs = dockerCallSeconds * 1000;
   const listed = await mustExec(exec, 'docker', ['compose', ...profileArgs(plan), 'ps', '--all', '--quiet', ...plan.services], {
-    cwd: dir,
+    cwd: appDir,
     timeoutMs,
   });
   const ids = listed.stdout.split('\n').filter((id) => id.trim() !== '');

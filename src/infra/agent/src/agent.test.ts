@@ -76,7 +76,6 @@ function arrange(manifests: Array<Manifest | Error>, opts: { drainSeconds: numbe
   vi.mocked(serveHealth).mockImplementation((health) => {
     state = health.state;
     ops.push('serve');
-    return { close: async () => {} };
   });
   vi.mocked(sleep).mockImplementation(async (ms) => {
     ops.push(`sleep ${ms}`);

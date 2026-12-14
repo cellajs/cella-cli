@@ -115,16 +115,15 @@ export async function holdSignalExit<T>(running: Promise<T>): Promise<T> {
  * Release the lease on SIGINT/SIGTERM before exiting, so a Ctrl-C at a prompt does not leave the environment leased for a full lifetime.
  * Returns the uninstaller; call it after a normal release.
  */
-export function installSignalRelease(lease: StackLease, opts: { exit?: (code: number) => void; log?: (msg: string) => void } = {}): () => void {
-  const exit = opts.exit ?? ((code: number) => process.exit(code));
+export function installSignalRelease(lease: StackLease, opts: { log: (msg: string) => void }): () => void {
   const handlers = new Map<NodeJS.Signals, () => void>();
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     const handler = () => {
       const wait = heldExits.size > 0 ? 'waiting for the running Pulumi command to end its cancel, then ' : '';
-      opts.log?.(`received ${signal}: ${wait}releasing the lease`);
+      opts.log(`received ${signal}: ${wait}releasing the lease`);
       void Promise.allSettled([...heldExits])
         .then(() => lease.release())
-        .finally(() => exit(signal === 'SIGINT' ? 130 : 143));
+        .finally(() => process.exit(signal === 'SIGINT' ? 130 : 143));
     };
     handlers.set(signal, handler);
     process.once(signal, handler);

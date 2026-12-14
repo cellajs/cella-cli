@@ -25,11 +25,14 @@ function parseManifest(text: string): Manifest {
 /** A source port below 1024, varied per request so a closed connection's port in TIME_WAIT is not taken again at once. */
 const privilegedPort = () => 600 + Math.floor(Math.random() * 400);
 
+/** Ceiling on one read of the manifest. */
+const manifestTimeoutMs = 1500;
+
 /** Read the manifest from the metadata service, as root from a privileged source port, the one way it answers user data. */
-export function readManifest(timeoutMs = 1500): Promise<Manifest> {
+export function readManifest(): Promise<Manifest> {
   return new Promise((resolve, reject) => {
     const req = request(
-      { host: metadataHost, port: 80, path: '/user_data/manifest', method: 'GET', localPort: privilegedPort(), timeout: timeoutMs },
+      { host: metadataHost, port: 80, path: '/user_data/manifest', method: 'GET', localPort: privilegedPort(), timeout: manifestTimeoutMs },
       (res) => {
         let body = '';
         res.setEncoding('utf-8');

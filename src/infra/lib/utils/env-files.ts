@@ -68,10 +68,10 @@ const promptOnlyNames = [
   'SCW_BOOTSTRAP_KEY',
 ] as const;
 
-/** Take the prompt-only names out of `env` and return the ones it held, for the CLI to name once. */
-export function dropPromptOnlyEnv(env: NodeJS.ProcessEnv = process.env): string[] {
-  const found = promptOnlyNames.filter((name) => env[name] !== undefined);
-  for (const name of found) delete env[name];
+/** Take the prompt-only names out of the process environment and return the ones it held, for the CLI to name once. */
+export function dropPromptOnlyEnv(): string[] {
+  const found = promptOnlyNames.filter((name) => process.env[name] !== undefined);
+  for (const name of found) delete process.env[name];
   return found;
 }
 

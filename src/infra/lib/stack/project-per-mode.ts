@@ -68,25 +68,14 @@ export function resolveModeProject(inputs: ProjectInputs): ProjectResolution {
     : { projectId: '', source: 'none', dropShared: true };
 }
 
-/** What `projectsOfOtherModes` reads; a test passes its own. */
-export interface ModeProjectReader {
-  own(mode: string): string | undefined;
-  shared(): string | undefined;
-  hasStack(mode: string): boolean;
-}
-
-const filesReader: ModeProjectReader = {
-  own: (mode) => (existsSync(stackFilePath(mode)) ? stackFileProjectId(readFileSync(stackFilePath(mode), 'utf8')) : undefined) ?? ownProjectId(mode),
-  shared: sharedFileProjectId,
-  hasStack: (mode) => existsSync(stackFilePath(mode)),
-};
-
 /** The project of every other environment that has one, keyed by project id, so an environment is never given another's project. */
-export function projectsOfOtherModes(mode: string, read: ModeProjectReader = filesReader): Map<string, Environment> {
+export function projectsOfOtherModes(mode: string): Map<string, Environment> {
   const taken = new Map<string, Environment>();
   for (const other of environments) {
     if (other === mode) continue;
-    const id = read.own(other) ?? (read.hasStack(other) ? read.shared() : undefined);
+    const hasStack = existsSync(stackFilePath(other));
+    const own = (hasStack ? stackFileProjectId(readFileSync(stackFilePath(other), 'utf8')) : undefined) ?? ownProjectId(other);
+    const id = own ?? (hasStack ? sharedFileProjectId() : undefined);
     if (id) taken.set(id, other);
   }
   return taken;

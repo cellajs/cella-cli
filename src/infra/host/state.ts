@@ -35,11 +35,7 @@ export interface HostPaths {
 
 /** The host's files of the app whose mode's slug is given, in this machine's folder for it. */
 export function hostPaths(slug: string): HostPaths {
-  return hostPathsIn(join(machineDir(slug), 'host'));
-}
-
-/** The host's files in the folder given. */
-export function hostPathsIn(dir: string): HostPaths {
+  const dir = join(machineDir(slug), 'host');
   return {
     dir,
     values: join(dir, 'values.env'),

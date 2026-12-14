@@ -1,13 +1,27 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
-import { type ModeProjectReader, projectChoices, projectsOfOtherModes, projectVerdict, resolveModeProject } from './project-per-mode';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { infraDir } from '../utils/paths';
+import { projectChoices, projectsOfOtherModes, projectVerdict, resolveModeProject } from './project-per-mode';
 
-const reader = (files: { own?: Record<string, string>; shared?: string; stacks?: string[] }): ModeProjectReader => ({
-  own: (mode) => files.own?.[mode],
-  shared: () => files.shared,
-  hasStack: (mode) => (files.stacks ?? []).includes(mode),
+// The app root and its infra folder are one temporary folder, which each case fills with the files it names.
+vi.mock('../utils/paths', async (importOriginal) => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'project-per-mode-'));
+  return { ...(await importOriginal<typeof import('../utils/paths')>()), repoRoot: dir, infraDir: dir };
 });
+
+/** Write each mode's own env file, the shared root `.env`, and a stack file without a project id for each of `stacks`. */
+function appFiles(files: { own?: Record<string, string>; shared?: string; stacks?: string[] }): void {
+  rmSync(infraDir, { recursive: true, force: true });
+  mkdirSync(infraDir);
+  for (const [mode, id] of Object.entries(files.own ?? {})) writeFileSync(join(infraDir, `.env.${mode}`), `SCW_DEFAULT_PROJECT_ID=${id}\n`);
+  if (files.shared) writeFileSync(join(infraDir, '.env'), `SCW_DEFAULT_PROJECT_ID=${files.shared}\n`);
+  for (const mode of files.stacks ?? []) writeFileSync(join(infraDir, `Pulumi.${mode}.yaml`), 'config: {}\n');
+}
 
 describe('resolveModeProject', () => {
   it('takes the stack file over every other source', () => {
@@ -57,19 +71,23 @@ describe('resolveModeProject', () => {
 });
 
 describe('projectsOfOtherModes', () => {
+  afterAll(() => rmSync(infraDir, { recursive: true, force: true }));
+
   it("lists another environment's own project", () => {
-    expect([...projectsOfOtherModes('staging', reader({ own: { production: 'prod-1', staging: 'stag-1' } }))]).toEqual([['prod-1', 'production']]);
+    appFiles({ own: { production: 'prod-1', staging: 'stag-1' } });
+    expect([...projectsOfOtherModes('staging')]).toEqual([['prod-1', 'production']]);
   });
 
   it('counts the shared file for another environment only when that environment has a stack', () => {
-    expect(projectsOfOtherModes('staging', reader({ shared: 'shared-1', stacks: ['production'] })).get('shared-1')).toBe('production');
-    expect(projectsOfOtherModes('staging', reader({ shared: 'shared-1' })).size).toBe(0);
+    appFiles({ shared: 'shared-1', stacks: ['production'] });
+    expect(projectsOfOtherModes('staging').get('shared-1')).toBe('production');
+    appFiles({ shared: 'shared-1' });
+    expect(projectsOfOtherModes('staging').size).toBe(0);
   });
 
   it("prefers the other environment's own file over the shared one", () => {
-    expect([
-      ...projectsOfOtherModes('staging', reader({ own: { production: 'prod-1' }, shared: 'shared-1', stacks: ['production'] })).keys(),
-    ]).toEqual(['prod-1']);
+    appFiles({ own: { production: 'prod-1' }, shared: 'shared-1', stacks: ['production'] });
+    expect([...projectsOfOtherModes('staging').keys()]).toEqual(['prod-1']);
   });
 });
 

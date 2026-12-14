@@ -1,10 +1,16 @@
 // review:unreviewed
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type HostPaths, hostPathsIn, lockHolder, withHostLock } from './state';
+import { type HostPaths, hostPaths, lockHolder, withHostLock } from './state';
+
+// This machine's folder for the app is a new temporary folder each time a case asks for it.
+vi.mock('../lib/utils/paths', async (importOriginal) => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  return { ...(await importOriginal<typeof import('../lib/utils/paths')>()), machineDir: () => mkdtempSync(join(tmpdir(), 'host-state-')) };
+});
 
 /** Above every system's pid limit, so no process holds it. */
 const gonePid = 2 ** 30;
@@ -12,9 +18,10 @@ const gonePid = 2 ** 30;
 describe('withHostLock', () => {
   let paths: HostPaths;
   beforeEach(() => {
-    paths = hostPathsIn(mkdtempSync(join(tmpdir(), 'host-state-')));
+    paths = hostPaths('app');
+    mkdirSync(paths.dir);
   });
-  afterEach(() => rmSync(paths.dir, { recursive: true, force: true }));
+  afterEach(() => rmSync(dirname(paths.dir), { recursive: true, force: true }));
 
   it("refuses while a live deploy holds the lock, and leaves that deploy's lock", async () => {
     const second = vi.fn(async () => 'done');

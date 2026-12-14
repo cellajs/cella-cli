@@ -124,10 +124,13 @@ export const execCommand: ExecFn = (command, args, opts = {}) =>
     else child.stdin.end();
   });
 
-/** The last `max` characters of a command's output, stderr first: enough to name the cause without flooding a log line. */
-function outputTail(result: ExecResult, max = 2000): string {
+/** How much of a timed-out command's output its error carries: enough to name the cause without flooding a log line. */
+const outputTailChars = 2000;
+
+/** The last {@link outputTailChars} characters of a command's output, stderr first. */
+function outputTail(result: ExecResult): string {
   const output = [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join('\n');
-  return output.length > max ? `…${output.slice(-max)}` : output;
+  return output.length > outputTailChars ? `…${output.slice(-outputTailChars)}` : output;
 }
 
 export async function mustExec(exec: ExecFn, command: string, args: string[], opts?: ExecOptions): Promise<ExecResult> {

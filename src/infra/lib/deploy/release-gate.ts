@@ -28,13 +28,13 @@ export function appliedDescriptionVariable(environment: string): string {
  * Whether merging the release PR deploys to the environment: its line in the environments file, or its default, follows
  * the releases. An app without the file reads every environment's default, as `readEnvironmentsFile` does.
  */
-export function followsReleases(environment: string, root = repoRoot): boolean {
-  const line = parseEnvironmentsFile(localEnvironmentsText(root)).get(environment);
+export function followsReleases(environment: string): boolean {
+  const line = parseEnvironmentsFile(localEnvironmentsText(repoRoot)).get(environment);
   return (line?.rule ?? defaultRule(environment))?.kind === 'releases';
 }
 
 /** `owner/name` of the repository `gh` addresses, from the root package.json. */
-const repositoryName = (root?: string): string => new URL(repositoryUrl(root)).pathname.replace(/^\//, '').replace(/\.git$/, '');
+const repositoryName = (): string => new URL(repositoryUrl()).pathname.replace(/^\//, '').replace(/\.git$/, '');
 
 /** One `gh` call against the repository. */
 const gh = (repo: string, ...args: string[]): SpawnSyncReturns<string> =>
@@ -87,12 +87,11 @@ export function publishAppliedDescription(environment: string, descriptionHash: 
  * Run the failed check of an open release PR again, once its CI run has ended: GitHub reruns no job of a run in progress, and the run that
  * found the description unpublished is often still on its test jobs when the apply ends. The apply calls this last, so the wait, up to
  * {@link runWaitMs}, holds nothing else up. Never throws; when it cannot rerun, it says the command that does.
- * @param root the checkout whose `package.json` names the repository
  */
-export async function rerunReleaseCheck(root?: string): Promise<void> {
+export async function rerunReleaseCheck(): Promise<void> {
   let repo: string;
   try {
-    repo = repositoryName(root);
+    repo = repositoryName();
   } catch {
     return;
   }
