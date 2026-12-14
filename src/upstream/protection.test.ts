@@ -3,15 +3,15 @@
 /**
  * Unit tests for override matching utilities.
  *
- * Tests isIgnored, isPinned, and isUnderAnyFolder with the
+ * Tests isIgnored, isPinned and isHeldPin with the
  * shared path-or-folder-prefix model, the grouping of protected paths by entry, and the config
  * validation warnings.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestEnv, deleteFileAndCommit, fetchUpstream, makeCommit, type TestEnv } from '../../tests/helpers/test-env';
 import type { CellaCliConfig } from '../config/types';
-import { configFile, isManagedFile } from './managed-files';
-import { isHeldPin, isIgnored, isPinned, isUnderAnyFolder, validateOverrides } from './protection';
+import { configFile } from './managed-files';
+import { isHeldPin, isIgnored, isPinned, validateOverrides } from './protection';
 
 /** Helper to build a minimal config with the given pinned and ignored entries */
 function buildConfig({ pinned = [], ignored = [] }: { pinned?: string[]; ignored?: string[] }): CellaCliConfig {
@@ -19,110 +19,35 @@ function buildConfig({ pinned = [], ignored = [] }: { pinned?: string[]; ignored
 }
 
 describe('overrides', () => {
-  describe('isUnderAnyFolder', () => {
-    it('matches files nested under a folder', () => {
-      expect(isUnderAnyFolder('docs/guide.md', ['docs'])).toBe(true);
-      expect(isUnderAnyFolder('docs/api/ref.md', ['docs'])).toBe(true);
-    });
-
-    it('matches an exact path entry', () => {
-      expect(isUnderAnyFolder('README.md', ['README.md'])).toBe(true);
-      expect(isUnderAnyFolder('READMExmd', ['README.md'])).toBe(false);
-    });
-
-    it('tolerates trailing slashes on entries', () => {
-      expect(isUnderAnyFolder('bench/run.ts', ['bench/'])).toBe(true);
-    });
-
-    it('does not match unrelated or prefix-only paths', () => {
-      expect(isUnderAnyFolder('src/index.ts', ['docs'])).toBe(false);
-      expect(isUnderAnyFolder('docs-extra/file.ts', ['docs'])).toBe(false);
-    });
+  const config = buildConfig({
+    pinned: ['backend/src/modules.ts', 'backend/src/listed.app.ts', 'frontend/src/modules/home/'],
+    ignored: ['docs', 'README.md'],
   });
 
-  describe('isIgnored', () => {
-    it('matches files inside ignored folders', () => {
-      const config = buildConfig({ ignored: ['docs', 'test'] });
-      expect(isIgnored('docs/guide.md', config)).toBe(true);
-      expect(isIgnored('docs/api/ref.md', config)).toBe(true);
-      expect(isIgnored('test/unit.ts', config)).toBe(true);
-      expect(isIgnored('src/index.ts', config)).toBe(false);
-    });
-
-    it('returns false with empty ignored list', () => {
-      const config = buildConfig({ ignored: [] });
-      expect(isIgnored('any/file.ts', config)).toBe(false);
-    });
-
-    it('ignores generated output without an entry', () => {
-      const config = buildConfig({});
-      expect(isIgnored('sdk/gen/types.gen.ts', config)).toBe(true);
-      expect(isIgnored('frontend/src/routes/routeTree.gen.ts', config)).toBe(true);
-      expect(isIgnored('frontend/src/routes/index.tsx', config)).toBe(false);
-    });
-
-    it('handles exact path in ignored folders', () => {
-      const config = buildConfig({ ignored: ['cella/cella.config.ts'] });
-      expect(isIgnored('cella/cella.config.ts', config)).toBe(true);
-      expect(isIgnored('other.config.ts', config)).toBe(false);
-    });
-  });
-
-  describe('isPinned', () => {
-    it('matches exact pinned files', () => {
-      const config = buildConfig({ pinned: ['backend/src/index.ts', 'frontend/src/app.tsx'] });
-      expect(isPinned('backend/src/index.ts', config)).toBe(true);
-      expect(isPinned('frontend/src/app.tsx', config)).toBe(true);
-      expect(isPinned('backend/src/utils.ts', config)).toBe(false);
-    });
-
-    it('matches files nested under pinned folders', () => {
-      const config = buildConfig({ pinned: ['frontend/src/modules/home'] });
-      expect(isPinned('frontend/src/modules/home/home-page.tsx', config)).toBe(true);
-      expect(isPinned('frontend/src/modules/home/onboarding/onboarding-config.ts', config)).toBe(true);
-      expect(isPinned('frontend/src/modules/marketing/logo.tsx', config)).toBe(false);
-    });
-
-    it("pins a file by its .app. name, as a pin that holds only the app's edits", () => {
-      const config = buildConfig({ pinned: ['backend/src/modules.ts', 'backend/src/listed.app.ts'] });
-      for (const path of ['backend/src/env.app.ts', 'frontend/src/styling/gradients.app.css', 'cella/infra/description.app.yml']) {
-        expect(isPinned(path, config), path).toBe(true);
-        expect(isHeldPin(path, config), path).toBe(false);
-      }
-      // A template file whose name only starts with the word stays the template's
-      expect(isPinned('frontend/src/modules/navigation/app-nav.tsx', config)).toBe(false);
-      expect(isPinned('backend/src/middlewares/app.ts', config)).toBe(false);
-      expect(isHeldPin('backend/src/modules.ts', config)).toBe(true);
-      expect(isHeldPin('backend/src/listed.app.ts', config)).toBe(true);
-      expect(isHeldPin('package.json', config)).toBe(true);
-    });
-
-    it('auto-pins managed files', () => {
-      const config = buildConfig({ pinned: [] });
-      expect(isPinned('package.json', config)).toBe(true);
-      expect(isPinned('frontend/package.json', config)).toBe(true);
-      expect(isPinned('pnpm-lock.yaml', config)).toBe(true);
-      expect(isPinned('cella/cella.config.ts', config)).toBe(true);
-    });
-
-    it('identifies managed files', () => {
-      expect(isManagedFile('package.json')).toBe(true);
-      expect(isManagedFile('frontend/package.json')).toBe(true);
-      expect(isManagedFile('pnpm-lock.yaml')).toBe(true);
-      expect(isManagedFile('cella/cella.config.ts')).toBe(true);
-      expect(isManagedFile('frontend/src/index.ts')).toBe(false);
-    });
-
-    it('returns false with empty pinned list', () => {
-      const config = buildConfig({ pinned: [] });
-      expect(isPinned('any/file.ts', config)).toBe(false);
-    });
-
-    it('returns false with no pinned or ignored entries', () => {
-      const config: CellaCliConfig = { upstreamUrl: 'test', upstreamBranch: 'main' };
-      expect(isPinned('any/file.ts', config)).toBe(false);
-      expect(isIgnored('any/file.ts', config)).toBe(false);
-    });
+  // One row per rule: a prefix-only path misses, an `.app.` name pins without holding upstream back while `app-nav.tsx`
+  // stays the template's, and generated output and managed files need no entry where migrations do
+  it.each([
+    ['docs/api/ref.md', { ignored: true, pinned: false, held: false }],
+    ['docs-extra/file.ts', { ignored: false, pinned: false, held: false }],
+    ['README.md', { ignored: true, pinned: false, held: false }],
+    ['READMExmd', { ignored: false, pinned: false, held: false }],
+    ['frontend/src/modules/home/onboarding/onboarding-config.ts', { ignored: false, pinned: true, held: true }],
+    ['backend/src/modules.ts', { ignored: false, pinned: true, held: true }],
+    ['backend/src/utils.ts', { ignored: false, pinned: false, held: false }],
+    ['sdk/gen/types.gen.ts', { ignored: true, pinned: false, held: false }],
+    ['frontend/src/routes/routeTree.gen.ts', { ignored: true, pinned: false, held: false }],
+    ['backend/drizzle/0001_init.sql', { ignored: false, pinned: false, held: false }],
+    ['backend/src/env.app.ts', { ignored: false, pinned: true, held: false }],
+    ['frontend/src/styling/gradients.app.css', { ignored: false, pinned: true, held: false }],
+    ['backend/src/listed.app.ts', { ignored: false, pinned: true, held: true }],
+    ['frontend/src/modules/navigation/app-nav.tsx', { ignored: false, pinned: false, held: false }],
+    ['backend/src/middlewares/app.ts', { ignored: false, pinned: false, held: false }],
+    ['package.json', { ignored: false, pinned: true, held: true }],
+    ['frontend/package.json', { ignored: false, pinned: true, held: true }],
+    ['pnpm-lock.yaml', { ignored: false, pinned: true, held: true }],
+    [configFile, { ignored: false, pinned: true, held: true }],
+  ])('%s', (path, expected) => {
+    expect({ ignored: isIgnored(path, config), pinned: isPinned(path, config), held: isHeldPin(path, config) }).toEqual(expected);
   });
 
   describe('validateOverrides', () => {

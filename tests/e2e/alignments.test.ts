@@ -20,7 +20,6 @@ import {
   fileExists,
   makeCommit,
   readRepoFile,
-  resetApp,
   type TestEnv,
 } from '../helpers/test-env';
 
@@ -47,7 +46,6 @@ describe('alignments e2e', () => {
   });
 
   afterEach(() => {
-    resetApp(env.repoRoot);
     env.cleanup();
   });
 

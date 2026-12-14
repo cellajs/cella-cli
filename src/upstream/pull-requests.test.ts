@@ -9,9 +9,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildUpgradePrBody, type GhPullRequest, ownUpgradePrs, readPackageVersionAtRef } from '../../src/upstream/pull-requests';
-import { readManifestAtRef, readUpgradePointAtRef } from '../../src/upstream/upgrade-point';
-import { createManifestRepo, exec } from '../helpers/test-env';
+import { createManifestRepo, exec } from '../../tests/helpers/test-env';
+import { buildUpgradePrBody, type GhPullRequest, ownUpgradePrs, readPackageVersionAtRef } from './pull-requests';
+import { readManifestAtRef, readUpgradePointAtRef } from './upgrade-point';
 
 const shaA = 'a'.repeat(40);
 const shaB = 'b'.repeat(40);

@@ -47,7 +47,7 @@ function styleSubject(subject: string): string {
  * The `checkout` step: branch and commit, whether the tree is clean, and how the branch stands to
  * its remote when it is ahead or behind.
  */
-export function formatCheckoutStep(checkout: {
+function formatCheckoutStep(checkout: {
   branch: string;
   headSha: string;
   changeCount: number;
@@ -65,7 +65,7 @@ export function formatCheckoutStep(checkout: {
  * The `upstream` step: the branch or release upgraded to and how many commits it brings since the
  * last upgrade, then those commits (see {@link formatUpstreamCommits}).
  */
-export function formatUpstreamStep(upstream: {
+function formatUpstreamStep(upstream: {
   label: string;
   sha: string;
   baseSha: string;
@@ -387,7 +387,7 @@ function printProtectedConflicts(result: MergeResult): void {
  * keys or version bumps under e.g. `shared/config` surface. One line per `ignored` entry with a
  * file count. Silent when empty.
  */
-export function printIgnoredUpstreamChanges(result: MergeResult): void {
+function printIgnoredUpstreamChanges(result: MergeResult): void {
   const groups = result.ignoredUpstreamChanges ?? [];
   if (groups.length === 0) return;
 

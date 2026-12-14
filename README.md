@@ -147,12 +147,12 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | Folder | Files | Reviewed | Partly | Share |
 | :-- | --: | --: | --: | --: |
 | src/infra | 400 | 0 | 0 | 0% |
-| src/upstream | 40 | 0 | 0 | 0% |
+| src/upstream | 42 | 0 | 0 | 0% |
 | src/style | 29 | 0 | 0 | 0% |
 | src/utils | 26 | 0 | 0 | 0% |
-| tests | 21 | 0 | 0 | 0% |
 | src/a11y | 20 | 0 | 0 | 0% |
 | src/bench | 20 | 0 | 0 | 0% |
+| tests | 16 | 0 | 0 | 0% |
 | src/audit | 14 | 0 | 0 | 0% |
 | src/pentest | 12 | 0 | 0 | 0% |
 | (root) | 11 | 0 | 0 | 0% |

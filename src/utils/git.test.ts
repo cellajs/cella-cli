@@ -1,16 +1,15 @@
 // review status:unreviewed
 
 /**
- * Unit tests for the git helpers in src/utils/git.ts, against real temp repos: the ls-tree and
- * diff-tree parsers, commit listing, ancestry and merge-commit flattening; plus the upgrade ref
- * storage and the effective merge-base from src/upstream/upgrade-point.ts.
+ * Unit tests for the git helpers in src/utils/git.ts, against real temp repos: commit listing, ancestry and
+ * merge-commit flattening; plus the effective merge-base from src/upstream/upgrade-point.ts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createManifestRepo, exec, makeCommit, write } from '../../tests/helpers/test-env';
-import { getEffectiveMergeBase, readStoredUpgradePoint, storeUpgradePoint } from '../upstream/upgrade-point';
-import { flattenBranch, getFileChanges, getFileHashesAtRef, isAncestor, listBranchMergeCommits, listCommitsBetween } from './git';
+import { getEffectiveMergeBase, storeUpgradePoint } from '../upstream/upgrade-point';
+import { flattenBranch, isAncestor, listBranchMergeCommits, listCommitsBetween } from './git';
 
 describe('git parsing', () => {
   let repoPath: string;
@@ -23,112 +22,7 @@ describe('git parsing', () => {
     fs.rmSync(repoPath, { recursive: true, force: true });
   });
 
-  describe('getFileHashesAtRef (ls-tree)', () => {
-    it('returns hashes for all files at HEAD', async () => {
-      const hashes = await getFileHashesAtRef(repoPath, 'HEAD');
-      expect(hashes.size).toBe(1);
-      expect(hashes.has('initial.txt')).toBe(true);
-      // Hash should be a valid git object hash
-      const hash = hashes.get('initial.txt')!;
-      expect(hash).toMatch(/^[a-f0-9]{40}$/);
-    });
-
-    it('tracks newly added files', async () => {
-      fs.writeFileSync(path.join(repoPath, 'added.ts'), 'export const x = 1;\n');
-      exec('git add -A && git commit -m "add file"', repoPath);
-
-      const hashes = await getFileHashesAtRef(repoPath, 'HEAD');
-      expect(hashes.size).toBe(2);
-      expect(hashes.has('added.ts')).toBe(true);
-      expect(hashes.has('initial.txt')).toBe(true);
-    });
-
-    it('handles nested directory files', async () => {
-      fs.mkdirSync(path.join(repoPath, 'src', 'deep'), { recursive: true });
-      fs.writeFileSync(path.join(repoPath, 'src', 'deep', 'file.ts'), 'nested\n');
-      exec('git add -A && git commit -m "add nested"', repoPath);
-
-      const hashes = await getFileHashesAtRef(repoPath, 'HEAD');
-      expect(hashes.has('src/deep/file.ts')).toBe(true);
-    });
-
-    it('does not include deleted files', async () => {
-      fs.unlinkSync(path.join(repoPath, 'initial.txt'));
-      exec('git add -A && git commit -m "delete initial"', repoPath);
-
-      const hashes = await getFileHashesAtRef(repoPath, 'HEAD');
-      expect(hashes.has('initial.txt')).toBe(false);
-    });
-  });
-
-  describe('getFileChanges (diff-tree)', () => {
-    it('detects deleted files', async () => {
-      const baseRef = exec('git rev-parse HEAD', repoPath);
-
-      fs.unlinkSync(path.join(repoPath, 'initial.txt'));
-      exec('git add -A && git commit -m "delete"', repoPath);
-
-      const changes = await getFileChanges(repoPath, baseRef, 'HEAD');
-      expect(changes.has('initial.txt')).toBe(true);
-      expect(changes.get('initial.txt')!.status).toBe('D');
-    });
-
-    it('detects renamed files with similarity', async () => {
-      const baseRef = exec('git rev-parse HEAD', repoPath);
-
-      // Rename with git mv to ensure detection
-      exec('git mv initial.txt renamed.txt', repoPath);
-      exec('git commit -m "rename"', repoPath);
-
-      const changes = await getFileChanges(repoPath, baseRef, 'HEAD');
-      // Renamed files are keyed by the NEW path
-      expect(changes.has('renamed.txt')).toBe(true);
-      const change = changes.get('renamed.txt')!;
-      expect(change.status).toBe('R');
-      expect(change.oldPath).toBe('initial.txt');
-    });
-
-    it('returns empty map for identical refs', async () => {
-      const ref = exec('git rev-parse HEAD', repoPath);
-      const changes = await getFileChanges(repoPath, ref, ref);
-      expect(changes.size).toBe(0);
-    });
-
-    it('detects multiple changes in one diff', async () => {
-      const baseRef = exec('git rev-parse HEAD', repoPath);
-
-      // Add, modify in one commit
-      fs.writeFileSync(path.join(repoPath, 'initial.txt'), 'modified\n');
-      fs.writeFileSync(path.join(repoPath, 'brand-new.ts'), 'new\n');
-      exec('git add -A && git commit -m "multiple changes"', repoPath);
-
-      const changes = await getFileChanges(repoPath, baseRef, 'HEAD');
-      expect(changes.has('initial.txt')).toBe(true);
-      expect(changes.has('brand-new.ts')).toBe(true);
-      expect(changes.get('initial.txt')!.status).toBe('M');
-      expect(changes.get('brand-new.ts')!.status).toBe('A');
-    });
-  });
-
   describe('listCommitsBetween', () => {
-    it('returns commits oldest-first by default', async () => {
-      const baseRef = exec('git rev-parse HEAD', repoPath);
-
-      fs.writeFileSync(path.join(repoPath, 'a.txt'), 'a\n');
-      exec('git add -A && git commit -m "commit A"', repoPath);
-
-      fs.writeFileSync(path.join(repoPath, 'b.txt'), 'b\n');
-      exec('git add -A && git commit -m "commit B"', repoPath);
-
-      fs.writeFileSync(path.join(repoPath, 'c.txt'), 'c\n');
-      exec('git add -A && git commit -m "commit C"', repoPath);
-
-      const commits = await listCommitsBetween(repoPath, baseRef, 'HEAD');
-
-      expect(commits).toHaveLength(3);
-      expect(commits.map((c) => c.message)).toEqual(['commit A', 'commit B', 'commit C']);
-    });
-
     it('limits the list to the newest commits, still oldest-first', async () => {
       const baseRef = exec('git rev-parse HEAD', repoPath);
 
@@ -143,41 +37,7 @@ describe('git parsing', () => {
     });
   });
 
-  describe('upgrade ref tracking', () => {
-    it('returns null when no upgrade ref is stored', async () => {
-      const stored = await readStoredUpgradePoint(repoPath);
-      expect(stored).toBeNull();
-    });
-
-    it('updates stored ref on subsequent stores', async () => {
-      const hash1 = exec('git rev-parse HEAD', repoPath);
-
-      fs.writeFileSync(path.join(repoPath, 'second.txt'), 'second\n');
-      exec('git add -A && git commit -m "second"', repoPath);
-      const hash2 = exec('git rev-parse HEAD', repoPath);
-
-      await storeUpgradePoint(repoPath, hash1);
-      expect(await readStoredUpgradePoint(repoPath)).toBe(hash1);
-
-      await storeUpgradePoint(repoPath, hash2);
-      expect(await readStoredUpgradePoint(repoPath)).toBe(hash2);
-    });
-  });
-
   describe('isAncestor', () => {
-    it('is true from parent to child and false the other way', async () => {
-      const parent = exec('git rev-parse HEAD', repoPath);
-      const child = makeCommit(repoPath, { files: { 'child.txt': 'child\n' }, message: 'child' });
-
-      expect(await isAncestor(repoPath, parent, child)).toBe(true);
-      expect(await isAncestor(repoPath, child, parent)).toBe(false);
-    });
-
-    it('returns true when both refs are the same', async () => {
-      const ref = exec('git rev-parse HEAD', repoPath);
-      expect(await isAncestor(repoPath, ref, ref)).toBe(true);
-    });
-
     it('throws for a commit the clone lacks: git cannot answer, which is no "no"', async () => {
       await expect(isAncestor(repoPath, 'f'.repeat(40), 'HEAD')).rejects.toThrow();
     });

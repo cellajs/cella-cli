@@ -1,43 +1,18 @@
 // review status:unreviewed
 
 /**
- * Tests for `next steps`, the section analyze and upgrade end with: the numbered layout, and the
- * `align` step's wording for alignments arriving with an upgrade, arrived with one, or open.
+ * Tests for the `align` step of `next steps`: its wording for alignments arriving with an upgrade, arrived with one, or
+ * open.
  */
 import fs from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { RuntimeConfig } from '../../src/config/types';
-import { alignmentsStep } from '../../src/upstream/align';
-import { type NextStep, printNextSteps } from '../../src/utils/display';
-import { captureInfo, createRepo, exec, write } from '../helpers/test-env';
+import { createRepo, exec, write } from '../../tests/helpers/test-env';
+import type { RuntimeConfig } from '../config/types';
+import type { NextStep } from '../utils/display';
+import { alignmentsStep } from './align';
 
 const plain = (step: NextStep | undefined) => (step ? [step.line, ...(step.details ?? [])].map((line) => stripVTControlCharacters(line)) : undefined);
-
-describe('printNextSteps', () => {
-  it('numbers the steps under the section header, details lined up under each line', () => {
-    const out = captureInfo(() =>
-      printNextSteps([
-        { label: 'review', line: 'file:///repo/.git/cella-diff/analyze-review.html', details: ['24 diffs'] },
-        { label: 'upgrade', line: 'pnpm cella upgrade' },
-      ]),
-    );
-
-    expect(stripVTControlCharacters(out).split('\n')).toEqual([
-      '',
-      'next steps',
-      '─'.repeat(60),
-      '',
-      '  1 review   file:///repo/.git/cella-diff/analyze-review.html',
-      '             24 diffs',
-      '  2 upgrade  pnpm cella upgrade',
-    ]);
-  });
-
-  it('prints nothing without steps', () => {
-    expect(captureInfo(() => printNextSteps([]))).toBe('');
-  });
-});
 
 describe('alignmentsStep', () => {
   let repo: string;

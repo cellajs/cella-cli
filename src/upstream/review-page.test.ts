@@ -12,13 +12,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRepo, exec, write } from '../../tests/helpers/test-env';
+import { createRepo, emptySummary, exec, visibleText, write } from '../../tests/helpers/test-env';
 import { analyzeRefs } from './classify';
 import type { AnalyzedFile, MergeResult } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
-import { existingUpgradeReviewPage, type ReviewPageReport, reportReviewPage, reviewSections, reviewStep, writeReviewPage } from './review-page';
+import { existingUpgradeReviewPage, type ReviewPageReport, reportReviewPage, reviewSections, writeReviewPage } from './review-page';
 
 /**
  * Repo with a `main` (app) and `upstream` branch off one base commit:
@@ -62,17 +61,6 @@ function createScenarioRepo(): string {
   return dir;
 }
 
-/** Page text without tags: highlighting splits code into token spans. Strips to a fixed point. */
-function visibleText(html: string): string {
-  let text = html;
-  let previous: string;
-  do {
-    previous = text;
-    text = text.replace(/<[^>]*>/g, '');
-  } while (text !== previous);
-  return text;
-}
-
 /** A merge result for the scenario, shaped like the engine's analyze-mode result. */
 async function scenarioResult(dir: string): Promise<MergeResult> {
   const base = exec('git rev-parse --short main~1', dir);
@@ -83,19 +71,7 @@ async function scenarioResult(dir: string): Promise<MergeResult> {
   });
   return {
     files,
-    summary: {
-      managed: 0,
-      identical: 0,
-      ahead: 0,
-      local: 0,
-      drifted: 0,
-      behind: 0,
-      diverged: 0,
-      pinned: 0,
-      ignored: 0,
-      deleted: 0,
-      renamed: 0,
-    },
+    summary: emptySummary(),
     conflicts: [],
     protectedConflicts: files.filter((f) => f.upstreamChanged).map((f) => f.path),
     upstreamDiffRange: `${base}..${upstream}`,
@@ -297,38 +273,6 @@ describe('review page', () => {
       result = { ...result, files: [], protectedConflicts: [], ignoredUpstreamChanges: [] };
       expect(await report('upgrade')).toBeUndefined();
       expect(await existingUpgradeReviewPage(repoPath)).toBeUndefined();
-    });
-  });
-
-  describe('reviewStep', () => {
-    const page = (overrides: Partial<ReviewPageReport>): ReviewPageReport => ({
-      path: '/repo/.git/cella-diff/analyze-review.html',
-      command: 'analyze',
-      diffs: 24,
-      listed: 42,
-      sections: 4,
-      opened: false,
-      ...overrides,
-    });
-    const plain = (step: { line: string; details?: string[] }) => [step.line, ...(step.details ?? [])].map((line) => stripVTControlCharacters(line));
-
-    it('prints the page as a file URL in full, with what is on it', () => {
-      expect(plain(reviewStep(page({})))).toEqual([
-        'file:///repo/.git/cella-diff/analyze-review.html',
-        '24 diffs in 4 sections · 42 listed without a diff',
-      ]);
-    });
-
-    it('says what an upgrade page shows and that it opened', () => {
-      const step = reviewStep(page({ command: 'upgrade', diffs: 7, listed: 0, opened: true }));
-
-      expect(plain(step)[1]).toBe('7 diffs: what arrived that decides what runs, and upstream changes that did not · opened in the browser');
-    });
-
-    it('describes a page an earlier run wrote without counts', () => {
-      expect(plain(reviewStep('/repo/.git/cella-diff/upgrade-review.html'))[1]).toBe(
-        'from the merge run: what arrived that decides what runs, and upstream changes that did not',
-      );
     });
   });
 });

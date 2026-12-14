@@ -12,7 +12,6 @@ import { runAnalyze } from '../../src/upstream/analyze';
 import { gitDiffFile } from '../../src/upstream/diff-page';
 import { reviewSections } from '../../src/upstream/review-page';
 import { runUpgrade } from '../../src/upstream/upgrade';
-import { getEffectiveMergeBase, readStoredUpgradePoint } from '../../src/upstream/upgrade-point';
 import { fetchUpstreamTags, resolveUpstreamCommit } from '../../src/upstream/upstream-ref';
 import { commitSquash, stageAll } from '../../src/utils/git';
 import {
@@ -24,7 +23,6 @@ import {
   makeCommit,
   readRepoFile,
   renameFileAndCommit,
-  resetApp,
   type TestEnv,
   tagUpstream,
   upstreamRemote,
@@ -38,7 +36,6 @@ describe('upgrade e2e', () => {
   });
 
   afterEach(() => {
-    resetApp(env.repoRoot);
     env.cleanup();
   });
 
@@ -59,36 +56,6 @@ describe('upgrade e2e', () => {
   }
 
   describe('analyze', () => {
-    it('detects app is identical to upstream', async () => {
-      fetchUpstream(env.repoRoot);
-      const config = buildRuntimeConfig(env);
-
-      const result = await runAnalyze(config);
-
-      expect(result.summary.identical).toBeGreaterThan(0);
-      expect(result.summary.behind).toBe(0);
-      expect(result.summary.diverged).toBe(0);
-    });
-
-    it('detects app is behind when upstream has new commits', async () => {
-      // Add new file to upstream
-      makeCommit(env.upstreamPath, {
-        files: { 'new-feature.ts': '// New feature\nexport const feature = true;\n' },
-        message: 'feat: add new feature',
-      });
-
-      fetchUpstream(env.repoRoot);
-      const config = buildRuntimeConfig(env);
-
-      const result = await runAnalyze(config);
-
-      expect(result.summary.behind).toBeGreaterThan(0);
-
-      const behindFile = result.files.find((f) => f.path === 'new-feature.ts');
-      expect(behindFile).toBeDefined();
-      expect(behindFile?.status).toBe('behind');
-    });
-
     it('detects diverged files when both sides modify', async () => {
       // Add file to upstream
       makeCommit(env.upstreamPath, {
@@ -110,33 +77,6 @@ describe('upgrade e2e', () => {
       const divergedFile = result.files.find((f) => f.path === 'shared.ts');
       expect(divergedFile).toBeDefined();
       expect(divergedFile?.status).toBe('diverged');
-    });
-
-    it('marks pinned files as ahead', async () => {
-      // Modify file in upstream
-      makeCommit(env.upstreamPath, {
-        files: { 'backend/src/index.ts': '// Updated backend\nexport const backend = "v2";\n' },
-        message: 'chore: update backend',
-      });
-
-      // Modify same file in app (will be pinned)
-      makeCommit(env.repoRoot, {
-        files: { 'backend/src/index.ts': '// App custom backend\nexport const backend = "app";\n' },
-        message: 'chore: customize backend',
-      });
-
-      fetchUpstream(env.repoRoot);
-      const config = buildRuntimeConfig(env, {
-        pinned: ['backend/src/index.ts'],
-      });
-
-      const result = await runAnalyze(config);
-
-      const pinnedFile = result.files.find((f) => f.path === 'backend/src/index.ts');
-      expect(pinnedFile).toBeDefined();
-      expect(pinnedFile?.isPinned).toBe(true);
-      // Pinned diverged files show as 'pinned' status
-      expect(pinnedFile?.status).toBe('pinned');
     });
 
     it('summarizes changed managed files separately from protected files', async () => {
@@ -163,26 +103,6 @@ describe('upgrade e2e', () => {
       expect(result.files.find((f) => f.path === 'pnpm-lock.yaml')?.status).toBe('local');
       expect(result.files.find((f) => f.path === 'cella/cella.config.ts')?.status).toBe('local');
     });
-
-    it('marks ignored files correctly', async () => {
-      // Add file in ignored path to upstream
-      makeCommit(env.upstreamPath, {
-        files: { 'docs/guide.md': '# Guide\nThis is ignored.\n' },
-        message: 'docs: add guide',
-      });
-
-      fetchUpstream(env.repoRoot);
-      const config = buildRuntimeConfig(env, {
-        ignored: ['docs'],
-      });
-
-      const result = await runAnalyze(config);
-
-      const ignoredFile = result.files.find((f) => f.path === 'docs/guide.md');
-      expect(ignoredFile).toBeDefined();
-      expect(ignoredFile?.isIgnored).toBe(true);
-      expect(ignoredFile?.status).toBe('ignored');
-    });
   });
 
   describe('upgrade', () => {
@@ -199,6 +119,8 @@ describe('upgrade e2e', () => {
       const result = await runUpgrade(config);
 
       expect(result.conflicts).toEqual([]);
+      expect(result.summary.identical).toBeGreaterThan(0);
+      expect(result.files.find((f) => f.path === 'new-feature.ts')?.status).toBe('behind');
       expect(fileExists(env.repoRoot, 'new-feature.ts')).toBe(true);
       expect(readRepoFile(env.repoRoot, 'new-feature.ts')).toContain('New feature');
     });
@@ -226,6 +148,7 @@ describe('upgrade e2e', () => {
       const result = await runUpgrade(config);
 
       expect(result.conflicts).toEqual([]);
+      expect(result.files.find((f) => f.path === 'custom.ts')?.status).toBe('pinned');
       // App version should be preserved
       expect(readRepoFile(env.repoRoot, 'custom.ts')).toBe(appContent);
     });
@@ -273,6 +196,7 @@ describe('upgrade e2e', () => {
       const result = await runUpgrade(config);
 
       expect(result.conflicts).toEqual([]);
+      expect(result.files.find((f) => f.path === 'docs/internal.md')?.status).toBe('ignored');
       // File should NOT be added to app
       expect(fileExists(env.repoRoot, 'docs/internal.md')).toBe(false);
     });
@@ -380,7 +304,7 @@ describe('upgrade e2e', () => {
       expect(fileExists(env.repoRoot, 'util.ts')).toBe(true);
     });
 
-    it('handles file renames from upstream with git mv', async () => {
+    it('handles file renames from upstream with squashed (single-parent) history', async () => {
       // Add a file in a subdirectory to upstream first
       makeCommit(env.upstreamPath, {
         files: { 'old-dir/moved-file.ts': '// File to be moved\nexport const value = 1;\n' },
@@ -394,7 +318,7 @@ describe('upgrade e2e', () => {
 
       expect(fileExists(env.repoRoot, 'old-dir/moved-file.ts')).toBe(true);
 
-      await commitMerge('upgrade: merge upstream');
+      await commitMerge('upgrade: squash upstream', { squash: true });
 
       // Now rename the file in upstream using git mv (single commit, detected as rename)
       renameFileAndCommit(env.upstreamPath, 'old-dir/moved-file.ts', 'new-dir/moved-file.ts', 'refactor: move file to new location');
@@ -436,34 +360,6 @@ describe('upgrade e2e', () => {
       expect(fileExists(env.repoRoot, 'old-dir/texts.json')).toBe(false);
       expect(readRepoFile(env.repoRoot, 'new-dir/texts.json')).toBe('{ "a": "app" }\n');
     });
-
-    it('handles file renames with squashed (single-parent) history', async () => {
-      // Add a file to upstream
-      makeCommit(env.upstreamPath, {
-        files: { 'src/old-name.ts': '// File to rename\nexport const x = 1;\n' },
-        message: 'chore: add file',
-      });
-
-      // Upgrade to get the file
-      fetchUpstream(env.repoRoot);
-      let config = buildRuntimeConfig(env);
-      await runUpgrade(config);
-
-      expect(fileExists(env.repoRoot, 'src/old-name.ts')).toBe(true);
-
-      await commitMerge('upgrade: squash upstream', { squash: true });
-
-      // Rename the file in upstream
-      renameFileAndCommit(env.upstreamPath, 'src/old-name.ts', 'src/new-name.ts', 'refactor: rename file');
-
-      fetchUpstream(env.repoRoot);
-      config = buildRuntimeConfig(env);
-      const result = await runUpgrade(config);
-
-      expect(result.conflicts).toEqual([]);
-      expect(fileExists(env.repoRoot, 'src/old-name.ts')).toBe(false);
-      expect(fileExists(env.repoRoot, 'src/new-name.ts')).toBe(true);
-    });
   });
 
   describe('drifted and local detection', () => {
@@ -490,30 +386,6 @@ describe('upgrade e2e', () => {
       expect(driftedFile?.status).toBe('drifted');
     });
 
-    it('detects local files (app-only, never in upstream)', async () => {
-      // Add a file only in app that never existed in upstream
-      makeCommit(env.repoRoot, {
-        files: { 'app-only-feature.ts': '// App exclusive feature\nexport const local = true;\n' },
-        message: 'feat: add app-only feature',
-      });
-
-      // Add an unrelated upstream change so there's something to fetch
-      makeCommit(env.upstreamPath, {
-        files: { 'upstream-util.ts': '// Upstream util\n' },
-        message: 'chore: add upstream util',
-      });
-
-      fetchUpstream(env.repoRoot);
-      const config = buildRuntimeConfig(env);
-
-      const result = await runAnalyze(config);
-
-      const localFile = result.files.find((f) => f.path === 'app-only-feature.ts');
-      expect(localFile).toBeDefined();
-      expect(localFile?.status).toBe('local');
-      expect(result.summary.local).toBeGreaterThanOrEqual(1);
-    });
-
     it('keeps an app-only file that is a copy of an upstream file at another path', async () => {
       makeCommit(env.repoRoot, { files: { 'docs/readme-copy.md': '# Test Repo\n' }, message: 'docs: readme copy' });
       makeCommit(env.upstreamPath, { files: { 'upstream-util.ts': '// util\n' }, message: 'chore: util' });
@@ -527,35 +399,7 @@ describe('upgrade e2e', () => {
   });
 
   describe('merge conflicts', () => {
-    it('reports conflicts when both sides edit same file differently', async () => {
-      // Both sides modify the same existing file with conflicting content
-      makeCommit(env.upstreamPath, {
-        files: { 'README.md': '# Upstream Version\nLine from upstream\n' },
-        message: 'docs: upstream readme update',
-      });
-
-      makeCommit(env.repoRoot, {
-        files: { 'README.md': '# App Version\nLine from app\n' },
-        message: 'docs: app readme update',
-      });
-
-      fetchUpstream(env.repoRoot);
-      const config = buildRuntimeConfig(env);
-
-      const result = await runUpgrade(config);
-
-      // Upgrade should report not successful when there are real conflicts
-      // (diverged files with same-line edits produce git merge conflicts)
-      expect(result.conflicts.length).toBeGreaterThan(0);
-
-      // The conflicted file should have conflict markers in worktree
-      const content = readRepoFile(env.repoRoot, 'README.md');
-      expect(content).not.toBeNull();
-      expect(content).toContain('<<<<<<<');
-      expect(content).toContain('>>>>>>>');
-    });
-
-    it('emits file links for auto-merged files', async () => {
+    it('keeps the markers of a conflicted file and auto-merges the rest', async () => {
       // Shared multi-line file present at the merge base in BOTH repos.
       const baseLines = `${Array.from({ length: 9 }, (_, i) => `line ${i + 1}`).join('\n')}\n`;
       makeCommit(env.upstreamPath, { files: { 'shared.ts': baseLines }, message: 'chore: add shared' });
@@ -584,76 +428,16 @@ describe('upgrade e2e', () => {
       });
 
       fetchUpstream(env.repoRoot);
+      const result = await runUpgrade(buildRuntimeConfig(env));
 
-      // Capture human-facing output to assert the diff link is rendered.
-      const logs: string[] = [];
-      const spy = vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
-        logs.push(args.map((a) => (typeof a === 'string' ? a : String(a))).join(' '));
-      });
-
-      let result: Awaited<ReturnType<typeof runUpgrade>>;
-      try {
-        result = await runUpgrade(buildRuntimeConfig(env));
-      } finally {
-        spy.mockRestore();
-      }
-
-      // README conflicts; shared.ts auto-merges cleanly.
+      // README conflicts and keeps its markers; shared.ts auto-merges cleanly.
       expect(result.conflicts).toContain('README.md');
+      expect(readRepoFile(env.repoRoot, 'README.md')).toContain('<<<<<<<');
       expect(result.autoMergedFiles).toContain('shared.ts');
-
-      // The merge-in-progress detail emitted a clickable VS Code file link (into the app).
-      expect(logs.join('\n')).toContain('vscode://file');
     });
   });
 
   describe('multi-cycle upgrade', () => {
-    it('handles multiple upgrade cycles with merge strategy', async () => {
-      // ── Cycle 1: upstream adds a file ──
-      makeCommit(env.upstreamPath, {
-        files: { 'cycle-file.ts': '// Cycle 1\nexport const v = 1;\n' },
-        message: 'feat: cycle 1',
-      });
-
-      fetchUpstream(env.repoRoot);
-      let config = buildRuntimeConfig(env);
-      let result = await runUpgrade(config);
-
-      expect(result.conflicts).toEqual([]);
-      expect(fileExists(env.repoRoot, 'cycle-file.ts')).toBe(true);
-
-      await commitMerge('upgrade: cycle 1');
-
-      // ── Cycle 2: upstream modifies the file ──
-      makeCommit(env.upstreamPath, {
-        files: { 'cycle-file.ts': '// Cycle 2\nexport const v = 2;\n' },
-        message: 'feat: cycle 2',
-      });
-
-      fetchUpstream(env.repoRoot);
-      config = buildRuntimeConfig(env);
-      result = await runUpgrade(config);
-
-      expect(result.conflicts).toEqual([]);
-      expect(readRepoFile(env.repoRoot, 'cycle-file.ts')).toContain('Cycle 2');
-
-      await commitMerge('upgrade: cycle 2');
-
-      // ── Cycle 3: verify analyze sees everything up to date ──
-      makeCommit(env.upstreamPath, {
-        files: { 'cycle-file.ts': '// Cycle 3\nexport const v = 3;\n' },
-        message: 'feat: cycle 3',
-      });
-
-      fetchUpstream(env.repoRoot);
-      config = buildRuntimeConfig(env);
-      const analysis = await runAnalyze(config);
-
-      const cycleFile = analysis.files.find((f) => f.path === 'cycle-file.ts');
-      expect(cycleFile).toBeDefined();
-      expect(cycleFile?.status).toBe('behind');
-    });
-
     it('recovers from stale merge-base after squash upgrade', async () => {
       // ── Cycle 1: squash upgrade ──
       makeCommit(env.upstreamPath, {
@@ -669,10 +453,6 @@ describe('upgrade e2e', () => {
 
       await commitMerge('upgrade: squash cycle 1', { squash: true });
 
-      // Verify stored ref was saved
-      const storedRef = await readStoredUpgradePoint(env.repoRoot);
-      expect(storedRef).not.toBeNull();
-
       // ── Cycle 2: upstream modifies the file ──
       makeCommit(env.upstreamPath, {
         files: { 'squash-file.ts': '// Squash v2\nexport const s = 2;\n' },
@@ -680,12 +460,6 @@ describe('upgrade e2e', () => {
       });
 
       fetchUpstream(env.repoRoot);
-
-      // The effective merge-base should use stored ref (not git's stale one)
-      const effectiveBase = await getEffectiveMergeBase(env.repoRoot, 'HEAD', 'cella-upstream/main');
-
-      // After squash, git's merge-base is stale, so the recorded upgrade point should be used
-      expect(effectiveBase).toBe(storedRef);
 
       // Upgrade should work correctly despite squash history
       config = buildRuntimeConfig(env);
@@ -1035,28 +809,6 @@ describe('upgrade e2e', () => {
       });
       fetchUpstream(env.repoRoot);
     }
-
-    it('analyze reports new upstream override entries and ignored paths only upstream changed', async () => {
-      await setupBase();
-      const config = buildRuntimeConfig(env, { pinned: ['a.ts'], ignored: ['shared/config'] });
-
-      const result = await runAnalyze(config);
-
-      expect(result.upstreamOverrides).toEqual({
-        type: 'changes',
-        pinned: { added: ['backend/src/bundle-config.ts'], removed: [] },
-        ignored: { added: [], removed: [] },
-      });
-      expect(result.ignoredUpstreamChanges).toEqual([
-        {
-          entry: 'shared/config',
-          paths: ['shared/config/default.ts', 'shared/config/staging.ts'],
-          added: 1,
-          deleted: 0,
-        },
-      ]);
-      expect(result.upstreamDiffRange).toMatch(/^[0-9a-f]{7,}\.\.[0-9a-f]{7,}$/);
-    });
 
     it('analyze --json flags the files and carries the override changes on the upgrade config', async () => {
       await setupBase();

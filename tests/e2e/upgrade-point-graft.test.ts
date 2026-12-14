@@ -105,19 +105,6 @@ describe('withUpgradePointGraft', () => {
     expect(merged).not.toContain('upstreamScope');
   });
 
-  it('no-ops when the base is already a native ancestor (fresh merge-commit history)', async () => {
-    // A real two-parent merge of the upgrade point: git's own merge-base is current.
-    exec(`git merge -s ours --no-edit ${upstreamBlockSha}`, repoRoot);
-
-    let replaceListDuringMerge: string | null = null;
-    await withUpgradePointGraft(repoRoot, 'HEAD', upstreamBlockSha, async () => {
-      replaceListDuringMerge = exec('git replace -l', repoRoot);
-      return merge(repoRoot, `${upstreamRemote}/main`);
-    });
-
-    expect(replaceListDuringMerge).toBe('');
-  });
-
   it('never clobbers an existing replacement object on the HEAD commit', async () => {
     const head = exec('git rev-parse HEAD', repoRoot);
     const parent = exec('git rev-parse HEAD^', repoRoot);

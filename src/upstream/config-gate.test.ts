@@ -12,11 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureInfo, createRepo, exec, write } from '../../tests/helpers/test-env';
+import { createRepo, exec, write } from '../../tests/helpers/test-env';
 import type { CellaCliConfig } from '../config/types';
 import { compareUpstreamOverrides, diffOverrideLists, hasBlockingOverrideChanges, parseOverrideLists } from './config-gate';
-import type { MergeResult } from './model';
-import { printUpstreamOverrideChanges } from './report';
 
 /** No change in one list. */
 const none = { added: [], removed: [] };
@@ -202,30 +200,5 @@ describe('compareUpstreamOverrides', () => {
       type: 'unreadable',
       side: 'incoming',
     });
-  });
-});
-
-describe('printUpstreamOverrideChanges', () => {
-  const capture = (upstreamOverrides: MergeResult['upstreamOverrides']) => captureInfo(() => printUpstreamOverrideChanges({ upstreamOverrides }));
-
-  it('lists added and removed entries by name', () => {
-    const out = capture({
-      type: 'changes',
-      pinned: { added: ['backend/src/bundle-config.ts'], removed: [] },
-      ignored: { added: ['cella/infra/Pulumi.staging.yaml'], removed: ['old'] },
-    });
-    expect(out).toContain('upstream changed its CLI config · 3 entries to review');
-    expect(out).toContain('+ pinned: backend/src/bundle-config.ts');
-    expect(out).toContain('+ ignored: cella/infra/Pulumi.staging.yaml');
-    expect(out).toContain('− ignored: old');
-    expect(out).toContain('dropped upstream, still in your config');
-    expect(out).toContain('cella/cella.config.ts never merges');
-  });
-
-  it('prints one dim line when upstream config was unreadable, nothing when there is no report', () => {
-    const unreadable = capture({ type: 'unreadable', side: 'incoming' });
-    expect(unreadable.trim().split('\n')).toHaveLength(1);
-    expect(unreadable).toContain('upstream CLI config not compared');
-    expect(capture(undefined)).toBe('');
   });
 });

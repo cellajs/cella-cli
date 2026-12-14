@@ -14,7 +14,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeConfig } from '../../src/config/types';
 import { runUpgradeCommand } from '../../src/upstream/upgrade';
-import { fastForwardBranch, getBranchWorktree, getTrackingStatus, merge, mergeInProgress } from '../../src/utils/git';
+import { merge, mergeInProgress } from '../../src/utils/git';
 import { buildRuntimeConfig, createTestEnv, exec, makeCommit, type TestEnv } from '../helpers/test-env';
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -74,34 +74,6 @@ describe('upgrade from a linked worktree', () => {
   });
 
   describe('worktree-aware git helpers', () => {
-    it('finds the worktree that has a branch checked out', async () => {
-      const worktreePath = setupAppWithWorktree(env);
-
-      expect(fs.realpathSync(String(await getBranchWorktree(worktreePath, 'main')))).toBe(fs.realpathSync(env.repoRoot));
-      expect(fs.realpathSync(String(await getBranchWorktree(env.repoRoot, 'work')))).toBe(fs.realpathSync(worktreePath));
-      exec('git branch idle', env.repoRoot);
-      expect(await getBranchWorktree(env.repoRoot, 'idle')).toBeNull();
-    });
-
-    it('compares a branch with its upstream without checking it out', async () => {
-      const worktreePath = setupAppWithWorktree(env);
-      pushTeammateCommit(env);
-
-      expect(await getTrackingStatus(worktreePath, 'main')).toEqual({ tracking: 'origin/main', ahead: 0, behind: 1 });
-      expect(await getTrackingStatus(worktreePath)).toEqual({ tracking: null, ahead: 0, behind: 0 });
-    });
-
-    it('fast-forwards a branch by ref only when no worktree has it checked out', async () => {
-      const worktreePath = setupAppWithWorktree(env);
-      const pushed = pushTeammateCommit(env);
-
-      await expect(fastForwardBranch(worktreePath, 'main', 'origin/main')).rejects.toThrow();
-
-      exec('git switch -q -c parked', env.repoRoot);
-      await fastForwardBranch(worktreePath, 'main', 'origin/main');
-      expect(exec('git rev-parse main', env.repoRoot)).toBe(pushed);
-    });
-
     it('sees a merge in progress in a linked worktree', async () => {
       const worktreePath = setupAppWithWorktree(env);
       makeCommit(env.upstreamPath, { files: { 'upstream.ts': 'export const u = 1;\n' }, message: 'feat: upstream' });

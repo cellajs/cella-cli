@@ -10,7 +10,7 @@
  */
 import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { captureInfo, analyzedFile as file } from '../../tests/helpers/test-env';
+import { captureInfo, emptySummary, analyzedFile as file } from '../../tests/helpers/test-env';
 import { type AnalyzeReportOptions, printAnalysisFileGroups } from './analyze-report';
 import type { AnalyzedFile, MergeResult } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
@@ -131,19 +131,7 @@ function fixture(): MergeResult {
   ];
   return {
     files,
-    summary: {
-      managed: 0,
-      identical: 0,
-      ahead: 0,
-      local: 0,
-      drifted: 0,
-      behind: 0,
-      diverged: 0,
-      pinned: 0,
-      ignored: 0,
-      deleted: 0,
-      renamed: 0,
-    },
+    summary: emptySummary(),
     conflicts: [],
     ignoredUpstreamChanges: groupIgnoredUpstreamChanges(files, ignored),
   };
