@@ -11,7 +11,6 @@ import { errorMessage } from '../utils/errors';
 import {
   type CommitRangeEntry,
   countCommitsBetween,
-  deleteBranch,
   flattenBranch,
   getMergeBase,
   getShortSha,
@@ -24,9 +23,9 @@ import {
   readRemoteUrl,
 } from '../utils/git';
 import { printable } from '../utils/terminal-text';
+import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
-import { upgradeAlignmentsStep } from './report';
-import { listRunChanges, printRunChanges } from './review-page';
+import { listRunChanges, printRunChanges } from './run-changes';
 import { resolveTrunkRef, returnToTrunk } from './upgrade-branch';
 import { readManifest, readManifestAtRef, readUpgradePointAtRef } from './upgrade-point';
 
@@ -406,12 +405,12 @@ async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[])
   }
   console.info(`${checkMark} merged #${newest.number}`);
   // Drop the stale local branch that tracked the merged PR (the remote one went with --delete-branch).
-  await deleteBranch(repoRoot, newest.headRefName);
+  await git(['branch', '-D', newest.headRefName], repoRoot, { ignoreErrors: true });
 
   for (const pr of superseded) {
     console.info(pc.dim(`closing #${pr.number}: its changes are included in #${newest.number}...`));
     closePr(repoRoot, pr.number);
-    await deleteBranch(repoRoot, pr.headRefName);
+    await git(['branch', '-D', pr.headRefName], repoRoot, { ignoreErrors: true });
   }
 
   return 'continue';

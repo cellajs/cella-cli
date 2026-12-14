@@ -280,9 +280,9 @@ export function outcomeRows(record: AlignmentsRecord, url: (id: string) => strin
   });
 }
 
-/** The outcome table as Markdown lines; a `|` or a line break in `missed` would end its cell. */
+/** The outcome table as Markdown lines; a `|`, a backslash before it or a line break in `missed` would end its cell. */
 export function outcomeTable(rows: OutcomeRow[]): string[] {
-  const cell = (text: string) => printable(text).replace(/\s+/g, ' ').replaceAll('|', '\\|');
+  const cell = (text: string) => printable(text).replace(/\s+/g, ' ').replaceAll('\\', '\\\\').replaceAll('|', '\\|');
   return [
     '| alignment | outcome | missed |',
     '|---|---|---|',

@@ -5,7 +5,7 @@ import { defaultUpstreamRemote, resolveUpstream } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { printStep, spinnerText, warningMark } from '../utils/display';
-import { ensureRemote, fetchRemote, git, revParse } from '../utils/git';
+import { ensureRemote, git, revParse } from '../utils/git';
 
 /** The upstream ref a run merges from, and its release tag when it is a release. */
 export interface UpstreamRef {
@@ -26,7 +26,7 @@ export async function fetchUpstream(config: RuntimeConfig): Promise<void> {
   const { repoRoot } = config;
   spinnerText(`fetching upstream (${defaultUpstreamRemote})...`);
   await ensureRemote(repoRoot, defaultUpstreamRemote, config.upstreamUrl);
-  await fetchRemote(repoRoot, defaultUpstreamRemote);
+  await git(['fetch', defaultUpstreamRemote], repoRoot);
   if (config.ref || runTrack(config) === 'release') await fetchUpstreamTags(repoRoot, defaultUpstreamRemote);
 }
 

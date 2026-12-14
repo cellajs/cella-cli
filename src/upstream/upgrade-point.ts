@@ -5,7 +5,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RuntimeConfig } from '../config/types';
 import { plural, printProgressStep } from '../utils/display';
-import { countCommitsBetween, getCommitInfo, getMergeBase, git, gitHubRepo, isAncestor, revParse, stagePath } from '../utils/git';
+import { countCommitsBetween, getCommitInfo, getMergeBase, git, gitHubRepo, isAncestor, revParse } from '../utils/git';
 import { writeOwnedFile } from '../utils/repo-files';
 import { onShutdown } from '../utils/signals';
 import { printable } from '../utils/terminal-text';
@@ -316,7 +316,7 @@ export async function recordUpgrade(repoRoot: string, upstream: UpstreamContext,
   const { commit, releaseTag, gitHub } = upstream;
   const { marks } = await readAlignmentsRecord(repoRoot);
   await writePending(repoRoot, pending);
-  await stagePath(repoRoot, pendingFile);
+  await git(['add', '--', pendingFile], repoRoot, { ignoreErrors: true });
   const cleared = Object.entries(marks).map(([id, mark]) => {
     const missed = mark.missed ? `  missed: ${printable(mark.missed).replace(/\s+/g, ' ')}` : '';
     return `${id}  ${mark.outcome.join(', ')}${missed}`;
@@ -344,5 +344,5 @@ export async function recordUpgrade(repoRoot: string, upstream: UpstreamContext,
   const manifestPath = join(repoRoot, manifestFile);
   // A fresh app may not have the cella/ folder yet on its first upgrade.
   await writeOwnedFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  await stagePath(repoRoot, manifestFile);
+  await git(['add', '--', manifestFile], repoRoot, { ignoreErrors: true });
 }

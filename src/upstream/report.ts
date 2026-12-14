@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { defaultUpstreamRemote, resolveUpstream } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, type NextStep, plural, printProgressStep, printSectionHeader, stepIndent, warningMark } from '../utils/display';
+import { checkMark, hyperlink, plural, printProgressStep, printSectionHeader, stepIndent, warningMark } from '../utils/display';
 import {
   type CommitRangeEntry,
   getCurrentBranch,
@@ -16,7 +16,6 @@ import {
 } from '../utils/git';
 import { fitText, padVisible, shortAge, terminalColumns } from '../utils/layout';
 import { isGeneratedFile } from '../utils/repo-files';
-import { alignmentsStep, readOpenAlignments } from './align';
 import { changedFromUpstream } from './classify';
 import { compareUpstreamOverrides } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
@@ -182,19 +181,6 @@ export async function readUpstreamReports(
   } catch {
     return meta;
   }
-}
-
-/**
- * The `align` step after an upgrade run: from the merge result when this run merged, otherwise from
- * the app's upgrade point and pending list.
- */
-export async function upgradeAlignmentsStep(config: RuntimeConfig, run?: MergeResult): Promise<NextStep | undefined> {
-  if (run?.alignments && run.upstreamCommit) {
-    const { open, arrived } = run.alignments;
-    return alignmentsStep(config, { ref: run.upstreamCommit.hash, open, arrived });
-  }
-  const view = await readOpenAlignments(config);
-  return view ? alignmentsStep(config, view) : undefined;
 }
 
 /** The conflict count, then the auto-merged files, those of `markedFiles` (a fork marker) in a list of their own. */

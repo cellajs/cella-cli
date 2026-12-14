@@ -14,7 +14,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAlign } from '../../src/upstream/align';
 import { runUpgrade } from '../../src/upstream/upgrade';
-import { commitSquash, stageAll } from '../../src/utils/git';
+import { commitSquash } from '../../src/utils/git';
 import { buildRuntimeConfig, createTestEnv, fetchUpstream, makeCommit, readRepoFile, type TestEnv } from '../helpers/test-env';
 
 /** Every `pnpm exec tsx` the command spawned: where, and with which arguments. */
@@ -154,7 +154,7 @@ describe('align run e2e', () => {
   });
 
   it('measures against the committed upgrade point once the upgrade is committed', async () => {
-    await stageAll(env.repoRoot);
+    git('add -A');
     await commitSquash(env.repoRoot, 'chore: upgrade upstream cella');
     makeCommit(env.repoRoot, {
       files: { 'frontend/src/template.ts': 'export const template = "icon-xs app";\n' },

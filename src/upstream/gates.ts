@@ -8,7 +8,10 @@ import { readReleaseAgeMinutes } from '../utils/pnpm';
 import { compareVersions, parseComparableVersion } from '../utils/versions';
 import { compareUpstreamOverrides, hasBlockingOverrideChanges } from './config-gate';
 import { configFile } from './managed-files';
-import type { UpstreamContext, UpstreamOverridesReport } from './model';
+import type { MergeResult, UpstreamContext, UpstreamOverridesReport } from './model';
+import { printCheckoutStep, printUpstreamStep } from './report';
+import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange } from './upgrade-point';
+import { fetchUpstream, resolveUpstreamRef } from './upstream-ref';
 
 const cliPackage = '@cellajs/cli';
 
@@ -56,7 +59,7 @@ export function cliVersionMismatch(running: string, range: string): string | nul
  * `@cellajs/cli` along with its other packages, so each upgrade runs on the CLI from before it: a fix
  * to analyze or upgrade would reach an app one upgrade late, and that run would miss what the fix reports.
  */
-export async function assertCliVersion(repoRoot: string, upstreamRef: string): Promise<void> {
+export async function requireCliVersion(repoRoot: string, upstreamRef: string): Promise<void> {
   const range = await readUpstreamCliRange(repoRoot, upstreamRef);
   const mismatch = range ? cliVersionMismatch(version, range) : null;
   if (!range || !mismatch) return;
@@ -75,7 +78,7 @@ export class BehindUpgradePointError extends Error {}
  * Stop when the upstream commit is behind the upgrade point (an earlier run went further with `--ref`
  * or `--track branch`): it would stage a revert of everything after it as if upstream had undone it.
  */
-export async function assertAheadOfUpgradePoint(config: RuntimeConfig, upstream: UpstreamContext): Promise<void> {
+export async function requireAheadOfUpgradePoint(config: RuntimeConfig, upstream: UpstreamContext): Promise<void> {
   const { repoRoot } = config;
   const { commit, mergeBase, releaseTag } = upstream;
   if (commit.hash === mergeBase || !(await isAncestor(repoRoot, commit.hash, mergeBase))) return;
@@ -120,8 +123,28 @@ export class UpstreamConfigChangedError extends Error {
  * still names the old one). `--keep-config` skips the gate; an unreadable upstream config or a
  * failed comparison never stops the run, and a report of moved entries alone prints with the merge result.
  */
-export async function assertUpstreamConfigFollowed(config: RuntimeConfig, upstream: UpstreamContext): Promise<void> {
+export async function requireUpstreamConfigFollowed(config: RuntimeConfig, upstream: UpstreamContext): Promise<void> {
   if (config.keepConfig) return;
   const report = await compareUpstreamOverrides(config.repoRoot, upstream.mergeBase, upstream.ref, config).catch(() => undefined);
   if (report && hasBlockingOverrideChanges(report)) throw new UpstreamConfigChangedError(report);
+}
+
+/**
+ * The opening analyze and upgrade share: print the checkout, fetch and resolve upstream, read the range from the upgrade
+ * point and print it, then pass the gates both run, so a gate added here reaches both.
+ */
+export async function openUpgradeRange(
+  config: RuntimeConfig,
+): Promise<{ upstream: UpstreamContext; alignments: NonNullable<MergeResult['alignments']> }> {
+  const { repoRoot } = config;
+  await printCheckoutStep(repoRoot);
+  await fetchUpstream(config);
+  const pick = await resolveUpstreamRef(config);
+  await ensureUpgradePoint(repoRoot, 'HEAD', pick.ref);
+  const upstream = await readUpgradeRange(config, pick);
+  await printUpstreamStep(config, upstream);
+
+  await requireCliVersion(repoRoot, upstream.ref);
+  await requireAheadOfUpgradePoint(config, upstream);
+  return { upstream, alignments: await readAlignmentsInRange(repoRoot, upstream) };
 }

@@ -13,7 +13,7 @@ import { gitDiffFile } from '../../src/upstream/diff-page';
 import { reviewSections } from '../../src/upstream/review-page';
 import { runUpgrade } from '../../src/upstream/upgrade';
 import { fetchUpstreamTags, resolveUpstreamCommit } from '../../src/upstream/upstream-ref';
-import { commitSquash, stageAll } from '../../src/utils/git';
+import { commitSquash, git } from '../../src/utils/git';
 import {
   buildRuntimeConfig,
   createTestEnv,
@@ -48,7 +48,7 @@ describe('upgrade e2e', () => {
    */
   async function commitMerge(message: string, { squash = false } = {}): Promise<void> {
     if (squash) {
-      await stageAll(env.repoRoot);
+      await git(['add', '-A'], env.repoRoot);
       await commitSquash(env.repoRoot, message);
     } else {
       execSync(`git add -A && git commit -q --allow-empty -m "${message}"`, { cwd: env.repoRoot });

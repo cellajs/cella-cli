@@ -5,7 +5,7 @@ import { defaultUpstreamRemote } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { checkMark, hyperlink, type NextStep, plural, writeStdout } from '../utils/display';
-import { ensureRemote, fetchRemote, git, gitHubRepo, revParse } from '../utils/git';
+import { ensureRemote, git, gitHubRepo, revParse } from '../utils/git';
 import { isAppFile, isGeneratedFile } from '../utils/repo-files';
 import { printable } from '../utils/terminal-text';
 import { runAlignment } from './align-run';
@@ -30,6 +30,7 @@ import {
   writePending,
 } from './alignments';
 import { isManagedFile } from './managed-files';
+import type { MergeResult } from './model';
 import { isUnderAnyFolder } from './protection';
 import { readGenerateLead, readUpgradeLeads, referenceModules } from './upgrade-leads';
 import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
@@ -86,7 +87,7 @@ async function resolveAlignmentsRef(config: RuntimeConfig): Promise<string | nul
   const present = async () => !!(await revParse(repoRoot, `${ref}^{commit}`));
   if (await present()) return ref;
   await ensureRemote(repoRoot, defaultUpstreamRemote, config.upstreamUrl);
-  await fetchRemote(repoRoot, defaultUpstreamRemote);
+  await git(['fetch', defaultUpstreamRemote], repoRoot);
   if (!(await present())) throw new Error(`upstream commit ${ref.slice(0, 7)} is not reachable from '${defaultUpstreamRemote}'`);
   return ref;
 }
@@ -381,4 +382,17 @@ export async function runAlign(config: RuntimeConfig, options: AlignOptions): Pr
   else if (options.job === 'show') await showAlignment(config, ref, pending, options.id);
   else await listAlignments(config, ref, pending, options);
   return 0;
+}
+
+/**
+ * The `align` step after an upgrade run: from the merge result when this run merged, otherwise from
+ * the app's upgrade point and pending list.
+ */
+export async function upgradeAlignmentsStep(config: RuntimeConfig, run?: MergeResult): Promise<NextStep | undefined> {
+  if (run?.alignments && run.upstreamCommit) {
+    const { open, arrived } = run.alignments;
+    return alignmentsStep(config, { ref: run.upstreamCommit.hash, open, arrived });
+  }
+  const view = await readOpenAlignments(config);
+  return view ? alignmentsStep(config, view) : undefined;
 }

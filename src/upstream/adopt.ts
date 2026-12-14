@@ -235,7 +235,7 @@ async function applyContributions(repoRoot: string, branch: string, selected: Co
     }
     try {
       if (kind === 'deleted') await (unstaged ? removeFileFromWorktree(repoRoot, path) : gitRm(repoRoot, [path]));
-      else await (unstaged ? restoreWorktreeFromRef(repoRoot, branch, path) : checkoutFromRef(repoRoot, branch, [path]));
+      else await (unstaged ? restoreWorktreeFromRef(repoRoot, branch, [path]) : checkoutFromRef(repoRoot, branch, [path]));
     } catch (error) {
       errors.push(`${path}: ${errorMessage(error)}`);
     }

@@ -6,20 +6,11 @@ import { createSpinner, type NextStep, plural, printNextSteps, printStep, warnin
 import { alignmentsStep } from './align';
 import { printAnalysisFileGroups } from './analyze-report';
 import { caseCollisionText, changedFromUpstream, classifiedResult, classifyUpgradeRun, enrichChangeInfo } from './classify';
-import { assertAheadOfUpgradePoint, assertCliVersion } from './gates';
+import { openUpgradeRange } from './gates';
 import { configFile } from './managed-files';
 import type { MergeResult } from './model';
-import {
-  printCheckoutStep,
-  printMaskingPinWarning,
-  printSummary,
-  printUpstreamOverrideChanges,
-  printUpstreamStep,
-  readUpstreamReports,
-} from './report';
+import { printMaskingPinWarning, printSummary, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { reportReviewPage, reviewStep } from './review-page';
-import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange } from './upgrade-point';
-import { fetchUpstream, resolveUpstreamRef } from './upstream-ref';
 
 const scopeStatuses = {
   all: new Set(['ahead', 'drifted', 'diverged']),
@@ -63,17 +54,7 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput = 
   const { repoRoot } = config;
   createSpinner('starting analysis...');
 
-  await printCheckoutStep(repoRoot);
-  await fetchUpstream(config);
-  const pick = await resolveUpstreamRef(config);
-  await ensureUpgradePoint(repoRoot, 'HEAD', pick.ref);
-  const upstream = await readUpgradeRange(config, pick);
-  await printUpstreamStep(config, upstream);
-
-  await assertCliVersion(repoRoot, upstream.ref);
-  await assertAheadOfUpgradePoint(config, upstream);
-
-  const alignments = await readAlignmentsInRange(repoRoot, upstream);
+  const { upstream, alignments } = await openUpgradeRange(config);
   const { files, collisions } = await classifyUpgradeRun(config, upstream);
   if (collisions.length > 0) printStep('case', pc.yellow(caseCollisionText(collisions)), warningMark);
   await enrichChangeInfo(repoRoot, files, upstream.mergeBase, 'HEAD', upstream.ref);

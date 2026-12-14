@@ -3,14 +3,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { holdsForkMarker } from '../style/vocabulary-rules';
-import { printProgressStep } from '../utils/display';
-import { checkoutFromRef, getConflictedFiles, merge, mergeAbort, mergeInProgress, moveFromRef, removeFilesFully } from '../utils/git';
+import { printProgressStep, spinnerText } from '../utils/display';
+import { checkoutFromRef, getConflictedFiles, git, merge, mergeInProgress, moveFromRef, removeFilesFully } from '../utils/git';
 import { changedFromUpstream } from './classify';
 import type { AnalyzedFile } from './model';
 import { formatMergeInProgressDetail } from './report';
 import { withUpgradePointGraft } from './upgrade-point';
-
-type ProgressCallback = (message: string) => void;
 
 /** What {@link applyDirectMerge} left in the app. */
 interface AppliedMerge {
@@ -26,13 +24,7 @@ interface AppliedMerge {
  * markers. git's result stands for every file but the protected ones: files are classified from git
  * refs before the merge starts, so those go back to the app side in one batch right after it.
  */
-export async function applyDirectMerge(
-  repoRoot: string,
-  upstreamRef: string,
-  mergeBaseRef: string,
-  files: AnalyzedFile[],
-  onProgress?: ProgressCallback,
-): Promise<AppliedMerge> {
+export async function applyDirectMerge(repoRoot: string, upstreamRef: string, mergeBaseRef: string, files: AnalyzedFile[]): Promise<AppliedMerge> {
   const restored: string[] = [];
   const removed: string[] = [];
   const moved: { from: string; to: string }[] = [];
@@ -44,19 +36,19 @@ export async function applyDirectMerge(
   // The temporary graft makes the merge 3-way against the recorded upgrade point, not git's own
   // (squash-stale) merge-base; without it, upstream hunks earlier upgrades integrated re-apply or
   // re-conflict on every run.
-  onProgress?.('starting merge in the app...');
+  spinnerText('starting merge in the app...');
   await withUpgradePointGraft(repoRoot, 'HEAD', mergeBaseRef, () => merge(repoRoot, upstreamRef));
 
   if (restored.length > 0) {
-    onProgress?.(`restoring ${restored.length} protected files...`);
+    spinnerText(`restoring ${restored.length} protected files...`);
     await checkoutFromRef(repoRoot, 'HEAD', restored);
   }
   if (removed.length > 0) {
-    onProgress?.(`removing ${removed.length} protected files the app lacks...`);
+    spinnerText(`removing ${removed.length} protected files the app lacks...`);
     await removeFilesFully(repoRoot, removed);
   }
   for (const { from, to } of moved) {
-    onProgress?.(`→ ${from} → ${to}: keeping your copy (moved in upstream)`);
+    spinnerText(`→ ${from} → ${to}: keeping your copy (moved in upstream)`);
     await moveFromRef(repoRoot, 'HEAD', from, to);
   }
 
@@ -89,7 +81,7 @@ export async function settleMerge(repoRoot: string, files: AnalyzedFile[], appli
     printProgressStep('upgraded', `${fromUpstream > 0 ? `${fromUpstream} files from upstream` : 'upstream changes'} (staged for review)`);
     return true;
   }
-  if (merging) await mergeAbort(repoRoot);
+  if (merging) await git(['merge', '--abort'], repoRoot);
   printProgressStep('up to date', 'no upstream changes to merge');
   return false;
 }

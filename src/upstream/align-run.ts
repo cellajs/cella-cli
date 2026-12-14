@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import pc from '../utils/colors';
 import { checkMark } from '../utils/display';
-import { batchRestoreWorktreeFromRef, git, listIdenticalToRef, maxBuffer, noHooks } from '../utils/git';
+import { git, listIdenticalToRef, maxBuffer, noHooks, restoreWorktreeFromRef } from '../utils/git';
 import { alignmentsDir, readAlignment } from './alignments';
 
 /** Where `align run` writes an alignment folder: inside the app, so a codemod resolves the app's packages. */
@@ -57,7 +57,7 @@ export async function runAlignment(repoRoot: string, ref: string, id: string, co
 
   const stillIdentical = await listIdenticalToRef(repoRoot, ref);
   const restored = [...identical].filter((path) => !stillIdentical.has(path)).sort();
-  await batchRestoreWorktreeFromRef(repoRoot, ref, restored);
+  await restoreWorktreeFromRef(repoRoot, ref, restored);
 
   const upstreamShort = ref.slice(0, 9);
   console.info();
