@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type BootDiag, bootDiagOn, failedAccountLines, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';

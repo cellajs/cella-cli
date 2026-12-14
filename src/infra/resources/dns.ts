@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import * as scaleway from '@pulumiverse/scaleway';
 import { engineConfig as appConfig } from '../lib/description/app';

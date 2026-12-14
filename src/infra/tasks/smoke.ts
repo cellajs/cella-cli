@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { readFileSync } from 'node:fs';
 import { type ComponentIssue, componentSeverity, formatComponentIssues, unhealthyComponents } from '../lib/health-components';

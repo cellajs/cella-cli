@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

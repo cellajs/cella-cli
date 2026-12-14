@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
 import { composeMachineEnvs, machineEnvEntries } from '../lib/deploy/machine-env';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { BuildImageRow } from '../lib/builder/build-images';
 import type { EngineConfig } from '../lib/description/schema';

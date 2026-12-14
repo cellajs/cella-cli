@@ -1,3 +1,3 @@
-// review status:unreviewed
+// review:unreviewed
 
 export { defineConfig } from '../config/types';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 export type { Page } from 'playwright';
 export { auditContrast, defineA11yApp, defineA11yBase } from '../a11y/adapter';

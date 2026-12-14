@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appDescription } from '../../lib/deploy/app-description';
 import { applyNeeded, descriptionHash } from '../../lib/deploy/applied-engine';

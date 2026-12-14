@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { performance } from 'node:perf_hooks';
 import type { Phase } from './types';

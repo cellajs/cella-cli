@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type MenuItem, rule } from '../../utils/menu';
 import {

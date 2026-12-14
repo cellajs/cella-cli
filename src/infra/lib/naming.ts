@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { EngineConfig } from './description/schema';
 import { enabledServices } from './services';

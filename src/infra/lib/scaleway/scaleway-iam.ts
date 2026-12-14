@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { changeMark, checkMark, tildeMark } from '../utils/cli-output';
 import { errorMessage } from '../utils/errors';

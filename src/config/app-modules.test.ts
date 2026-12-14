@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Unit tests for app-module territory resolution.

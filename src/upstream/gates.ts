@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { RuntimeConfig } from '../config/types';
 import { version } from '../utils/display';

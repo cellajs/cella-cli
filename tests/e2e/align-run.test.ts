@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * E2E tests for `cella align run <id>`: the alignment's codemod runs from its extracted copy with

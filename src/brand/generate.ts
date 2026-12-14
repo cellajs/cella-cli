@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { Drawing, SvgElement } from './drawings';
 import { brandImages, servedPath } from './outputs';

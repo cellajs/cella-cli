@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';

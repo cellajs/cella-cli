@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { deployOperation, type LockInfo, leaseHolder, leaseOwnerOfRun } from '../stack/control-store';
 import { type RunRecord, RunRecorder, runId } from './run-record';

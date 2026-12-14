@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Unit tests for the git helpers in src/utils/git.ts, against real temp repos: commit listing, ancestry and

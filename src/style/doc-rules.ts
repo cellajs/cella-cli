@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join, posix } from 'node:path';

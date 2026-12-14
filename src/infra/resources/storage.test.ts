@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { EngineConfig } from '../lib/description/schema';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { crossMark, pc } from '../../lib/utils/cli-output';
 import { PromptBack } from './back';

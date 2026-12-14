@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { rootToolchain } from '../../utils/app';
 import { frontendScript } from '../lib/builder/builder-machine';

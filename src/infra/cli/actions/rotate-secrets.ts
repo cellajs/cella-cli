@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { commandTitle } from '../../../utils/display';
 import { bootDiagOn } from '../../lib/deploy/boot-diag';

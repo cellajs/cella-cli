@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { bucketAccessApplication, bucketAccessSets, bucketAccessSuffix, bucketKeySecretNames } from '../app-buckets';
 import { appBuckets } from '../description';

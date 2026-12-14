@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { vi } from 'vitest';
 import type { LockInfo, S3Like } from '../../lib/stack/control-store';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { EngineConfig } from '../../lib/description/schema';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';

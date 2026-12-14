@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-identity';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';

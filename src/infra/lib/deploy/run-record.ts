@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { scrubSecretLines } from '../../agent/src/diagnostics';
 import type { JobRun } from '../scaleway/serverless-jobs';

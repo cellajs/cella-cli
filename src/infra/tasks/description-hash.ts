@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** False, after printing `usage`, when `APP_MODE` is unset: run.ts sets it from `--mode`. */
 function hasMode(usage: string): boolean {

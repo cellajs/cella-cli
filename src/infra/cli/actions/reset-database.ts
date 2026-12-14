@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { deriveInfra } from '../../lib/naming';
 import { expectedDbPrivileges } from '../../lib/scaleway/db-privileges';

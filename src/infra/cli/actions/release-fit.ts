@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { readAppliedEngine } from '../../lib/deploy/applied-engine';
 import type { BootDiag } from '../../lib/deploy/boot-diag';

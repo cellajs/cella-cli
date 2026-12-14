@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

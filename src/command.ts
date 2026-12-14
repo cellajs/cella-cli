@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** A command's `--help` heading and menu place; a gate shows in `--help` only, since scripts and CI run it. */
 export type CommandGroup = 'develop' | 'security' | 'operate' | 'upstream' | 'gate';

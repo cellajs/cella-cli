@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { LoginLevel } from '../lib/description/schema';
 import { formatPostgresUrl } from '../lib/postgres-url';

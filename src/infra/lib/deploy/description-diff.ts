@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { isRecord } from '../utils/guards';
 import { canonicalJson } from './applied-engine';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { AppServiceConfig, AppServices } from '../lib/description/schema';
 import type { ComposeFile, ComposeService } from './types';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appComposeFile, machineComposeFile } from '../compose/compose';
 import { renderCompose } from '../compose/synth';

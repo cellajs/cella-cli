@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { GetBucketPolicyCommand } from '@aws-sdk/client-s3';
 import { appBucketName } from '../app-buckets';

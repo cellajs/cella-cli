@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { DatabaseConfig } from '../../lib/description/schema';
 import { secretIdOf, storedNameOf } from '../../lib/runtime-secrets-config';

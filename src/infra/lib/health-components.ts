@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /** A single non-healthy component found in a /health?depth=full body. */
 export interface ComponentIssue {

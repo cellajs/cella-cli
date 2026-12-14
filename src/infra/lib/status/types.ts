@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { AppliedEngine } from '../deploy/applied-engine';
 import type { LiveRecord } from '../deploy/live-record';

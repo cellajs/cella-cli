@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';

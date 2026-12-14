@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { spawnSync } from 'node:child_process';
 import type { EngineConfig } from '../lib/description/schema';

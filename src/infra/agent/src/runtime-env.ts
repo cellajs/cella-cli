@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { type FetchLike, resolveFetch } from '../../lib/utils/fetch-like';

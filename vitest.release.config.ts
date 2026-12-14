@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { defineConfig } from 'vitest/config';
 

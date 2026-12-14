@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { countReviews, type ReviewCount } from '../review/review-count';
 import { readUpgradePoint } from '../upstream/upgrade-point';

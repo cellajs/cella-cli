@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { FetchLike } from '../utils/fetch-like';
 import { sleep as defaultSleep } from '../utils/sleep';

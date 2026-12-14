@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import pc from '../utils/colors';
 import { createSpinner, divider, spinnerSuccess, writeStdout } from '../utils/display';

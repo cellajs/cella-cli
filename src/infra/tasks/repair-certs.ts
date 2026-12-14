@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { execFile } from 'node:child_process';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend } from '../lib/scaleway/scw-fetch';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appDatabaseLogins } from '../../resources/stores/postgres-managed';
 import { databaseConfig } from '../description';

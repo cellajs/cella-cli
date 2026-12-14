@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type Finding, lineColumn, type Rule } from './rule';
 

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { Command, CommandOption, MenuContext } from '../command';
 import { loadConfig } from '../config/load';

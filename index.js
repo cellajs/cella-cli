@@ -1,4 +1,4 @@
 #!/usr/bin/env node
-// review status:unreviewed
+// review:unreviewed
 
 import './dist/index.js';

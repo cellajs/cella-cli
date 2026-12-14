@@ -1,4 +1,4 @@
 #!/usr/bin/env tsx
-// review status:unreviewed
+// review:unreviewed
 
 import './src/cella-cli.js';

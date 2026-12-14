@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # Audit
 
 `pnpm cella audit` reports the outdated packages, the runtime pins, the tools on this machine and the security plan,

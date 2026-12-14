@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';

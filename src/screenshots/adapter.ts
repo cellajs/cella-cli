@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { z } from 'zod';
 import { type Opener, openerSchema, pathSchema, type SignInFields, signInShape } from '../utils/app-adapter';

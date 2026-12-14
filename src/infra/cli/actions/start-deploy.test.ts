@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { descriptionHash } from '../../lib/deploy/applied-engine';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';

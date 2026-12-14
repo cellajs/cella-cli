@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';
 import { describeKey } from '../../lib/scaleway/operator-identity';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { endpointAddress, publicEndpoints } from '../../db-public-endpoint';
 import { deriveInfra } from '../../naming';

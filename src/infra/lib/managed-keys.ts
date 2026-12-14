@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { managedKeysConfig } from './description';
 import type { ManagedKeyConfig, MintedKeyField } from './description/schema';

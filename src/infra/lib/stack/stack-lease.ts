@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { errorMessage } from '../utils/errors';
 import { sleep as defaultSleep } from '../utils/sleep';

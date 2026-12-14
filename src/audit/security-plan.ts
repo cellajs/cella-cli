@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import semver from 'semver';
 import { isBreakingJump } from '../utils/versions';

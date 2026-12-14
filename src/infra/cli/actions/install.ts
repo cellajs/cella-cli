@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { loadStackContext } from '../../lib/stack/stack-context';
 import type { InfraContext } from '../shared';

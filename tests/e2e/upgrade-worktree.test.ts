@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Tests for running `cella upgrade` from a linked git worktree.

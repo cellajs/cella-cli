@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type AppBucketConfig, type BucketRight, bucketRights } from './description/schema';
 import { type RuntimeSecretDefinition, secretIdOf, storedNameOf } from './runtime-secrets-config';

@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { isEnvironment } from '../lib/stack/environment';
 import { getFlag } from '../lib/utils/args';

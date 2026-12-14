@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { RunConfig } from '../lib/deploy/run-config';
 import { getUserData, setUserData } from '../lib/scaleway/machines';

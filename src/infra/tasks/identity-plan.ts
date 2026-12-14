@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { menuPath } from '../lib/operator-actions';
 import { type DeclaredPolicy, declaredIdentities, keyedApplications } from '../lib/scaleway/declared-identities';

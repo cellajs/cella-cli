@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { randomUUID } from 'node:crypto';
 import { isNotFound, isPreconditionFailed, makeS3Client } from '../scaleway/s3-client';

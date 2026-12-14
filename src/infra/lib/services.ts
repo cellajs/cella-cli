@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appServices } from './description';
 import type { AppServiceConfig, EngineConfig, ServiceName } from './description/schema';

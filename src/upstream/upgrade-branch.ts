@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { defaultBranch } from '../config/load';

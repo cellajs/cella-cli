@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # tasks
 
 The deploy's steps and the operator tasks. `deploy-run` loads one run config (the app's config, its names and the deploy key) and calls each step with it, and its tests replace the step modules with `vi.mock`. The sequencers below it take their live effects as arguments: `geoip-refresh` as functions on its plan, `reset-database` as the RDB client, `build-release`, `switch-machines`, `clear-machine-links` and `main-job` as an effects object beside it. Unit tests pass fakes that prove the deploy's guarantees: the lease, a re-run that changes nothing, the run record and its exit codes, and each refusal.

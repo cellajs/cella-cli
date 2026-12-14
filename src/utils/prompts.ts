@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { createPrompt, isEnterKey, isTabKey, makeTheme, type Status, useKeypress, usePrefix, useState } from '@inquirer/core';
 

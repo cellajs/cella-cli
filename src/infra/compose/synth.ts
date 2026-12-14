@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { Document, isScalar, isSeq, visit } from 'yaml';
 import { variableName } from '../lib/description/schema';

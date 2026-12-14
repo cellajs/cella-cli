@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { databaseSecrets } from '../resources/stores/postgres-managed';
 import { bucketRuntimeSecrets } from './app-buckets';

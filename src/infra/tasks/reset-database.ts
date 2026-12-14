@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { expectedDbPrivileges } from '../lib/scaleway/db-privileges';
 import { type RdbClient, type RdbDatabase, type RdbPermission, waitForBackupReady } from '../lib/scaleway/scaleway-rdb';

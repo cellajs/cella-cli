@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { type EngineStamp, readEngineStamp } from '../lib/deploy/applied-engine';
 import { mainJobExit } from '../lib/deploy/main-job';

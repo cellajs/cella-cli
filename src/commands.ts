@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { a11yCommand } from './a11y';
 import { auditCommand } from './audit';

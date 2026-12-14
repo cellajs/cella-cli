@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Version parsing for package.json merging, the CLI version check and the audit's breaking jumps:

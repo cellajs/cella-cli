@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import semver from 'semver';
 import { fetchPublishTimes, severities, type VulnerabilitySeverity } from './pnpm';

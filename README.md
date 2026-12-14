@@ -1,4 +1,4 @@
-<!-- review status:unreviewed -->
+<!-- review:unreviewed -->
 # @cellajs/cli
 
 CLI to ease development & deployment of web apps using [cella](https://github.com/cellajs/cella). 
@@ -124,7 +124,7 @@ stays. More info: [src/audit](src/audit/README.md).
 
 `pnpm cella stats --since origin/main --md` prints what the branch committed by kind of file. A single `pnpm cella stats` counts the whole repository (include `-V` to list every file), with a row for each workspace package, or for each folder in a repository that declares none. `pnpm cella stats ../cella-cli` counts another repository, and `--since` works there too. In an app, an `app` column shows the share of each kind's and package's lines in files the template lacked at the last upgrade.
 
-Each file that takes a comment opens with a review line: `review status:unreviewed`, or the reviewers, status, date and fingerprint once a person reviewed it. `pnpm cella stats` counts those lines by package or folder. The template's commit hook writes them through `@cellajs/cli/review`: it adds a missing line, stamps a person's review, and rewrites the README's count block. `pnpm check` adds missing lines and the count too, and stamps no review: a review is stamped against the commit that records it.
+Each file that takes a comment opens with a review line: `review:unreviewed`, or the status, reviewers, date and fingerprint once a person reviewed it. `pnpm cella stats` counts those lines by package or folder. The template's commit hook writes them through `@cellajs/cli/review`: it adds a missing line, stamps a person's review, and rewrites the README's count block. `pnpm check` adds missing lines and the count too, and stamps no review: a review is stamped against the commit that records it.
 
 ## AI policy
 
@@ -135,7 +135,7 @@ AI agents write most new code and docs in this repository. People make every dec
 This CLI changes your checkout and your cloud environments, so you should be able to see what a person has read. Source files and docs say it at the top:
 
 ```ts
-// review:flipvanhaaren status:reviewed (2026-12-14, 12847b41)
+// review:reviewed by:flipvanhaaren (2026-12-14, 12847b41)
 ```
 
 A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit adds the reviewer's name, the date and a fingerprint of the file.

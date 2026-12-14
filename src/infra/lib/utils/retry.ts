@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { sleep as defaultSleep } from './sleep';
 

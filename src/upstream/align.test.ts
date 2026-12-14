@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * Tests for the `align` step of `next steps`: its wording for alignments arriving with an upgrade, arrived with one, or

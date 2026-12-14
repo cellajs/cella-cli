@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 // Deploy key (`<slug>-<mode>-ci-deploy`): its rights, built into rules by lib/scaleway/deploy-policy.ts
 

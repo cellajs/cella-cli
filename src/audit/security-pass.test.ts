@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 /**
  * The security pass against a simulated pnpm: `install --lockfile-only` resolves a handful of

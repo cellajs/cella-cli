@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closePublicEndpoints, endpointAddress, openPublicEndpoint, parseAclInput, publicEndpoints } from './db-public-endpoint';

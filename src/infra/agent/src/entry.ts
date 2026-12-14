@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { getFlag } from '../../lib/utils/args';
 import { errorMessage } from '../../lib/utils/errors';

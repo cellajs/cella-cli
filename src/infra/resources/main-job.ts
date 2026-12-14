@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';

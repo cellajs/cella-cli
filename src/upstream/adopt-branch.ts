@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';

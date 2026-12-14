@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import type { Slot } from '../machine-roles';
 import { isPreconditionFailed } from '../scaleway/s3-client';

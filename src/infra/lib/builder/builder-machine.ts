@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { metadataHost } from '../../agent/src/manifest';
 import { type CloudConfigFile, cloudConfigDocument } from '../utils/cloud-config';

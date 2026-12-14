@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { appComposeFile } from '../../compose/compose';
 import { imageTagVariable } from '../description/resolve';

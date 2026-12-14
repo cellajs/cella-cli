@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { describe, expect, it, vi } from 'vitest';
 import { makeFetch } from '../../tests/helpers/fake-fetch';
