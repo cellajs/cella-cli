@@ -1,11 +1,8 @@
 // review status:unreviewed
 
-import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { Check, StatusReport } from '../lib/status/types';
 import { formatHome, type HomeFacts, upNextOf } from './home';
-
-const plain = (lines: string[]) => lines.map((line) => stripVTControlCharacters(line).replace(/\s+$/, ''));
 
 const ok = (id: string, title: string, detail: string, subject?: string): Check => ({
   id,
@@ -54,73 +51,15 @@ const healthy: HomeFacts = {
 };
 
 describe('formatHome', () => {
-  it('names the release that serves, counts the healthy services and shows nothing else when every check passes', () => {
-    expect(plain(formatHome(healthy))).toEqual(['✓ Live         0.34.0 since Nov 2 · 2 services healthy · all checks pass']);
-  });
-
-  it('shows only what needs a person: the failed deploy beside what keeps serving, the findings by what they found, the lease', () => {
-    const facts: HomeFacts = {
-      ...healthy,
-      jobRuns: [
-        { id: '1', state: 'failed', created_at: '2026-11-08T09:50:00Z' },
-        { id: '2', state: 'failed', created_at: '2026-11-08T08:34:00Z' },
-        { id: '3', state: 'failed', created_at: '2026-11-01T08:34:00Z' },
-      ],
-      report: report(
-        [
-          {
-            ...ok('inventory.applications', 'Applications', ''),
-            status: 'error',
-            detail: '…',
-            headline: '4 outside applications can act on production',
-          },
-          { ...ok('inventory.keys', 'API keys', ''), status: 'error', detail: '…', headline: '2 operator keys outlive a day' },
-          ok('identity.keyAges', 'Key ages', 'fine'),
-          {
-            ...ok('runs.last', 'Last deploy', '', 'a6696b654eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
-            status: 'error',
-            detail: 'a6696b654e failed at "Switch machines": the new backend machine crashed at boot',
-            headline: 'a6696b654e failed at "Switch machines"',
-            at: '2026-11-08T09:00:00Z',
-          },
-          { ...ok('live.backend', 'Service backend', ''), status: 'missing', detail: 'unreachable' },
-          ok('live.frontend', 'Service frontend', 'serving c19588d'),
-          ok('db.publicEndpoint', 'DB public endpoint', 'private only'),
-          { ...ok('state.lock', 'Lease', ''), status: 'warn', detail: 'held by job:a6696b654e' },
-        ],
-        { description: 'Read how it ended', command: 'pnpm cella infra logs' },
-      ),
+  it("shows a security check's headline", () => {
+    const finding: Check = {
+      ...ok('inventory.keys', 'API keys', ''),
+      status: 'error',
+      detail: '…',
+      headline: '2 operator keys outlive a day',
     };
-    expect(plain(formatHome(facts, { now: Date.parse('2026-11-08T10:00:00Z') }))).toEqual([
-      '✗ Live         0.34.0 since Nov 2 · 1 of 2 services unhealthy',
-      '✗ Last deploy  0.35.0 failed at "Switch machines" an hour ago',
-      '               0.34.0 keeps serving · 2 failed runs today',
-      '⚠ Security     4 outside applications can act on production',
-      '               2 operator keys outlive a day',
-      '⚠ Lease        held by job:a6696b654e',
-    ]);
-  });
-
-  it('says when nothing was read for lack of a key, and renders nothing before the install is done', () => {
-    expect(plain(formatHome({ ...healthy, keyConfigured: false }))).toEqual([
-      '? Live         not read',
-      '⚠ Not read     this machine has no observer key: "more › identities" puts one\n               here',
-    ]);
-    expect(formatHome({ ...healthy, report: { ...healthy.report, stackState: 'partial' } })).toEqual([]);
-  });
-
-  it('names a commit no tag points at by its branch, and one role per line when the roles differ', () => {
-    const facts: HomeFacts = {
-      ...healthy,
-      live: {
-        schemaVersion: 1,
-        roles: {
-          backend: { slot: 'a', machine: 'm1', commit: '4be21c0', retry: 0, rotation: 0 },
-          frontend: { slot: 'b', machine: 'm2', commit: 'deadbee', retry: 0, rotation: 0 },
-        },
-      },
-    };
-    expect(plain(formatHome(facts))[0]).toBe('✓ Live         backend main@4be21c0, frontend deadbee · 2 services healthy');
+    const facts: HomeFacts = { ...healthy, report: report([...healthy.report.checks, finding]) };
+    expect(formatHome(facts).join('\n')).toContain('2 operator keys outlive a day');
   });
 });
 

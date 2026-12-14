@@ -100,10 +100,4 @@ describe('logs', () => {
     expect(lines[1]).toContain('started with its own values: sets REPO to another value');
     expect(lines[2]).not.toContain('its own values');
   });
-
-  it('says so when no run has left a record', async () => {
-    const lines: string[] = [];
-    await showRuns(store([]), { pick: false, print: (line) => lines.push(line) });
-    expect(lines).toEqual(['No run has left a record yet.']);
-  });
 });

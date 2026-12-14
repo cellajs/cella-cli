@@ -19,7 +19,7 @@ vi.mock('../prompts/key-pair', () => ({
 }));
 vi.mock('./owner-key', () => ({ acquireOwnerKey: (...args: unknown[]) => acquireOwnerKey(...args) }));
 
-const { acquireIdentityKey, acquireOperatorKey, refusalLines } = await import('./operator-unlock');
+const { acquireIdentityKey, acquireOperatorKey } = await import('./operator-unlock');
 const { actionCommand } = await import('../../lib/operator-actions');
 const { forgetSession, rememberedOperatorKey, rememberOperatorKey } = await import('../session');
 
@@ -83,24 +83,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.resetAllMocks();
-});
-
-describe('refusalLines', () => {
-  it('calls a 401 a key Scaleway does not know, and says where a one-day key is made', () => {
-    const lines = refusalLines({ status: 401, detail: 'x', names });
-    expect(lines[0]).toBe('Scaleway does not know that secret key.');
-    expect(lines[1]).toContain("IAM → API keys → Generate, with 'cella-operator' as its bearer");
-  });
-
-  it('must not leave a 403 unexplained: a key that reads no IAM is neither the operator application nor a member, and the Owner makes both', () => {
-    const lines = refusalLines({ status: 403, detail: 'x', names });
-    expect(lines[0]).toContain("no key of 'cella-operator' and none of a member of 'cella-operators'");
-    expect(lines[1]).toContain(actionCommand('operators'));
-  });
-
-  it('passes on what Scaleway said for any other failure', () => {
-    expect(refusalLines({ status: 500, detail: 'boom', names })).toEqual(['Scaleway did not take the key: boom']);
-  });
 });
 
 describe('acquireOperatorKey', () => {

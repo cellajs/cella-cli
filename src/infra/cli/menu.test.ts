@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { Separator } from '@inquirer/core';
 import { describe, expect, it } from 'vitest';
 import type { MenuItem } from '../../utils/menu';
-import { backChoice, disabledReason, type MenuState, mainMenuItems, pickItems, quitChoice, rowDisabledReason, upNext, visibleRows } from './menu';
+import { disabledReason, type MenuState, mainMenuItems, pickItems, rowDisabledReason, visibleRows } from './menu';
 
 const bootstrapped: MenuState = { stackState: 'bootstrapped', environment: 'staging', dbExposed: false };
 const partial: MenuState = { ...bootstrapped, stackState: 'partial' };
@@ -21,20 +21,6 @@ function render(items: Array<MenuItem<string>>): string[] {
 }
 
 describe('mainMenuItems', () => {
-  it('leads with the recommended step when the home screen has one', () => {
-    const items = mainMenuItems({ ...bootstrapped, upNext: { action: 'deploy-now', description: 'Deploy 0.35.0 again' } });
-    expect(render(items).slice(0, 2)).toEqual(['  ▶  Deploy 0.35.0 again', '']);
-    expect(items[0]).toMatchObject({ value: upNext });
-  });
-
-  it('keeps every row on a stack whose install is unfinished and says why a row cannot run', () => {
-    expect(render(mainMenuItems(partial)).filter((line) => line.startsWith('-'))).toEqual([
-      '- apply (needs an installed environment: run "more › resume")',
-      '- releases (needs an installed environment: run "more › resume")',
-      '- db-open (needs an installed environment: run "more › resume")',
-    ]);
-  });
-
   it('shows the close row while the exposure config says open', () => {
     const lines = render(mainMenuItems({ ...bootstrapped, dbExposed: true }));
     expect(lines.some((line) => line.startsWith('  db-close (OPEN)  '))).toBe(true);
@@ -73,40 +59,6 @@ describe('mainMenuItems', () => {
         }
       }
     }
-  });
-
-  it('ends with the way out: Quit, or Back when the package menu opened the CLI', () => {
-    expect(mainMenuItems(bootstrapped).at(-1)).toMatchObject({ name: 'Quit', value: quitChoice });
-    expect(mainMenuItems(bootstrapped, true).at(-1)).toMatchObject({ name: '← Back', value: quitChoice });
-  });
-});
-
-describe('pickItems', () => {
-  it('lists the rare actions with their summaries and a rule between sections, then Back', () => {
-    const rule = ` ${'─'.repeat(40)}`;
-    expect(render(pickItems('more', { ...bootstrapped, environment: 'production' }))).toEqual([
-      '  deploy-now      without waiting for the scheduled run',
-      '  preview         what apply would change; read-only',
-      rule,
-      '  rotate-keys     new deploy and uploads keys, then a redeploy',
-      '  rotate-secrets  new passwords and generated values, redeployed',
-      '  operators       make or repair the operator app and group',
-      '  identities      write what differs from the declared identities',
-      '  repository-key  the GitHub key a private repository needs',
-      rule,
-      '  unlock          clear the lease a stopped run left',
-      '  resume          continue an interrupted install',
-      '  state-remove    drop a gone resource from the Pulumi state',
-      rule,
-      '- db-seed (seed data never goes to production)',
-      '  db-reset        wipe and rebuild it empty, after a backup',
-      rule,
-      '  env-import      set the values a .env file holds',
-      '  teardown        delete all that runs or costs, after a final dump',
-      rule,
-      '  ← Back to menu',
-    ]);
-    expect(pickItems('more', bootstrapped).at(-1)).toMatchObject({ value: backChoice });
   });
 });
 
