@@ -41,8 +41,8 @@ const ageSteps: Array<[below: number, unit: number, suffix: string]> = [
 ];
 
 /** `4m`, `3h`, `2d`, `8w`, `3mo`, `2y` since `epochSeconds`; `now` under a minute. */
-export function shortAge(epochSeconds: number, nowMs = Date.now()): string {
-  const seconds = Math.max(0, Math.round(nowMs / 1000 - epochSeconds));
+export function shortAge(epochSeconds: number): string {
+  const seconds = Math.max(0, Math.round(Date.now() / 1000 - epochSeconds));
   if (seconds < 60) return 'now';
   for (const [below, unit, suffix] of ageSteps) {
     if (seconds < below) return `${Math.max(1, Math.round(seconds / unit))}${suffix}`;
