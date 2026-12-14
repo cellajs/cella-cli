@@ -14,14 +14,10 @@ export type SecretsFacts = string[];
 export const secretsProvider: StatusProvider<SecretsFacts> = {
   domain: 'secrets',
   async gather(session) {
-    if (!session.key || !session.projectId) return undefined;
-    try {
-      const { appConfig, key, projectId } = session;
-      const client = createSecretManagerClient({ secretKey: key.secretKey, region: appConfig.s3.region, projectId });
-      return requiredWithoutValue(machineEnvEntries(appConfig), await client.listSecretsUnder(runtimeFolder)).map((entry) => entry.envVar);
-    } catch {
-      return undefined;
-    }
+    const { appConfig, key, projectId } = session;
+    if (!key || !projectId) return undefined;
+    const client = createSecretManagerClient({ secretKey: key.secretKey, region: appConfig.s3.region, projectId });
+    return requiredWithoutValue(machineEnvEntries(appConfig), await client.listSecretsUnder(runtimeFolder)).map((entry) => entry.envVar);
   },
   evaluate(facts, session) {
     const secrets = check('secrets.required', 'Env vars');

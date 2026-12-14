@@ -35,13 +35,8 @@ export const componentsProvider: StatusProvider<ComponentsFact> = {
   domain: 'components',
   async gather(session) {
     const cfg = session.appConfig;
-    let endpoint: { slug: string; url: string } | undefined;
-    try {
-      const primary = machineRoles(cfg).find((role) => role.primary);
-      endpoint = serviceEndpoints(cfg).find((e) => e.slug === primary?.role);
-    } catch {
-      return undefined;
-    }
+    const primary = machineRoles(cfg).find((role) => role.primary);
+    const endpoint = serviceEndpoints(cfg).find((e) => e.slug === primary?.role);
     if (!endpoint) return undefined;
     const url = `${endpoint.url.replace(/\/$/, '')}${healthContract.path}?depth=full`;
     try {

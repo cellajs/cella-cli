@@ -84,14 +84,13 @@ export interface ProbeSession {
   key?: KeyPair;
   /** The operator key the run holds, which lists the machines: the observer key reads none. Absent outside a session unlocked with it. */
   operatorKey?: KeyPair;
-  hasDomain: boolean;
   /** True while the exposure overlay exists. */
   dbExposureConfigured: boolean;
   /** Memoized best-effort control-store read; never rejects. */
   scalewayFacts(): Promise<ScalewayFacts>;
 }
 
-/** One status domain: `gather` does best-effort I/O (undefined = could not probe) and `evaluate` never throws, so a run without a key still yields a complete report. Registry order is report order. */
+/** One status domain: `gather` does best-effort I/O (undefined or a throw = could not probe) and `evaluate` never throws, so a run without a key still yields a complete report. Registry order is report order. */
 export interface StatusProvider<F> {
   domain: string;
   gather(session: ProbeSession): Promise<F | undefined>;

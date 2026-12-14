@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { promises as dnsPromises } from 'node:dns';
-import { deriveInfra } from '../../naming';
+import { deriveInfra, hasDomain } from '../../naming';
 import { scwFetch } from '../../scaleway/scw-fetch';
 import { serviceEndpoints } from '../../services';
 import { check, installAction } from '../check';
@@ -35,14 +35,9 @@ async function loadBalancerIps(session: ProbeSession): Promise<string[] | undefi
 export const dnsProvider: StatusProvider<DnsFacts> = {
   domain: 'dns',
   async gather(session) {
-    if (!session.hasDomain) return undefined;
-    let host: string | undefined;
-    try {
-      const endpoints = serviceEndpoints(session.appConfig);
-      host = (endpoints.find((e) => e.slug === 'frontend') ?? endpoints[0])?.host;
-    } catch {
-      return undefined;
-    }
+    if (!hasDomain(session.appConfig)) return undefined;
+    const endpoints = serviceEndpoints(session.appConfig);
+    const host = (endpoints.find((e) => e.slug === 'frontend') ?? endpoints[0])?.host;
     if (!host) return undefined;
     const lbIps = await loadBalancerIps(session);
     try {
@@ -53,8 +48,8 @@ export const dnsProvider: StatusProvider<DnsFacts> = {
       return { host, loadBalancerIps: lbIps };
     }
   },
-  evaluate(facts, session) {
-    if (!session.hasDomain || !facts) return [];
+  evaluate(facts) {
+    if (!facts) return [];
     const dns = check('dns.zone', 'DNS');
     const { host, resolvedIps, loadBalancerIps: lbIps } = facts;
     if (resolvedIps === undefined) return [dns.unknown(`did not resolve ${host}`)];

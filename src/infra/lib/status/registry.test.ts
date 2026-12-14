@@ -63,7 +63,6 @@ function session(overrides: Partial<ProbeSession> = {}): ProbeSession {
     stackState: 'bootstrapped',
     projectId: 'proj-1',
     key: { accessKey: 'SCWOBSERVER', secretKey: 'secret' },
-    hasDomain: true,
     dbExposureConfigured: false,
     scalewayFacts: async () => ({}),
     ...overrides,

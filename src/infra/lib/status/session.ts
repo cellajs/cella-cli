@@ -4,7 +4,8 @@ import { dbExposureConfigured } from '../db-public-endpoint';
 import { readAppliedEngine } from '../deploy/applied-engine';
 import { readLiveRecord } from '../deploy/live-record';
 import { findMainJob } from '../deploy/main-job';
-import { deriveInfra, hasDomain as hasDeployDomain } from '../naming';
+import type { EngineConfig } from '../description/schema';
+import { deriveInfra } from '../naming';
 import { type KeyPair, resolveOperatorIdentity } from '../scaleway/operator-identity';
 import { projectAccessKey } from '../scaleway/s3-client';
 import { listJobRuns, readJobDefinition } from '../scaleway/serverless-jobs';
@@ -16,6 +17,59 @@ import type { ProbeSession, ScalewayFacts } from './types';
 function isNoSuchBucket(err: unknown): boolean {
   const e = err as { name?: string };
   return e?.name === 'NoSuchBucket';
+}
+
+/** The main job's definition and its newest runs; null before an apply makes it. */
+async function readMainJob(appConfig: EngineConfig, projectId: string, auth: { secretKey: string }): Promise<ScalewayFacts['mainJob']> {
+  const { region } = deriveInfra(appConfig);
+  const definitionId = await findMainJob({ appConfig, projectId }, auth);
+  if (!definitionId) return null;
+  const [definition, runs] = await Promise.all([
+    readJobDefinition(auth, { region, definitionId }),
+    listJobRuns(auth, { region, projectId, definitionId }),
+  ]);
+  return { definitionId, definition, runs };
+}
+
+/** The facts the providers share, read in parallel: a read that fails leaves its field undefined, which its checks report as unknown. */
+async function readScalewayFacts(appConfig: EngineConfig, mode: string, projectId: string, key: KeyPair): Promise<ScalewayFacts> {
+  // The buckets are in the environment's project, which a key made in another one names as `<access key>@<project id>`.
+  const s3 = makeControlClient(appConfig.s3.region, projectId ? projectAccessKey(key.accessKey, projectId) : key.accessKey, key.secretKey);
+  const control = s3.then((client) => ({ client, bucket: deriveInfra(appConfig).naming.bootDiagBucket }));
+  const [stateBucketExists, lock, live, applied, mainJob] = await Promise.all([
+    s3
+      .then(async (client) => {
+        const { ListObjectsV2Command } = await import('@aws-sdk/client-s3');
+        await client.send(new ListObjectsV2Command({ Bucket: stateBucket(appConfig.slug), MaxKeys: 1 }));
+        return true;
+      })
+      .catch((err: unknown) => (isNoSuchBucket(err) ? false : undefined)),
+    control
+      .then(({ client, bucket }) => peekLock(client, bucket, lockKey(mode)))
+      .then((info) =>
+        info
+          ? {
+              held: true,
+              owner: info.owner,
+              operation: info.operation,
+              acquiredAt: info.acquiredAt,
+              expiresAt: info.expiresAt,
+              stale: !leaseLive(info),
+            }
+          : { held: false },
+      )
+      .catch(() => undefined),
+    control
+      .then(({ client, bucket }) => readLiveRecord(client, bucket, mode))
+      .then(({ record }) => record)
+      .catch(() => undefined),
+    control
+      .then(({ client, bucket }) => readAppliedEngine(client, bucket, mode))
+      .then((engine) => engine ?? null)
+      .catch(() => undefined),
+    projectId ? readMainJob(appConfig, projectId, { secretKey: key.secretKey }).catch(() => undefined) : undefined,
+  ]);
+  return { stateBucketExists, lock, live, applied, mainJob };
 }
 
 /**
@@ -34,78 +88,7 @@ export function buildSession(
       : undefined;
   const key = identity.observer ?? identity.ambient ?? aws;
   const { environment: mode, appConfig, projectId } = context;
-  let hasDomain = false;
-  try {
-    hasDomain = deriveInfra(appConfig).hasDomain;
-  } catch {
-    hasDomain = hasDeployDomain(appConfig);
-  }
-
   let memo: Promise<ScalewayFacts> | undefined;
-  const scalewayFacts = (): Promise<ScalewayFacts> => {
-    memo ??= (async () => {
-      const out: ScalewayFacts = {};
-      if (!key) return out;
-      const { accessKey, secretKey } = key;
-      try {
-        // The buckets are in the environment's project, which a key made in another one names as `<access key>@<project id>`.
-        const s3 = await makeControlClient(appConfig.s3.region, projectId ? projectAccessKey(accessKey, projectId) : accessKey, secretKey);
-        const { ListObjectsV2Command } = await import('@aws-sdk/client-s3');
-        try {
-          await s3.send(new ListObjectsV2Command({ Bucket: stateBucket(appConfig.slug), MaxKeys: 1 }));
-          out.stateBucketExists = true;
-        } catch (err) {
-          if (isNoSuchBucket(err)) out.stateBucketExists = false;
-        }
-        const controlBucket = deriveInfra(appConfig).naming.bootDiagBucket;
-        try {
-          const info = await peekLock(s3, controlBucket, lockKey(mode));
-          out.lock = info
-            ? {
-                held: true,
-                owner: info.owner,
-                operation: info.operation,
-                acquiredAt: info.acquiredAt,
-                expiresAt: info.expiresAt,
-                stale: !leaseLive(info),
-              }
-            : { held: false };
-        } catch {
-          // Leave lock undefined (reported as unknown).
-        }
-        try {
-          out.live = (await readLiveRecord(s3, controlBucket, mode)).record;
-        } catch {
-          // Leave live undefined (reported as unknown).
-        }
-        try {
-          out.applied = (await readAppliedEngine(s3, controlBucket, mode)) ?? null;
-        } catch {
-          // Leave applied undefined (reported as unknown).
-        }
-      } catch {
-        // Leave every field undefined (reported as unknown).
-      }
-      try {
-        const { region } = deriveInfra(appConfig);
-        const auth = { secretKey };
-        const definitionId = projectId && (await findMainJob({ appConfig, projectId }, auth));
-        if (projectId && !definitionId) out.mainJob = null;
-        if (projectId && definitionId) {
-          const [definition, runs] = await Promise.all([
-            readJobDefinition(auth, { region, definitionId }),
-            listJobRuns(auth, { region, projectId, definitionId }),
-          ]);
-          out.mainJob = { definitionId, definition, runs };
-        }
-      } catch {
-        // Leave mainJob undefined (reported as unknown).
-      }
-      return out;
-    })();
-    return memo;
-  };
-
   return {
     mode,
     appConfig,
@@ -113,8 +96,10 @@ export function buildSession(
     projectId,
     key,
     operatorKey,
-    hasDomain,
     dbExposureConfigured: dbExposureConfigured(mode),
-    scalewayFacts,
+    scalewayFacts() {
+      memo ??= key ? readScalewayFacts(appConfig, mode, projectId, key) : Promise.resolve({});
+      return memo;
+    },
   };
 }

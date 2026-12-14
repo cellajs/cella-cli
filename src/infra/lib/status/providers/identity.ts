@@ -45,23 +45,20 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
     if (session.stackState !== 'bootstrapped') return undefined;
     const { key } = session;
     if (!key || !session.projectId) return undefined;
-    try {
-      // An application key learns its organization from IAM; an unresolvable one degrades the check to unknown, never an error.
-      const organizationId = await organizationIdOfKey(key, session.projectId);
-      const auth = { secretKey: key.secretKey };
-      const names = allPrincipalNames(session.appConfig, session.mode);
-      const observerAppId = await resolveApplicationIdByName(auth, organizationId, names.observer);
-      const applications = [names.operator, names.observer, names.ciDeploy, names.uploads, names.transloadit];
-      const keyAges: KeyAge[] = [];
-      for (const application of applications) {
-        const id = application === names.observer ? observerAppId : await resolveApplicationIdByName(auth, organizationId, application);
-        if (!id) continue;
-        for (const key of await listApiKeys(auth, organizationId, id)) if (key.created_at) keyAges.push({ application, createdAt: key.created_at });
-      }
-      return { observerAppId, keyAges };
-    } catch {
-      return undefined;
+    // An application key learns its organization from IAM; an unresolvable one degrades the check to unknown, never an error.
+    const organizationId = await organizationIdOfKey(key, session.projectId);
+    const auth = { secretKey: key.secretKey };
+    const names = allPrincipalNames(session.appConfig, session.mode);
+    const observerAppId = await resolveApplicationIdByName(auth, organizationId, names.observer);
+    const applications = [names.operator, names.observer, names.ciDeploy, names.uploads, names.transloadit];
+    const keyAges: KeyAge[] = [];
+    for (const application of applications) {
+      const id = application === names.observer ? observerAppId : await resolveApplicationIdByName(auth, organizationId, application);
+      if (!id) continue;
+      for (const apiKey of await listApiKeys(auth, organizationId, id))
+        if (apiKey.created_at) keyAges.push({ application, createdAt: apiKey.created_at });
     }
+    return { observerAppId, keyAges };
   },
   evaluate(facts, session) {
     const project = check('identity.project', 'Project');

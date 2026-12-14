@@ -326,69 +326,65 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
     if (session.stackState !== 'bootstrapped') return undefined;
     const { key } = session;
     if (!key || !session.projectId) return undefined;
-    try {
-      const organizationId = await organizationIdOfKey(key, session.projectId);
-      const auth = { secretKey: key.secretKey };
-      const operatorSecretKey = session.operatorKey?.secretKey;
-      const { region, zones } = deriveInfra(session.appConfig);
-      const { live, applied, mainJob: job } = await session.scalewayFacts();
-      if (!live || job === undefined) return undefined;
-      const org = (path: string) => (page: number) => `${iamBase}/${path}?organization_id=${organizationId}&page=${page}&page_size=100`;
-      // A referenced secret's name and folder, which the observer reads as metadata; one it cannot read keeps neither.
-      const secretPlace = (secretId: string) =>
-        scwFetch<{ name: string; path: string }>(
-          auth,
-          'GET',
-          `https://api.scaleway.com/secret-manager/v1beta1/regions/${region}/secrets/${secretId}`,
-        ).then(
-          ({ name, path }) => ({ name, path }),
-          () => ({}),
-        );
-      const [applications, groups, apiKeys, policies, servers, volumes, mainJob] = await Promise.all([
-        scwListAll<InventoryFacts['applications'][number]>(auth, org('applications'), 'applications'),
-        scwListAll<InventoryFacts['groups'][number]>(auth, org('groups'), 'groups'),
-        scwListAll<InventoryFacts['apiKeys'][number]>(auth, org('api-keys'), 'api_keys'),
-        listOrganizationPolicies(auth, organizationId),
-        // Every zone of the region: a machine an intruder made in another zone of the project is still the project's. The observer key reads
-        // no machine, as user data holds links to the env file until the deploy strips them; a listing that fails leaves the machines unread
-        // and the other checks standing.
-        operatorSecretKey
-          ? Promise.all(
-              zones.map((zone) =>
-                scwListAll<{ id: string; name: string; creation_date?: string }>(
-                  { secretKey: operatorSecretKey },
-                  (page) => `https://api.scaleway.com/instance/v1/zones/${zone}/servers?project=${session.projectId}&page=${page}&per_page=100`,
-                  'servers',
-                ),
-              ),
-            ).then(
-              (perZone) => perZone.flat(),
-              () => undefined,
-            )
-          : undefined,
-        operatorSecretKey ? looseVolumes({ secretKey: operatorSecretKey }, zones, session.projectId).catch(() => undefined) : undefined,
-        job
-          ? readJobDefinitionSecrets(auth, { region, definitionId: job.definitionId })
-              .then((references) => Promise.all(references.map(async (reference) => ({ ...reference, ...(await secretPlace(reference.secretId)) }))))
-              .catch(() => undefined)
-              .then((secretReferences) => {
-                const { imageUri, command, env, cron } = job.definition;
-                return { imageUri, command, env, cron, secretReferences };
-              })
-          : undefined,
-      ]);
-      const withRules = await Promise.all(
-        policies
-          .filter((policy) => policy.application_id || policy.group_id)
-          .map(async (policy) => ({ ...policy, rules: await policyRules(auth, policy.id) })),
+    const organizationId = await organizationIdOfKey(key, session.projectId);
+    const auth = { secretKey: key.secretKey };
+    const operatorSecretKey = session.operatorKey?.secretKey;
+    const { region, zones } = deriveInfra(session.appConfig);
+    const { live, applied, mainJob: job } = await session.scalewayFacts();
+    if (!live || job === undefined) return undefined;
+    const org = (path: string) => (page: number) => `${iamBase}/${path}?organization_id=${organizationId}&page=${page}&page_size=100`;
+    // A referenced secret's name and folder, which the observer reads as metadata; one it cannot read keeps neither.
+    const secretPlace = (secretId: string) =>
+      scwFetch<{ name: string; path: string }>(
+        auth,
+        'GET',
+        `https://api.scaleway.com/secret-manager/v1beta1/regions/${region}/secrets/${secretId}`,
+      ).then(
+        ({ name, path }) => ({ name, path }),
+        () => ({}),
       );
-      const liveMachines = Object.fromEntries(Object.entries(live.roles).map(([role, entry]) => [role, entry.machine]));
-      const machines = servers?.map(({ id, name, creation_date }) => ({ id, name, ...(creation_date ? { createdAt: creation_date } : {}) }));
-      const roles = machineRoles(session.appConfig).map((role) => role.role);
-      return { applications, groups, apiKeys, policies: withRules, machines, volumes, liveMachines, roles, mainJob, organizationId, applied };
-    } catch {
-      return undefined;
-    }
+    const [applications, groups, apiKeys, policies, servers, volumes, mainJob] = await Promise.all([
+      scwListAll<InventoryFacts['applications'][number]>(auth, org('applications'), 'applications'),
+      scwListAll<InventoryFacts['groups'][number]>(auth, org('groups'), 'groups'),
+      scwListAll<InventoryFacts['apiKeys'][number]>(auth, org('api-keys'), 'api_keys'),
+      listOrganizationPolicies(auth, organizationId),
+      // Every zone of the region: a machine an intruder made in another zone of the project is still the project's. The observer key reads
+      // no machine, as user data holds links to the env file until the deploy strips them; a listing that fails leaves the machines unread
+      // and the other checks standing.
+      operatorSecretKey
+        ? Promise.all(
+            zones.map((zone) =>
+              scwListAll<{ id: string; name: string; creation_date?: string }>(
+                { secretKey: operatorSecretKey },
+                (page) => `https://api.scaleway.com/instance/v1/zones/${zone}/servers?project=${session.projectId}&page=${page}&per_page=100`,
+                'servers',
+              ),
+            ),
+          ).then(
+            (perZone) => perZone.flat(),
+            () => undefined,
+          )
+        : undefined,
+      operatorSecretKey ? looseVolumes({ secretKey: operatorSecretKey }, zones, session.projectId).catch(() => undefined) : undefined,
+      job
+        ? readJobDefinitionSecrets(auth, { region, definitionId: job.definitionId })
+            .then((references) => Promise.all(references.map(async (reference) => ({ ...reference, ...(await secretPlace(reference.secretId)) }))))
+            .catch(() => undefined)
+            .then((secretReferences) => {
+              const { imageUri, command, env, cron } = job.definition;
+              return { imageUri, command, env, cron, secretReferences };
+            })
+        : undefined,
+    ]);
+    const withRules = await Promise.all(
+      policies
+        .filter((policy) => policy.application_id || policy.group_id)
+        .map(async (policy) => ({ ...policy, rules: await policyRules(auth, policy.id) })),
+    );
+    const liveMachines = Object.fromEntries(Object.entries(live.roles).map(([role, entry]) => [role, entry.machine]));
+    const machines = servers?.map(({ id, name, creation_date }) => ({ id, name, ...(creation_date ? { createdAt: creation_date } : {}) }));
+    const roles = machineRoles(session.appConfig).map((role) => role.role);
+    return { applications, groups, apiKeys, policies: withRules, machines, volumes, liveMachines, roles, mainJob, organizationId, applied };
   },
   evaluate(facts, session) {
     if (session.stackState !== 'bootstrapped') return [];

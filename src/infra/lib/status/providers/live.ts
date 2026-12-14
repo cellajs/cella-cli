@@ -39,14 +39,9 @@ export function expectedRelease(
 export const liveProvider: StatusProvider<LiveServiceFact[]> = {
   domain: 'live',
   async gather(session) {
-    let endpoints: ReturnType<typeof serviceEndpoints>;
-    try {
-      // A disabled service has no container and no route: its path falls through to the frontend, which is no reading of it.
-      const enabled = new Set(enabledServices(session.appConfig.services).map((service) => service.slug));
-      endpoints = serviceEndpoints(session.appConfig).filter((endpoint) => enabled.has(endpoint.slug));
-    } catch {
-      return undefined;
-    }
+    // A disabled service has no container and no route: its path falls through to the frontend, which is no reading of it.
+    const enabled = new Set(enabledServices(session.appConfig.services).map((service) => service.slug));
+    const endpoints = serviceEndpoints(session.appConfig).filter((endpoint) => enabled.has(endpoint.slug));
     // Status is a snapshot, so a short timeout keeps the worst-case wait small when a service is down.
     const probe = createFetchProbe(3000);
     const live = (await session.scalewayFacts()).live;
