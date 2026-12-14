@@ -366,7 +366,12 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
   const key = operator ?? (await acquireOperatorKey(context));
   // A machine keeps the env file of its first boot, and a deploy replaces only machines booted under another commit, retry counter or
   // rotation: the raised counter makes the next one replace them all.
-  const rotations = await recordRotationUnderLease(context, key, 'values', 'Nothing was changed.');
+  const rotations = await recordRotationUnderLease(
+    context,
+    key,
+    'values',
+    'The values are written, but no rotation is recorded: a deploy of the same commit keeps the machines on their old values.',
+  );
   console.info(pc.dim(`\nRotation ${rotations.counter} recorded: the next deploy replaces every machine.`));
   if (await restartBlocked(context, key)) return;
   const live = await bootDiagOn(context, key)
