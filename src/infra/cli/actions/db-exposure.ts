@@ -25,10 +25,10 @@ import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
 import { type OperatorApplyOptions, runOperatorApply } from './operator-apply';
 import { acquireOperatorKey } from './operator-unlock';
 
-// Pulumi config keys consumed by resources/stores/postgres-managed.ts and the outputs it exports.
+// Pulumi config keys consumed by resources/database.ts and the outputs it exports.
 const dbEndpointKey = 'infra:dbPublicEndpoint';
 const dbAclKey = 'infra:dbPublicAcl';
-// Key within the database store's outputs.
+// Key within the database's outputs.
 const dbCaOutput = 'caCertificate';
 
 /**

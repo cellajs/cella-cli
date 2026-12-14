@@ -1,6 +1,7 @@
 // review status:unreviewed
 
-import { appStores } from '../description';
+import { appDatabaseLogins } from '../../resources/stores/postgres-managed';
+import { databaseConfig } from '../description';
 import { type DatabaseLogin, type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
 import type { RdbPermission } from './scaleway-rdb';
 
@@ -18,9 +19,9 @@ export const engineLogins: readonly DatabaseLogin[] = databaseRoles.map((role) =
   isAdmin: role === 'admin',
 }));
 
-/** The logins the app's stores declare. */
+/** The logins the description declares for the app. */
 export function appLogins(): DatabaseLogin[] {
-  return Object.values(appStores).flatMap((store) => store.logins?.() ?? []);
+  return appDatabaseLogins(databaseConfig);
 }
 
 /** Every login ensure-database makes: the engine's, then the app's. */

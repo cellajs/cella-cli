@@ -46,7 +46,7 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
  */
 export async function appDescription(root = repoRoot): Promise<Record<string, unknown>> {
   const [
-    { appStores, appBuckets, appServices, processIdentityEnv, generalConfig },
+    { databaseConfig, appBuckets, appServices, processIdentityEnv, generalConfig },
     { engineConfig: config, pathPrefixes, proxyHeaders, derivationProbes },
     { runtimeSecrets },
     { managedKeys },
@@ -80,7 +80,7 @@ export async function appDescription(root = repoRoot): Promise<Record<string, un
         derivedFrom: { secretId: derivedFrom.secretId, reference: derivedFrom.reference, probe: derivationProbes[derivedFrom.reference] },
       }),
     })),
-    stores: Object.fromEntries(Object.entries(appStores).map(([id, store]) => [id, { kind: store.kind, settings: store.settings }])),
+    database: databaseConfig,
     managedKeys,
     // Absent without app buckets, which leaves the hash of an app that declares none as it was
     ...(Object.keys(appBuckets).length > 0 && { buckets: appBuckets }),

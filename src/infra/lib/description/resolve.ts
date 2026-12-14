@@ -3,20 +3,20 @@
 import { posix } from 'node:path';
 import type { z } from 'zod';
 import { agentPortOffset, agentProfile, agentService } from '../../compose/machine';
-import { postgresManaged } from '../../resources/stores/catalog';
-import type { PostgresLoginConfig } from '../../resources/stores/postgres-managed';
+import { databaseSecrets } from '../../resources/stores/postgres-managed';
 import { appBucketName, bucketAccessApplication, bucketAccessSuffix, bucketKeySecretNames } from '../app-buckets';
 import { frontendProxyDockerfile } from '../builder/builder-machine';
 import { repositoryKeyName } from '../deploy/repository-key';
 import { engineVariableSetter, proxyEnvNames } from '../env-suppliers';
 import { type RuntimeSecretConfig, secretIdOf, storedNameOf, uploadsKeySecrets } from '../runtime-secrets-config';
 import { principalSuffixes } from '../scaleway/principals';
-import { databaseRoles, postgresRoleNames, type StoreProvisioner } from '../stores';
+import { databaseRoles, postgresRoleNames } from '../stores';
 import { errorMessage } from '../utils/errors';
 import { descriptionFiles, keyPath, prototypeKeys } from './merge';
 import {
   type AppBucketConfig,
   type AppServiceConfig,
+  type DatabaseConfig,
   type DescriptionFile,
   descriptionSchema,
   type EngineConfig,
@@ -43,7 +43,7 @@ export interface FileRegistries {
   generalConfig: GeneralConfig;
   runtimeSecretsConfig: Readonly<Record<string, RuntimeSecretConfig>>;
   managedKeysConfig: Readonly<Record<string, ManagedKeyConfig>>;
-  appStores: Readonly<Record<string, StoreProvisioner>>;
+  databaseConfig: DatabaseConfig;
   appBuckets: Readonly<Record<string, AppBucketConfig>>;
   /** The engine proxy's `headers` reference, which the app stage reads; undefined when no service runs the engine's proxy. */
   proxyHeadersReference: string | undefined;
@@ -350,18 +350,17 @@ function takeVariable(
 }
 
 /**
- * Checks one store's logins: a name no engine role takes, services the description declares, and a variable whose stored name and
+ * Checks the database's logins: a name no engine role takes, services the description declares, and a variable whose stored name and
  * variable no other secret holds. Each login's stored name and variable are then taken.
  */
 function validateLogins(
   file: DescriptionFile,
-  storeId: string,
-  logins: Readonly<Record<string, PostgresLoginConfig>>,
+  logins: NonNullable<DatabaseConfig['logins']>,
   storedNames: Map<string, string>,
   secretVariables: Set<string>,
 ): void {
   for (const [name, { variable, services }] of Object.entries(logins)) {
-    const path = `stores.${storeId}.logins.${name}`;
+    const path = `database.logins.${name}`;
     if (engineLoginNames.has(name) || name.startsWith('pg_')) refuse(path, `'${name}' is a role the engine or PostgreSQL keeps`);
     refuseUnknownServices(file, `${path}.services`, services);
     takeVariable(file, `${path}.variable`, { variable, secretName: storedNameOf(variable) }, storedNames, secretVariables);
@@ -413,21 +412,18 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
   refusePrototypeKeys(file);
   const description = parse(descriptionSchema, file, fileName);
 
-  // The runtime folder's containers and the env file's variables beside the description's own: the engine's and the stores'
+  // The runtime folder's containers and the env file's variables beside the description's own: the engine's and the database's
   const storedNames = new Map<string, string>([
     [repositoryKeyName, 'the repository read key'],
     ...uploadsKeySecrets.map(({ secretName }) => [secretName, 'the uploads key'] as const),
   ]);
   const secretVariables = new Set<string>([...Object.keys(description.runtimeSecrets), ...uploadsKeySecrets.map(({ envVar }) => envVar)]);
-  const appStores: Record<string, StoreProvisioner> = {};
-  for (const [id, { secretConsumers, logins }] of Object.entries(description.stores)) {
-    for (const secret of postgresManaged({ secretConsumers }).secrets?.() ?? []) {
-      storedNames.set(secret.secretName, `store '${id}'`);
-      secretVariables.add(secret.envVar);
-    }
-    if (logins !== undefined) validateLogins(description, id, logins, storedNames, secretVariables);
-    appStores[id] = postgresManaged({ secretConsumers, ...(logins !== undefined && { logins }) });
+  const { secretConsumers, logins } = description.database;
+  for (const secret of databaseSecrets({ secretConsumers })) {
+    storedNames.set(secret.secretName, 'the database');
+    secretVariables.add(secret.envVar);
   }
+  if (logins !== undefined) validateLogins(description, logins, storedNames, secretVariables);
   const appBuckets = resolveBuckets(description, storedNames, secretVariables);
 
   const { services, proxyHeadersReference } = resolveServices(description, secretVariables);
@@ -437,7 +433,7 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
     generalConfig: description.general,
     runtimeSecretsConfig: resolveSecrets(description, storedNames, importExport),
     managedKeysConfig: resolveManagedKeys(description),
-    appStores,
+    databaseConfig: description.database,
     appBuckets,
     proxyHeadersReference,
   };

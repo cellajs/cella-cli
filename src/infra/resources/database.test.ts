@@ -1,40 +1,28 @@
 // review status:unreviewed
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { ProvisionContext } from '../../lib/stores';
-import { installPulumiMocks, type MockHarness } from '../../tests/helpers/pulumi-mock';
+import { installPulumiMocks, type MockHarness } from '../tests/helpers/pulumi-mock';
+import { databaseSecrets } from './stores/postgres-managed';
 
-// Importing postgres-managed.ts pulls in the Pulumi resource graph (pulumi-context,
-// network) at module load, so prime the runtime mocks first. The provisioner's
-// resources are created inside provision(), rendered below against the mocks.
-let postgresManaged: typeof import('./postgres-managed').postgresManaged;
+// Importing database.ts pulls in the Pulumi resource graph (pulumi-context, network) and provisions the database at module load, so
+// prime the runtime mocks first. Each render below provisions it again against the mocks.
+let provisionDatabase: typeof import('./database').provisionDatabase;
 let harness: MockHarness;
-let ctx: ProvisionContext;
 
 beforeAll(async () => {
   harness = await installPulumiMocks();
-  ({ postgresManaged } = await import('./postgres-managed'));
-  const { pulumi } = harness;
-  ctx = {
-    pulumi,
-    scaleway: await import('@pulumiverse/scaleway'),
-    naming: { resource: (name) => `app-${name}`, dbName: 'app' },
-    region: 'nl-ams',
-    zone: 'nl-ams-1',
-    backupDays: 7,
-    sizing: { dbNodeType: 'DB-DEV-S', dbVolumeSize: 10 },
-    privateNetworkId: 'pn-id',
-  };
+  ({ provisionDatabase } = await import('./database'));
+  await harness.settle();
 });
 
-describe('postgresManaged public endpoint ACL', () => {
+describe('the database public endpoint ACL', () => {
   const configKeys = ['infra:dbPublicEndpoint', 'infra:dbPublicAcl', 'infra:dbPublicAclAllowWide'];
 
-  /** Renders the store with the given `infra:*` stack config and returns the ACL rules it declared, if any. */
+  /** Renders the database with the given `infra:*` stack config and returns the ACL rules it declared, if any. */
   async function render(config: Record<string, string>) {
     for (const [key, value] of Object.entries(config)) harness.pulumi.runtime.setConfig(key, value);
     harness.resources.length = 0;
-    postgresManaged({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: ['cdc'], yjs: ['yjs'], ca: ['backend'] } }).provision(ctx);
+    provisionDatabase();
     await harness.settle();
     const instance = harness.oneOfType('scaleway:databases/instance:Instance');
     const acls = harness.byType('scaleway:databases/acl:Acl');
@@ -50,7 +38,7 @@ describe('postgresManaged public endpoint ACL', () => {
   it('keeps the database private by default: no public endpoint, no ACL', async () => {
     const { instance, rules } = await render({});
     expect(instance.inputs.loadBalancer).toBeUndefined();
-    expect(instance.inputs.privateNetwork).toEqual({ pnId: 'pn-id', enableIpam: true });
+    expect(instance.inputs.privateNetwork).toEqual({ pnId: 'main-private-network-id', enableIpam: true });
     expect(rules).toBeUndefined();
   });
 
@@ -76,11 +64,11 @@ describe('postgresManaged public endpoint ACL', () => {
   });
 });
 
-describe('postgresManaged secret declarations', () => {
+describe('the database secret declarations', () => {
   it('declares no secret for a role no service reads, so an app without a cdc or yjs service still loads', async () => {
-    const { buildRuntimeSecrets, validateRuntimeSecrets } = await import('../../lib/runtime-secrets');
-    const store = postgresManaged({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: [], yjs: [], ca: ['backend'] } });
-    const secrets = buildRuntimeSecrets({ primary: store }, {});
+    const { buildRuntimeSecrets, validateRuntimeSecrets } = await import('../lib/runtime-secrets');
+    const declared = databaseSecrets({ secretConsumers: { runtime: ['backend'], admin: ['backend'], cdc: [], yjs: [], ca: ['backend'] } });
+    const secrets = buildRuntimeSecrets(declared, {});
     expect(secrets.map((secret) => secret.id)).toEqual(['databaseUrlRuntime', 'databaseUrlAdmin', 'databaseSslCa']);
     expect(() => validateRuntimeSecrets(secrets, new Set(['backend']))).not.toThrow();
   });

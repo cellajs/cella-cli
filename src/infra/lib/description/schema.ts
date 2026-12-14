@@ -126,7 +126,7 @@ const loginName = z
   .max(63)
   .regex(/^[a-z][a-z0-9_]*$/, 'takes a lowercase SQL name of letters, digits and underscores');
 
-/** An entry of a store's `logins`, keyed by its SQL role name: a login of the app's own and the runtime secret its connection string fills. */
+/** An entry of the database's `logins`, keyed by its SQL role name: a login of the app's own and the runtime secret its connection string fills. */
 const loginSchema = z.strictObject({
   /** The provider's level on the app database, which the apply sets once; the app's migrations take back the table rights it gives. */
   level: z.enum(loginLevels),
@@ -134,12 +134,13 @@ const loginSchema = z.strictObject({
   services: z.array(kebab).min(1),
 });
 
-/** An entry of `stores`: a database, the services that read each of its secrets and the app's own logins on it. */
-export const storeSchema = z.strictObject({
-  kind: z.enum(['postgres-managed']),
+/** `database`: the services that read each of the managed database's secrets, and the app's own logins on it. */
+const databaseSchema = z.strictObject({
   secretConsumers: z.strictObject({ runtime: z.array(kebab), admin: z.array(kebab), cdc: z.array(kebab), yjs: z.array(kebab), ca: z.array(kebab) }),
   logins: z.record(loginName, loginSchema).optional(),
 });
+
+export type DatabaseConfig = z.infer<typeof databaseSchema>;
 
 /** What an access may do with its bucket's objects. `read` lists them too. */
 export const bucketRights = ['read', 'write', 'delete'] as const;
@@ -208,13 +209,13 @@ const generalSchema = z.strictObject({
 
 export type GeneralConfig = z.infer<typeof generalSchema>;
 
-/** `cella/infra/description.yml`: the app's services, secrets, stores, keys and general settings. */
+/** `cella/infra/description.yml`: the app's services, secrets, database, keys and general settings. */
 export const descriptionSchema = z.strictObject({
   general: generalSchema,
   processIdentityEnv: z.array(variable),
   services: z.record(kebab, serviceSchema),
   runtimeSecrets: z.record(variable, runtimeSecretSchema),
-  stores: z.record(z.string(), storeSchema),
+  database: databaseSchema,
   managedKeys: z.record(z.string(), managedKeySchema),
   buckets: z.record(nameSegment, bucketSchema).optional(),
 });

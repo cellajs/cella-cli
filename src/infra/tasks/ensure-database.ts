@@ -22,7 +22,7 @@ export interface EnsureDatabaseRdb {
 /** The Secret Manager calls the task needs. */
 export type EnsureDatabaseSecrets = Pick<SecretManagerClient, 'getSecretByName' | 'accessLatestValue' | 'ensureSecret' | 'putSecretValue'>;
 
-/** The private endpoint of the database, from the store's stack outputs. */
+/** The private endpoint of the database, from its stack output. */
 export interface DatabaseEndpoint {
   instanceId: string;
   privateIp: string;
@@ -63,7 +63,7 @@ export type PasswordSource = 'stored' | 'generated';
 /**
  * Make the database roles, their passwords and levels, and the connection strings, through the database API and Secret Manager, so no
  * password passes through the Pulumi state. Every role is a user of the provider's: on a database made through its API, only a level lets
- * a role connect. The roles are the engine's three and the logins the app's stores declare.
+ * a role connect. The roles are the engine's three and the logins the description declares for the app.
  * - A role's password is the one kept in the engine folder; failing that, a fresh one, which is kept there.
  * - A missing role is created with its password. A role that exists gets a fresh password only when none could be found.
  * - A role that holds no privilege on the database is granted its level, once: the migrations grant the rest.

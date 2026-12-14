@@ -102,11 +102,11 @@ it("resolves a split description as the one file holding the app's lines at thei
   single.services.jobs.replacementStrategy = 'start-first';
   single.runtimeSecrets.REPORTS_TOKEN = reportsToken;
   single.runtimeSecrets.COOKIE_SECRET.services.push('reports');
-  single.stores.primary.secretConsumers.runtime.push('reports');
+  single.database.secretConsumers.runtime.push('reports');
   const app = {
     services: { reports, jobs: { replacementStrategy: 'start-first' } },
     runtimeSecrets: { COOKIE_SECRET: { services: ['reports'] }, REPORTS_TOKEN: reportsToken },
-    stores: { primary: { secretConsumers: { runtime: ['reports'] } } },
+    database: { secretConsumers: { runtime: ['reports'] } },
   };
   expect(view(mergeDescription(template(), app).description)).toBe(view(single));
 });

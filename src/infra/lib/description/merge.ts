@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import type { z } from 'zod';
-import { bucketSchema, managedKeySchema, runtimeSecretSchema, serviceSchema, storeSchema } from './schema';
+import { bucketSchema, managedKeySchema, runtimeSecretSchema, serviceSchema } from './schema';
 
 /** The description's two files from the app root: the template's, and the app's own, which the template never ships. */
 export const descriptionFiles = { template: 'cella/infra/description.yml', app: 'cella/infra/description.app.yml' } as const;
@@ -33,7 +33,6 @@ export interface MergedDescription {
 const entrySchemas = new Map<string, z.ZodType>([
   ['services', serviceSchema],
   ['runtimeSecrets', runtimeSecretSchema],
-  ['stores', storeSchema],
   ['managedKeys', managedKeySchema],
   ['buckets', bucketSchema],
 ]);
