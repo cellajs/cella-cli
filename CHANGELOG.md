@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/cellajs/cella-cli/compare/cli-0.16.4...cli-0.17.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* the deploy run calls its steps directly, one database replaces the store registry, and tests that mirror the code go ([#211](https://github.com/cellajs/cella-cli/issues/211))
+* **review:** a review line keeps its status in one place, and names its reviewers after it ([#210](https://github.com/cellajs/cella-cli/issues/210))
+
+### 🎉 New features
+
+* **review:** a review line keeps its status in one place, and names its reviewers after it ([#210](https://github.com/cellajs/cella-cli/issues/210)) ([1ae6109](https://github.com/cellajs/cella-cli/commit/1ae610998ce50c759b148a55f9c57a6498aa71ec))
+* **stats:** stats counts any repository, and groups by folder where there are no packages ([#207](https://github.com/cellajs/cella-cli/issues/207)) ([5ba3f66](https://github.com/cellajs/cella-cli/commit/5ba3f6651204c467c262f0b7965d7bec32b043b7))
+
+
+### 🔧 Small improvements
+
+* the deploy run calls its steps directly, one database replaces the store registry, and tests that mirror the code go ([#211](https://github.com/cellajs/cella-cli/issues/211)) ([cd7ae93](https://github.com/cellajs/cella-cli/commit/cd7ae932c808dd76482c26f500048bf06db253f4))
+
 ## [0.16.4](https://github.com/cellajs/cella-cli/compare/cli-0.16.3...cli-0.16.4) (2026-12-13)
 
 
