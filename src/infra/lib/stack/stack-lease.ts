@@ -21,7 +21,7 @@ export interface LeaseOptions {
   waitMs?: number;
   /** Poll cadence while waiting. */
   pollMs?: number;
-  /** Take over a lock held under `owner` itself, as a child takes the lease its parent handed it. */
+  /** Take over a lock held under `owner` itself, as a deploy takes the lease its scheduled run took under the deploy's run. */
   adopt?: boolean;
   /** Called on every poll while waiting, with the holder and the time left before giving up. */
   onWait?: (held: LockInfo, remainingMs: number) => void;

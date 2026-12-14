@@ -12,7 +12,7 @@ import type { RemoteRef } from '../lib/deploy/target';
 import { deriveInfra } from '../lib/naming';
 import { makeS3Client, projectAccessKey } from '../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
-import { acquireLock, handOverLock, lockKey, makeControlClient, releaseLock } from '../lib/stack/control-store';
+import { acquireLock, lockKey, makeControlClient, releaseLock } from '../lib/stack/control-store';
 
 /** What a main job run reads with: its environment, the deploy key and the key's project. */
 export interface MainJobScope {
@@ -75,7 +75,6 @@ export async function scheduledEffects(scope: MainJobScope): Promise<ScheduledEf
       const result = await acquireLock(control, bucket, lockKey(mode), { owner, operation, ttlMs });
       return result.acquired ? undefined : result.held;
     },
-    handOverLease: (from, to, operation) => handOverLock(control, bucket, lockKey(mode), { from, to, operation, ttlMs }),
     releaseLease: (owner) => releaseLock(control, bucket, lockKey(mode), { owner }),
     environmentsFile: async () => {
       const readKey = await repositoryKey();

@@ -33,7 +33,7 @@ export async function holdLease(run: RunConfig, runId: string): Promise<HeldLeas
     key: lockKey(run.mode),
     owner: leaseOwnerOfRun(runId),
     operation,
-    // A scheduled run hands its lease to this deploy under the deploy's run.
+    // A scheduled run takes the lease under this deploy's run before it opens the record.
     adopt: true,
     ttlMs: 5 * 60_000,
     renewEveryMs: 60_000,

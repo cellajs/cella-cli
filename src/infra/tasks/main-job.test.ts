@@ -44,7 +44,6 @@ function arrange(opts: { stamp?: EngineStamp; refs?: RemoteRef[] | Error; offBra
     if (!opts.scheduled) throw new Error('a run started by hand reads no schedule');
     return {
       takeLease: async () => undefined,
-      handOverLease: async () => true,
       releaseLease: async (owner) => void released.push(owner),
       environmentsFile: async () => '',
       listRemote: async () => refs,

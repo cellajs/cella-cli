@@ -225,7 +225,7 @@ export function leaseOwnerOfRun(run: string): string {
   return `run:${run}`;
 }
 
-/** The lease's operation while a run deploys, the one that makes and deletes machines; a scheduled run that only looks holds another. */
+/** The lease's operation while a run deploys, the one that makes and deletes machines, a scheduled run's second look for its target included. */
 export const deployOperation = 'deploy';
 
 /** True for a lease a deploy holds: a run's, under the deploy operation. */
@@ -305,7 +305,7 @@ export async function peekLock(s3: S3Like, bucket: string, key: string): Promise
 
 /**
  * Acquire the lock. Returns `{acquired:false, held}` when a live lock is held by someone else; breaks and takes an expired lock. With
- * `adopt`, a lock held under the same owner is taken over: a process hands its lease to the child it starts, under the child's run.
+ * `adopt`, a lock held under the same owner is taken over: a deploy takes the lease its scheduled run took under the deploy's run.
  */
 export async function acquireLock(
   s3: S3Like,
@@ -365,33 +365,6 @@ export async function renewLock(s3: S3Like, bucket: string, key: string, holder:
     if (!isPreconditionFailed(err)) throw err;
     const { info: raced } = await readLock(s3, bucket, key);
     return { renewed: false, held: raced };
-  }
-}
-
-/**
- * Give our own lock to another owner and operation under `If-Match`, with a fresh expiry: false when it is no longer ours, or was replaced
- * between read and write.
- */
-export async function handOverLock(
-  s3: S3Like,
-  bucket: string,
-  key: string,
-  opts: { from: string; to: string; operation: string; ttlMs: number; now?: number },
-): Promise<boolean> {
-  const { info, etag } = await readLock(s3, bucket, key);
-  if (!info || info.owner !== opts.from) return false;
-  const next: LockInfo = {
-    ...info,
-    owner: opts.to,
-    operation: opts.operation,
-    expiresAt: new Date((opts.now ?? Date.now()) + opts.ttlMs).toISOString(),
-  };
-  try {
-    await putLock(s3, bucket, key, next, conditionOn(etag));
-    return true;
-  } catch (err) {
-    if (isPreconditionFailed(err)) return false;
-    throw err;
   }
 }
 

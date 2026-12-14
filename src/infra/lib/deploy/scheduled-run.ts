@@ -1,7 +1,7 @@
 // review status:unreviewed
 
 import { deployOperation, type LockInfo, leaseHolder, leaseOwnerOfRun } from '../stack/control-store';
-import { type RunRecord, RunRecorder, runId, runStamp } from './run-record';
+import { type RunRecord, RunRecorder, runId } from './run-record';
 import { environmentsFile, NoReleaseError, parseEnvironmentsFile, type RemoteRef, resolveTarget, type Target } from './target';
 
 /** What a scheduled run does with its target: deploy it, or nothing, as a record of that target and retry counter exists. */
@@ -34,8 +34,6 @@ export function rotationTarget(target: Pick<Target, 'sha' | 'retry'>, records: r
 export interface ScheduledEffects {
   /** Take the environment's lease under `owner` and `operation`; the holder when another holds it. */
   takeLease(owner: string, operation: string): Promise<LockInfo | undefined>;
-  /** Give the lease to another owner and operation; false when it is no longer `from`'s. */
-  handOverLease(from: string, to: string, operation: string): Promise<boolean>;
   releaseLease(owner: string): Promise<void>;
   /** The environments file at the head of the default branch. */
   environmentsFile(): Promise<string>;
@@ -55,12 +53,12 @@ export interface ScheduledDeploy {
 /**
  * A scheduled run's verdict. It looks first without the environment's lease, and a run with nothing to deploy ends there and writes
  * nothing: the bucket keeps every version of the lease, and Scaleway refuses a write to an object of too many. A run with a target to
- * deploy takes the lease and looks again, the look that decides: one run decides at a time, so two never deploy one target. A lease
- * another holds ends it at once, as that holder is a deploy or an operator action. A target to deploy keeps the lease, handed to the
- * deploy's run, and has its record opened, `running`: a deploy that dies before its own write still leaves the target a record. Any
- * other end under the lease releases it with the one line that says why it starts nothing.
+ * deploy takes the lease under the deploy's run and looks again, the look that decides: one run decides at a time, so two never deploy
+ * one target. A lease another holds ends it at once, as that holder is a deploy or an operator action. A target to deploy keeps the
+ * lease and has its record opened, `running`: a deploy that dies before its own write still leaves the target a record. Any other end
+ * under the lease releases it with the one line that says why it starts nothing.
  * @param started the run's start, to the second: the record's start and the stamp of its id.
- * @throws when the environments file or the repository cannot be read, or the lease went to another run meanwhile.
+ * @throws when the environments file or the repository cannot be read.
  */
 export async function scheduledVerdict(environment: string, fx: ScheduledEffects, started: Date): Promise<ScheduledDeploy | { done: string }> {
   const refs: RemoteRef[] = [];
@@ -87,19 +85,16 @@ export async function scheduledVerdict(environment: string, fx: ScheduledEffects
   };
   const unleased = await look();
   if ('done' in unleased) return unleased;
-  const looking = leaseOwnerOfRun(runStamp(started));
-  const held = await fx.takeLease(looking, 'scheduled run');
+  const run = runId(unleased.sha, started);
+  const owner = leaseOwnerOfRun(run);
+  const held = await fx.takeLease(owner, deployOperation);
   if (held) return { done: `${leaseHolder(held)} holds the lease` };
-  let owner = looking;
   let kept = false;
   try {
     const target = await look();
     if ('done' in target) return target;
-    const run = runId(target.sha, started);
-    if (!(await fx.handOverLease(looking, leaseOwnerOfRun(run), deployOperation))) {
-      throw new Error('the lease went to another run while this one looked for its target');
-    }
-    owner = leaseOwnerOfRun(run);
+    // The lease names the run of the commit the first look found.
+    if (target.sha !== unleased.sha) return { done: 'the target moved while looking' };
     // Without the record the next scheduled run would deploy the target again, so a write that fails deploys nothing.
     await fx.writeRecord(new RunRecorder({ run, environment, target: target.sha, retry: target.retry, now: started }).record());
     kept = true;
