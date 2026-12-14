@@ -1,8 +1,8 @@
 // review:unreviewed
 
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '../../lib/utils/errors';
-import { sleep } from '../../lib/utils/sleep';
 import { loadArchives } from './archives';
 import { scrubSecretLines, uploadBootDiagnostics } from './diagnostics';
 import { type ExecFn, execCommand, mustExec } from './exec';

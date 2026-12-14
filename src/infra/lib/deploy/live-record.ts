@@ -117,13 +117,13 @@ export async function recordRole(
   stack: string,
   role: string,
   entry: LiveRole | undefined,
-  opts: { by: string; now?: () => Date },
+  opts: { by: string },
 ): Promise<void> {
   const { record, etag } = await readLiveRecord(s3, bucket, stack);
   const roles = { ...record.roles };
   if (entry) roles[role] = entry;
   else delete roles[role];
-  const next: LiveRecord = { schemaVersion: 1, roles, updatedAt: (opts.now?.() ?? new Date()).toISOString(), updatedBy: opts.by };
+  const next: LiveRecord = { schemaVersion: 1, roles, updatedAt: new Date().toISOString(), updatedBy: opts.by };
   await writeLiveRecord(s3, bucket, stack, next, conditionOn(etag)).catch((error: unknown) => {
     if (!isPreconditionFailed(error)) throw error;
     throw new Error(`the live record changed while this run wrote ${role}: another run holds the lease`);

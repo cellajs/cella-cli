@@ -60,7 +60,8 @@ describe('a Scaleway call that is answered with an error status', () => {
 
   it('reads Retry-After as seconds or a date, held to half a minute', () => {
     expect(retryAfterMs('3')).toBe(3_000);
-    expect(retryAfterMs('Wed, 21 Oct 2015 07:28:10 GMT', Date.parse('2015-10-21T07:28:00Z'))).toBe(10_000);
+    vi.setSystemTime(new Date('2015-10-21T07:28:00Z'));
+    expect(retryAfterMs('Wed, 21 Oct 2015 07:28:10 GMT')).toBe(10_000);
     expect(retryAfterMs('600')).toBe(30_000);
     expect(retryAfterMs('soon')).toBeUndefined();
   });

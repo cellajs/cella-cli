@@ -1,7 +1,7 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as pulumi from '@pulumi/pulumi';
-import { sleep } from '../lib/utils/sleep';
 
 /** Resolvers polled for propagation; both must answer with the LB IP. */
 const publicResolvers = ['8.8.8.8', '1.1.1.1'];

@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeFetch } from '../../tests/helpers/fake-fetch';
 import { createRdbClient, type RdbClient, waitForBackupReady } from './scaleway-rdb';
 
@@ -64,6 +64,9 @@ describe('createRdbClient', () => {
 });
 
 describe('waitForBackupReady', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
   const stub = (statuses: string[]): RdbClient =>
     ({
       getBackup: vi.fn(async () => ({ id: 'bk-1', name: 'pre-reset', database_name: 'cella', status: statuses.shift() ?? 'ready' })),
@@ -72,29 +75,23 @@ describe('waitForBackupReady', () => {
   it('polls until the backup reports ready', async () => {
     const client = stub(['creating', 'creating', 'ready']);
 
-    const backup = await waitForBackupReady(client, 'bk-1', { intervalMs: 0, sleep: async () => {} });
+    const pending = waitForBackupReady(client, 'bk-1');
+    await vi.advanceTimersByTimeAsync(6_000);
+    const backup = await pending;
 
     expect(backup.status).toBe('ready');
     expect(client.getBackup).toHaveBeenCalledTimes(3);
   });
 
   it('throws on an errored backup instead of waiting out the timeout', async () => {
-    await expect(waitForBackupReady(stub(['error']), 'bk-1', { intervalMs: 0, sleep: async () => {} })).rejects.toThrow(/failed/);
+    await expect(waitForBackupReady(stub(['error']), 'bk-1')).rejects.toThrow(/failed/);
   });
 
   it('throws once the deadline passes: the delete must not proceed on a stuck backup', async () => {
-    let clock = 0;
     const client = stub(Array(50).fill('creating'));
 
-    await expect(
-      waitForBackupReady(client, 'bk-1', {
-        timeoutMs: 1_000,
-        intervalMs: 400,
-        now: () => clock,
-        sleep: async (ms) => {
-          clock += ms;
-        },
-      }),
-    ).rejects.toThrow(/not ready after 1s \(status: creating\)/);
+    const failure = waitForBackupReady(client, 'bk-1', { timeoutMs: 10_000 }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(await failure).toMatchObject({ message: expect.stringMatching(/not ready after 10s \(status: creating\)/) });
   });
 });

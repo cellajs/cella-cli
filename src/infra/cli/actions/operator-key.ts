@@ -1,12 +1,12 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-identity';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { findGroup } from '../../lib/scaleway/scaleway-iam';
 import { scwErrorStatus, scwUnanswered } from '../../lib/scaleway/scw-fetch';
 import { crossMark, pc, withSpinner } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
-import { sleep } from '../../lib/utils/sleep';
 import { keyPairPrompt } from '../prompts/key-pair';
 import { keptKeyNote, leaveChoice, leaveRow, type WayOut, whatNow } from '../prompts/what-now';
 import { forgetOperatorKey, operatorKeyMintedThisRun, rememberedOperatorKey, rememberOperatorKey } from '../session';

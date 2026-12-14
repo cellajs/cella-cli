@@ -1,19 +1,17 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { keyAgesLine } from './identity';
 
 describe('keyAgesLine', () => {
   it('lists every key oldest first, in days, and judges none: no age is a deadline', () => {
-    const now = Date.parse('2026-10-14T12:00:00Z');
+    vi.setSystemTime(new Date('2026-10-14T12:00:00Z'));
     expect(
-      keyAgesLine(
-        [
-          { application: 'app-observer', createdAt: '2026-10-14T09:00:00Z' },
-          { application: 'app-operator', createdAt: '2026-10-04T12:00:00Z' },
-        ],
-        now,
-      ),
+      keyAgesLine([
+        { application: 'app-observer', createdAt: '2026-10-14T09:00:00Z' },
+        { application: 'app-operator', createdAt: '2026-10-04T12:00:00Z' },
+      ]),
     ).toBe('app-operator 10 d, app-observer 0 d');
+    vi.useRealTimers();
   });
 });

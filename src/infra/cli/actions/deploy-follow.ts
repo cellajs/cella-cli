@@ -1,5 +1,6 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { type BootDiag, bootDiagOn, failedAccountLines, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
@@ -14,7 +15,6 @@ import type { KeyPair } from '../../lib/scaleway/operator-identity';
 import { type JobRun, readJobRun, runEnded } from '../../lib/scaleway/serverless-jobs';
 import { type LockInfo, leaseDeploys, leaseHeldByRun, leaseLive, lockKey, peekLock } from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
-import { sleep } from '../../lib/utils/sleep';
 import { Interrupted, untilInterrupt } from '../prompts/abort';
 import { confirm } from '../prompts/back';
 import { asksPerson, type InfraContext, pointTo } from '../shared';

@@ -23,10 +23,10 @@ const transientStatuses = new Set([429, 502, 503, 504]);
 /** The longest a `Retry-After` holds a call. */
 const maxRetryAfterMs = 30_000;
 
-/** A `Retry-After` header as milliseconds from `now`: seconds or an HTTP date; undefined when absent or unreadable. */
-export function retryAfterMs(header: string | null | undefined, now = Date.now()): number | undefined {
+/** A `Retry-After` header as milliseconds from now: seconds or an HTTP date; undefined when absent or unreadable. */
+export function retryAfterMs(header: string | null | undefined): number | undefined {
   if (!header) return undefined;
-  const ms = /^\d+$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - now;
+  const ms = /^\d+$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - Date.now();
   return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), maxRetryAfterMs) : undefined;
 }
 

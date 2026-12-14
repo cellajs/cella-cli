@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeLockS3 } from '../../tests/helpers/fake-lock-s3';
 import {
   acquireLock,
@@ -41,7 +41,9 @@ describe('control-store keys', () => {
 });
 
 describe('acquireLock / releaseLock', () => {
-  const opts = { owner: 'operator:a', operation: 'apply', ttlMs: 60_000, now: 1_000_000 };
+  const opts = { owner: 'operator:a', operation: 'apply', ttlMs: 60_000 };
+  beforeEach(() => vi.setSystemTime(1_000_000));
+  afterEach(() => vi.useRealTimers());
 
   it('acquires when no lock exists', async () => {
     const { s3, current } = makeLockS3();
@@ -68,11 +70,11 @@ describe('acquireLock / releaseLock', () => {
 
   it("lets a deploy take over the lease its scheduled run took under the deploy's run at once; the same owner without adopt, a second session of one person, waits", async () => {
     const { s3 } = makeLockS3();
-    const scheduled = { owner: 'run:20261106T120000Z-aaaaaaaaaa', operation: 'deploy', ttlMs: 60_000, now: 1_000_000 };
-    expect((await acquireLock(s3, 'b', 'k', scheduled)).acquired).toBe(true);
-    const deploy = { ...scheduled, now: 1_001_000 };
-    expect((await acquireLock(s3, 'b', 'k', deploy)).acquired).toBe(false);
-    expect((await acquireLock(s3, 'b', 'k', { ...deploy, adopt: true })).acquired).toBe(true);
+    const run = { owner: 'run:20261106T120000Z-aaaaaaaaaa', operation: 'deploy', ttlMs: 60_000 };
+    expect((await acquireLock(s3, 'b', 'k', run)).acquired).toBe(true);
+    vi.setSystemTime(1_001_000);
+    expect((await acquireLock(s3, 'b', 'k', run)).acquired).toBe(false);
+    expect((await acquireLock(s3, 'b', 'k', { ...run, adopt: true })).acquired).toBe(true);
   });
 
   it('release removes our own lock', async () => {

@@ -22,6 +22,8 @@ export default defineConfig({
           include: ['src/infra/**/*.test.ts'],
           setupFiles: ['src/infra/tests/setup.ts'],
           testTimeout: 5000,
+          // The engine waits with node:timers/promises: fake timers fake its setTimeout too.
+          fakeTimers: { fakeNodeBuiltins: true },
         },
       },
     ],

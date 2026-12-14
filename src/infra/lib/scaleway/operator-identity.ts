@@ -162,8 +162,8 @@ export function durableKeyLife(desc: Pick<KeyDescription, 'expiresAt'>, now = Da
 const keyMinMinutes = 10;
 
 /** Minutes left of a key that ends too soon to start an action on, for the refusal that names them; undefined for a key with life enough. */
-export function endingKeyMinutes(desc: Pick<KeyDescription, 'expiresAt'>, now = Date.now()): number | undefined {
-  const hours = hoursUntilExpiry(desc, now);
+export function endingKeyMinutes(desc: Pick<KeyDescription, 'expiresAt'>): number | undefined {
+  const hours = hoursUntilExpiry(desc);
   return hours !== undefined && hours * 60 < keyMinMinutes ? Math.max(0, Math.floor(hours * 60)) : undefined;
 }
 

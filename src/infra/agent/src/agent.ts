@@ -1,8 +1,8 @@
 // review:unreviewed
 
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '../../lib/utils/errors';
-import { sleep } from '../../lib/utils/sleep';
 import { appDir, boot, profileArgs } from './boot';
 import { execCommand, mustExec } from './exec';
 import { type AgentState, serveHealth } from './health';

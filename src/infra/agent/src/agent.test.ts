@@ -3,8 +3,8 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sleep } from '../../lib/utils/sleep';
 import { runAgent } from './agent';
 import { boot } from './boot';
 import { mustExec } from './exec';
@@ -12,7 +12,7 @@ import { type AgentState, healthAnswer, serveHealth } from './health';
 import { type Manifest, readManifest } from './manifest';
 import { supportedImageContract } from './plan';
 
-vi.mock('../../lib/utils/sleep', () => ({ sleep: vi.fn() }));
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
 vi.mock('./boot', async (importOriginal) => ({ ...(await importOriginal<typeof import('./boot')>()), boot: vi.fn() }));
 vi.mock('./exec', async (importOriginal) => ({ ...(await importOriginal<typeof import('./exec')>()), mustExec: vi.fn() }));
 vi.mock('./health', async (importOriginal) => ({ ...(await importOriginal<typeof import('./health')>()), serveHealth: vi.fn() }));

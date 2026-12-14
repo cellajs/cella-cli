@@ -1,11 +1,11 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { RunConfig } from '../lib/deploy/run-config';
 import { getUserData, setUserData } from '../lib/scaleway/machines';
 import { withoutLinks } from '../lib/scaleway/presign';
 import { isNotFound } from '../lib/scaleway/s3-client';
 import { errorMessage } from '../lib/utils/errors';
-import { sleep } from '../lib/utils/sleep';
 import type { MachineEnv } from './compose-env';
 
 /** A machine a deploy made, by its role; `kept` when a failed stop-first switch left it, as a late boot may still serve. */

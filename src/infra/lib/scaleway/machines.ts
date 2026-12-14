@@ -1,6 +1,7 @@
 // review:unreviewed
 
-import { sleep } from '../utils/sleep';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pollUntil } from '../utils/retry';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend, scwText } from './scw-fetch';
 
 /** A machine as the Instance API returns it. */
@@ -49,17 +50,16 @@ export function getUserData(auth: ScwAuth, zone: string, serverId: string, key: 
 
 /** Wait until a new private NIC is available, as Scaleway's own Terraform provider does before it changes one. */
 async function waitForPrivateNic(auth: ScwAuth, zone: string, serverId: string, nicId: string): Promise<void> {
-  for (let tries = 0; tries < 30; tries++) {
-    const { private_nic: nic } = await scwFetch<{ private_nic: { state: string } }>(
-      auth,
-      'GET',
-      `${instanceApi(zone)}/servers/${serverId}/private_nics/${nicId}`,
-    );
-    if (nic.state === 'available') return;
-    if (nic.state === 'syncing_error') throw new Error(`the private NIC ${nicId} of ${serverId} ended in syncing_error`);
-    await sleep(2_000);
-  }
-  throw new Error(`the private NIC ${nicId} of ${serverId} was not available within 60 s`);
+  const url = `${instanceApi(zone)}/servers/${serverId}/private_nics/${nicId}`;
+  const available = await pollUntil(
+    async () => {
+      const { state } = (await scwFetch<{ private_nic: { state: string } }>(auth, 'GET', url)).private_nic;
+      if (state === 'syncing_error') throw new Error(`the private NIC ${nicId} of ${serverId} ended in syncing_error`);
+      return state === 'available' || undefined;
+    },
+    { attempts: 30, intervalMs: 2_000 },
+  );
+  if (!available) throw new Error(`the private NIC ${nicId} of ${serverId} was not available within 60 s`);
 }
 
 /**

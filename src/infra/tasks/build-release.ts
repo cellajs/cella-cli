@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { rootToolchain } from '../../utils/app';
 import { type BuildImageRow, bakeDefinition } from '../lib/builder/build-images';
 import {
@@ -37,7 +38,6 @@ import { scwErrorStatus, scwFetch, scwRegistryHost } from '../lib/scaleway/scw-f
 import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 import { repoRoot } from '../lib/utils/paths';
-import { sleep } from '../lib/utils/sleep';
 import { uploadFrontendAssets } from './frontend-assets';
 
 // 8 vCPUs: the bake and the frontend build run side by side; about two cents a build.

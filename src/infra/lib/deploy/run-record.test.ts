@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   logGrows,
   type RunRecord,
@@ -37,7 +37,9 @@ describe('a run record', () => {
     recorder.step('Switch machines', 30, 'error');
     recorder.step('Reap', 1, 'error');
     recorder.line('DATABASE_URL=postgres://user:pw@db');
-    recorder.finish('failed', 'boot failed: SECRET_KEY=abc', new Date('2026-10-15T00:02:31Z'));
+    vi.setSystemTime(new Date('2026-10-15T00:02:31Z'));
+    recorder.finish('failed', 'boot failed: SECRET_KEY=abc');
+    vi.useRealTimers();
     const record = recorder.record();
     expect(record.failedStep).toBe('Switch machines');
     expect(record.error).not.toContain('abc');

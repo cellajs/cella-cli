@@ -1,7 +1,7 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '../utils/errors';
-import { sleep as defaultSleep } from '../utils/sleep';
 import { acquireLock, type LockInfo, releaseLock, renewLock, type S3Like } from './control-store';
 
 /** Default lease lifetime: long enough to ride out a slow renewal, short enough that a dead run frees the stack within minutes. */
@@ -27,9 +27,6 @@ export interface LeaseOptions {
   onWait?: (held: LockInfo, remainingMs: number) => void;
   /** Called when a renewal fails (network) or finds the lock taken by someone else. */
   onRenewFailed?: (reason: string, lost: boolean) => void;
-  /** Injected for tests. */
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
 }
 
 /** A held lease: release it exactly once. `lost` is true once a renewal found the lock another holder's or gone, and while its own end has passed unrenewed. */
@@ -48,18 +45,16 @@ export type LeaseResult = { acquired: true; lease: StackLease } | { acquired: fa
 export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
   const ttlMs = opts.ttlMs ?? defaultLeaseTtlMs;
   const renewEveryMs = opts.renewEveryMs ?? Math.max(1_000, Math.floor(ttlMs / 4));
-  const now = opts.now ?? Date.now;
-  const sleep = opts.sleep ?? defaultSleep;
-  const deadline = now() + (opts.waitMs ?? 0);
+  const deadline = Date.now() + (opts.waitMs ?? 0);
   const lockOpts = { owner: opts.owner, operation: opts.operation, ttlMs, adopt: opts.adopt };
 
-  let result = await acquireLock(opts.s3, opts.bucket, opts.key, { ...lockOpts, now: now() });
+  let result = await acquireLock(opts.s3, opts.bucket, opts.key, lockOpts);
   while (!result.acquired) {
-    const remainingMs = deadline - now();
+    const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) return { acquired: false, held: result.held };
     opts.onWait?.(result.held, remainingMs);
     await sleep(Math.min(opts.pollMs ?? 10_000, remainingMs));
-    result = await acquireLock(opts.s3, opts.bucket, opts.key, { ...lockOpts, now: now() });
+    result = await acquireLock(opts.s3, opts.bucket, opts.key, lockOpts);
   }
 
   let info = result.info;
@@ -68,7 +63,7 @@ export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
   const timer = setInterval(async () => {
     if (released || lost) return;
     try {
-      const renewal = await renewLock(opts.s3, opts.bucket, opts.key, info, ttlMs, now());
+      const renewal = await renewLock(opts.s3, opts.bucket, opts.key, info, ttlMs);
       if (renewal.renewed) info = renewal.info;
       else {
         lost = true;
@@ -88,7 +83,7 @@ export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
     },
     get lost() {
       // Past its own end another run may hold the lease, whatever the last renewal answered: a machine that slept, or renewals that threw.
-      return lost || now() >= Date.parse(info.expiresAt);
+      return lost || Date.now() >= Date.parse(info.expiresAt);
     },
     async release() {
       if (released) return;

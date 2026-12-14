@@ -1,5 +1,6 @@
 // review:unreviewed
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import { appComposeFile, machineComposeFile } from '../compose/compose';
 import { renderCompose } from '../compose/synth';
 import { accountFailed, bootAccountsPrefix, readBootAccount } from '../lib/deploy/boot-accounts';
@@ -30,7 +31,6 @@ import { createMachine, deleteMachine, getUserData, listMachines, readMachine, s
 import { bucketPresigner, type Presigner } from '../lib/scaleway/presign';
 import { scwRegistryHost } from '../lib/scaleway/scw-fetch';
 import { errorMessage } from '../lib/utils/errors';
-import { sleep } from '../lib/utils/sleep';
 import type { MachineEnv } from './compose-env';
 
 /**

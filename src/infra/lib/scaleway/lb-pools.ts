@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { sleep as defaultSleep } from '../utils/sleep';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { type ScwAuth, scwFetch } from './scw-fetch';
 
 /** One server of a pool as the load balancer's stats name it. */
@@ -40,12 +40,8 @@ export async function waitForPools(opts: {
   timeoutMs: number;
   intervalMs?: number;
   failed?: () => Promise<boolean>;
-  sleep?: (ms: number) => Promise<void>;
-  now?: () => number;
 }): Promise<'done' | 'failed' | 'timeout'> {
-  const now = opts.now ?? Date.now;
-  const sleep = opts.sleep ?? defaultSleep;
-  const deadline = now() + opts.timeoutMs;
+  const deadline = Date.now() + opts.timeoutMs;
   for (;;) {
     const stats = await opts.stats().catch(() => undefined);
     if (stats) {
@@ -53,7 +49,7 @@ export async function waitForPools(opts: {
       if (opts.want === 'serving' ? routed.every(Boolean) : !routed.some(Boolean)) return 'done';
     }
     if (opts.failed && (await opts.failed().catch(() => false))) return 'failed';
-    if (now() >= deadline) return 'timeout';
+    if (Date.now() >= deadline) return 'timeout';
     await sleep(opts.intervalMs ?? 3_000);
   }
 }

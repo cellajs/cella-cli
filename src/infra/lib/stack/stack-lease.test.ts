@@ -21,7 +21,6 @@ describe('acquireLease', () => {
       operation: 'apply',
       ttlMs: 60_000,
       renewEveryMs: 10_000,
-      now: () => Date.now(),
     });
     expect(res.acquired).toBe(true);
     if (!res.acquired) return;
@@ -39,10 +38,7 @@ describe('acquireLease', () => {
     const held: LockInfo = { owner: 'operator:b', operation: 'deploy', acquiredAt: '', expiresAt: new Date(t0 + 15_000).toISOString() };
     const { s3, currentInfo } = makeLockS3(held);
     const waits: number[] = [];
-    const sleep = async (ms: number) => {
-      await vi.advanceTimersByTimeAsync(ms);
-    };
-    const res = await acquireLease({
+    const pending = acquireLease({
       s3,
       bucket: 'b',
       key: 'k',
@@ -51,10 +47,10 @@ describe('acquireLease', () => {
       ttlMs: 60_000,
       waitMs: 60_000,
       pollMs: 10_000,
-      now: () => Date.now(),
-      sleep,
       onWait: (_held, remaining) => waits.push(remaining),
     });
+    await vi.advanceTimersByTimeAsync(20_000);
+    const res = await pending;
     expect(res.acquired).toBe(true);
     expect(currentInfo()?.owner).toBe('operator:a');
     expect(waits.length).toBe(2);
@@ -64,40 +60,19 @@ describe('acquireLease', () => {
   it('gives up after waitMs when the holder keeps its lease', async () => {
     const held: LockInfo = { owner: 'ci:run-9', operation: 'deploy', acquiredAt: '', expiresAt: new Date(t0 + 3_600_000).toISOString() };
     const { s3 } = makeLockS3(held);
-    const sleep = async (ms: number) => {
-      await vi.advanceTimersByTimeAsync(ms);
-    };
-    const res = await acquireLease({
-      s3,
-      bucket: 'b',
-      key: 'k',
-      owner: 'operator:a',
-      operation: 'apply',
-      waitMs: 25_000,
-      pollMs: 10_000,
-      now: () => Date.now(),
-      sleep,
-    });
+    const pending = acquireLease({ s3, bucket: 'b', key: 'k', owner: 'operator:a', operation: 'apply', waitMs: 25_000, pollMs: 10_000 });
+    await vi.advanceTimersByTimeAsync(25_000);
+    const res = await pending;
     expect(res.acquired).toBe(false);
     if (!res.acquired) expect(res.held.owner).toBe('ci:run-9');
   });
 
   it('reads as lost once its own end has passed, until a renewal finds the lock still its own', async () => {
     const { s3 } = makeLockS3();
-    let clock = t0;
-    const res = await acquireLease({
-      s3,
-      bucket: 'b',
-      key: 'k',
-      owner: 'operator:a',
-      operation: 'apply',
-      ttlMs: 60_000,
-      renewEveryMs: 10_000,
-      now: () => clock,
-    });
+    const res = await acquireLease({ s3, bucket: 'b', key: 'k', owner: 'operator:a', operation: 'apply', ttlMs: 60_000, renewEveryMs: 10_000 });
     if (!res.acquired) throw new Error('expected acquire');
     // The machine slept through the lifetime: the clock moved and no renewal ran.
-    clock = t0 + 60_000;
+    vi.setSystemTime(t0 + 60_000);
     expect(res.lease.lost).toBe(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(res.lease.lost).toBe(false);
@@ -106,19 +81,17 @@ describe('acquireLease', () => {
 
   it("never renews or releases the lock of a second session under the same owner, which took it after this one's ended", async () => {
     const { s3, currentInfo } = makeLockS3();
-    let clock = t0;
-    const session = () =>
-      acquireLease({ s3, bucket: 'b', key: 'k', owner: 'operator:a', operation: 'apply', ttlMs: 60_000, renewEveryMs: 10_000, now: () => clock });
+    const session = () => acquireLease({ s3, bucket: 'b', key: 'k', owner: 'operator:a', operation: 'apply', ttlMs: 60_000, renewEveryMs: 10_000 });
     const first = await session();
     // The first session's machine slept past its lifetime, and a second session of the same person took the lease.
-    clock = t0 + 120_000;
+    vi.setSystemTime(t0 + 120_000);
     const second = await session();
     if (!first.acquired || !second.acquired) throw new Error('expected both to acquire');
     const held = currentInfo();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(first.lease.lost).toBe(true);
     await first.lease.release();
-    expect(currentInfo()).toEqual(held);
+    expect(currentInfo()?.token).toBe(held?.token);
     await second.lease.release();
     expect(currentInfo()).toBeUndefined();
   });
@@ -134,7 +107,6 @@ describe('acquireLease', () => {
       operation: 'apply',
       ttlMs: 60_000,
       renewEveryMs: 10_000,
-      now: () => Date.now(),
       onRenewFailed: (reason) => reasons.push(reason),
     });
     if (!res.acquired) throw new Error('expected acquire');

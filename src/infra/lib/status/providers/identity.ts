@@ -19,19 +19,19 @@ export interface KeyAge {
  */
 export type IdentityFacts = { observerAppId: string | null; keyAges: KeyAge[] };
 
-const ageInDays = (createdAt: string, now: number) => Math.max(0, Math.floor((now - Date.parse(createdAt)) / 86_400_000));
+const ageInDays = (createdAt: string) => Math.max(0, Math.floor((Date.now() - Date.parse(createdAt)) / 86_400_000));
 
 /** The keys' ages as one line, oldest first, in days. No age is a deadline: the line only says how old each key is. */
-export function keyAgesLine(ages: readonly KeyAge[], now = Date.now()): string {
+export function keyAgesLine(ages: readonly KeyAge[]): string {
   return [...ages]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((age) => `${age.application} ${ageInDays(age.createdAt, now)} d`)
+    .map((age) => `${age.application} ${ageInDays(age.createdAt)} d`)
     .join(', ');
 }
 
 /** The keys as a count and the oldest one's age: `24 API keys, oldest 19 d`. */
-function keyAgesHeadline(ages: readonly KeyAge[], now = Date.now()): string {
-  const oldest = Math.max(...ages.map((age) => ageInDays(age.createdAt, now)));
+function keyAgesHeadline(ages: readonly KeyAge[]): string {
+  const oldest = Math.max(...ages.map((age) => ageInDays(age.createdAt)));
   return `${ages.length} API key${ages.length === 1 ? '' : 's'}, oldest ${oldest} d`;
 }
 

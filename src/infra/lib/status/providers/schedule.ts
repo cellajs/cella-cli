@@ -26,13 +26,13 @@ export const scheduleProvider: StatusProvider<ScheduleFacts> = {
     const last = lastScheduledRun(mainJob.runs);
     return { mainJob: true, startedAt: last?.created_at ?? null, everyMinutes: scheduleEveryMinutes(session.mode) };
   },
-  evaluate(facts, session, now = Date.now()) {
+  evaluate(facts, session) {
     if (session.stackState !== 'bootstrapped') return [];
     const schedule = check('schedule.last', 'Schedule');
     return [
       probed(schedule, session, facts, "could not read the main job's runs", (read) => {
         if (!read.mainJob) return schedule.ok('no main job yet');
-        const minutes = read.startedAt ? Math.floor((now - Date.parse(read.startedAt)) / 60_000) : undefined;
+        const minutes = read.startedAt ? Math.floor((Date.now() - Date.parse(read.startedAt)) / 60_000) : undefined;
         if (minutes !== undefined && minutes <= 2 * read.everyMinutes + 1) return schedule.ok(`last scheduled run ${minutes} min ago`);
         const since = minutes === undefined ? 'among its newest runs' : `for ${minutes} min`;
         return schedule.error(

@@ -91,7 +91,8 @@ export interface InventoryFindings {
  * extra key or policy on one it declares, a person's key without an end date, a key of the operator that outlives a day, and a machine the
  * engine did not make. Policies bound to people are the Owner's to judge in the console.
  */
-export function inventoryFindings(facts: InventoryFacts, expect: InventoryExpectation, now = Date.now()): InventoryFindings {
+export function inventoryFindings(facts: InventoryFacts, expect: InventoryExpectation): InventoryFindings {
+  const now = Date.now();
   const found: InventoryFindings = { applications: [], keys: [], operatorKeys: [], policies: [], machines: [], passing: [] };
   const nameOf = new Map(facts.applications.map((application) => [application.id, application.name]));
   const own = new Set(facts.applications.filter((application) => application.name in expect.declared).map((application) => application.id));

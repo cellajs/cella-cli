@@ -1,12 +1,16 @@
 // review:unreviewed
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeLockS3 } from '../../tests/helpers/fake-lock-s3';
 import { type LiveRecord, type LiveRole, liveRecordKey, parseLiveRecord, readLiveRecordForDeploy, recordRole, rolesToReplace } from './live-record';
 
 const commit = 'a'.repeat(40);
 const entry = (over: Partial<LiveRole> = {}): LiveRole => ({ slot: 'a', machine: 'srv-1', commit, retry: 0, rotation: 0, ...over });
 const record = (roles: Record<string, LiveRole>): LiveRecord => ({ schemaVersion: 1, roles });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** One object honouring If-Match / If-None-Match. */
 function liveS3() {
@@ -64,7 +68,8 @@ describe('the live record', () => {
 
   it('creates the first record create-only', async () => {
     const { s3, read } = liveS3();
-    await recordRole(s3, 'b', 'production', 'backend', entry(), { by: 'job:test', now: () => new Date('2026-11-03T12:00:00Z') });
+    vi.setSystemTime(new Date('2026-11-03T12:00:00Z'));
+    await recordRole(s3, 'b', 'production', 'backend', entry(), { by: 'job:test' });
     expect(read()).toEqual({ ...record({ backend: entry() }), updatedAt: '2026-11-03T12:00:00.000Z', updatedBy: 'job:test' });
     expect(s3.send.mock.calls.at(-1)?.[0].input.IfNoneMatch).toBe('*');
   });

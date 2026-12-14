@@ -38,7 +38,7 @@ const keyReads: Array<{ accessKey: string; secretKey: string }> = [];
 
 /** A fake Scaleway: the IAM reads that tell a key's bearer, its end and the operators group. */
 async function fakeScaleway(url: string, init?: { headers?: Record<string, string> }) {
-  const answer = (status: number, body: unknown) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const { pathname, searchParams } = new URL(url);
   const keyRead = pathname.match(/\/api-keys\/([^/]+)$/);
   if (keyRead?.[1]) {

@@ -1,9 +1,11 @@
 // review:unreviewed
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isServing, waitForPools } from './lb-pools';
 
 describe('the pool read', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
   const stat = (backend_id: string, ip: string, server_state: string) => ({ backend_id, ip, server_state, last_health_check_status: 'failed' });
 
   it('counts an address as serving only while its pool holds it running, whatever the last check status says', () => {
@@ -21,15 +23,9 @@ describe('the pool read', () => {
     ];
     let read = 0;
     const stats = async () => rounds[Math.min(read++, rounds.length - 1)] ?? [];
-    const serving = await waitForPools({
-      backendIds: ['api', 'internal'],
-      address: '10.0.0.3',
-      want: 'serving',
-      stats,
-      timeoutMs: 60_000,
-      sleep: async () => {},
-    });
-    expect([serving, read]).toEqual(['done', 3]);
+    const serving = waitForPools({ backendIds: ['api', 'internal'], address: '10.0.0.3', want: 'serving', stats, timeoutMs: 60_000 });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect([await serving, read]).toEqual(['done', 3]);
     const out = await waitForPools({
       backendIds: ['api'],
       address: '10.0.0.3',
@@ -45,18 +41,15 @@ describe('the pool read', () => {
     expect(
       await waitForPools({ backendIds: ['api'], address: '10.0.0.3', want: 'serving', stats, timeoutMs: 60_000, failed: async () => true }),
     ).toBe('failed');
-    let now = 0;
-    const outcome = await waitForPools({
+    const started = Date.now();
+    const outcome = waitForPools({
       backendIds: ['api'],
       address: '10.0.0.3',
       want: 'serving',
       stats: async () => Promise.reject(new Error('stats unreadable')),
       timeoutMs: 9_000,
-      now: () => now,
-      sleep: async (ms) => {
-        now += ms;
-      },
     });
-    expect([outcome, now]).toEqual(['timeout', 9_000]);
+    await vi.runAllTimersAsync();
+    expect([await outcome, Date.now() - started]).toEqual(['timeout', 9_000]);
   });
 });

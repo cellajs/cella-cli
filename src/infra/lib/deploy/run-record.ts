@@ -107,9 +107,9 @@ export class RunRecorder {
   }
 
   /** End the run. */
-  finish(outcome: Exclude<RunOutcome, 'running'>, error?: string, now = new Date()): void {
+  finish(outcome: Exclude<RunOutcome, 'running'>, error?: string): void {
     this.current.outcome = outcome;
-    this.current.endedAt = now.toISOString();
+    this.current.endedAt = new Date().toISOString();
     if (error) this.current.error = scrubSecretLines(error);
   }
 

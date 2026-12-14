@@ -1,11 +1,11 @@
 // review:unreviewed
 
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pc, warningMark } from '../utils/cli-output';
 import { errorMessage } from '../utils/errors';
 import { isRecord } from '../utils/guards';
 import { repoRoot } from '../utils/paths';
-import { sleep } from '../utils/sleep';
 import { repositoryUrl } from './repository-key';
 import { defaultRule, localEnvironmentsText, parseEnvironmentsFile } from './target';
 

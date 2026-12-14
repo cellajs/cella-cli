@@ -231,8 +231,8 @@ export function leaseLive(info: Partial<Pick<LockInfo, 'expiresAt'>>, now = Date
 }
 
 /** True while a deploy holds a live lease under this run: its record that says running is deploying, and interrupted otherwise. */
-export function leaseHeldByRun(lock: { owner?: string; operation?: string; expiresAt?: string } | undefined, run: string, now = Date.now()): boolean {
-  return lock?.owner === leaseOwnerOfRun(run) && lock.operation === deployOperation && leaseLive(lock, now);
+export function leaseHeldByRun(lock: { owner?: string; operation?: string; expiresAt?: string } | undefined, run: string): boolean {
+  return lock?.owner === leaseOwnerOfRun(run) && lock.operation === deployOperation && leaseLive(lock);
 }
 
 /** Who holds a lease, as a person reads it: `run <id>` for a deploy, else the holder and its operation. */
@@ -298,9 +298,9 @@ export async function acquireLock(
   s3: S3Like,
   bucket: string,
   key: string,
-  opts: { owner: string; operation: string; ttlMs: number; now?: number; adopt?: boolean },
+  opts: { owner: string; operation: string; ttlMs: number; adopt?: boolean },
 ): Promise<AcquireResult> {
-  const now = opts.now ?? Date.now();
+  const now = Date.now();
   const info: LockInfo = {
     owner: opts.owner,
     operation: opts.operation,
@@ -340,7 +340,8 @@ export type RenewResult = { renewed: true; info: LockInfo } | { renewed: false; 
  * Extend the holder's own lock under `If-Match`: a live holder keeps a short lease alive, and a dead one lets it lapse within one TTL.
  * A lock that is missing, another holder's, or replaced between read and write is reported as not renewed and never overwritten.
  */
-export async function renewLock(s3: S3Like, bucket: string, key: string, holder: LockHolder, ttlMs: number, now = Date.now()): Promise<RenewResult> {
+export async function renewLock(s3: S3Like, bucket: string, key: string, holder: LockHolder, ttlMs: number): Promise<RenewResult> {
+  const now = Date.now();
   const { info, etag } = await readLock(s3, bucket, key);
   if (!info || !heldBy(info, holder)) return { renewed: false, held: info };
   const next: LockInfo = { ...info, expiresAt: new Date(now + ttlMs).toISOString() };
