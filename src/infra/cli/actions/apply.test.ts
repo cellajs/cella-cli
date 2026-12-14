@@ -14,7 +14,6 @@ const confirm = vi.fn();
 const publishEngine = vi.fn();
 const discardEngine = vi.fn();
 const startBlockedTarget = vi.fn();
-const verifyAfterApply = vi.fn();
 
 vi.mock('./start-deploy', () => ({ startBlockedTarget: (...args: unknown[]) => startBlockedTarget(...args) }));
 vi.mock('../shared', () => ({
@@ -38,7 +37,6 @@ vi.mock('../prompts/back', () => ({ confirm: (...args: unknown[]) => confirm(...
 vi.mock('./owner-key', () => ({ printRevokeReminder: () => {} }));
 vi.mock('./identity', () => ({ endOnIdentityChanges: async () => {} }));
 vi.mock('./releases', () => ({ checkWaitingRelease: async () => {} }));
-vi.mock('../../tasks/verify-after-apply', () => ({ verifyAfterApply: (...args: unknown[]) => verifyAfterApply(...args) }));
 vi.mock('../../lib/deploy/release-gate', () => ({ rerunReleaseCheck: async () => {} }));
 vi.mock('../../tasks/publish-engine', () => ({
   publishEngine: (...args: unknown[]) => publishEngine(...args),
@@ -58,8 +56,7 @@ beforeEach(() => {
   acquireOperatorKey.mockResolvedValue(operator);
   openDbEndpoints.mockResolvedValue([]);
   reviewPlan.mockResolvedValue(reviewed);
-  runOperatorApply.mockResolvedValue({ completed: true });
-  verifyAfterApply.mockResolvedValue({ ok: true, problems: [], errors: [], notices: [] });
+  runOperatorApply.mockResolvedValue({ completed: true, databaseFailed: false });
   publishEngine.mockResolvedValue(engine);
   startBlockedTarget.mockResolvedValue(undefined);
 });
@@ -106,8 +103,7 @@ describe('runApply', () => {
 
   it('starts the blocked target and then ends with a failure when the up completed but the live grants still differ', async () => {
     askToApply.mockResolvedValue(true);
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    verifyAfterApply.mockResolvedValue({ ok: false, problems: ['database privilege app on app: live none'], errors: [], notices: [] });
+    runOperatorApply.mockResolvedValue({ completed: true, databaseFailed: true });
 
     await expect(runApply(context)).rejects.toMatchObject({ name: 'ActionEnded', exitCode: 1 });
     expect(startBlockedTarget).toHaveBeenCalledWith(context, operator, 'apply');

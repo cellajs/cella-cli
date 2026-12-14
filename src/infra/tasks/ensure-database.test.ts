@@ -77,10 +77,23 @@ describe('ensureDatabase', () => {
         { database_name: 'app', user_name: postgresRoleNames.runtime, permission: 'custom' },
       ],
     );
-    await run(rdb, secrets);
+    const { mismatches } = await run(rdb, secrets);
     expect(calls.filter((call) => call.startsWith('privilege'))).toEqual([
       `privilege ${postgresRoleNames.admin} app all`,
       `privilege ${postgresRoleNames.yjs} app readonly`,
+    ]);
+    expect(mismatches).toEqual([]);
+  });
+
+  it('reports a role that holds a level broader than its own', async () => {
+    const { client: secrets } = fakeSecretStore({ [adminKept]: 'adm-pw', [runtimeKept]: 'run-pw', [yjsKept]: 'yjs-pw' });
+    const { rdb } = fakeRdb(everyRole, [
+      { database_name: 'app', user_name: postgresRoleNames.admin, permission: 'all' },
+      { database_name: 'app', user_name: postgresRoleNames.runtime, permission: 'all' },
+      { database_name: 'app', user_name: postgresRoleNames.yjs, permission: 'readonly' },
+    ]);
+    expect((await run(rdb, secrets)).mismatches).toEqual([
+      `database privilege ${postgresRoleNames.runtime} on app: live 'all', expected one of readonly/custom`,
     ]);
   });
 

@@ -1,10 +1,9 @@
 // review status:unreviewed
 
 import { rerunReleaseCheck } from '../../lib/deploy/release-gate';
-import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
+import { crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { discardEngine, type PublishedEngine, publishEngine } from '../../tasks/publish-engine';
-import { verifyAfterApply } from '../../tasks/verify-after-apply';
 import { confirm } from '../prompts/back';
 import { endAction, type InfraContext, pointTo } from '../shared';
 import { openDbEndpoints, prepareClose, removeExposureOverlay } from './db-exposure';
@@ -33,35 +32,6 @@ async function askToCloseDbEndpoint(open: string[]): Promise<boolean> {
   if (await confirm({ message: 'Close the endpoint and go on with the apply?', default: true })) return true;
   console.info(`Left open; nothing applied. ${pointTo('db-close')} closes it.`);
   return false;
-}
-
-/**
- * After a completed `up`, prove the live database privileges match what the program declares.
- * @returns false when they differ or could not be read
- */
-async function verifyDatabase(context: InfraContext, secretKey: string): Promise<boolean> {
-  const result = await verifyAfterApply({ appConfig: context.appConfig, secretKey, log: (msg) => console.info(pc.dim(msg)) });
-  if (result.errors.length > 0) {
-    console.error(
-      `\n${warningMark} could not verify the live infrastructure after the up:\n${result.errors.map((error) => `  ✗ ${error}`).join('\n')}`,
-    );
-    console.error(pc.dim(`  Nothing is known to be wrong: run ${pointTo('preview')}.`));
-  }
-  if (result.problems.length > 0) {
-    console.error(
-      `\n${warningMark} pulumi reported success, but the live infrastructure still differs from the program:\n${result.problems.map((problem) => `  ✗ ${problem}`).join('\n')}`,
-    );
-    console.error(pc.dim('  Re-run with --debug-provider to capture the API calls.'));
-  } else if (result.errors.length === 0) {
-    console.info(`${checkMark} Database privileges verified.`);
-  }
-  for (const notice of result.notices) {
-    console.warn(`${warningMark} ${notice}`);
-    console.warn(
-      pc.dim('  A PostgreSQL minor version arrives only through a maintenance: Scaleway console → Databases → the instance → Apply maintenance now.'),
-    );
-  }
-  return result.ok;
 }
 
 /**
@@ -106,7 +76,7 @@ export async function runApply(context: InfraContext): Promise<void> {
   console.warn(`${pc.yellow(pc.bold('⚠  Keep this terminal open.'))} ${pc.dim('If it stops, run it again.')}`);
 
   // An established stack recovers from an interruption by running the apply again; the first-provisioning marker is the install's alone.
-  const { completed, declined } = await runOperatorApply(context, operator, {
+  const { completed, declined, databaseFailed } = await runOperatorApply(context, operator, {
     operation: 'apply',
     prepare: closeDbEndpoint,
     confirmPlan: true,
@@ -116,7 +86,6 @@ export async function runApply(context: InfraContext): Promise<void> {
   if (declined) return discard();
   // A failed `up` keeps its engine image: the definition may name it already, and the next apply's prune ages it out.
   if (!completed) endAction(1);
-  const verified = await verifyDatabase(context, operator.secretKey);
   // It may wait minutes for the release PR's CI run to end.
   if (engine) await rerunReleaseCheck();
   // The `up` ran on the committed config: no ACL is left for an overlay to describe.
@@ -124,6 +93,6 @@ export async function runApply(context: InfraContext): Promise<void> {
   await startBlockedTarget(context, operator, 'apply').catch((error) =>
     console.warn(`${warningMark} Could not start the blocked target again (${errorMessage(error)}): ${pointTo('deploy-now')} does.`),
   );
-  // A verified difference is reported, not a failure of the apply: the target still starts, and the exit code says to look.
-  if (!verified) endAction(1);
+  // A database the apply could not settle is reported, not a failure of the apply: the target still starts, and the exit code says to look.
+  if (databaseFailed) endAction(1);
 }

@@ -54,6 +54,8 @@ export interface OperatorApplyResult {
   completed: boolean;
   /** True when the operator declined the plan under the lock, before any `up` ran. */
   declined?: boolean;
+  /** True when, after a completed `up`, the database roles could not be made or one holds a privilege outside its level. */
+  databaseFailed: boolean;
 }
 
 /** One infra task under the lock, as a child that leaves the event loop free, so the stack lease keeps renewing while it runs. */
@@ -98,6 +100,7 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
   };
 
   let completed = false;
+  let databaseFailed = false;
   try {
     // An errored certificate leaves the state and Scaleway here. The `up` makes it anew behind its DNS gate; certificates are the apply's.
     console.info(pc.dim('\n→ Clearing errored load balancer certificates (repair-certs)…'));
@@ -139,7 +142,7 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
         }
         if (!(await askToApply(context.environment))) {
           console.info('Declined; nothing applied.');
-          return { env, stack, completed: false, declined: true };
+          return { env, stack, completed: false, declined: true, databaseFailed };
         }
       }
     }
@@ -207,14 +210,23 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
       const client = createSecretManagerClient({ secretKey: operator.secretKey, region: appConfig.s3.region, projectId });
       // The database roles and connection strings, then the generated and derived values: made outside the state, after the `up` made any
       // new secret's containers, and under the lease, as a rotation of secrets that ran between would see its passwords overwritten.
-      await ensureDatabaseForStack({
+      const mismatches = await ensureDatabaseForStack({
         env,
         stack,
         region: appConfig.s3.region,
         projectId,
         secretKey: operator.secretKey,
         log: (message) => console.info(pc.dim(message)),
-      }).catch((error) => console.warn(`${warningMark} Could not make the database roles and connection strings (${errorMessage(error)}).`));
+      }).catch((error) => {
+        console.warn(`${warningMark} Could not make or check the database roles and connection strings (${errorMessage(error)}).`);
+        return undefined;
+      });
+      if (mismatches && mismatches.length > 0) {
+        console.error(
+          `\n${warningMark} The database roles hold privileges outside their level:\n${mismatches.map((line) => `  ✗ ${line}`).join('\n')}`,
+        );
+      }
+      databaseFailed = mismatches === undefined || mismatches.length > 0;
       await ensureSecrets({ client, log: (message) => console.info(pc.dim(message)) }).catch((error) =>
         console.warn(`${warningMark} Could not make the generated secrets (${errorMessage(error)}); run the apply again.`),
       );
@@ -222,7 +234,7 @@ export async function runOperatorApply(context: InfraContext, operator: Operator
   } finally {
     await stackLock.release();
   }
-  return { env, stack, completed };
+  return { env, stack, completed, databaseFailed };
 }
 
 /**

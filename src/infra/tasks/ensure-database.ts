@@ -3,12 +3,13 @@
 import { randomInt } from 'node:crypto';
 import { formatPostgresUrl } from '../lib/postgres-url';
 import { databaseRuntimeSecrets, type RuntimeSecretDefinition } from '../lib/runtime-secrets';
-import { databaseLogins } from '../lib/scaleway/db-privileges';
+import { databaseLogins, expectedDbPrivileges } from '../lib/scaleway/db-privileges';
 import { createRdbClient, type RdbPermission, type RdbPrivilege, type RdbUser } from '../lib/scaleway/scaleway-rdb';
 import { createSecretManagerClient, type SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { engineFolder, runtimeFolder } from '../lib/scaleway/secret-paths';
 import { readDatabaseOutputs } from '../lib/stack/store-outputs';
 import type { DatabaseLogin } from '../lib/stores';
+import { pc, warningMark } from '../lib/utils/cli-output';
 
 /** The database API calls the task needs, so a test passes its own. */
 export interface EnsureDatabaseRdb {
@@ -68,7 +69,7 @@ export type PasswordSource = 'stored' | 'generated';
  * - A missing role is created with its password. A role that exists gets a fresh password only when none could be found.
  * - A role that holds no privilege on the database is granted its level, once: the migrations grant the rest.
  * - A connection string is written when it is missing or names another endpoint or password.
- * @returns each password's source by login key
+ * @returns each password's source by login key, and one line for each role whose privilege is neither its level nor `custom`
  * @throws when a connection string names a login that is not among `logins`
  */
 export async function ensureDatabase(opts: {
@@ -81,7 +82,7 @@ export async function ensureDatabase(opts: {
   /** Rotate: a fresh password for every role, set on the live role, and every connection string rewritten. */
   rotate?: boolean;
   log?: (message: string) => void;
-}): Promise<{ passwords: Record<string, PasswordSource>; created: string[]; written: string[] }> {
+}): Promise<{ passwords: Record<string, PasswordSource>; created: string[]; written: string[]; mismatches: string[] }> {
   const log = opts.log ?? ((message) => console.info(message));
   const generate = opts.generate ?? generateRolePassword;
   const definitions = opts.definitions ?? databaseRuntimeSecrets();
@@ -110,8 +111,10 @@ export async function ensureDatabase(opts: {
   };
 
   const live = new Set((await opts.rdb.listUsers(instanceId)).map((user) => user.name));
-  const granted = new Set(
-    (await opts.rdb.listPrivileges(instanceId, databaseName)).filter((entry) => entry.permission !== 'none').map((entry) => entry.user_name),
+  const granted = new Map(
+    (await opts.rdb.listPrivileges(instanceId, databaseName))
+      .filter((entry) => entry.permission !== 'none')
+      .map((entry) => [entry.user_name, entry.permission]),
   );
   const created: string[] = [];
   for (const login of logins) {
@@ -151,6 +154,13 @@ export async function ensureDatabase(opts: {
     log(`[ensure-database] ${key} role password ${sources[key]} and kept in ${engineFolder}`);
   }
 
+  // A role granted its level above holds it; one that held a privilege already must hold its level or `custom`, never a broader level.
+  const mismatches = expectedDbPrivileges(databaseName, logins).flatMap(({ user, database, acceptable }) => {
+    const permission = granted.get(user);
+    if (permission === undefined || acceptable.includes(permission)) return [];
+    return [`database privilege ${user} on ${database}: live '${permission}', expected one of ${acceptable.join('/')}`];
+  });
+
   const written: string[] = [];
   for (const definition of definitions) {
     const login = definition.database?.login;
@@ -169,12 +179,14 @@ export async function ensureDatabase(opts: {
     written.push(definition.secretName);
   }
   if (written.length > 0) log(`[ensure-database] wrote ${written.length} connection string(s)`);
-  return { passwords: sources, created, written };
+  return { passwords: sources, created, written, mismatches };
 }
 
 /**
  * Run `ensureDatabase` for a stack whose `pulumi up` completed: the endpoint from its store outputs, the operator key for the database API and
- * Secret Manager. Nothing when the stack has no managed database yet.
+ * Secret Manager. A pending maintenance of the instance is reported: a release that needs a newer PostgreSQL minor version fails until it
+ * ran. Nothing when the stack has no managed database yet.
+ * @returns one line for each role whose privilege is neither its level nor `custom`
  */
 export async function ensureDatabaseForStack(opts: {
   env: NodeJS.ProcessEnv;
@@ -184,18 +196,28 @@ export async function ensureDatabaseForStack(opts: {
   secretKey: string;
   rotate?: boolean;
   log?: (message: string) => void;
-}): Promise<void> {
+}): Promise<string[]> {
   const log = opts.log ?? ((message) => console.info(message));
   const store = readDatabaseOutputs(opts.env, opts.stack);
   if (!store.instanceId || !store.privateIp || !store.databaseName) {
     log('[ensure-database] the stack has no managed database endpoint yet');
-    return;
+    return [];
   }
-  await ensureDatabase({
-    rdb: createRdbClient({ secretKey: opts.secretKey, region: opts.region }),
+  const rdb = createRdbClient({ secretKey: opts.secretKey, region: opts.region });
+  const { mismatches } = await ensureDatabase({
+    rdb,
     secrets: createSecretManagerClient({ secretKey: opts.secretKey, region: opts.region, projectId: opts.projectId }),
     endpoint: { instanceId: store.instanceId, privateIp: store.privateIp, port: store.port || '5432', databaseName: store.databaseName },
     rotate: opts.rotate,
     log,
   });
+  const instance = await rdb.getInstance(store.instanceId.split('/').pop() ?? store.instanceId);
+  for (const maintenance of instance.maintenances?.filter((entry) => entry.status === 'pending') ?? []) {
+    const starts = maintenance.starts_at ? `, which Scaleway applies itself from ${maintenance.starts_at}` : '';
+    console.warn(`${warningMark} Database maintenance pending on ${instance.name}${starts}: ${maintenance.reason}`);
+    console.warn(
+      pc.dim('  A PostgreSQL minor version arrives only through a maintenance: Scaleway console → Databases → the instance → Apply maintenance now.'),
+    );
+  }
+  return mismatches;
 }
