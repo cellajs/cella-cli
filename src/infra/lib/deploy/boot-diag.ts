@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { machineRoles } from '../machine-roles';
 import { deriveInfra } from '../naming';

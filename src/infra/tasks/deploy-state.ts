@@ -1,4 +1,4 @@
-// review status:unreviewed
+// review:unreviewed
 
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { accountFailed, bootAccountsPrefix, readBootAccount } from '../lib/deploy/boot-accounts';
