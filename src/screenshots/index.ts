@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { Command } from '../command';
 import { hasShowcase, withTestbed } from '../testbed';
 import { selectEntries } from '../utils/app-adapter';

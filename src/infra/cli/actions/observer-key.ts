@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { hostname } from 'node:os';
 import { createApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
 import type { KeyPair } from '../../lib/scaleway/operator-identity';

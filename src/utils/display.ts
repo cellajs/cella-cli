@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import process from 'node:process';
 import packageJson from '../../package.json' with { type: 'json' };
 import pc from './colors';

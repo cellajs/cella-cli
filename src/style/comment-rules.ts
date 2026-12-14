@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { extname } from 'node:path';
 import { ts } from 'ts-morph';
 import { type Comment, fileComments, isCommentSource, scriptExtensions } from './comments';

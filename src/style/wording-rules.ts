@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { fileComments, isCommentSource } from './comments';
 import { isDoc, markdownProse } from './doc-rules';
 import { blankOut, type Finding, lineColumn, type Rule } from './rule';

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { basename, extname } from 'node:path';
 import { ts } from 'ts-morph';
 import { isGeneratedFile } from '../utils/repo-files';

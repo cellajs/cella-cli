@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import pc from '../utils/colors';
 import { checkMark, warningMark, writeStdout } from '../utils/display';
 import { type Locales, namespaceTexts, pluralForm, readLocales, sourceLanguage, textsOf } from './locales';

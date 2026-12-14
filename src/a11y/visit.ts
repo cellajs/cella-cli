@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { Page } from 'playwright';
 import type { A11yState } from './adapter';
 import { type AxeScan, axeScan } from './axe-scan';

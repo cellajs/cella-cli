@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { defineConfig } from 'vitest/config';
 
 // The release smoke test alone: it packs the package, installs it into a throwaway app and runs the installed files

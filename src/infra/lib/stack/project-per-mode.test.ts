@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import { type ModeProjectReader, projectChoices, projectsOfOtherModes, projectVerdict, resolveModeProject } from './project-per-mode';
 

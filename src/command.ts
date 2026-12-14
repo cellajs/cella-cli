@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { CellaCliConfig } from './config/types';
 
 /** A command's `--help` heading and menu place; a gate shows in `--help` only, since scripts and CI run it. */

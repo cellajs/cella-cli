@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { readFile } from 'node:fs/promises';
 import { deriveInfra } from '../lib/naming';
 import { getUserData, setUserData } from '../lib/scaleway/machines';

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { pluralForm } from './locales';
 
 /** What a translation lacks or adds against the English text: interpolations, nested keys, tags or plural forms. */

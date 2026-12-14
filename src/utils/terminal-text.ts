@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * Text from outside the checkout (a commit subject, a pull request title, a machine's boot account) as a terminal can print it:
  * without the control characters that move the cursor, recolor a line or rewrite one already shown, and without the

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 /**
  * E2E tests for upstream alignments: the upgrade keeps `cella/alignments/` out of the app, records
  * the alignments that arrive as pending, and `cella align mark` records their outcome.

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { PerMode } from '../lib/general-config';
 
 /** How a role's machine is replaced: `start-first` serves the new one beside the old behind the LB; `stop-first` releases a singleton resource before the new one boots. */

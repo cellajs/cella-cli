@@ -1,4 +1,5 @@
 # check=skip=InvalidDefaultArgInFrom
+# review status:unreviewed
 # The engine image: what every run of an environment's main job runs. The apply builds it from the tracked files of the operator's
 # checkout (the root manifests, shared/, cella/package.json and cella/infra/; tasks/publish-engine.ts stages them as the context), for
 # linux/amd64, and pushes it to the environment's registry namespace; the job's definition names it by digest. NODE_IMAGE is the `node`

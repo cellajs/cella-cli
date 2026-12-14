@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { BenchStack } from './baseline';
 
 /** The variable that hands the app's bench entry what `pnpm cella bench` asks of it, as JSON. */

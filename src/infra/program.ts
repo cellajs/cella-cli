@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import * as pulumi from '@pulumi/pulumi';
 
 // The stack name IS the config mode: derive APP_MODE before the dynamic import

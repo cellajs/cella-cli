@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { createPrompt, isEnterKey, isTabKey, makeTheme, type Status, useKeypress, usePrefix, useState } from '@inquirer/core';
 
 /** The answer a y/n line gives: empty takes the default, and undefined is no answer. */

@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 export type EnvFileUndeliverableReason = 'empty' | 'multiline' | 'quote';
 
 /** Discriminated union so a failed check always carries its reason. */

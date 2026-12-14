@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import type { DeclaredIdentities } from '../scaleway/declared-identities';
 
 /** What one environment's code declares that only an Owner moment or an apply writes (tasks/privileged-footprint.ts renders it). */

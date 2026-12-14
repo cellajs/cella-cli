@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync } from 'node:fs';
 import { appliedDescriptionVariable, followsReleases } from '../lib/deploy/release-gate';

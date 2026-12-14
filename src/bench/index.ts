@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Command } from '../command';

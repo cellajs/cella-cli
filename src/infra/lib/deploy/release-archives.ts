@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { isRecord } from '../utils/guards';
 import { sha256HexPattern } from './applied-engine';
 

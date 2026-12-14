@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { describe, expect, it } from 'vitest';
 import type { LiveRole } from '../lib/deploy/live-record';
 import type { MachineRole } from '../lib/machine-roles';

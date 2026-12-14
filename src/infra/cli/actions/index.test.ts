@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type OperatorActionId, operatorActions } from '../../lib/operator-actions';

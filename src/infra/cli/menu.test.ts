@@ -1,3 +1,5 @@
+// review status:unreviewed
+
 import { stripVTControlCharacters } from 'node:util';
 import { Separator } from '@inquirer/core';
 import { describe, expect, it } from 'vitest';
