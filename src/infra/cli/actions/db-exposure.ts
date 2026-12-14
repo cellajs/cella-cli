@@ -258,23 +258,27 @@ export async function runExposeDatabase(context: InfraContext): Promise<void> {
     endAction(1);
   }
   console.info(`${checkMark} Public endpoint ${endpointAddress(endpoint)} is open to ${aclRules.join(', ') || 'no address'}.`);
-  const dsn = await readPublicDsn(env, stack, context, endpoint);
-  if (!dsn) {
-    console.warn(`${warningMark} No admin connection string: the stack has no database output, or the engine folder no admin password.`);
-  } else {
-    // The printed DSN carries no password: another account on the machine reads a process's arguments, not its environment.
-    const url = new URL(dsn);
-    const password = decodeURIComponent(url.password);
-    url.password = '';
-    // Verified TLS for the printed DSN, which carries the admin role and travels over the open endpoint.
-    const caPath = writeDbCaFile(env, stack);
-    const shownDsn = caPath ? hardenPublicDsn(url.href, caPath) : url.href;
-    console.info(`\n${checkMark} ${pc.bold('Database exposed.')} Admin connection string, which holds no password:\n\n    ${pc.cyan(shownDsn)}\n`);
-    const quotedPassword = `'${password.replaceAll("'", `'\\''`)}'`;
-    console.info(`  ${pc.dim('Example, setting the password for this one command:')} PGPASSWORD=${quotedPassword} psql "${shownDsn}"`);
-    if (!caPath) console.warn(`  ${warningMark} CA output unavailable; DSN left encrypt-only (sslmode=require). Re-run to pick up the CA.`);
+  // The endpoint is open from here: a failed read of the stack's outputs below still ends on the way to close it.
+  try {
+    const dsn = await readPublicDsn(env, stack, context, endpoint);
+    if (!dsn) {
+      console.warn(`${warningMark} No admin connection string: the stack has no database output, or the engine folder no admin password.`);
+    } else {
+      // The printed DSN carries no password: another account on the machine reads a process's arguments, not its environment.
+      const url = new URL(dsn);
+      const password = decodeURIComponent(url.password);
+      url.password = '';
+      // Verified TLS for the printed DSN, which carries the admin role and travels over the open endpoint.
+      const caPath = writeDbCaFile(env, stack);
+      const shownDsn = caPath ? hardenPublicDsn(url.href, caPath) : url.href;
+      console.info(`\n${checkMark} ${pc.bold('Database exposed.')} Admin connection string, which holds no password:\n\n    ${pc.cyan(shownDsn)}\n`);
+      const quotedPassword = `'${password.replaceAll("'", `'\\''`)}'`;
+      console.info(`  ${pc.dim('Example, setting the password for this one command:')} PGPASSWORD=${quotedPassword} psql "${shownDsn}"`);
+      if (!caPath) console.warn(`  ${warningMark} CA output unavailable; DSN left encrypt-only (sslmode=require). Re-run to pick up the CA.`);
+    }
+  } finally {
+    console.info(`\n  ${pc.bold(`When finished, run ${pointTo('db-close')}: a deploy does not close it.`)}`);
   }
-  console.info(`\n  ${pc.bold(`When finished, run ${pointTo('db-close')}: a deploy does not close it.`)}`);
 }
 
 /** Close the database's public endpoint: delete it over the RDB API, converge without the exposure config, and confirm the instance has none left. */
