@@ -17,7 +17,7 @@ const sourceLocalesDir = 'shared/locales/en';
 type Hit = { file: string; line: number };
 
 /** What the upgrade's own commits tell beyond its alignments, for the range from the trunk's upgrade point to the app's. */
-export interface UpgradeLeads {
+interface UpgradeLeads {
   /** The trunk's upgrade point. */
   from: string;
   /** Commits of the range that changed a reference module, oldest first, those without `!` before the `!` ones. */

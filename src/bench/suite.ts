@@ -25,7 +25,7 @@ export interface AppChecks {
 }
 
 /** The app's side of a bench run: the stack it measures and its hooks around the scenarios. */
-export interface Bench<State> {
+interface Bench<State> {
   /** Base URL that relative request paths join; one run at a time holds it. */
   target: string;
   /** Waits for the stack to answer; throws what is missing. */

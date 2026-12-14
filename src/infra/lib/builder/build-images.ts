@@ -15,7 +15,7 @@ export interface BuildImageRow {
   target?: string;
 }
 
-export interface ImageOptions {
+interface ImageOptions {
   registry: string;
   namespace: string;
   /** The release sha: every image's tag and its `RELEASE_SHA`. */
@@ -28,13 +28,13 @@ export interface ImageOptions {
   engineAssets?: string;
 }
 
-export interface BakeOptions extends ImageOptions {
+interface BakeOptions extends ImageOptions {
   /** The folder each image's archive is written to, as `<name>.tar`. */
   archiveDir: string;
 }
 
 /** One image's entry in a bake definition's `target`. */
-export interface ImageTarget {
+interface ImageTarget {
   context: string;
   dockerfile: string;
   target?: string;

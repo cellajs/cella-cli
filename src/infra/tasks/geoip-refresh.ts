@@ -6,7 +6,7 @@ import { deployS3Key, makeS3Client } from '../lib/scaleway/s3-client';
 import { storedBeforeKeyRotation } from '../lib/stack/control-store';
 import { errorMessage } from '../lib/utils/errors';
 
-export type GeoipKind = 'country' | 'asn';
+type GeoipKind = 'country' | 'asn';
 const geoipKinds: readonly GeoipKind[] = ['country', 'asn'];
 const defaultPrefix = 'geoip';
 
@@ -42,17 +42,17 @@ export interface GeoipRefreshPlan {
   log: (message: string) => void;
 }
 
-export type GeoipRefreshResult =
+type GeoipRefreshResult =
   | { published: false; skipped: 'up-to-date' | 'fresh'; manifest: GeoipManifest }
   | { published: true; manifest: GeoipManifest };
 
-export const databaseUrl = (kind: GeoipKind, month: string): string => `https://download.db-ip.com/free/dbip-${kind}-lite-${month}.mmdb.gz`;
+const databaseUrl = (kind: GeoipKind, month: string): string => `https://download.db-ip.com/free/dbip-${kind}-lite-${month}.mmdb.gz`;
 
-export const objectKey = (prefix: string, kind: GeoipKind): string => `${prefix}/dbip-${kind}-lite.mmdb.gz`;
-export const manifestKey = (prefix: string): string => `${prefix}/manifest.json`;
+const objectKey = (prefix: string, kind: GeoipKind): string => `${prefix}/dbip-${kind}-lite.mmdb.gz`;
+const manifestKey = (prefix: string): string => `${prefix}/manifest.json`;
 
 /** `YYYY-MM` in UTC for a date, optionally shifted by whole months. */
-export const monthOf = (date: Date, shiftMonths = 0): string => {
+const monthOf = (date: Date, shiftMonths = 0): string => {
   const shifted = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + shiftMonths, 1));
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}`;
 };
@@ -138,7 +138,7 @@ export async function sequenceGeoipRefresh(plan: GeoipRefreshPlan): Promise<Geoi
 }
 
 /** Live effects: DB-IP over HTTPS, the bucket over the S3 API with the deploy key in the environment. */
-export async function liveEffects(opts: { bucket: string; region: string; prefix: string }) {
+async function liveEffects(opts: { bucket: string; region: string; prefix: string }) {
   const { GetObjectCommand, PutObjectCommand } = await import('@aws-sdk/client-s3');
   const { accessKey, secretKey } = deployS3Key();
   const s3 = await makeS3Client(opts.region, accessKey, secretKey);
@@ -178,7 +178,7 @@ export async function liveEffects(opts: { bucket: string; region: string; prefix
 }
 
 /** What the deploy hands its GeoIP step. */
-export interface GeoipRefreshStep {
+interface GeoipRefreshStep {
   bucket: string;
   region: string;
   /** A month's data published fewer days ago than this is left as is. */

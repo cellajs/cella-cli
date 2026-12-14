@@ -79,13 +79,13 @@ export function pruneOrphanedDeletes(urns: string[], stack: string, env: NodeJS.
   return ok;
 }
 
-export interface PulumiUpResult {
+interface PulumiUpResult {
   code: number;
   /** Combined stdout+stderr for post-mortem parsing (permission hints, orphaned deletes). */
   output: string;
 }
 
-export interface PulumiUpOptions {
+interface PulumiUpOptions {
   /** `--config-file` override (the DB-exposure overlay). */
   configFile?: string;
   /** Skip Pulumi's own preview: the caller already showed the plan and got a confirmation. */

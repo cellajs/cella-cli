@@ -7,7 +7,7 @@ import { acquireLock, type LockInfo, releaseLock, renewLock, type S3Like } from 
 /** Default lease lifetime: long enough to ride out a slow renewal, short enough that a dead run frees the stack within minutes. */
 const defaultLeaseTtlMs = 3 * 60_000;
 
-export interface LeaseOptions {
+interface LeaseOptions {
   s3: S3Like;
   bucket: string;
   key: string;
@@ -30,13 +30,13 @@ export interface LeaseOptions {
 }
 
 /** A held lease: release it exactly once. `lost` is true once a renewal found the lock another holder's or gone, and while its own end has passed unrenewed. */
-export interface StackLease {
+interface StackLease {
   readonly info: LockInfo;
   readonly lost: boolean;
   release(): Promise<void>;
 }
 
-export type LeaseResult = { acquired: true; lease: StackLease } | { acquired: false; held: LockInfo };
+type LeaseResult = { acquired: true; lease: StackLease } | { acquired: false; held: LockInfo };
 
 /**
  * Take the lease as a renewed lease. The holder extends the expiry every `renewEveryMs`, so an interrupted run's lock lapses on its own within one

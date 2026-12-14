@@ -8,7 +8,7 @@ import { check, probed, valuesAction } from '../check';
 import type { StatusProvider } from '../types';
 
 /** The env vars of the required runtime values with no version: a deploy would end blocked composing an env file that needs one. */
-export type SecretsFacts = string[];
+type SecretsFacts = string[];
 
 /** Every value a machine's env file needs, read from the runtime folder's metadata as the deploy's compose step checks it. */
 export const secretsProvider: StatusProvider<SecretsFacts> = {

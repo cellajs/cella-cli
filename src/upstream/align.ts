@@ -94,7 +94,7 @@ async function resolveAlignmentsRef(config: RuntimeConfig): Promise<string | nul
 }
 
 /** Open alignments at the app's upgrade point, for a run without a merge result; null before any upgrade. */
-export async function readOpenAlignments(config: RuntimeConfig): Promise<AlignmentsView | null> {
+async function readOpenAlignments(config: RuntimeConfig): Promise<AlignmentsView | null> {
   const ref = await resolveAlignmentsRef(config);
   return ref ? { ref, open: await readPending(config.repoRoot) } : null;
 }

@@ -10,16 +10,16 @@ import type { BootPlan } from './plan';
  * Docker's checks of a container in a row that got no answer before the agent restarts it. Docker checks plain `/health` every 5 s with a
  * 5 s timeout (compose/infrastructure.ts): three silent checks are about half a minute in which the process answered nothing at all.
  */
-export const silentChecksBeforeRestart = 3;
+const silentChecksBeforeRestart = 3;
 
 /** The window in which restarts of one container count towards {@link maxRestartsPerWindow}. */
-export const restartWindowMs = 60 * 60_000;
+const restartWindowMs = 60 * 60_000;
 
 /** Restarts of one container within the window: a container that needs one more is left as it is from then on. */
-export const maxRestartsPerWindow = 3;
+const maxRestartsPerWindow = 3;
 
 /** The wait after a restart before the next one, doubled by each restart in the window. */
-export const restartBackoffMs = 2 * 60_000;
+const restartBackoffMs = 2 * 60_000;
 
 /** Docker's exit code for a check it ended at its timeout or could not run. An error answer, such as a 503 while a dependency is away, exits 1. */
 const noAnswer = -1;
@@ -164,7 +164,7 @@ function parseContainerLine(line: string): ContainerReading {
 }
 
 /** The containers of the plan's services in the app's Compose project, the stopped ones included, as Docker reports them. */
-export async function readContainers(exec: ExecFn, plan: Pick<BootPlan, 'services'>): Promise<ContainerReading[]> {
+async function readContainers(exec: ExecFn, plan: Pick<BootPlan, 'services'>): Promise<ContainerReading[]> {
   const timeoutMs = dockerCallSeconds * 1000;
   const listed = await mustExec(exec, 'docker', ['compose', ...profileArgs(plan), 'ps', '--all', '--quiet', ...plan.services], {
     cwd: appDir,
@@ -180,7 +180,7 @@ export async function readContainers(exec: ExecFn, plan: Pick<BootPlan, 'service
 }
 
 /** Restart a container in place: Docker sends its stop signal, kills it after {@link restartStopSeconds}, and starts it again. */
-export async function restartContainer(exec: ExecFn, id: string): Promise<void> {
+async function restartContainer(exec: ExecFn, id: string): Promise<void> {
   await mustExec(exec, 'docker', ['restart', '--timeout', String(restartStopSeconds), id], {
     timeoutMs: (restartStopSeconds + dockerCallSeconds) * 1000,
   });

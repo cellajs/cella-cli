@@ -23,7 +23,7 @@ export interface EnsureDatabaseRdb {
 export type EnsureDatabaseSecrets = Pick<SecretManagerClient, 'getSecretByName' | 'accessLatestValue' | 'ensureSecret' | 'putSecretValue'>;
 
 /** The private endpoint of the database, from its stack output. */
-export interface DatabaseEndpoint {
+interface DatabaseEndpoint {
   instanceId: string;
   privateIp: string;
   port: string;

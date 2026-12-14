@@ -17,7 +17,7 @@ export interface KeyPair {
  * - `ambient`: `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` as the process found them (a CI job, a shell export): shown in diagnostics, never written to the env file.
  * A privileged key is not among them: the operator key and an Owner API key are typed at the prompt and never read from the environment.
  */
-export interface OperatorIdentity {
+interface OperatorIdentity {
   observer?: KeyPair;
   ambient?: KeyPair;
   /** Suspicious configuration, for the CLI to print once. */
@@ -46,7 +46,7 @@ export function resolveOperatorIdentity(env: NodeJS.ProcessEnv = process.env): O
 }
 
 /** Who bears an API key: an organization Owner, a member user, or an IAM application. */
-export type BearerKind = 'owner' | 'member' | 'application';
+type BearerKind = 'owner' | 'member' | 'application';
 
 export interface KeyDescription {
   accessKey: string;

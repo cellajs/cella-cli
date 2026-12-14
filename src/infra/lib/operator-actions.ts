@@ -1,6 +1,6 @@
 // review:unreviewed
 
-export interface OperatorAction {
+interface OperatorAction {
   /** Shown dim beside the action's row or pick entry: a lowercase phrase that fits one 80-column line with the id. */
   summary: string;
   /** What the action does, shown under a failure's way to it while that is highlighted: one line of at most 96 characters that names no key. */
@@ -10,7 +10,7 @@ export interface OperatorAction {
 }
 
 /** One fact about an action that a caller checks before or after it runs. */
-export type ActionNeed = 'pulumi' | 'install' | 'readOnly';
+type ActionNeed = 'pulumi' | 'install' | 'readOnly';
 
 /**
  * Every operator action of the infra CLI, keyed by the id that also runs it: `pnpm cella infra <id>`. The id is the action's one name: its
@@ -121,7 +121,7 @@ export const operatorActions = {
 
 export type OperatorActionId = keyof typeof operatorActions;
 
-export interface MenuRow {
+interface MenuRow {
   /** The row's name: the action's id for a row with one action. */
   label: string;
   /** The actions behind the row; more than one opens a short pick. */

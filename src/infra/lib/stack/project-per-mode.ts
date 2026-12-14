@@ -33,7 +33,7 @@ export function writeStackFileProjectId(mode: string, projectId: string): void {
   removeModeProjectId(mode);
 }
 
-export interface ProjectInputs {
+interface ProjectInputs {
   /** The id the mode's stack file names. */
   stack?: string;
   /** The id the mode's own env file still names. */
@@ -46,7 +46,7 @@ export interface ProjectInputs {
   hasStack: boolean;
 }
 
-export interface ProjectResolution {
+interface ProjectResolution {
   /** Empty when the mode has no project yet: its install asks for one. */
   projectId: string;
   source: ProjectIdSource;
@@ -81,7 +81,7 @@ export function projectsOfOtherModes(mode: string): Map<string, Environment> {
   return taken;
 }
 
-export interface ProjectChoice {
+interface ProjectChoice {
   name: string;
   value: string;
   description?: string;

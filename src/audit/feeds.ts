@@ -20,7 +20,7 @@ export interface NodeRelease extends Release {
 }
 
 /** An image tag on Docker Hub and when it was last pushed. */
-export interface HubTag {
+interface HubTag {
   name: string;
   pushedAt: number;
 }
@@ -38,7 +38,7 @@ export interface BulkAdvisory {
 }
 
 /** What to ask the feeds about: the versions the workspace pins and this machine runs. */
-export interface FeedRequest {
+interface FeedRequest {
   node: string[];
   pnpm: string[];
   images: Array<{ image: string; tag: string }>;

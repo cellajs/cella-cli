@@ -58,7 +58,7 @@ export function cliVersionMismatch(running: string, range: string): string | nul
  * `@cellajs/cli` along with its other packages, so each upgrade runs on the CLI from before it: a fix
  * to analyze or upgrade would reach an app one upgrade late, and that run would miss what the fix reports.
  */
-export async function requireCliVersion(repoRoot: string, upstreamRef: string): Promise<void> {
+async function requireCliVersion(repoRoot: string, upstreamRef: string): Promise<void> {
   const range = await readUpstreamCliRange(repoRoot, upstreamRef);
   const mismatch = range ? cliVersionMismatch(version, range) : null;
   if (!range || !mismatch) return;
@@ -77,7 +77,7 @@ export class BehindUpgradePointError extends Error {}
  * Stop when the upstream commit is behind the upgrade point (an earlier run went further with `--ref`
  * or `--track branch`): it would stage a revert of everything after it as if upstream had undone it.
  */
-export async function requireAheadOfUpgradePoint(config: RuntimeConfig, upstream: UpstreamContext): Promise<void> {
+async function requireAheadOfUpgradePoint(config: RuntimeConfig, upstream: UpstreamContext): Promise<void> {
   const { repoRoot } = config;
   const { commit, mergeBase, releaseTag } = upstream;
   if (commit.hash === mergeBase || !(await isAncestor(repoRoot, commit.hash, mergeBase))) return;

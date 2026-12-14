@@ -31,7 +31,7 @@ interface StyleOptions {
 }
 
 /** Every rule; findings on one position of a file print in this order. */
-export const styleRules: Rule[] = [
+const styleRules: Rule[] = [
   owedAlignmentRule,
   alignmentRule,
   sourceControlTermRule,

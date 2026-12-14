@@ -16,7 +16,7 @@ import type { DeployEnv } from '../tasks/deploy-env';
 import type { HostPaths } from './state';
 
 /** What the host builds a release from. */
-export interface HostBuild {
+interface HostBuild {
   mode: string;
   sha: string;
   slug: string;

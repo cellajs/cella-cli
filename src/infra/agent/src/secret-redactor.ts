@@ -8,7 +8,7 @@ const minSecretLength = 8;
 /** The userinfo of a URL authority (`scheme://user:password@`): redacted whether or not boot knows the value. */
 const userinfoPattern = /(:\/\/)[^/?#@\s]+@/g;
 
-export interface SecretRedactor {
+interface SecretRedactor {
   /** Remember secret values; every later `redact` call replaces them. Empty and short values are ignored. */
   add(...values: ReadonlyArray<string | undefined>): void;
   /** `text` with every known value (raw, URL-encoded or JSON-escaped) and any URL userinfo replaced by `[REDACTED]`. */

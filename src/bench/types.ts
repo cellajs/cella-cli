@@ -12,10 +12,10 @@ export type Phase = { name: string; duration: number } & (
 
 /** The statistics a threshold or a primary latency names after a histogram's name. */
 const stats = ['p50', 'p95', 'p99', 'max', 'min', 'mean'] as const;
-export type Stat = (typeof stats)[number];
+type Stat = (typeof stats)[number];
 export type BuiltinHistogram = 'http.response_time' | 'http.total_time' | 'sse.connect_time';
 /** A histogram statistic by name, such as `http.response_time.p95`. */
-export type MetricKey<H extends string> = `${BuiltinHistogram | H}.${Stat}`;
+type MetricKey<H extends string> = `${BuiltinHistogram | H}.${Stat}`;
 
 /** The requests per second of a run's busiest full interval, as a primary. */
 export const peakRateKey = 'http.peak_rate';
@@ -107,7 +107,7 @@ export interface Vu<C extends string = string, H extends string = string> extend
 
 export type VuFn<C extends string, H extends string> = (vu: Vu<C, H>) => Promise<void>;
 
-export interface Role<C extends string, H extends string> {
+interface Role<C extends string, H extends string> {
   name: string;
   weight: number;
   vu: VuFn<C, H>;

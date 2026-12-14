@@ -2,8 +2,8 @@
 
 import type { ServiceName } from './description/schema';
 
-export type RuntimeSecretValueSource = 'engine' | 'operator';
-export type RuntimeSecretGeneration = 'manual' | 'random';
+type RuntimeSecretValueSource = 'engine' | 'operator';
+type RuntimeSecretGeneration = 'manual' | 'random';
 
 /** One runtime secret as `runtimeSecrets` of `cella/infra/description.yml` resolves it, keyed by its id; `RuntimeSecretDefinition` (lib/runtime-secrets.ts) is the flattened shape. */
 export interface RuntimeSecretConfig {
@@ -56,7 +56,7 @@ export const secretIdOf = (variable: string): string => variable.toLowerCase().r
 export const storedNameOf = (variable: string): string => variable.toLowerCase().replaceAll('_', '-');
 
 /** How a derived secret's value follows its source: the source secret's id and a pure function of the source value. */
-export interface RuntimeSecretDerivation {
+interface RuntimeSecretDerivation {
   secretId: string;
   /** The `'<path>#<export>'` of the app's function `derive` calls. */
   reference: string;

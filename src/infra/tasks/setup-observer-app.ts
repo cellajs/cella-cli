@@ -7,7 +7,7 @@ import { appPrincipalNames, principalSuffixes } from '../lib/scaleway/principals
 import { type PolicyRule, type ProvisionScopedKeyOptions, provisionScopedKey, type ScopedKeyResult } from '../lib/scaleway/scaleway-iam';
 import type { ScwAuth } from '../lib/scaleway/scw-fetch';
 
-export interface SetupObserverAppOptions extends Omit<ProvisionScopedKeyOptions, 'mode'> {
+interface SetupObserverAppOptions extends Omit<ProvisionScopedKeyOptions, 'mode'> {
   /** The app's own slug (`appSlug`): the observer application is one per app. */
   slug: string;
   /** Every project of the app, one per environment. The key's preferred project is `projectId`. */

@@ -9,7 +9,7 @@ import { type ApplicationKeySecrets, type ApplicationKeyStep, planApplicationKey
 import { type DeclaredPolicyStep, planDeclaredPolicies } from './declared-policies';
 
 /** A policy on one of the environment's identities beside the declared one, which no step of the engine writes. */
-export interface ExtraPolicy {
+interface ExtraPolicy {
   id: string;
   name: string;
   application: string;

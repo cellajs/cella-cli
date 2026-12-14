@@ -61,7 +61,7 @@ export function serviceChecks(checks: readonly Check[]): Check[] {
   return checks.filter((check) => check.id.startsWith('live.') && check.id !== 'live.components');
 }
 
-export type Verdict = (detail: string, nextAction?: NextAction, subject?: string) => Check;
+type Verdict = (detail: string, nextAction?: NextAction, subject?: string) => Check;
 export interface CheckBuilder {
   ok: Verdict;
   warn: Verdict;

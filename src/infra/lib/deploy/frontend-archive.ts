@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /** One file of a frontend archive: its place under the build's output, and its content. */
-export interface ArchiveFile {
+interface ArchiveFile {
   path: string;
   body: Buffer;
 }

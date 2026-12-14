@@ -42,7 +42,7 @@ const contentTypes: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 
-export function contentTypeFor(key: string): string {
+function contentTypeFor(key: string): string {
   const dot = key.lastIndexOf('.');
   return (dot >= 0 ? contentTypes[key.slice(dot)] : undefined) ?? 'application/octet-stream';
 }
@@ -65,12 +65,12 @@ function isHashedPath(key: string): boolean {
   return key.startsWith(hashedPrefix);
 }
 
-export function isEntryFile(key: string): boolean {
+function isEntryFile(key: string): boolean {
   return (entryFileNames as readonly string[]).includes(key);
 }
 
 /** Recursively list dist files as bucket keys (posix separators). */
-export function listDistKeys(distDir: string): string[] {
+function listDistKeys(distDir: string): string[] {
   const keys: string[] = [];
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir)) {
@@ -89,7 +89,7 @@ export interface FrontendBucketKey {
   secretKey: string;
 }
 
-export interface UploadAssetsOptions {
+interface UploadAssetsOptions {
   distDir: string;
   bucket: string;
   region: string;
@@ -176,7 +176,7 @@ export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{
 }
 
 /** One publish of a release's entry files. An empty commit stands for whatever served before the first recorded publish. */
-export interface FrontendPublish {
+interface FrontendPublish {
   commit: string;
   at: string;
 }
@@ -191,7 +191,7 @@ export function keptPublishes(publishes: readonly FrontendPublish[], now: Date, 
  * Record the publish of a release, then delete every hashed file no kept publish lists. A history this call starts holds an entry for what
  * served before, whose files are unknown, and a kept release without its file list stops the prune: nothing is deleted then.
  */
-export async function pruneFrontendAssets(opts: {
+async function pruneFrontendAssets(opts: {
   bucket: string;
   region: string;
   sha: string;

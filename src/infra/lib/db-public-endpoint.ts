@@ -142,7 +142,7 @@ function checkEntry(entry: string): EntryCheck {
 }
 
 /** Validated ACL: the canonical CIDR list, or the first refusal. */
-export type AclParse = { ok: true; cidrs: string[] } | { ok: false; reason: string };
+type AclParse = { ok: true; cidrs: string[] } | { ok: false; reason: string };
 
 /**
  * Parse a comma-separated operator ACL into de-duplicated canonical IPv4 CIDRs, or return the first refusal. Each

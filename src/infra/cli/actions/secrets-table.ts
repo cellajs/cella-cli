@@ -111,7 +111,7 @@ export function setValue(client: SecretManagerClient, container: SecretManagerSe
 }
 
 /** A key of an imported `.env` file: the value it sets, or why it is skipped. */
-export interface EnvImportLine {
+interface EnvImportLine {
   key: string;
   note: string;
   write?: { definition: RuntimeSecretDefinition; value: string };

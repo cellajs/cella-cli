@@ -181,7 +181,7 @@ export async function provisionScopedKey(opts: ProvisionScopedKeyOptions, config
 }
 
 /** An IAM group as the API lists it, with its members. */
-export interface ScwGroup {
+interface ScwGroup {
   id: string;
   name: string;
   application_ids?: string[];

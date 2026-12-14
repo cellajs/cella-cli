@@ -16,7 +16,7 @@ export interface MadeMachine {
 }
 
 /** What clearing a release's links does outside this module, so a test passes its own. */
-export interface ClearLinksEffects {
+interface ClearLinksEffects {
   /** True once the machine's boot account is in the bucket. */
   accountArrived(key: string): Promise<boolean>;
   userData(serverId: string): Promise<string>;

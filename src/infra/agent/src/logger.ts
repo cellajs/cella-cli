@@ -1,8 +1,8 @@
 // review:unreviewed
 
-export type LogLevel = 'info' | 'warn' | 'error';
+type LogLevel = 'info' | 'warn' | 'error';
 
-export interface BootLogger {
+interface BootLogger {
   log(level: LogLevel, step: string, fields?: Record<string, string | number | boolean>): void;
 }
 

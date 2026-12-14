@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { type ScwAuth, scwFetch } from './scw-fetch';
 
 /** One server of a pool as the load balancer's stats name it. */
-export interface PoolServerStat {
+interface PoolServerStat {
   backend_id: string;
   ip: string;
   /** `running` while the load balancer routes to it; `stopped` once its check failed (`starting` and `stopping` between). */

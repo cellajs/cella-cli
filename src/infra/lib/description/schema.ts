@@ -25,7 +25,7 @@ export const variableName = '[A-Z_][A-Z0-9_]*';
 const variable = z.string().regex(new RegExp(`^${variableName}$`), 'takes an upper-case variable name');
 
 /** `'<path from the app root>#<export>'`, the path under `shared/` or `cella/infra/`: the engine image holds those two folders alone. */
-export const referenceSchema = z
+const referenceSchema = z
   .string()
   .regex(/^(?:shared|cella\/infra)\/[^#]+#[A-Za-z_$][\w$]*$/, "takes a reference '<path>#<export>' to a file under shared/ or cella/infra/");
 
@@ -117,7 +117,7 @@ export const runtimeSecretSchema = z.strictObject({
 });
 
 /** The provider's levels a login takes on the app database. Scaleway also reads back `custom` and `none`, which no login is given. */
-export const loginLevels = ['readonly', 'readwrite', 'all'] as const;
+const loginLevels = ['readonly', 'readwrite', 'all'] as const;
 export type LoginLevel = (typeof loginLevels)[number];
 
 /** A login's SQL role name, which no SQL text quotes. */
@@ -147,7 +147,7 @@ export const bucketRights = ['read', 'write', 'delete'] as const;
 export type BucketRight = (typeof bucketRights)[number];
 
 /** A bucket policy holds at most ten statements: the operators' one, and one per access. */
-export const maxBucketAccesses = 9;
+const maxBucketAccesses = 9;
 
 /** An access of an app bucket, keyed by its name: an application of its own with the rights of its key, and the variables its halves fill. */
 const bucketAccessSchema = z.strictObject({

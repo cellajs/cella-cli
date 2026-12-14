@@ -61,7 +61,7 @@ function itemLines(items: readonly string[][]): string[] {
  * A check's row; one that needs a person adds the items it names, or the detail its headline shortens, and what fixes it: the next
  * action's words in a menu session, its command in a run without the menu.
  */
-export function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] {
+function checkLines(check: Check, refs?: readonly RemoteRef[]): string[] {
   const lines = [statusRow(marks[check.status], check.title, rowText(check, refs))];
   if (!needsPerson(check)) return lines;
   if (check.items?.length) lines.push(...itemLines(check.items));
@@ -94,7 +94,7 @@ function okLines(checks: readonly Check[], refs?: readonly RemoteRef[]): string[
  * The full status: a title under the header's rule, then what needs a person (each finding with its items and its fix), what could not
  * be read, and the ok checks folded into one line per group.
  */
-export function formatReport(report: StatusReport, refs?: readonly RemoteRef[]): string {
+function formatReport(report: StatusReport, refs?: readonly RemoteRef[]): string {
   const lines = [commandTitle('infra', 'status'), divider];
   const toFix = report.checks.filter(needsPerson);
   const unknown = report.checks.filter((check) => check.status === 'unknown');

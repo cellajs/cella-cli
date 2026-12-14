@@ -16,7 +16,7 @@ export interface RdbInstance {
 }
 
 /** A maintenance Scaleway scheduled for an instance. A minor PostgreSQL version arrives only through one. */
-export interface RdbMaintenance {
+interface RdbMaintenance {
   reason: string;
   /** `pending` until it ran; then `done` or `canceled`. */
   status: string;
@@ -36,7 +36,7 @@ export interface RdbEndpoint {
 }
 
 /** One ACL rule on the instance's public endpoints. */
-export interface RdbAclRule {
+interface RdbAclRule {
   ip: string;
   description?: string;
 }
@@ -96,7 +96,7 @@ interface AclListResponse {
   total_count: number;
 }
 
-export interface RdbClientOptions {
+interface RdbClientOptions {
   region: string;
 }
 

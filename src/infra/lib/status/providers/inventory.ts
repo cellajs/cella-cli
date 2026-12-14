@@ -49,7 +49,7 @@ export interface InventoryFacts {
 }
 
 /** What an environment's code declares: its applications, the ones that hold one key, its project and how its machines are named. */
-export interface InventoryExpectation {
+interface InventoryExpectation {
   projectId: string;
   /** Every application name of this environment starts with it (`<slug>-<mode>-`). */
   environmentPrefix: string;

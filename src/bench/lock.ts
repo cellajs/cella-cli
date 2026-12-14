@@ -20,7 +20,7 @@ const readLock = (file: string): LockInfo | null => {
   }
 };
 
-export interface Lock {
+interface Lock {
   /** Names the scenario now running, for a run that waits on this one. */
   update(scenario: string): void;
   release(): void;

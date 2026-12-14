@@ -44,7 +44,7 @@ export interface ChecklistFacts {
   mode: string;
 }
 
-export interface ChecklistRow {
+interface ChecklistRow {
   title: string;
   /** Undefined when the fact is not known, or cannot be yet. */
   done: boolean | undefined;
@@ -141,7 +141,7 @@ function formatChecklist(rows: ChecklistRow[], opts: { appSlug: string; mode: st
 }
 
 /** A git command's output in the repository, trimmed; undefined when git fails. */
-export function gitOutput(args: string[]): string | undefined {
+function gitOutput(args: string[]): string | undefined {
   const result = spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }

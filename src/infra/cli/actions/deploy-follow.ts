@@ -173,7 +173,7 @@ export async function deployAndFollow(
 }
 
 /** A deploy under way: its record, which says running while a deploy holds the lease under its run. */
-export interface LiveDeploy {
+interface LiveDeploy {
   record: RunRecord;
   lock: LockInfo;
 }

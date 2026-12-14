@@ -18,7 +18,7 @@ export interface GradientStop {
 }
 
 export const mailRoles = ['page', 'panel', 'text', 'muted', 'link', 'button', 'buttonEdge', 'buttonLabel', 'border'] as const;
-export type MailRole = (typeof mailRoles)[number];
+type MailRole = (typeof mailRoles)[number];
 
 const fontRoles = ['sans', 'mono', 'heading'] as const;
 type FontRole = (typeof fontRoles)[number];

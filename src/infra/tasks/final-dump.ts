@@ -13,7 +13,7 @@ export const dumpsPrefix = 'dumps/';
 /** A backup and an export of a large database take longer than a reset's backup. */
 const dumpTimeoutMs = 30 * 60_000;
 
-export interface FinalDumpOptions {
+interface FinalDumpOptions {
   rdb: Pick<RdbClient, 'findInstance' | 'listDatabases' | 'createBackup' | 'getBackup' | 'exportBackup' | 'deleteBackup'>;
   instanceName: string;
   databaseName: string;

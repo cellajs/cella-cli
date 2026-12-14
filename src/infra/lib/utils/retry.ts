@@ -2,7 +2,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 
-export interface RetryOptions {
+interface RetryOptions {
   /** Total number of attempts before giving up. */
   attempts: number;
   /** Delay between attempts, in milliseconds: one number, or what the failed attempt asks for. */
@@ -31,7 +31,7 @@ export async function retry<T>(fn: (attempt: number) => Promise<T>, opts: RetryO
   throw lastError instanceof Error ? lastError : new Error('retry: all attempts failed');
 }
 
-export interface PollUntilOptions {
+interface PollUntilOptions {
   /** Total number of probe attempts before giving up. */
   attempts: number;
   /** Delay between attempts, in milliseconds (skipped after the last attempt). */

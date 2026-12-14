@@ -42,7 +42,7 @@ export function bucketAccessSets(rights: readonly BucketRight[]): string[] {
 }
 
 /** One statement of a bucket policy, as Scaleway reads it. */
-export interface BucketPolicyStatement {
+interface BucketPolicyStatement {
   Sid: string;
   Effect: 'Allow';
   Principal: { SCW: string | string[] };

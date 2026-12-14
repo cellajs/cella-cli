@@ -60,7 +60,7 @@ function decode(text: string): string {
  * doctype are skipped.
  * @throws an Error that says where the markup breaks
  */
-export function parseSvg(source: string): SvgElement {
+function parseSvg(source: string): SvgElement {
   const stack: SvgElement[] = [];
   let root: SvgElement | undefined;
   let at = 0;

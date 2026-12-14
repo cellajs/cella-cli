@@ -13,7 +13,7 @@ import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { writeDeclaredPolicies } from './declared-policies';
 
 /** The Secret Manager read the Transloadit plan needs, so a test passes its own. */
-export interface TransloaditSecrets {
+interface TransloaditSecrets {
   getSecretByName(name: string, path: string): Promise<Pick<SecretManagerSecret, 'version_count'> | undefined>;
 }
 
@@ -21,7 +21,7 @@ export interface TransloaditSecrets {
 export type TransloaditStep = 'create' | 'key' | 'none';
 
 /** The Transloadit application for one environment as an identity update reads it. */
-export interface TransloaditPlan {
+interface TransloaditPlan {
   step: TransloaditStep;
   /** The policy as declared for the environment; absent while the app has no application, as its creation writes it. */
   policy?: DeclaredPolicy;

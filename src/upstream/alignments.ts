@@ -33,7 +33,7 @@ export const outcomes = ['nothing', 'config', 'generate', 'code', 'owed'] as con
 export type Outcome = (typeof outcomes)[number];
 
 /** A mark since the last upgrade: its outcomes, and what the app had to do that the README did not say. */
-export interface AlignmentMark {
+interface AlignmentMark {
   outcome: Outcome[];
   missed?: string;
 }
@@ -41,7 +41,7 @@ export interface AlignmentMark {
 const markSchema = z.object({ outcome: z.array(z.enum(outcomes)), missed: z.string().optional() }) satisfies z.ZodType<AlignmentMark>;
 
 /** The pending file's content. */
-export interface AlignmentsRecord {
+interface AlignmentsRecord {
   pending: string[];
   marks: Record<string, AlignmentMark>;
 }

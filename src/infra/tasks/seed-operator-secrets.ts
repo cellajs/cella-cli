@@ -5,7 +5,7 @@ import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manag
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { envFileFault } from '../lib/utils/compose-env-value';
 
-export interface SeedOperatorSecretsOptions {
+interface SeedOperatorSecretsOptions {
   secretKey: string;
   projectId: string;
   region: string;

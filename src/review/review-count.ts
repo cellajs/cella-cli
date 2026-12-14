@@ -16,7 +16,7 @@ interface Tally {
   reviewed: number;
 }
 
-export interface PackageReviews extends Tally {
+interface PackageReviews extends Tally {
   name: string;
 }
 
@@ -58,7 +58,7 @@ const about = (count: number) => (count < 100 ? count : Math.round(count / 10) *
 const share = ({ files, partly, reviewed }: Tally) => `${files ? Math.round(((partly + reviewed) / files) * 100) : 0}%`;
 
 /** The README's count block: one line that unfolds a table by package or folder. */
-export function formatReviewMarkdown(count: ReviewCount): string[] {
+function formatReviewMarkdown(count: ReviewCount): string[] {
   const wholly = `${plural(count.reviewed, 'file')} fully`;
   return [
     countMarkers.start,

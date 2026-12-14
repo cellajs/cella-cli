@@ -5,7 +5,7 @@ import { pollUntil } from '../utils/retry';
 import { type ScwAuth, scwErrorStatus, scwFetch, scwSend, scwText } from './scw-fetch';
 
 /** A machine as the Instance API returns it. */
-export interface ScwServer {
+interface ScwServer {
   id: string;
   name: string;
   state: string;
@@ -20,7 +20,7 @@ const privateInterfaceUrl = (zone: string, nicId: string) =>
   `https://api.scaleway.com/instance/v2alpha1/zones/${zone}/private-network-interfaces/${nicId}`;
 
 /** What a deploy makes a machine of. */
-export interface MachineSpec {
+interface MachineSpec {
   name: string;
   /** The commercial type, such as `DEV1-S`. */
   type: string;

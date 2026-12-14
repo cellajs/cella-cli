@@ -44,7 +44,7 @@ export interface OperatorApplyOptions {
   engine?: PublishedEngine;
 }
 
-export interface OperatorApplyResult {
+interface OperatorApplyResult {
   env: NodeJS.ProcessEnv;
   stack: string;
   /** False when the operator declined the retry loop before `up` converged. */

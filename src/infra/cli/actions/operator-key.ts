@@ -23,7 +23,7 @@ export function operatorKeyHowto(names: AppPrincipalNames): string {
  * Why Scaleway refused the key pasted at the prompt, in words the operator can act on. A 401 is a key Scaleway does not know; a 403 is a
  * key that reads no IAM, so it is neither the operator application's nor an operators group member's.
  */
-export function refusalLines(opts: { status: number | undefined; detail: string; names: AppPrincipalNames }): string[] {
+function refusalLines(opts: { status: number | undefined; detail: string; names: AppPrincipalNames }): string[] {
   const { names } = opts;
   if (opts.status === 401) return ['Scaleway does not know that secret key.', operatorKeyHowto(names)];
   if (opts.status === 404) return ['Scaleway knows no such access key.', operatorKeyHowto(names)];

@@ -151,7 +151,7 @@ const decisionSchema = z.object({
 });
 
 /** A reviewer's decision on one criterion. `open` records a finding and leaves the row undecided. */
-export type Decision = z.infer<typeof decisionSchema>;
+type Decision = z.infer<typeof decisionSchema>;
 
 /** Reads one decision from a decisions file or the command line; refuses one that lacks a field or carries one of the wrong type. */
 export function parseDecision(raw: unknown): Decision {

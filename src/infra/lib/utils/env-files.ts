@@ -167,7 +167,7 @@ function observerKeyIn(path: string): { accessKey: string; secretKey: string } |
 }
 
 /** Where this machine keeps the app's observer key: one file for every environment, checkout and worktree. */
-export const observerKeyFile = (appSlug: string): string => join(machineDir(appSlug), 'observer.env');
+const observerKeyFile = (appSlug: string): string => join(machineDir(appSlug), 'observer.env');
 
 /** The observer key this machine holds for the app; undefined when it holds none. */
 export function storedObserverKey(appSlug: string): { accessKey: string; secretKey: string } | undefined {

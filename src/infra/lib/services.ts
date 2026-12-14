@@ -25,7 +25,7 @@ export function enabledServices(serviceConfig: EngineConfig['services']): readon
 }
 
 /** A service list split by singleVM placement: `vm` gets a machine of its own, `coHosted` folds into the host process, `collocated` runs as a container beside the host. Without singleVM everything is `vm`. */
-export interface PlacedServices {
+interface PlacedServices {
   vm: readonly ServiceDefinition[];
   coHosted: readonly ServiceDefinition[];
   collocated: readonly ServiceDefinition[];
@@ -67,7 +67,7 @@ export function appStorageNeeds(definitions: readonly ServiceDefinition[]): {
 }
 
 /** A public service's resolved endpoint, derived from appConfig by the registry. */
-export interface ServiceEndpoint {
+interface ServiceEndpoint {
   slug: ServiceName;
   /** Full public URL from appConfig (e.g. `https://api.example.com`). */
   url: string;

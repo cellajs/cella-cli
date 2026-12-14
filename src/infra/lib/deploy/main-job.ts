@@ -75,7 +75,7 @@ exec /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/root ${mainJobEnvNa
 export const mainJobTimeLimitHours = 1;
 
 /** When Scaleway starts a run by itself: a cron expression and the canonical time zone it is read in. */
-export interface MainJobSchedule {
+interface MainJobSchedule {
   schedule: string;
   timezone: string;
 }

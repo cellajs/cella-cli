@@ -10,7 +10,7 @@ const run = promisify(execFile);
 type TableCounters = { ins: number; upd: number; del: number; scans: number };
 
 /** pg_stat counters of the bench database at one moment; differences between two give the database's work. */
-export interface DbCounters {
+interface DbCounters {
   /** Epoch ms of the read. */
   at: number;
   commits: number;
@@ -49,7 +49,7 @@ export interface WindowSummary {
   waitProfile: Record<string, number>;
 }
 
-export interface StackSampler {
+interface StackSampler {
   counters(): Promise<DbCounters>;
   /** Summarizes the samples taken between `from` and `to` (epoch ms). */
   summarize(from: number, to: number): WindowSummary;

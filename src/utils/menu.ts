@@ -25,7 +25,7 @@ export const rule = new Separator(pc.dim('─'.repeat(40)));
 /** What {@link menuSelect} resolves to when the operator leaves the menu with Esc without choosing. */
 export const escaped: unique symbol = Symbol('menu-escaped');
 
-export interface MenuSelectOptions<T extends string> {
+interface MenuSelectOptions<T extends string> {
   /** The line above the entries: a question ends in `?` and shows bold with Inquirer's mark, a title shows as given, and an empty one shows no line. */
   message: string;
   /** Lines drawn as they are above the message, which erase with the menu: the package's header. */
@@ -86,7 +86,7 @@ export async function menuSelect<T extends string>(options: MenuSelectOptions<T>
 }
 
 /** One row of a package list: the label, then the description dim beside it. */
-export interface MenuEntry {
+interface MenuEntry {
   value: string;
   label: string;
   description: string;

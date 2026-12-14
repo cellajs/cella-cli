@@ -14,7 +14,7 @@ import type { KeyPair } from '../lib/scaleway/operator-identity';
 import { isAccessDenied, makeS3Client } from '../lib/scaleway/s3-client';
 import { stateBucket } from '../lib/stack/control-store';
 
-export type EnsureResult = 'exists' | 'created';
+type EnsureResult = 'exists' | 'created';
 
 /**
  * Make the bucket, bare, when it is missing.
@@ -58,7 +58,7 @@ export async function ensureBucket(s3: S3Client, bucketName: string): Promise<En
 }
 
 /** Days a noncurrent state-file version is kept before lifecycle expiry. */
-export const noncurrentVersionRetentionDays = 90;
+const noncurrentVersionRetentionDays = 90;
 
 /**
  * Converge the state bucket onto its hardened configuration: versioning so every checkpoint write is recoverable, SSE-ONE default encryption (AES-256,

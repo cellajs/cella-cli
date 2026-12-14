@@ -12,7 +12,7 @@ export const runsPrefix = 'runs/';
 const runStepSchema = z.object({ title: z.string(), seconds: z.number(), outcome: z.enum(['ok', 'error']) });
 
 /** One step of a run, as the record keeps it. */
-export type RunStep = z.infer<typeof runStepSchema>;
+type RunStep = z.infer<typeof runStepSchema>;
 
 const runOutcomeSchema = z.enum(['running', 'deployed', 'unchanged', 'blocked', 'apply needed', 'failed']);
 
@@ -133,7 +133,7 @@ export interface StoredVersion<T> {
 }
 
 /** The first version that broke the chain of versions growing from the first: when it was written and what it changed. */
-export interface Rewrite {
+interface Rewrite {
   at: string;
   detail: string;
 }

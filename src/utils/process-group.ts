@@ -15,7 +15,7 @@ export function isAlive(pid: number): boolean {
 
 const isGroupAlive = (group: number): boolean => isAlive(-group);
 
-export function killGroup(group: number, signal: NodeJS.Signals): void {
+function killGroup(group: number, signal: NodeJS.Signals): void {
   try {
     process.kill(-group, signal);
   } catch {

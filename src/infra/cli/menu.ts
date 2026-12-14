@@ -42,7 +42,7 @@ export const backToMenuLabel = '← Back to menu';
 export const upNext = 'up-next';
 
 /** What the main menu resolves to: a row, the recommended step, or the way out. */
-export type MainMenuValue = MenuRowId | typeof upNext | typeof quitChoice;
+type MainMenuValue = MenuRowId | typeof upNext | typeof quitChoice;
 
 /**
  * Why an action cannot run now, undefined when it can. Each reason names the action that lifts it: for the menu by its menu path, short

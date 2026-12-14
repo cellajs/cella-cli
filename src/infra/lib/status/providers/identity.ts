@@ -8,7 +8,7 @@ import { check, installAction, probed } from '../check';
 import type { StatusProvider } from '../types';
 
 /** One key's age, by the application that bears it. */
-export interface KeyAge {
+interface KeyAge {
   application: string;
   createdAt: string;
 }

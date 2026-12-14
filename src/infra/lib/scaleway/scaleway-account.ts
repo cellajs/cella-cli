@@ -4,7 +4,7 @@ import { accountBase } from './iam-client';
 import { type ScwAuth, scwFetch } from './scw-fetch';
 
 /** A Scaleway project as returned by the Account API. */
-export interface ScwProject {
+interface ScwProject {
   id: string;
   name: string;
   organization_id: string;

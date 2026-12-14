@@ -9,9 +9,9 @@ import { databaseSslCaSecretName } from '../resources/stores/postgres-managed';
 /** By digest, as a tag moves. A bump takes the index digest `docker buildx imagetools inspect postgres:<version>` prints. */
 export const postgresImage = 'postgres:17.11@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9';
 /** The database's host name on the Compose network, which its certificate names. */
-export const dbHost = 'db';
+const dbHost = 'db';
 /** The database's port on the Compose network. */
-export const dbPort = 5432;
+const dbPort = 5432;
 
 /**
  * A POSIX `sh` script, run as root in a one-off container of the database service before its first start: makes the server's key and

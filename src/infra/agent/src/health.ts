@@ -11,7 +11,7 @@ export interface AgentState {
 }
 
 /** One answer of a service's own `/health`; `status` 0 when it did not answer. */
-export interface ServiceProbe {
+interface ServiceProbe {
   status: number;
   version?: string;
 }

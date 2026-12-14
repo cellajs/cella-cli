@@ -5,7 +5,7 @@ import { type RunRecord, RunRecorder, runId } from './run-record';
 import { environmentsFile, parseEnvironmentsFile, type RemoteRef, resolveTarget, type Target } from './target';
 
 /** What a scheduled run does with its target: deploy it, or nothing, as a record of that target and retry counter exists. */
-export type ScheduledDecision = { action: 'deploy' } | { action: 'none'; record: RunRecord };
+type ScheduledDecision = { action: 'deploy' } | { action: 'none'; record: RunRecord };
 
 /**
  * Whether a scheduled run deploys its target. The run records are the schedule's memory: a target and retry counter that have a record are
@@ -18,7 +18,7 @@ export function decideScheduledRun(target: Pick<Target, 'sha' | 'retry'>, record
 }
 
 /** What a rotation does with the target once the live commit is deployed again: start it, as a scheduled run would, or stay and say why. */
-export type RotationTarget = { action: 'start' } | { action: 'stay'; record: RunRecord } | { action: 'stay'; unread: string };
+type RotationTarget = { action: 'start' } | { action: 'stay'; record: RunRecord } | { action: 'stay'; unread: string };
 
 /**
  * The rotation's rule for the target, the schedule's own: a target with a run under its retry counter is not started again, so a rollback
@@ -65,7 +65,7 @@ export interface ScheduledEffects {
 }
 
 /** A target to deploy as `run`, under the lease the run holds, with the refs that found it: the release check reads them again. */
-export interface ScheduledDeploy {
+interface ScheduledDeploy {
   deploy: Target;
   run: string;
   refs: RemoteRef[];

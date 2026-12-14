@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { createSpinner, printStep, spinnerFail, spinnerText } from '../utils/display';
 
 /** One connection of a `BenchPool`. */
-export interface BenchPoolClient {
+interface BenchPoolClient {
   query(text: string, values?: unknown[]): Promise<unknown>;
   release(): void;
 }
@@ -17,7 +17,7 @@ export interface BenchPool {
   connect(): Promise<BenchPoolClient>;
 }
 
-export interface BenchSeedContext {
+interface BenchSeedContext {
   /** One ISO moment for every seed of a run. */
   now: string;
   pool: BenchPool;

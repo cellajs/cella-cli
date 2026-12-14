@@ -27,7 +27,7 @@ export function environmentSecrets(context: Pick<InfraContext, 'appConfig' | 'pr
 }
 
 /** What a failed action offers after it printed its failure. */
-export interface EndOptions {
+interface EndOptions {
   /** The actions that fix the failure: a menu session offers each by its menu name, a single-action run prints its command. */
   fix?: OperatorActionId | readonly OperatorActionId[];
   /** The retry row's words, for a retry that does more than run the action again. */
@@ -140,7 +140,7 @@ export function openStack(
 }
 
 /** Handle to a held stack lease; `release` logs failures, never throws, and does nothing on a second call. */
-export interface StackLockHandle {
+interface StackLockHandle {
   release: () => Promise<void>;
   /** True once a renewal found the lock taken by another run: nothing may change after that. */
   readonly lost: boolean;

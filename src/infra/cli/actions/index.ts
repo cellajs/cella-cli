@@ -72,7 +72,7 @@ export interface ActionOutcome {
 /** How one try of an action ended, before anything is offered. */
 type Try = 'done' | 'back' | 'stopped' | ActionEnded;
 
-export interface RunActionOptions {
+interface RunActionOptions {
   /** The action is a first install, which has no menu to return to: a failure offers a retry of the step or quitting. */
   firstInstall?: boolean;
   /** Asks where a first install goes once it ended by itself; `afterFirstInstall` by default. */

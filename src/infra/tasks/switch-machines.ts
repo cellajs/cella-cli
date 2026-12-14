@@ -40,7 +40,7 @@ import type { MachineEnv } from './compose-env';
 export const servingTimeoutSeconds = 480;
 
 /** How long a deploy waits for a drained machine's check to turn red: the agent's next manifest read plus the 1.3 s a measured pool took to stop routing to a failing server. */
-export const outTimeoutSeconds = 60;
+const outTimeoutSeconds = 60;
 
 /** Time a drained machine gets past its drain seconds to stop its containers, before the deploy powers it off. */
 const stopMarginMs = 5_000;
@@ -78,7 +78,7 @@ export interface SwitchResult {
 }
 
 /** A switch that failed after its stop-first role lost the old machine: the new one stays with its env file, as a late boot may still serve. */
-export class KeptMachineError extends Error {
+class KeptMachineError extends Error {
   constructor(
     message: string,
     readonly kept: SwitchResult,

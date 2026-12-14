@@ -10,7 +10,7 @@ import type { ScwAuth } from '../lib/scaleway/scw-fetch';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { checkMark } from '../lib/utils/cli-output';
 
-export interface ProvisionManagedKeyOptions {
+interface ProvisionManagedKeyOptions {
   /** The managed key to mint (from `managedKeys`). */
   definition: ManagedKeyDefinition;
   /** IAM-capable caller key: needs IAMManager to create the app/policy + key. */
@@ -23,7 +23,7 @@ export interface ProvisionManagedKeyOptions {
   mode: string;
 }
 
-export interface ProvisionManagedKeyResult {
+interface ProvisionManagedKeyResult {
   /** The `<slug>-<mode>-<suffix>` IAM application the key belongs to. */
   applicationId: string;
   /** secretName → written revision, one per assigned half. */

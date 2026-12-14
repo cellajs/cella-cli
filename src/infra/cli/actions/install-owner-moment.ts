@@ -24,7 +24,7 @@ import { ensureOperatorForEnvironment } from './operators';
 import { acquireOwnerKey } from './owner-key';
 
 /** Result of the CI-deploy-key phase; empty strings when nothing was minted. */
-export interface CiKeyResult {
+interface CiKeyResult {
   accessKey: string;
   secretKey: string;
   /** Set when the Owner key may not list the deploy application's keys: the ones made before this key still work. */
@@ -145,7 +145,7 @@ async function ensureProjectId(auth: ScwAuth, opts: { slug: string; mode: Enviro
 }
 
 /** What one Owner moment does beyond the identities every one writes: an install's or a rotation's. */
-export interface OwnerMomentSteps {
+interface OwnerMomentSteps {
   /** What the sign-in line says the moment does. */
   does: string;
   /** Asked once the project is known; a no ends the moment before it writes anything. */

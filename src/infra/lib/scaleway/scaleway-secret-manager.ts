@@ -17,7 +17,7 @@ export interface SecretManagerSecret {
   updated_at?: string;
 }
 
-export interface SecretManagerSecretVersion {
+interface SecretManagerSecretVersion {
   revision: number;
   secret_id: string;
   status?: string;
@@ -34,12 +34,12 @@ interface AccessSecretVersionResponse {
   secret_id: string;
 }
 
-export interface SecretManagerClientOptions {
+interface SecretManagerClientOptions {
   region: string;
   projectId: string;
 }
 
-export interface EnsureSecretInput {
+interface EnsureSecretInput {
   name: string;
   path: string;
   description: string;

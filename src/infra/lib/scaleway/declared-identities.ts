@@ -39,7 +39,7 @@ export interface ApplicationKey {
  * An application of the environment's whose key the engine makes and keeps: the uploads application, and one per access of an app bucket.
  * Each has object rights in the project, which only its buckets' policies admit.
  */
-export interface KeyedApplication {
+interface KeyedApplication {
   /** The name after `<slug>-<mode>-`. */
   suffix: string;
   description: string;

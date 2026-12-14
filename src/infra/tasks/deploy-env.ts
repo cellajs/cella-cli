@@ -7,7 +7,7 @@ import { deriveInfra, redirectedApexOrigin } from '../lib/naming';
 import { appStorageNeeds, enabledServices, serviceEndpoints } from '../lib/services';
 
 /** One enabled service as the deploy's build, frontend build and smoke tests read it. */
-export interface EnabledServiceRow {
+interface EnabledServiceRow {
   service: string;
   publicUrl?: string;
   /** Set for a service the load balancer routes to; an internal-only service has none. */

@@ -14,7 +14,7 @@ export interface StateCert {
 
 export type LiveCertStatus = { status: string; statusDetails?: string } | 'missing';
 
-export interface CertRepair {
+interface CertRepair {
   urn: string;
   zone: string;
   certId: string;

@@ -18,7 +18,7 @@ interface KindChange extends LineChange {
   files: number;
 }
 
-export interface FileChange extends LineChange {
+interface FileChange extends LineChange {
   path: string;
   kind: FileKind;
 }

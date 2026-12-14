@@ -19,7 +19,7 @@ export type FileStatus =
  * What the upgrade does with a file, decided by the classifier; analyze reports the same. git's merge
  * carries out `none`, `take`, `merge` and `remove`; the upgrade itself only `keep` and `move`.
  */
-export type Resolution =
+type Resolution =
   | 'none' // the merge leaves the file as the app has it
   | 'take' // upstream's copy, at its new path when `renamedFrom` is set
   | 'merge' // git's 3-way result stands, a conflict keeps its markers

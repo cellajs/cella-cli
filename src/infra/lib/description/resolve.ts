@@ -50,7 +50,7 @@ export interface FileRegistries {
 }
 
 /** What the mode's `appConfig` adds to the file registries, once checked against them. */
-export interface AppRegistries {
+interface AppRegistries {
   engineConfig: EngineConfig;
   /** The path of each `lbRoute: path` service's `appConfig` URL, by its slug: the load balancer and the host's ingress route it there. */
   pathPrefixes: ReadonlyMap<string, string>;

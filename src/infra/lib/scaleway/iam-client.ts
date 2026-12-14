@@ -12,7 +12,7 @@ export interface ScwApiKey {
 }
 
 /** An api key as IAM describes it (no secret): its bearer is exactly one of `user_id` / `application_id`. */
-export interface ScwApiKeyRecord {
+interface ScwApiKeyRecord {
   access_key: string;
   description?: string;
   expires_at?: string | null;

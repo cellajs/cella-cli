@@ -12,7 +12,7 @@ import type { RdbPermission } from './scaleway-rdb';
 const databaseRoleLevels = { admin: 'all', runtime: 'readonly', yjs: 'readonly' } as const satisfies Record<DatabaseRole, RdbPermission>;
 
 /** The engine's three logins, the admin first. */
-export const engineLogins: readonly DatabaseLogin[] = databaseRoles.map((role) => ({
+const engineLogins: readonly DatabaseLogin[] = databaseRoles.map((role) => ({
   name: postgresRoleNames[role],
   level: databaseRoleLevels[role],
   key: role,
@@ -29,7 +29,7 @@ export function databaseLogins(): DatabaseLogin[] {
   return [...engineLogins, ...appLogins()];
 }
 
-export interface ExpectedDbPrivilege {
+interface ExpectedDbPrivilege {
   user: string;
   database: string;
   /** The level ensure-database and a reset grant. */

@@ -36,7 +36,7 @@ export function httpGet(url: string, timeoutMs: number, init?: { redirect: 'manu
   );
 }
 
-export interface ProbeResult {
+interface ProbeResult {
   /** HTTP status of the response, or 0 if the request failed entirely. */
   status: number;
   /** Value of the X-App-Version header, lowercased lookup, or undefined. */

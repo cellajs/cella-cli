@@ -8,7 +8,7 @@ import { check, installAction } from '../check';
 import type { ProbeSession, StatusProvider } from '../types';
 
 /** DNS resolution of the app's browser-facing host, and the addresses of the project's load balancers. */
-export interface DnsFacts {
+interface DnsFacts {
   host: string;
   /** Resolved A records; empty array = NXDOMAIN; undefined = not checked. */
   resolvedIps?: string[];

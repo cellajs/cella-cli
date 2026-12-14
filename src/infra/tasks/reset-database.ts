@@ -30,7 +30,7 @@ export interface ResetDatabasePlan {
   log: (message: string) => void;
 }
 
-export interface ResetDatabaseResult {
+interface ResetDatabaseResult {
   instanceId: string;
   /** Empty for a resumed reset, whose backup the stopped one took. */
   backupId: string;

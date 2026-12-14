@@ -10,7 +10,7 @@ import { addApplicationToGroup, ensureApplication, ensureGroup, type PolicyRule 
 import { type ScwAuth, scwFetch, scwSend } from '../lib/scaleway/scw-fetch';
 import { changeMark, checkMark, warningMark } from '../lib/utils/cli-output';
 
-export interface SetupOperatorsOptions {
+interface SetupOperatorsOptions {
   auth: ScwAuth;
   organizationId: string;
   /** The project of the environment the action runs for, among `projectIds`. */
@@ -24,7 +24,7 @@ export interface SetupOperatorsOptions {
 }
 
 /** What the operators' policy needed: made, its rules replaced in place, or nothing. */
-export type PolicyChange = 'created' | 'updated' | 'unchanged';
+type PolicyChange = 'created' | 'updated' | 'unchanged';
 
 /** The description the operators' policy carries, by which an old one is told from the declared one. */
 export const operatorPolicyDescription = "Operator policy: all products of the app's projects + IAM read, no condition (auto-generated)";

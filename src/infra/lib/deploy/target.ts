@@ -13,10 +13,10 @@ import { errorMessage } from '../utils/errors';
 export const environmentsFile = 'cella/infra/environments';
 
 /** How an environment's target is found. */
-export type TargetRule = { kind: 'branch'; branch: string } | { kind: 'releases' } | { kind: 'pin'; ref: string };
+type TargetRule = { kind: 'branch'; branch: string } | { kind: 'releases' } | { kind: 'pin'; ref: string };
 
 /** One environment's line: its rule, and the retry counter a person raises to have the same target deployed again. */
-export interface EnvironmentLine {
+interface EnvironmentLine {
   environment: string;
   rule: TargetRule;
   retry: number;
@@ -105,7 +105,7 @@ function tagCommit(refs: readonly RemoteRef[], tag: string): string | undefined 
  * Whether a release names the commit: a tag of the form `X.Y.Z` that points to it, an annotated tag by the commit on its peeled line. The
  * tag object of an annotated tag is no release commit.
  */
-export function isReleaseCommit(refs: readonly RemoteRef[], sha: string): boolean {
+function isReleaseCommit(refs: readonly RemoteRef[], sha: string): boolean {
   return releaseTags(refs).some((tag) => tagCommit(refs, tag) === sha);
 }
 

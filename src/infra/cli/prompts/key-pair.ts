@@ -83,7 +83,7 @@ const accessKeyPrompt = createPrompt<string, AccessKeyConfig>((config, done) => 
   return [line, hint ? theme.style.error(hint) : ''];
 });
 
-export interface KeyPairPromptOptions {
+interface KeyPairPromptOptions {
   /** The key's name in both prompts: `Operator key`, `Owner key`. */
   label: string;
   /** Where the key comes from, printed once above the prompts. */

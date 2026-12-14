@@ -8,7 +8,7 @@ import { parseStored } from '../utils/stored';
 const rotationRecordSchema = z.object({ at: z.string(), by: z.string() });
 
 /** One rotation: when, and who ran it. */
-export type RotationRecord = z.infer<typeof rotationRecordSchema>;
+type RotationRecord = z.infer<typeof rotationRecordSchema>;
 
 const rotationsSchema = z.object({
   counter: z.int().min(0),
@@ -28,7 +28,7 @@ const rotationsSchema = z.object({
 export type Rotations = z.infer<typeof rotationsSchema>;
 
 /** What a rotation rotated, each kind with its own last record. */
-export type RotationKind = 'keys' | 'secrets' | 'values';
+type RotationKind = 'keys' | 'secrets' | 'values';
 
 /** One version or delete marker of an object, as `ListObjectVersions` lists it, newest first. */
 interface ObjectVersion {
@@ -58,7 +58,7 @@ export interface ConditionalWrite {
 }
 
 /** What one GET of an object returns. `modified` is the time Object Storage stored it, on the storage clock. */
-export interface ObjectText {
+interface ObjectText {
   body?: string;
   etag?: string;
   modified?: Date;
@@ -253,7 +253,7 @@ const lockInfoSchema = z.object({
 export type LockInfo = z.infer<typeof lockInfoSchema>;
 
 /** Who asks for a lock as its own: the owner alone names a lease by its run, as a job names its child's. */
-export type LockHolder = Pick<LockInfo, 'owner' | 'token'>;
+type LockHolder = Pick<LockInfo, 'owner' | 'token'>;
 
 const heldBy = (info: LockInfo, holder: LockHolder): boolean =>
   info.owner === holder.owner && (holder.token === undefined || info.token === holder.token);
@@ -266,7 +266,7 @@ const unreadableLock: LockInfo = {
   expiresAt: '9999-12-31T23:59:59.000Z',
 };
 
-export type AcquireResult = { acquired: true; info: LockInfo } | { acquired: false; held: LockInfo };
+type AcquireResult = { acquired: true; info: LockInfo } | { acquired: false; held: LockInfo };
 
 function parseLockInfo(text: string): LockInfo {
   try {
@@ -334,7 +334,7 @@ export async function releaseLock(s3: S3Like, bucket: string, key: string, holde
   await deleteObject(s3, bucket, key);
 }
 
-export type RenewResult = { renewed: true; info: LockInfo } | { renewed: false; held?: LockInfo };
+type RenewResult = { renewed: true; info: LockInfo } | { renewed: false; held?: LockInfo };
 
 /**
  * Extend the holder's own lock under `If-Match`: a live holder keeps a short lease alive, and a dead one lets it lapse within one TTL.

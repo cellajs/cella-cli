@@ -47,9 +47,9 @@ const componentsRetryAttempts = 15;
 const componentsRetryDelayMs = 8_000;
 
 /** `warn` is a line in the run's log and keeps the run deployed; only `fail` fails the deploy. */
-export type SmokeStatus = 'ok' | 'warn' | 'fail';
+type SmokeStatus = 'ok' | 'warn' | 'fail';
 
-export interface SmokeResult {
+interface SmokeResult {
   name: string;
   status: SmokeStatus;
   detail?: string;
@@ -207,7 +207,7 @@ export function smokeTargets({ services, primary }: Pick<SmokeStep, 'services' |
  * Resolve the expected hashed entry asset from the freshly built local bundle.
  * A provided-but-unreadable `dist` is a hard failure: a wrong path or cwd must not turn the bundle check into a no-op.
  */
-export function resolveExpectedAsset(dist: string | undefined): string | undefined {
+function resolveExpectedAsset(dist: string | undefined): string | undefined {
   if (!dist) return undefined;
   let html: string;
   try {

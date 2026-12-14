@@ -13,12 +13,12 @@ export function environmentName(environment: Environment): string {
 }
 
 /** The environment as the title's badge: production white on red, staging black on cyan. */
-export function environmentBadge(environment: Environment): string {
+function environmentBadge(environment: Environment): string {
   const label = ` ${environment.toUpperCase()} `;
   return environment === 'production' ? pc.bold(pc.bgRed(pc.white(label))) : pc.bold(pc.bgCyan(pc.black(label)));
 }
 
-export interface TitleFacts {
+interface TitleFacts {
   /** The release this checkout is at, left out when the root package.json names none. */
   version?: string;
   environment: Environment;
