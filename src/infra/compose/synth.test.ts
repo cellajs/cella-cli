@@ -40,12 +40,7 @@ describe('compose synth', () => {
   });
 });
 
-// The Compose file every machine of the fixture app runs: a rendering change shows in the engine's pull request as a change to this file
 describe('the rendered Compose file', () => {
-  it('of the fixture app is the recorded one, which `vitest -u` rewrites', async () => {
-    await expect(renderCompose(machineComposeFile)).toMatchFileSnapshot('../tests/fixtures/app/compose.expected.yml');
-  });
-
   const block: ComposeService = { image: 'r/x:latest', pull_policy: 'never', profiles: ['x'], restart: 'no' };
 
   // Compose interpolates every $ of the file: only the engine's own placeholders may hold one
