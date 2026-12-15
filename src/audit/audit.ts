@@ -4,19 +4,28 @@ import { readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import checkbox from '@inquirer/checkbox';
 import { Separator } from '@inquirer/core';
+import semver from 'semver';
 import pc from '../utils/colors';
 import { createSpinner, hyperlink, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
 import { readReleaseAgeMinutes } from '../utils/pnpm';
 import { confirm } from '../utils/prompts';
 import { isBreakingJump } from '../utils/versions';
-import { readTopLevel } from '../utils/workspace-yaml';
+import { asRecord, readTopLevel } from '../utils/workspace-yaml';
 import { fetchFeeds, missingNodeImages } from './feeds';
 import { formatDependents, installedVerdict, middleTruncate, printAdvisoryRows, severityDot } from './format';
 import { type LocalToolCheck, planLocalTools, readLocalTools } from './machine';
-import { type OutdatedPackage, runPnpmAudit, runPnpmJson, severities, type VulnerabilitySeverity, worstSeverity } from './pnpm';
+import {
+  type DependencyRanges,
+  type OutdatedPackage,
+  runPnpmAudit,
+  runPnpmJson,
+  severities,
+  type VulnerabilitySeverity,
+  worstSeverity,
+} from './pnpm';
 import { applyRuntimeUpdate, editJsonText, pinLocation, planRuntimeUpdates, type RuntimeUpdate, readRuntimePins } from './runtimes';
 import { runSecurityPass, type SecurityPassOutcome, type WorkspaceEdits } from './security-pass';
-import { type Advisory, advisoriesFromAudit } from './security-plan';
+import { type Advisory, advisoriesFromAudit, overrideModule } from './security-plan';
 
 /** The manifest sections an update rewrites, as `pnpm up --latest` does. */
 const dependencySections = ['dependencies', 'devDependencies', 'optionalDependencies'] as const;
@@ -39,6 +48,8 @@ interface UpdateRow {
   releasesUrl: string | null;
   /** The highest severity the audit reports for the package, or null when it reports none. */
   severity: VulnerabilitySeverity | null;
+  /** The `patchedDependencies` key of a version the update would take the workspace off; null when it may be picked. */
+  heldBy: string | null;
   /** Set for a runtime pin (Node, pnpm, an image tag) shown among the packages. */
   runtime?: RuntimeUpdate;
 }
@@ -89,7 +100,10 @@ export async function runAudit(repoRoot: string, fix: boolean): Promise<number> 
 
     const runtimes = planRuntimeUpdates(pins, feeds, { releaseAgeMinutes, now });
     const advisories = auditResult ? advisoriesFromAudit(auditResult) : null;
-    const rows = [...packageRows(outdated as Record<string, OutdatedPackage>, advisories ?? []), ...runtimes.updates.map(runtimeRow)];
+    const patches = Object.keys(asRecord(workspaceSetting(repoRoot, 'patchedDependencies')));
+    const packages = packageRows(outdated as Record<string, OutdatedPackage>, advisories ?? [], patches);
+    const rows = [...packages, ...runtimes.updates.map(runtimeRow)];
+    const updatable = rows.some((row) => !row.heldBy);
 
     if (rows.length === 0) {
       spinnerSuccess('all packages and runtimes are up to date');
@@ -98,14 +112,14 @@ export async function runAudit(repoRoot: string, fix: boolean): Promise<number> 
       printUpdateTable(rows);
       printManifestLinks(rows, repoRoot);
     }
-    printNotes(repoRoot, runtimes.unchecked);
+    printNotes(repoRoot, rows, runtimes.unchecked);
     console.info();
     printLocalTools(planLocalTools(tools, feeds, { releaseAgeMinutes, now }));
 
-    if (!fix || rows.length === 0) {
+    if (!fix || !updatable) {
       const outcome = await runSecurityPass(repoRoot, { apply: fix, releaseAgeMinutes, installed: advisories });
       // A report writes nothing: a yes to its closing question runs the update step of `audit fix`
-      const offered = !fix && rows.length > 0 && outcome !== 'failed';
+      const offered = !fix && updatable && outcome !== 'failed';
       if (!offered || !(await confirmUpdate())) return exitCode(outcome);
     } else {
       printReported(advisories);
@@ -155,10 +169,43 @@ function repoLinks(repositoryUrl: string | undefined): Pick<UpdateRow, 'repoUrl'
   return { repoUrl, releasesUrl: host === 'github.com' || host === 'www.github.com' ? `${repoUrl}/releases` : null };
 }
 
+/** A top-level setting of `pnpm-workspace.yaml`; undefined without the setting or a readable file. */
+function workspaceSetting(repoRoot: string, key: string): unknown {
+  try {
+    return readTopLevel(readFileSync(join(repoRoot, 'pnpm-workspace.yaml'), 'utf8'), key);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a dependency that moves between two versions or ranges leaves `range`; false when semver cannot read one. */
+function leavesRange(range: string, from: string | undefined, to: string | undefined): boolean {
+  const [own, before, after] = [range, from, to].map((text) => semver.validRange(text));
+  return Boolean(own && before && after && semver.intersects(before, own) && !semver.intersects(after, own));
+}
+
+/**
+ * The patch that holds an update back: the update moves the patched package itself, or its new version asks for
+ * another version of it. pnpm refuses a patch that nothing uses, and a second copy of the package would run unpatched.
+ */
+function holdingPatch(patches: string[], name: string, pkg: OutdatedPackage, installed: DependencyRanges | undefined): string | null {
+  const rangeOf = (manifest: DependencyRanges | undefined, dependency: string) =>
+    manifest?.dependencies?.[dependency] ?? manifest?.peerDependencies?.[dependency];
+  const holding = patches.find((patch) => {
+    const patched = overrideModule(patch);
+    // A key without a version patches every one: its empty range is never left.
+    const range = patch.slice(patched.length + 1);
+    return patched === name
+      ? leavesRange(range, pkg.current, pkg.latest)
+      : leavesRange(range, rangeOf(installed, patched), rangeOf(pkg.latestManifest, patched));
+  });
+  return holding ?? null;
+}
+
 /** The outdated packages as table rows, sorted by the workspaces that depend on them. */
-function packageRows(outdated: Record<string, OutdatedPackage>, advisories: Advisory[]): UpdateRow[] {
-  // Each dependent's package.json, read once: its dependency maps tell an exact pin.
-  const manifests = new Map<string, Partial<Record<OutdatedPackage['dependencyType'], Record<string, string>>>>();
+function packageRows(outdated: Record<string, OutdatedPackage>, advisories: Advisory[], patches: string[]): UpdateRow[] {
+  // Each package.json, read once: a dependent's maps tell an exact pin, an installed package's what it asks for.
+  const manifests = new Map<string, DependencyRanges & { devDependencies?: Record<string, string> }>();
   const manifestAt = (location: string) => {
     if (!manifests.has(location)) {
       try {
@@ -199,6 +246,7 @@ function packageRows(outdated: Record<string, OutdatedPackage>, advisories: Advi
       pinnedIn,
       ...repoLinks(pkg.latestManifest?.repository?.url),
       severity: severityOf(advisories, name),
+      heldBy: holdingPatch(patches, name, pkg, manifestAt(join(pkg.dependentPackages[0].location, 'node_modules', name))),
     });
   }
 
@@ -218,6 +266,7 @@ function runtimeRow(update: RuntimeUpdate): UpdateRow {
     repoUrl: null,
     releasesUrl: update.releasesUrl,
     severity: update.severity,
+    heldBy: null,
     runtime: update,
   };
 }
@@ -275,17 +324,14 @@ function printManifestLinks(rows: UpdateRow[], repoRoot: string): void {
   }
 }
 
-/** The packages pnpm holds back (`updateConfig.ignoreDependencies`), and the runtimes whose feed did not answer. */
-function printNotes(repoRoot: string, unchecked: string[]): void {
-  let held: string[] = [];
-  try {
-    const updateConfig = readTopLevel(readFileSync(join(repoRoot, 'pnpm-workspace.yaml'), 'utf8'), 'updateConfig');
-    const ignored = (updateConfig as { ignoreDependencies?: unknown } | undefined)?.ignoreDependencies;
-    held = Array.isArray(ignored) ? ignored.map(String) : [];
-  } catch {
-    // No workspace file: nothing is held.
-  }
+/** The packages pnpm holds back (`updateConfig.ignoreDependencies`), the ones a patch does, and the runtimes whose feed did not answer. */
+function printNotes(repoRoot: string, rows: UpdateRow[], unchecked: string[]): void {
+  const ignored = asRecord(workspaceSetting(repoRoot, 'updateConfig')).ignoreDependencies;
+  const held = Array.isArray(ignored) ? ignored.map(String) : [];
   if (held.length > 0) console.info(`  ${pc.dim(`held: ${held.join(', ')} · pnpm-workspace.yaml updateConfig`)}`);
+  for (const [patch, own] of Map.groupBy(rows, (row) => row.heldBy)) {
+    if (patch) console.info(`  ${pc.dim(`held: ${own.map((row) => row.name).join(', ')} · needs a new patch for ${patch}`)}`);
+  }
   if (unchecked.length > 0) console.info(`  ${pc.dim(`not checked, no answer from the feed: ${unchecked.join(', ')}`)}`);
 }
 
@@ -329,8 +375,11 @@ function printReported(advisories: Advisory[] | null): void {
   printAdvisoryRows(installedVerdict(rows.length, note), rows);
 }
 
-/** The grouped checkbox choices: runtimes, pinned packages, then the regular ones. A red dot starts ticked. */
-function updateChoices(rows: UpdateRow[]): Array<{ name: string; value: string; checked: boolean } | Separator> {
+/**
+ * The grouped checkbox choices: runtimes, pinned packages, the regular ones, then those a patch holds. A red dot starts
+ * ticked, except on a held row: the checkbox submits a ticked row that is disabled too.
+ */
+function updateChoices(rows: UpdateRow[]): Array<{ name: string; value: string; checked: boolean; disabled: string | boolean } | Separator> {
   const choice = (row: UpdateRow) => {
     const notes = [
       row.breaking ? pc.bold('breaking') : '',
@@ -340,18 +389,22 @@ function updateChoices(rows: UpdateRow[]): Array<{ name: string; value: string; 
     return {
       name: `${row.name}${row.isDev ? pc.dim(' (dev)') : ''}  ${pc.red(row.current)} → ${pc.green(row.latest)}${notes.length > 0 ? `  ${notes.join('  ')}` : ''}`,
       value: row.key,
-      checked: row.severity === 'critical' || row.severity === 'high',
+      checked: !row.heldBy && (row.severity === 'critical' || row.severity === 'high'),
+      disabled: row.heldBy ? ` needs a new patch for ${row.heldBy}` : false,
     };
   };
 
   const runtimes = rows.filter((row) => row.runtime);
-  const pinned = rows.filter((row) => !row.runtime && row.pinnedIn.length > 0);
-  const regular = rows.filter((row) => !row.runtime && row.pinnedIn.length === 0);
+  const held = rows.filter((row) => row.heldBy);
+  const packages = rows.filter((row) => !row.runtime && !row.heldBy);
+  const pinned = packages.filter((row) => row.pinnedIn.length > 0);
+  const regular = packages.filter((row) => row.pinnedIn.length === 0);
   const groups: Array<[label: string | null, UpdateRow[]]> = [
     [pc.yellow(`── runtimes (${runtimes.length}) ──`), runtimes],
     [pc.yellow(`── pinned (${pinned.length}) ──`), pinned],
     // Regular packages get a heading only below another group.
     [runtimes.length + pinned.length > 0 ? pc.dim(`── packages (${regular.length}) ──`) : null, regular],
+    [pc.yellow(`── patched (${held.length}) ──`), held],
   ];
   return groups.flatMap(([label, group]) => (group.length === 0 ? [] : [...(label ? [new Separator(label)] : []), ...group.map(choice)]));
 }

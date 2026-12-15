@@ -17,6 +17,12 @@ export function worstSeverity(found: VulnerabilitySeverity[]): VulnerabilitySeve
   return worst;
 }
 
+/** What a published package asks of the packages it runs with. */
+export interface DependencyRanges {
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
 /** One package in `pnpm -r outdated --json --long`. */
 export interface OutdatedPackage {
   /** Missing for a dependency that is not installed. */
@@ -24,7 +30,7 @@ export interface OutdatedPackage {
   latest: string;
   dependencyType: 'dependencies' | 'devDependencies';
   dependentPackages: Array<{ name: string; location: string }>;
-  latestManifest?: { repository?: { url?: string } };
+  latestManifest?: { repository?: { url?: string } } & DependencyRanges;
 }
 
 /** Audit result from pnpm audit --json */
