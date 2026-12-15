@@ -64,7 +64,8 @@ afterAll(() => {
 
 const ok = '[style] OK, terminology, documentation, comments and frontend code follow the required style.';
 /** A test repository has no commits and no `origin/main` to measure changed lines from. */
-const noBase = '[style] skipped the changed-line rules (consequence-tail, class-constant): HEAD has no merge base with origin/main';
+const noBase =
+  '[style] skipped the changed-line rules (consequence-tail, class-constant, json-parse-cast, record-cast, css-properties-cast, object-keys-cast, i18n-key-cast, test-cast, keyof-object-cast): HEAD has no merge base with origin/main';
 const placement =
   '  backend/src/long.ts:1:1 [detached-long-comment] 4 prose lines; move shared context to a README or attach a concise local constraint to a declaration';
 const storeRead = '  frontend/src/comp.tsx:4:16 [store-selector] useCount() subscribes to every field; select the values this component reads';
