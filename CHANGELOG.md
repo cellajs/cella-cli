@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.1](https://github.com/cellajs/cella-cli/compare/cli-0.17.0...cli-0.17.1) (2026-12-15)
+
+
+### 🎉 New features
+
+* **shoot:** a shot can show one part of the window ([#214](https://github.com/cellajs/cella-cli/issues/214)) ([218989f](https://github.com/cellajs/cella-cli/commit/218989f3618875a3ee4c33ccc0c2a5c024b9ea5f))
+* **style:** seven cast patterns are reported on changed lines ([#212](https://github.com/cellajs/cella-cli/issues/212)) ([49ec532](https://github.com/cellajs/cella-cli/commit/49ec5321d85b28187ad489cb596be6b8e21af63a))
+
+
+### 🐞 Bug fixes
+
+* **infra:** a 500 on the private NIC's security group is sent again ([#213](https://github.com/cellajs/cella-cli/issues/213)) ([c6b0be3](https://github.com/cellajs/cella-cli/commit/c6b0be32d52e750a967c692a31d2371bccffe399))
+
 ## [0.17.0](https://github.com/cellajs/cella-cli/compare/cli-0.16.4...cli-0.17.0) (2026-12-14)
 
 
