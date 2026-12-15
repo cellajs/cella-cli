@@ -53,7 +53,7 @@ a reviewer, who records each decision with `a11y decide`. `a11y report` renders 
 ### Screenshots
 
 `pnpm cella shoot` shoots the marketing screenshots `cella/screenshots.ts` lists on a testbed, a light and a dark file
-each.
+each. A shot shows the whole window, or with a `frame` one part of it.
 
 ### Brand
 

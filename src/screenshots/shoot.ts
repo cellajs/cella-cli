@@ -11,7 +11,7 @@ import { newContext, openPage } from '../utils/browser';
 import pc from '../utils/colors';
 import { printStep, warningMark } from '../utils/display';
 import { settle } from '../utils/drive';
-import { appSchema, baseSchema, type Device, type Format, type Shot } from './adapter';
+import { appSchema, baseSchema, type Device, type Format, type Frame, type Shot } from './adapter';
 
 /** The shot list with the app's delta applied. */
 interface ShotList extends SignInSetup {
@@ -89,6 +89,20 @@ function writeShot(image: Buffer, path: string, format: Format): void {
   if (encoded.status !== 0) throw new Error(`cwebp could not write ${path}: ${encoded.stderr.trim()}`);
 }
 
+/**
+ * The rectangle of the window that `frame` covers, on whole pixels: between two, a one-pixel border blurs.
+ * @throws when its element is missing or the window cuts it off, which Playwright answers with a smaller image
+ */
+async function frameClip(page: Page, { from, width, height, margin = 0 }: Frame, device: Device) {
+  const corner = await page.locator(from).first().boundingBox({ timeout: 5000 });
+  if (!corner) throw new Error(`the frame's element ${from} is not visible`);
+  const clip = { x: Math.round(corner.x) - margin, y: Math.round(corner.y) - margin, width, height };
+  if (clip.x < 0 || clip.y < 0 || clip.x + width > device.width || clip.y + height > device.height) {
+    throw new Error(`a frame of ${width}x${height} at ${clip.x},${clip.y} does not fit the ${device.width}x${device.height} window`);
+  }
+  return clip;
+}
+
 interface Written {
   id: string;
   mode: string;
@@ -135,13 +149,15 @@ async function takeShot(
 
     mkdirSync(dirname(path), { recursive: true });
     const encoding = format === 'jpg' ? { type: 'jpeg' as const, quality: jpegQuality } : { type: 'png' as const };
-    const image = await page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'device', ...encoding });
+    const clip = shot.frame && (await frameClip(page, shot.frame, device));
+    const image = await page.screenshot({ animations: 'disabled', caret: 'hide', scale: 'device', clip, ...encoding });
     writeShot(image, path, format);
   } finally {
     await page.close();
   }
   if (shot.out.startsWith(publicDir)) fresh.set(`/${shot.out.slice(publicDir.length)}${suffix}.${format}`, path);
-  const pixels = `${device.width * device.scale}x${device.height * device.scale}`;
+  const { width, height } = shot.frame ?? device;
+  const pixels = `${width * device.scale}x${height * device.scale}`;
   return { id: shot.id, mode, path, bytes: statSync(path).size, pixels };
 }
 

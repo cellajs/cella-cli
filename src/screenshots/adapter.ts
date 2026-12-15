@@ -10,6 +10,16 @@ export interface Device {
   scale: number;
 }
 
+/** The part of the window a shot shows, in CSS pixels: a screen's own section, without the navigation around it. */
+export interface Frame {
+  /** CSS selector of the element whose top left corner the frame starts at: the first match. */
+  from: string;
+  width: number;
+  height: number;
+  /** Space kept above and left of that corner, inside `width` and `height`. Default 0. */
+  margin?: number;
+}
+
 /** WebP is written lossless by the system `cwebp` encoder, JPEG by the browser at quality 92. */
 export type Format = 'webp' | 'png' | 'jpg';
 
@@ -24,6 +34,8 @@ export interface Shot {
   out: string;
   /** Brings the page into the state the shot wants, after the route has rendered and settled. */
   open?: Opener;
+  /** Default the whole window. */
+  frame?: Frame;
   /** One color mode, written as `<out>.<format>`: for a file the app serves in one mode, such as its link preview. */
   mode?: 'light' | 'dark';
   /** Default the list's `format`. */
@@ -60,12 +72,20 @@ const devicesSchema = z.record(
   }),
 );
 
+const frameSchema = z.strictObject({
+  from: z.string().min(1),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  margin: z.number().int().nonnegative().optional(),
+}) satisfies z.ZodType<Frame>;
+
 const shotSchema = z.strictObject({
   id: z.string().min(1),
   device: z.string().min(1),
   path: pathSchema,
   out: z.string().min(1),
   open: openerSchema.optional(),
+  frame: frameSchema.optional(),
   mode: z.enum(['light', 'dark']).optional(),
   format: formatSchema.optional(),
 }) satisfies z.ZodType<Shot>;
