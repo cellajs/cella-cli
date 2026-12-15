@@ -9,6 +9,10 @@ then asks whether to update. `pnpm cella audit fix` works in two layers, in this
 2. **Security.** It audits the workspace as the picked updates leave it and brings three settings in
    `pnpm-workspace.yaml` in line with that audit.
 
+A row whose update would take the workspace off a version that `patchedDependencies` patches cannot be ticked, whether
+it is the patched package or one whose new version asks for another version of it. To take the update, replace or remove
+the patch in `pnpm-workspace.yaml` first.
+
 Everything is written at the end with one `pnpm install`, and cancelling any prompt leaves the workspace as it was.
 Outside a git repository the audit finds no Dockerfile, and only the image pins go unread.
 

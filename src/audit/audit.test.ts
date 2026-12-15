@@ -11,9 +11,10 @@ import { runPnpmJson } from './pnpm';
 const securityPass = vi.hoisted(() => vi.fn());
 vi.mock('./security-pass', () => ({ runSecurityPass: securityPass }));
 
-// The update prompt ticks every row.
+// The update prompt ticks every row it can, as `a` does.
 vi.mock('@inquirer/checkbox', () => ({
-  default: async ({ choices }: { choices: Array<{ value?: string }> }) => choices.flatMap((c) => c.value ?? []),
+  default: async ({ choices }: { choices: Array<{ value?: string; disabled?: string | boolean }> }) =>
+    choices.flatMap((c) => (c.disabled ? [] : (c.value ?? []))),
 }));
 
 // The machine's own tools stay out of these runs: no binaries asked, no feeds fetched.
@@ -116,6 +117,48 @@ describe('audit', () => {
       const { manifests } = securityPass.mock.calls[0][1].edits;
       expect(JSON.parse(manifests['frontend/package.json']).dependencies.i18next).toBe('^26.5.6');
       expect(JSON.parse(manifests['backend/package.json']).devDependencies.i18next).toBe('^26.5.6');
+    });
+
+    it('holds an update that leaves a patched version, also through what the new version asks for, and takes the others', async () => {
+      const fork = join(bin, 'fork');
+      const frontend = join(fork, 'frontend');
+      const writeManifest = (dir: string, manifest: object) => {
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+      };
+      const specs = { '@editor/core': '^0.57.1', '@editor/react': '^0.57.1', '@editor/icons': '^0.57.1', tsx: '^4.1.0' };
+      writeManifest(frontend, { name: 'frontend', dependencies: specs });
+      writeManifest(join(frontend, 'node_modules/@editor/react'), { dependencies: { '@editor/core': '^0.57.1' } });
+      writeManifest(join(frontend, 'node_modules/@editor/icons'), { dependencies: { '@editor/core': '>=0.50.0' } });
+      writeFileSync(
+        join(fork, 'pnpm-workspace.yaml'),
+        "patchedDependencies:\n  '@editor/core@0.57.1': patches/core.patch\n  tsx: patches/tsx.patch\n",
+      );
+      const entry = (current: string, latest: string, dependencies = {}) => ({
+        current,
+        latest,
+        dependencyType: 'dependencies',
+        dependentPackages: [{ name: 'frontend', location: frontend }],
+        latestManifest: { dependencies },
+      });
+      const outdated = {
+        '@editor/core': entry('0.57.1', '0.58.0'),
+        '@editor/react': entry('0.57.1', '0.58.0', { '@editor/core': '^0.58.0' }),
+        '@editor/icons': entry('0.57.1', '0.58.0', { '@editor/core': '>=0.50.0' }),
+        tsx: entry('4.1.0', '4.2.0'),
+      };
+      vi.stubEnv('FAKE_PNPM_STDOUT', JSON.stringify(outdated));
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+      await runAudit(fork, true);
+
+      const { manifests } = securityPass.mock.calls[0][1].edits;
+      expect(JSON.parse(manifests['frontend/package.json']).dependencies).toEqual({
+        ...specs,
+        '@editor/icons': '^0.58.0',
+        tsx: '^4.2.0',
+      });
+      expect(info.mock.calls.flat().join('\n')).toContain('held: @editor/core, @editor/react · needs a new patch for @editor/core@0.57.1');
     });
   });
 });
