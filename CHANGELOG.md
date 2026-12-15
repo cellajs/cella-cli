@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.2](https://github.com/cellajs/cella-cli/compare/cli-0.17.1...cli-0.17.2) (2026-12-15)
+
+
+### 🐞 Bug fixes
+
+* **audit:** an update that leaves a patched version is held back ([#216](https://github.com/cellajs/cella-cli/issues/216)) ([67e92ae](https://github.com/cellajs/cella-cli/commit/67e92ae2616da05c50424e1c6d0f1e60b76ed0cc))
+
 ## [0.17.1](https://github.com/cellajs/cella-cli/compare/cli-0.17.0...cli-0.17.1) (2026-12-15)
 
 
