@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.18.0](https://github.com/cellajs/cella-cli/compare/cli-0.17.2...cli-0.18.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infra:** a service folds into the singleVM host by default, and the description takes no coHosted ([#219](https://github.com/cellajs/cella-cli/issues/219))
+
+### 🎉 New features
+
+* **upgrade:** an upgrade takes the security fixes that fit the app's version ranges ([#218](https://github.com/cellajs/cella-cli/issues/218)) ([9c6685a](https://github.com/cellajs/cella-cli/commit/9c6685aca33144b2709fbfd848ce0c17ead165a8))
+
+
+### 🔧 Small improvements
+
+* **infra:** a service folds into the singleVM host by default, and the description takes no coHosted ([#219](https://github.com/cellajs/cella-cli/issues/219)) ([f801214](https://github.com/cellajs/cella-cli/commit/f801214ac36e8690c10ee3db93f094857dbccf28))
+
 ## [0.17.2](https://github.com/cellajs/cella-cli/compare/cli-0.17.1...cli-0.17.2) (2026-12-15)
 
 
