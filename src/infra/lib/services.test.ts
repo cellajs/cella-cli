@@ -26,6 +26,20 @@ describe('placeServices (placement is independent of enablement)', () => {
     expect(placed.coHosted.map((s) => s.slug)).toEqual(['cdc', 'jobs']);
     expect(placed.collocated.map((s) => s.slug)).toEqual(['frontend']);
   });
+
+  it("singleVM gives a service with placement 'vm' a machine of its own", () => {
+    const placed = placeServices(
+      services.map((s) => (s.slug === 'jobs' ? { ...s, placement: 'vm' } : s)),
+      true,
+    );
+    expect(placed.vm.map((s) => s.slug)).toEqual(['backend', 'jobs']);
+    expect(placed.coHosted.map((s) => s.slug)).toEqual(['cdc', 'yjs', 'mcp', 'oauth']);
+  });
+
+  it('singleVM refuses a list without a host', () => {
+    const withoutHost = services.filter((s) => !s.primaryRollout);
+    expect(() => placeServices(withoutHost, true)).toThrow('singleVM needs an enabled service with primaryRollout');
+  });
 });
 
 describe('appStorageNeeds (optional app storage)', () => {
