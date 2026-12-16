@@ -71,9 +71,10 @@ export const serviceSchema = z.strictObject({
   dockerfile: z.string().optional(),
   /** The build stage (`docker build --target`) of a multi-target `dockerfile`. */
   target: z.string().optional(),
-  /** Under singleVM, the service runs in-process on the host machine. */
-  coHosted: z.boolean().optional(),
-  /** Under singleVM, `host` runs the service as a second container on the host machine; `vm`, the default, gives it a machine of its own. */
+  /**
+   * Under singleVM: absent folds the service into the host's process, `host` runs it as a second container on the host's machine, and `vm`
+   * gives it a machine of its own, for a service the API does not start.
+   */
   placement: z.enum(['vm', 'host']).optional(),
   /** The service's machine type: one for every mode, or one per mode. */
   instanceType: perMode(z.string()),
@@ -97,6 +98,10 @@ export type AppServiceConfig = Omit<z.infer<typeof serviceSchema>, 'headers'> & 
 };
 
 export type AppServices = Readonly<Record<string, AppServiceConfig>>;
+
+/** Whether a service runs inside the host's process under singleVM: every one but the host itself and those that state a `placement`. */
+export const foldsIntoHost = (service: Pick<AppServiceConfig, 'primaryRollout' | 'placement'>): boolean =>
+  !service.primaryRollout && service.placement === undefined;
 
 /** An entry of `runtimeSecrets`, keyed by its variable. */
 export const runtimeSecretSchema = z.strictObject({

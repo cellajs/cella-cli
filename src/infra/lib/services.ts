@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { appServices } from './description';
-import type { AppServiceConfig, EngineConfig, ServiceName } from './description/schema';
+import { type AppServiceConfig, type EngineConfig, foldsIntoHost, type ServiceName } from './description/schema';
 
 /** One deployable service: its description entry with its slug, and a drain window of 0 where the entry states none. */
 export type ServiceDefinition = AppServiceConfig & { slug: ServiceName; drainSeconds: number };
@@ -34,20 +34,19 @@ interface PlacedServices {
 /**
  * Apply singleVM placement to a service list: which services get a machine of their own, which fold into the host process and which run as
  * a container beside it.
+ * @throws under singleVM without a `primaryRollout` service, which is the host, and for a host that states placement 'host'
  */
 export function placeServices(definitions: readonly ServiceDefinition[], singleVM: boolean): PlacedServices {
   if (!singleVM) return { vm: definitions, coHosted: [], collocated: [] };
+  if (!definitions.some((s) => s.primaryRollout))
+    throw new Error('services: singleVM needs an enabled service with primaryRollout: true, the host the other services run on.');
   const collocated = definitions.filter((s) => s.placement === 'host');
   for (const svc of collocated) {
     if (svc.primaryRollout)
       throw new Error(`services: '${svc.slug}' cannot combine placement 'host' with primaryRollout (the host cannot collocate onto itself).`);
-    if (svc.coHosted)
-      throw new Error(
-        `services: '${svc.slug}' cannot set both coHosted and placement 'host': in-process fold and container collocation are mutually exclusive.`,
-      );
   }
-  const vm = definitions.filter((s) => !s.coHosted && s.placement !== 'host');
-  const coHosted = definitions.filter((s) => s.coHosted);
+  const vm = definitions.filter((s) => !foldsIntoHost(s) && s.placement !== 'host');
+  const coHosted = definitions.filter(foldsIntoHost);
   return { vm, coHosted, collocated };
 }
 

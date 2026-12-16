@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { AppServiceConfig, AppServices } from '../lib/description/schema';
+import { type AppServiceConfig, type AppServices, foldsIntoHost } from '../lib/description/schema';
 import { healthContract } from '../lib/health-contract';
 import type { ComposeFile, ComposeService, HealthCheck } from './types';
 
@@ -93,7 +93,7 @@ export function assembleCompose(appServices: AppServices, processIdentityEnv: re
 }
 
 /** The singleVM host: the `primaryRollout` service and its block; undefined when no service has both. */
-function singleVmHost(appServices: AppServices, blocks: Record<string, ComposeService>): { hostSlug: string; hostBlock: ComposeService } | undefined {
+function singleVMHost(appServices: AppServices, blocks: Record<string, ComposeService>): { hostSlug: string; hostBlock: ComposeService } | undefined {
   const hostSlug = Object.entries(appServices).find(([, cfg]) => cfg.primaryRollout)?.[0];
   const hostBlock = hostSlug === undefined ? undefined : blocks[hostSlug];
   return hostSlug && hostBlock ? { hostSlug, hostBlock } : undefined;
@@ -104,12 +104,12 @@ function singleVmHost(appServices: AppServices, blocks: Record<string, ComposeSe
  * Equal collisions are accepted, conflicting values fail synthesis, and process-identity keys are skipped (folded services boot under the host's identity).
  */
 function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, ComposeService>, processIdentityEnv: ReadonlySet<string>): void {
-  const host = singleVmHost(appServices, blocks);
+  const host = singleVMHost(appServices, blocks);
   if (!host) return;
   const { hostSlug, hostBlock } = host;
   const merged: Record<string, string> = { ...(hostBlock.environment ?? {}) };
   for (const [slug, cfg] of Object.entries(appServices)) {
-    if (!cfg.coHosted || !cfg.env) continue;
+    if (!foldsIntoHost(cfg) || !cfg.env) continue;
     for (const [key, value] of Object.entries(cfg.env)) {
       if (processIdentityEnv.has(key)) continue;
       const existing = merged[key];

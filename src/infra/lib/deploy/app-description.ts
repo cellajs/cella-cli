@@ -2,7 +2,7 @@
 
 import { rootPackage } from '../../../utils/app';
 import { supportedImageContract, supportedSchemaVersion } from '../../agent/src/plan';
-import type { EngineConfig } from '../description/schema';
+import { type EngineConfig, foldsIntoHost } from '../description/schema';
 import { type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
 import { repoRoot } from '../utils/paths';
 import { descriptionHash } from './applied-engine';
@@ -66,7 +66,13 @@ export async function appDescription(): Promise<Record<string, unknown>> {
     // The agent is the release's and its boot plan the engine's: the contract they share must match.
     bootPlan: { schemaVersion: supportedSchemaVersion, imageContract: supportedImageContract },
     // The path stands where `description.yml` stated it as `pathPrefix`: reading it from the app's config alone changes no app's hash
-    services: Object.fromEntries(Object.entries(appServices).map(([slug, service]) => [slug, { ...service, pathPrefix: pathPrefixes.get(slug) }])),
+    // `coHosted` stands where `description.yml` stated it: deriving it from the placement changes no app's hash
+    services: Object.fromEntries(
+      Object.entries(appServices).map(([slug, service]) => [
+        slug,
+        { ...service, pathPrefix: pathPrefixes.get(slug), coHosted: foldsIntoHost(service) || undefined },
+      ]),
+    ),
     processIdentityEnv,
     general: generalConfig,
     health: healthContract,

@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { AppServiceConfig, AppServices } from '../lib/description/schema';
+import { type AppServiceConfig, type AppServices, foldsIntoHost } from '../lib/description/schema';
 import type { ComposeFile, ComposeService } from './types';
 
 /**
@@ -52,9 +52,7 @@ function publishedPorts(cfg: AppServiceConfig): string[] {
  */
 export function machineCompose(app: ComposeFile, appServices: AppServices): ComposeFile {
   const hostSlug = Object.entries(appServices).find(([, cfg]) => cfg.primaryRollout)?.[0];
-  const coHostedPorts = Object.values(appServices)
-    .filter((cfg) => cfg.coHosted)
-    .flatMap(publishedPorts);
+  const coHostedPorts = Object.values(appServices).filter(foldsIntoHost).flatMap(publishedPorts);
   const services: Record<string, ComposeService> = {};
   for (const [name, block] of Object.entries(app.services)) {
     // A release companion's block is no service of the description: it publishes no port

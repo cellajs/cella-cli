@@ -20,7 +20,6 @@ const reports = {
   replacementStrategy: 'start-first',
   reusesImageOf: 'backend',
   instanceType: 'DEV1-S',
-  coHosted: true,
   env: { SERVICE: 'reports' },
 };
 

@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { describe, expect, it } from 'vitest';
+import { foldsIntoHost } from '../lib/description/schema';
 import { services } from '../lib/services';
 import { machineComposeFile } from './compose';
 import { renderCompose } from './synth';
@@ -25,7 +26,7 @@ describe('compose synth', () => {
     const host = hostSlug === undefined ? undefined : machineComposeFile.services[hostSlug];
     expect(host).toBeDefined();
     for (const meta of services) {
-      if (!meta.coHosted) continue;
+      if (!foldsIntoHost(meta)) continue;
       const svc = machineComposeFile.services[meta.slug];
       for (const [key, value] of Object.entries(svc?.environment ?? {})) {
         // Process-identity keys stay off the host: SERVICE configures which entrypoint a

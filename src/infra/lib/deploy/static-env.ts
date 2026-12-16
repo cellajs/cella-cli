@@ -3,9 +3,9 @@
 import { appComposeFile } from '../../compose/compose';
 import { imageTagVariable } from '../description/resolve';
 import type { EngineConfig, ServiceName } from '../description/schema';
-import { variableName } from '../description/schema';
+import { foldsIntoHost, variableName } from '../description/schema';
 import type { EnvSupplier, EnvSupplierContext } from '../env-suppliers';
-import type { MachineRole } from '../machine-roles';
+import { type MachineRole, startServicesOf } from '../machine-roles';
 import { deriveInfra } from '../naming';
 import { type ServiceDefinition, serviceEndpoints, servicesByName } from '../services';
 
@@ -59,7 +59,7 @@ function effectiveBindings(role: MachineRole): Record<string, EffectiveBinding> 
           `static env: binding '${name}' on '${service.slug}' (${template}) conflicts with '${existing.owner}' (${existing.template}): services on one machine must not overload a binding.`,
         );
       }
-      bindings[name] = { template, owner: service.slug, ...(service.coHosted && service.slug !== role.role ? { loopback: true } : {}) };
+      bindings[name] = { template, owner: service.slug, ...(foldsIntoHost(service) && service.slug !== role.role ? { loopback: true } : {}) };
     }
   }
   return bindings;
@@ -109,11 +109,10 @@ export function staticEnv(input: StaticEnvInput): string {
   const carried = new Set(role.services.map((service) => service.slug));
   const skippable = new Set(
     [...servicesByName.values()]
-      .filter((service) => service.coHosted && !carried.has(service.slug))
+      .filter((service) => foldsIntoHost(service) && !carried.has(service.slug))
       .flatMap((service) => [...composePlaceholders(service.slug), ...Object.keys(service.bindings ?? {})]),
   );
-  const profiles = role.services.filter((service) => !service.coHosted || service.slug === role.role).map((service) => service.slug);
-  for (const name of profiles.flatMap(composePlaceholders)) {
+  for (const name of startServicesOf(role).flatMap(composePlaceholders)) {
     if (injectedVars.has(name) || name.endsWith('_TAG') || name in env) continue;
     const binding = bindings[name];
     if (binding) {

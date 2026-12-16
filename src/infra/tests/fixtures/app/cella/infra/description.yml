@@ -44,7 +44,6 @@ services:
     # Only one process can consume the PostgreSQL replication slot.
     replacementStrategy: stop-first
     instanceType: DEV1-S
-    coHosted: true
     env:
       BACKEND_INTERNAL_URL: "http://@{backend.internalHost}:@{backend.internalPort}"
       APP_ORIGIN: "@{frontend.url}"
@@ -60,7 +59,6 @@ services:
     lbRoute: path
     lbWebsockets: true
     instanceType: DEV1-S
-    coHosted: true
     env:
       APP_ORIGIN: "@{frontend.url}"
       BACKEND_INTERNAL_URL: "http://@{backend.internalHost}:@{backend.internalPort}"
@@ -74,7 +72,6 @@ services:
     reusesImageOf: backend
     lbRoute: path
     instanceType: DEV1-S
-    coHosted: true
     env:
       SERVICE: mcp
       APP_ORIGIN: "@{frontend.url}"
@@ -88,7 +85,6 @@ services:
     reusesImageOf: backend
     lbRoute: path
     instanceType: DEV1-S
-    coHosted: true
     env:
       SERVICE: oauth
       APP_ORIGIN: "@{frontend.url}"
@@ -100,7 +96,6 @@ services:
     replacementStrategy: stop-first
     reusesImageOf: backend
     instanceType: DEV1-S
-    coHosted: true
     env:
       SERVICE: jobs
       APP_ORIGIN: "@{frontend.url}"
