@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import { spawnSync } from 'node:child_process';
+import { applyRangeFixes } from '../audit/range-fixes';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { createSpinner, plural, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
@@ -186,19 +187,31 @@ async function conflictSteps(config: RuntimeConfig, conflicts: string[], run?: U
   return steps.filter((step): step is NextStep => !!step);
 }
 
+/** Run pnpm in the app with its output shown; returns whether it succeeded. */
+function runPnpmStep(repoRoot: string, args: string[]): boolean {
+  console.info(pc.dim(`running pnpm ${args.join(' ')}...`));
+  return spawnSync('pnpm', args, { cwd: repoRoot, stdio: 'inherit' }).status === 0;
+}
+
+/** Take the security fixes that fit the app's ranges. An audit without an answer or a package left open never stops the upgrade. */
+async function fixAdvisories(repoRoot: string): Promise<void> {
+  console.info(pc.dim('running pnpm audit...'));
+  const fixes = await applyRangeFixes(repoRoot);
+  if (!fixes) return printStep('audit', 'no security fixes taken: run `pnpm cella audit` to see why', warningMark);
+  if (fixes.fixed.length > 0) printStep('audit', `fixed ${fixes.fixed.join(', ')}`);
+  if (fixes.reported.length > 0) printStep('audit', `${fixes.reported.join(', ')} still reported: \`pnpm cella audit fix\``, warningMark);
+}
+
 /**
- * Run `pnpm install` then `pnpm check` before committing the merge, so the lockfile and generated
- * files the merge left stale land in the same commit. The install passes `--no-frozen-lockfile`:
+ * Run `pnpm install`, the security fixes and `pnpm check` before committing the merge, so the lockfile
+ * and generated files the merge left stale land in the same commit. The install passes `--no-frozen-lockfile`:
  * the merged `package.json` leaves the lockfile stale, and pnpm freezes it under `CI`. Returns
- * false if a step fails (the merge is left in progress to retry).
+ * false if the install or the check fails (the merge is left in progress to retry).
  */
-function finalizeWorkspace(repoRoot: string): boolean {
-  for (const args of [['install', '--no-frozen-lockfile'], ['check']]) {
-    console.info(pc.dim(`running pnpm ${args.join(' ')}...`));
-    const result = spawnSync('pnpm', args, { cwd: repoRoot, stdio: 'inherit' });
-    if (result.status !== 0) return false;
-  }
-  return true;
+async function finalizeWorkspace(repoRoot: string): Promise<boolean> {
+  if (!runPnpmStep(repoRoot, ['install', '--no-frozen-lockfile'])) return false;
+  await fixAdvisories(repoRoot);
+  return runPnpmStep(repoRoot, ['check']);
 }
 
 /**
@@ -242,7 +255,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
       {
         label: 'finish',
         line: 'pnpm cella upgrade',
-        details: [pc.dim('runs `pnpm install` and `pnpm check` on the merge, then commits it')],
+        details: [pc.dim('runs `pnpm install`, takes the security fixes that fit and runs `pnpm check`, then commits the merge')],
       },
       await upgradeAlignmentsStep(config, run),
     ];
@@ -251,7 +264,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
     return 0;
   }
 
-  if (!finalizeWorkspace(repoRoot)) {
+  if (!(await finalizeWorkspace(repoRoot))) {
     console.info();
     printStep('checks', '`pnpm install` or `pnpm check` failed', warningMark);
     printNextSteps([
