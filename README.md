@@ -103,7 +103,8 @@ A name protects a file without an entry. `.app.` in a name (ie `env.app.ts`) mar
 branch, one stage per run, and never commits to the trunk:
 
 1. The first run merges and stops with the merge staged. Read what arrived and resolve the conflicts.
-2. The second run installs, runs `pnpm check`, commits and stops for follow-up commits.
+2. The second run installs, takes security fixes that fit your version ranges, runs `pnpm check`, commits and stops
+   for follow-up commits.
 3. The third run pushes and opens a squash-merge PR.
 
 An [alignment](https://github.com/cellajs/cella/blob/main/cella/alignments/README.md) is used to suggest pattern changes into app-owned modules.
@@ -152,7 +153,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | src/utils | 24 | 0 | 0 | 0% |
 | src/a11y | 20 | 0 | 0 | 0% |
 | src/bench | 20 | 0 | 0 | 0% |
-| src/audit | 18 | 0 | 0 | 0% |
+| src/audit | 19 | 0 | 0 | 0% |
 | tests | 16 | 0 | 0 | 0% |
 | src/pentest | 12 | 0 | 0 | 0% |
 | (root) | 11 | 0 | 0 | 0% |

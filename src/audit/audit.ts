@@ -10,7 +10,7 @@ import { createSpinner, hyperlink, spinnerFail, spinnerSuccess, warningMark } fr
 import { readReleaseAgeMinutes } from '../utils/pnpm';
 import { confirm } from '../utils/prompts';
 import { isBreakingJump } from '../utils/versions';
-import { asRecord, readTopLevel } from '../utils/workspace-yaml';
+import { asRecord, workspaceSetting } from '../utils/workspace-yaml';
 import { fetchFeeds, missingNodeImages } from './feeds';
 import { formatDependents, installedVerdict, middleTruncate, printAdvisoryRows, severityDot } from './format';
 import { type LocalToolCheck, planLocalTools, readLocalTools } from './machine';
@@ -167,15 +167,6 @@ function repoLinks(repositoryUrl: string | undefined): Pick<UpdateRow, 'repoUrl'
       .replace(/^git:\/\//, 'https://') || null;
   const host = URL.parse(repoUrl ?? '')?.hostname;
   return { repoUrl, releasesUrl: host === 'github.com' || host === 'www.github.com' ? `${repoUrl}/releases` : null };
-}
-
-/** A top-level setting of `pnpm-workspace.yaml`; undefined without the setting or a readable file. */
-function workspaceSetting(repoRoot: string, key: string): unknown {
-  try {
-    return readTopLevel(readFileSync(join(repoRoot, 'pnpm-workspace.yaml'), 'utf8'), key);
-  } catch {
-    return undefined;
-  }
 }
 
 /** Whether a dependency that moves between two versions or ranges leaves `range`; false when semver cannot read one. */

@@ -1,8 +1,10 @@
 // review:unreviewed
 
+import { promisify } from 'node:util';
+
 /**
- * `node:child_process` with `spawnSync` stubbed for full `runUpgradeCommand` runs: `pnpm`
- * (install + check) succeeds without running, `gh` is reported missing.
+ * `node:child_process` stubbed for full `runUpgradeCommand` runs: `pnpm` (install + check) succeeds
+ * without running and its audit finds nothing, `gh` is reported missing.
  *
  * This module must not import `node:child_process` (not even via test-env): the `vi.mock`
  * factory below runs while that mock is being built, and a circular resolve deadlocks vitest.
@@ -19,5 +21,11 @@ export function mockPnpmAndGh(actual: typeof import('node:child_process')): type
     if (command === 'gh') return { status: 1, stdout: '', stderr: '' };
     return (actual.spawnSync as (...args: unknown[]) => unknown)(command, ...rest);
   }) as typeof import('node:child_process')['spawnSync'];
-  return { ...actual, spawnSync };
+  const runFile = promisify(actual.execFile) as (...args: unknown[]) => unknown;
+  // Callers promisify `execFile`, which node answers through this symbol
+  const execFile = Object.assign(actual.execFile.bind(null), {
+    [promisify.custom]: (command: string, ...rest: unknown[]) =>
+      command === 'pnpm' ? Promise.resolve({ stdout: '{"advisories":{}}', stderr: '' }) : runFile(command, ...rest),
+  });
+  return { ...actual, spawnSync, execFile };
 }

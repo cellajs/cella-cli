@@ -65,10 +65,14 @@ It runs a git three-way merge in stages, and each run advances it one stage:
    lists what arrived that decides what runs: package scripts, dependencies from outside the registry, `pnpm` settings,
    patches, git hooks, and GitHub workflows and actions. Read them and the rest of the merge, since the next run's
    `pnpm check` runs it. Resolve a conflict in your editor and `git add` the files.
-2. **The second run** runs `pnpm install` and `pnpm check`, commits the merge and stops on the branch. This is where
-   `analyze` triages drift and you add follow-up commits.
+2. **The second run** runs `pnpm install`, takes security fixes, runs `pnpm check`, commits the merge and stops on the
+   branch. This is where `analyze` triages drift and you add follow-up commits.
 3. **The third run** lists the changes CI will run with the repository's secrets, pushes to `origin`, opens a PR into
    the trunk with `gh` and switches you back to the trunk.
+
+Your lockfile is your own, so a fix in the template's never reaches it. The second run therefore moves each package with
+an advisory to the newest version your ranges and `minimumReleaseAge` allow. What it cannot fix that way it lists for
+[`pnpm cella audit fix`](../audit/README.md), and the upgrade goes on.
 
 When `pnpm check`, the push or `gh` fails, the run prints the steps left to do by hand.
 
