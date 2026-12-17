@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/cellajs/cella-cli/compare/cli-0.19.0...cli-0.19.1) (2026-12-17)
+
+
+### 🎉 New features
+
+* **infra:** a deploy builds a chunk import map, and its checks read every start-up script ([#223](https://github.com/cellajs/cella-cli/issues/223)) ([0f30eb8](https://github.com/cellajs/cella-cli/commit/0f30eb85e7c45cd97de1475a2ccf38b50c61bafd))
+
 ## [0.19.0](https://github.com/cellajs/cella-cli/compare/cli-0.18.0...cli-0.19.0) (2026-12-17)
 
 
