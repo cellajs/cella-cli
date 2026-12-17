@@ -22,7 +22,7 @@ function params(overrides: Partial<MachineUserDataParams> = {}): MachineUserData
     },
     links: {
       env: link('env/backend-abc123def.env'),
-      bootAccount: link('boot-diag/backend-20261103T120000Z-boot.log'),
+      bootDiagnostics: link('boot-diag/backend-20261103T120000Z-boot.log'),
       archives: [{ name: 'backend', image: 'rg.fr-par.scw.cloud/ns/backend:abc123def', url: link('releases/x/backend.tar'), sha256: 'a'.repeat(64) }],
     },
     agentPorts: [{ service: 'backend', agentPort: 9000, port: 4000 }],

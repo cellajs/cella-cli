@@ -39,7 +39,7 @@ const healthy: HomeFacts = {
   },
   report: report([
     ok('inventory.applications', 'Applications', 'only the declared ones'),
-    ok('identity.keyAges', 'Key ages', 'fine'),
+    ok('iam.keyAges', 'Key ages', 'fine'),
     ok('runs.last', 'Last deploy', 'deployed c19588d491', 'c19588d491aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
     ok('live.backend', 'Service backend', 'serving c19588d'),
     ok('live.frontend', 'Service frontend', 'serving c19588d'),

@@ -19,7 +19,7 @@ const userData = renderMachineUserData({
   drainSeconds: 10,
   links: {
     env: link('env/backend-abc.env'),
-    bootAccount: link('boot-diag/backend-x-boot.log', 'PutObject'),
+    bootDiagnostics: link('boot-diag/backend-x-boot.log', 'PutObject'),
     archives: [{ name: 'backend', image: 'rg/ns/backend:abc', url: link('releases/abc/images/backend.tar'), sha256: 'a'.repeat(64) }],
   },
 });

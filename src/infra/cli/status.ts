@@ -4,7 +4,7 @@ import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
-import type { KeyPair } from '../lib/scaleway/operator-identity';
+import type { KeyPair } from '../lib/scaleway/operator-keys';
 import { nameSubject, needsPerson, rowText, serviceChecks } from '../lib/status/check';
 import { inventoryProvider } from '../lib/status/providers/inventory';
 import { buildStatusReport, checkGroups, groupOf, providerChecks } from '../lib/status/registry';

@@ -5,7 +5,7 @@ import { commandTitle, setJsonMode } from '../../utils/display';
 import { escaped, menuSelect } from '../../utils/menu';
 import { dbExposureConfigured } from '../lib/db-public-endpoint';
 import { actionNeeds, type MenuRowId, menuRow, type OperatorActionId } from '../lib/operator-actions';
-import { resolveOperatorIdentity } from '../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../lib/scaleway/operator-keys';
 import { detectComputeDeferred, pickStackShort } from '../lib/stack/bootstrap-stack-state';
 import { type Environment, environments, isEnvironment } from '../lib/stack/environment';
 import { stackFilePath, writeStackFileProjectId } from '../lib/stack/project-per-mode';
@@ -110,7 +110,7 @@ function printStackNotices(context: InfraContext, menu = true): void {
   console.info(formatHeader({ version: checkoutVersion(), environment: context.environment, state: context.state, host }));
 
   // One line per key misconfiguration (a superseded name in the env file, a key the CLI no longer reads, …) before any action trips over it.
-  for (const warning of [...context.envWarnings, ...resolveOperatorIdentity().warnings]) console.warn(`${warningMark} ${warning}`);
+  for (const warning of [...context.envWarnings, ...resolveOperatorKeys().warnings]) console.warn(`${warningMark} ${warning}`);
 
   if (detectComputeDeferred(context.stackYaml)) {
     console.warn(`${warningMark} ${pc.bold('The first install has not finished')}: ${pointTo('resume', menu)} continues it.\n`);

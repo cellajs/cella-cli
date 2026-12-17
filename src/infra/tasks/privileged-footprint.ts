@@ -43,7 +43,7 @@ export async function main(words: string[]): Promise<void> {
 
   const footprint: PrivilegedFootprint = {
     environment: mode,
-    identities: declaredApplications(appConfig, { projectId: project, organizationId: organization }),
+    applications: declaredApplications(appConfig, { projectId: project, organizationId: organization }),
     description: await appDescriptionHash(),
     resources: rendered
       .map(({ type, name, inputs }) => ({ type, name, inputs }))

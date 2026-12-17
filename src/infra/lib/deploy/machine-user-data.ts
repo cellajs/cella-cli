@@ -25,7 +25,7 @@ export interface MachineUserDataParams {
   /** The agent's image, the link to its archive and that archive's sha256: the launcher loads it before Compose starts it. */
   agentImage: { image: string; url: string; sha256: string };
   /** The links the deploy signed for this machine's first boot: its env file, its boot diagnostics upload, the app's archives. */
-  links: { env: string; bootAccount: string; archives: ReleaseArchive[] };
+  links: { env: string; bootDiagnostics: string; archives: ReleaseArchive[] };
   /** Each service's agent port and the port its own `/health` answers on. */
   agentPorts: AgentPort[];
   /** Seconds a draining machine keeps its connections after its check turned red, before its containers stop. */

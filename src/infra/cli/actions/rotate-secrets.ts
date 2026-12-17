@@ -9,7 +9,7 @@ import {
   type RuntimeSecretDefinition,
   runtimeSecrets,
 } from '../../lib/runtime-secrets';
-import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { type KeyPair, resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { controlActor, readRotations, recordRotation } from '../../lib/stack/control-store';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -75,7 +75,7 @@ function rotationPlan(): string[] {
  */
 export async function runRotateSecrets(context: InfraContext): Promise<boolean> {
   const { appConfig, projectId } = context;
-  const reader = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
+  const reader = resolveOperatorKeys().observer ?? rememberedOperatorKey();
   const last = reader ? await lastSecretsRotation(context, reader) : undefined;
   console.info(`\n${commandTitle('infra', 'rotate-secrets')}`);
   if (last !== undefined) console.info(pc.dim(last === null ? 'Never rotated.' : `Last rotation ${last}.`));

@@ -39,7 +39,7 @@ export type ImportExport = (path: string, exportName: string) => Promise<unknown
 /** The registries of `cella/infra/description.yml` alone, which import nothing of the app: any module may read them before `APP_MODE` is set. */
 export interface FileRegistries {
   appServices: Readonly<Record<string, AppServiceConfig>>;
-  processIdentityEnv: readonly string[];
+  perProcessEnv: readonly string[];
   generalConfig: GeneralConfig;
   runtimeSecretsConfig: Readonly<Record<string, RuntimeSecretConfig>>;
   managedKeysConfig: Readonly<Record<string, ManagedKeyConfig>>;
@@ -429,7 +429,7 @@ export function resolveFile(file: unknown, importExport: ImportExport): FileRegi
   const { services, proxyHeadersReference } = resolveServices(description, secretVariables);
   return {
     appServices: services,
-    processIdentityEnv: description.processIdentityEnv,
+    perProcessEnv: description.perProcessEnv,
     generalConfig: description.general,
     runtimeSecretsConfig: resolveSecrets(description, storedNames, importExport),
     managedKeysConfig: resolveManagedKeys(description),

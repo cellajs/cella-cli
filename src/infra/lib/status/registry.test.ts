@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ComponentsFact } from './providers/components';
 import type { DbEndpointFacts } from './providers/database';
 import type { EnvironmentsFacts } from './providers/environments';
-import type { IdentityFacts } from './providers/identity';
+import type { IamFacts } from './providers/iam';
 import type { InventoryFacts } from './providers/inventory';
 import { expectedRelease, type LiveServiceFact } from './providers/live';
 import type { RunsFacts } from './providers/runs';
@@ -13,7 +13,7 @@ import { assembleReport, groupOf, statusProviders } from './registry';
 import type { Check, ProbeSession, ScalewayFacts } from './types';
 
 interface Facts {
-  identity?: IdentityFacts;
+  iam?: IamFacts;
   runs?: RunsFacts;
   schedule?: ScheduleFacts;
   inventory?: InventoryFacts;
@@ -29,7 +29,7 @@ interface Facts {
 /** A fully-healthy bootstrapped staging stack; override per test. */
 function base(overrides: Partial<Facts> = {}): Facts {
   return {
-    identity: { observerAppId: 'app-1', keyAges: [] },
+    iam: { observerAppId: 'app-1', keyAges: [] },
     runs: { runs: [{ id: 'r1', state: 'succeeded', environment_variables: { TARGET_SHA: 'abc123def456' } }] },
     schedule: { mainJob: true, startedAt: new Date().toISOString(), everyMinutes: 1 },
     inventory: {
@@ -75,7 +75,7 @@ function reportFor(facts: Facts, sessionOverrides: Partial<ProbeSession> = {}) {
     config: {},
     runs: facts.runs,
     schedule: facts.schedule,
-    identity: facts.identity,
+    iam: facts.iam,
     inventory: facts.inventory,
     state: facts.state,
     secrets: facts.secrets,
@@ -103,8 +103,8 @@ describe('check groups', () => {
 
 describe('key degradation', () => {
   it('checks that read Scaleway are unknown (not error) without a Scaleway key', () => {
-    const report = reportFor(base({ state: {}, secrets: undefined, identity: undefined, runs: undefined }), { key: undefined });
-    for (const id of ['runs.last', 'identity.keyAges', 'state.bucket', 'state.lock', 'secrets.required']) {
+    const report = reportFor(base({ state: {}, secrets: undefined, iam: undefined, runs: undefined }), { key: undefined });
+    for (const id of ['runs.last', 'iam.keyAges', 'state.bucket', 'state.lock', 'secrets.required']) {
       expect(find(report.checks, id)?.status).toBe('unknown');
     }
     // Public HTTP checks still evaluate, so nothing scaleway drives nextAction.
@@ -157,11 +157,11 @@ describe('nextAction priority (lifecycle order)', () => {
     expect(find(report.checks, 'config.stackState')?.status).toBe('missing');
   });
 
-  // It named `env` for every value, which sets none the engine makes; an apply stops while a key is owed, so `identities` comes first
+  // It named `env` for every value, which sets none the engine makes; an apply stops while a key is owed, so `iam` comes first
   it.each([
     ['a value an operator sets', ['ADMIN_EMAIL'], 'env'],
     ['a value an apply makes', ['ADMIN_EMAIL', 'DATABASE_URL'], 'apply'],
-    ['a key', ['ADMIN_EMAIL', 'DATABASE_URL', 'S3_ACCESS_KEY_ID'], 'identities'],
+    ['a key', ['ADMIN_EMAIL', 'DATABASE_URL', 'S3_ACCESS_KEY_ID'], 'iam'],
   ])('%s that is not set outranks the live checks and names the action that stores it', (_, secrets, action) => {
     const report = reportFor(base({ secrets }));
     expect(find(report.checks, 'secrets.required')?.status).toBe('missing');

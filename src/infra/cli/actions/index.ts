@@ -12,7 +12,7 @@ import { afterFirstInstall, backToMenu, keptKeyNote, leaveChoice, leaveRow, type
 import { forgetAnswers, inMenuSession, rememberedOperatorKey } from '../session';
 import { ActionEnded, type InfraContext, releaseHeldLocks } from '../shared';
 import { runStatus } from '../status';
-import { runApplications } from './applications';
+import { runIamUpdate } from './applications';
 import { runApply } from './apply';
 import { runExposeDatabase, runUnexposeDatabase } from './db-exposure';
 import { runEnvImport } from './env-import';
@@ -43,7 +43,7 @@ export const actionRunners: ActionRunners = {
   'rotate-keys': runRotateKeys,
   'rotate-secrets': runRotateSecrets,
   operators: runOperators,
-  identities: runApplications,
+  iam: runIamUpdate,
   'deploy-now': runStartDeploy,
   releases: runReleases,
   'repository-key': runRepositoryKey,

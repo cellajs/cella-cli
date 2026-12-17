@@ -39,5 +39,5 @@ function secretContainer(definition: RuntimeSecretDefinition): void {
   }
 }
 
-// The containers of a bucket key's halves are `identities`' own, as the uploads key's are.
+// The containers of a bucket key's halves are `iam`'s own, as the uploads key's are.
 for (const definition of runtimeSecrets) if (!definition.bucket?.key) secretContainer(definition);

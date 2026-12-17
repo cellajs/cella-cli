@@ -7,7 +7,7 @@ import { describeChanges } from '../../lib/deploy/description-diff';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { rerunReleaseCheck } from '../../lib/deploy/release-gate';
 import { commitName, sortedReleases } from '../../lib/deploy/target';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { discardEngine, type PublishedEngine, publishEngine } from '../../tasks/publish-engine';
@@ -44,7 +44,7 @@ async function askToCloseDbEndpoint(open: string[]): Promise<boolean> {
 /**
  * Publish the engine image of this checkout, plan, ask, then one `pulumi up` with the operator key in SCW_* env, for changes to privileged
  * resources (DB, VPC, private network, buckets, DNS, the main job and its engine) the read-only CI key cannot make.
- * The declared applications and their policies are IAM, written by `pnpm cella infra identities` with an Owner API key, never by this apply.
+ * The declared applications and their policies are IAM, written by `pnpm cella infra iam` with an Owner API key, never by this apply.
  * The plan is made before the lease is taken, so it is taken only for a plan the operator said yes to.
  */
 export async function runApply(context: InfraContext): Promise<void> {

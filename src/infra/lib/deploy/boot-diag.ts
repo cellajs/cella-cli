@@ -2,7 +2,7 @@
 
 import { machineRoles } from '../machine-roles';
 import { deriveInfra } from '../naming';
-import type { KeyPair } from '../scaleway/operator-identity';
+import type { KeyPair } from '../scaleway/operator-keys';
 import { makeS3Client, stateKeyOf } from '../scaleway/s3-client';
 import { makeControlClient, type S3Like } from '../stack/control-store';
 import type { StackContext } from '../stack/stack-context';

@@ -45,7 +45,7 @@ export interface RuntimeSecretDefinition extends Omit<RuntimeSecretConfig, 'serv
   services: readonly string[];
   /** A database connection string the operator task ensure-database assembles for the login of this SQL role name. */
   database?: { login: string };
-  /** A value of an app bucket: its path, which the program writes, or with `key` a half of an access's key, which `identities` writes. */
+  /** A value of an app bucket: its path, which the program writes, or with `key` a half of an access's key, which `iam` writes. */
   bucket?: { id: string; key?: { access: string; half: 'accessKey' | 'secretKey' } };
 }
 
@@ -65,7 +65,7 @@ interface RuntimeSecretDerivation {
 }
 
 /**
- * The uploads key's two halves, which `identities` and `rotate-keys` write into the runtime folder: the key of the uploads application,
+ * The uploads key's two halves, which `iam` and `rotate-keys` write into the runtime folder: the key of the uploads application,
  * which a service with `s3Access` signs uploads and presigned URLs with. Its consumers are those services.
  */
 export const uploadsKeySecrets = [

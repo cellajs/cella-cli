@@ -51,7 +51,7 @@ export const operatorActions = {
     summary: 'make or repair the operator app and group',
     description: "Make or repair the app's operator application and operators group.",
   },
-  identities: {
+  iam: {
     summary: 'write what differs from the declared IAM applications',
     description: 'Write what differs from the declared IAM applications. Asks for a key only when something must change.',
   },
@@ -133,7 +133,7 @@ interface MenuRow {
 /** The actions a person runs rarely, in the sections of the More pick, in pick order. A rule divides the sections; their names head them in the help. */
 export const moreSections = {
   Deploy: ['deploy-now', 'preview'],
-  'Keys and IAM': ['rotate-keys', 'rotate-secrets', 'operators', 'identities', 'repository-key'],
+  'Keys and IAM': ['rotate-keys', 'rotate-secrets', 'operators', 'iam', 'repository-key'],
   Repairs: ['unlock', 'resume', 'state-remove'],
   Database: ['db-seed', 'db-reset'],
   Environment: ['env-import', 'teardown'],

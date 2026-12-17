@@ -2,7 +2,7 @@
 
 import { hostname } from 'node:os';
 import { createApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { readPolicy } from '../../lib/scaleway/policy-reach';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { changeMark, checkMark } from '../../lib/utils/cli-output';

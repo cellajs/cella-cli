@@ -22,7 +22,7 @@ describe('application plan', () => {
     expect(applicationPlanIsEmpty({ ...asDeclared, observer: 'key' })).toBe(false);
   });
 
-  it('sends a missing deploy application to rotate-keys, as identities makes only the keyed ones', () => {
+  it('sends a missing deploy application to rotate-keys, as the IAM update makes only the keyed ones', () => {
     const lines = applicationChangeLines({ ...asDeclared, missingApplications: ['app-staging-ci-deploy', 'app-staging-uploads'] });
     expect(lines[0]).toMatch(/^application app-staging-ci-deploy: to create with ".*rotate-keys"$/);
     expect(lines[1]).toBe('application app-staging-uploads: to create');

@@ -288,7 +288,7 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
         agentImage: { image: agent.image, url: agent.url, sha256: agent.sha256 },
         links: {
           env: await ctx.presigner.get(env.env, fetchLinkSeconds),
-          bootAccount: await ctx.presigner.put(env.bootDiagnostics, diagnosticsLinkSeconds),
+          bootDiagnostics: await ctx.presigner.put(env.bootDiagnostics, diagnosticsLinkSeconds),
           archives: await Promise.all(archives.map(archive)),
         },
         agentPorts: checkedServicesOf(role).map((service) => ({

@@ -76,7 +76,7 @@ export async function boot(plan: BootPlan): Promise<void> {
   // Learns every link and secret value as boot handles it; the console and the boot diagnostics both redact through it.
   const redactor = createSecretRedactor();
   const logger = createJsonLogger({ service: plan.service, release: plan.releaseSha }, (line) => console.info(redactor.redact(line)));
-  redactor.add(plan.links.env, plan.links.bootAccount, ...plan.links.archives.map((archive) => archive.url));
+  redactor.add(plan.links.env, plan.links.bootDiagnostics, ...plan.links.archives.map((archive) => archive.url));
   let failedPhase: string | undefined;
   let currentPhase = 'boot';
   // A command's output reaches the console (tee'd to the boot log and the serial console) as it prints, redacted like every other channel.
@@ -136,7 +136,7 @@ export async function boot(plan: BootPlan): Promise<void> {
   } finally {
     try {
       await uploadBootDiagnostics({
-        url: plan.links.bootAccount,
+        url: plan.links.bootDiagnostics,
         service: plan.service,
         releaseSha: plan.releaseSha,
         bootRc,

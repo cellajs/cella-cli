@@ -19,7 +19,7 @@ export const unlockAction = actionStep('unlock', `Clear the stale lease via "${m
 export const dbCloseAction = actionStep('db-close', `Close the public DB endpoint via "${menuPath('db-close')}"`);
 
 const valueWords: Record<ValueMaker, string> = {
-  identities: 'Make the missing keys',
+  iam: 'Make the missing keys',
   apply: 'Make the missing values',
   env: 'Set the missing values',
 };

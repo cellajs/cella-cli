@@ -50,7 +50,7 @@ describe('an app bucket policy', () => {
 });
 
 describe("an app bucket's runtime secrets", () => {
-  it('come in declaration order, the path an apply makes first, each key half identities writes in a container of its access', () => {
+  it('come in declaration order, the path an apply makes first, each key half iam writes in a container of its access', () => {
     const secrets = bucketRuntimeSecrets({
       ingest: {
         versioned: false,
@@ -60,8 +60,8 @@ describe("an app bucket's runtime secrets", () => {
     });
     expect(secrets.map((secret) => `${secret.envVar}=${secret.secretName} by ${makerOf(secret)}`)).toEqual([
       'INGEST_PATH=ingest-path by apply',
-      'JOBS_KEY_ID=bucket-ingest-jobs-access-key by identities',
-      'JOBS_KEY_SECRET=bucket-ingest-jobs-secret-key by identities',
+      'JOBS_KEY_ID=bucket-ingest-jobs-access-key by iam',
+      'JOBS_KEY_SECRET=bucket-ingest-jobs-secret-key by iam',
     ]);
   });
 });

@@ -51,12 +51,12 @@ function requirePrincipalId(
   return resolved.apply((id) => {
     if (id) return id;
     if (opts.pendingOnPreview && pulumi.runtime.isDryRun()) {
-      pulumi.log.warn(`IAM application for ${label} does not exist yet: \`${actionCommand('identities')}\` creates it.`);
+      pulumi.log.warn(`IAM application for ${label} does not exist yet: \`${actionCommand('iam')}\` creates it.`);
       // The engine shows an unknown input as "known after apply"; the type has no word for it.
       return pulumi.unknown as unknown as string;
     }
     throw new Error(
-      `IAM application for ${label} not found: run \`${actionCommand('resume')}\` first, or \`${actionCommand('identities')}\` after a registry change.`,
+      `IAM application for ${label} not found: run \`${actionCommand('resume')}\` first, or \`${actionCommand('iam')}\` after a registry change.`,
     );
   });
 }
@@ -121,7 +121,7 @@ export const transloaditApplicationId: pulumi.Output<string | undefined> = decla
   ? findApplicationId(names.transloadit)
   : pulumi.output(undefined);
 
-/** An app bucket access's application id, for its bucket's policy: required, and planned on a preview before `identities` makes it. */
+/** An app bucket access's application id, for its bucket's policy: required, and planned on a preview before `iam` makes it. */
 export function bucketAccessApplicationId(name: string): pulumi.Output<string> {
   return requirePrincipalId(findApplicationId(name), `bucket access ('${name}')`, { pendingOnPreview: true });
 }

@@ -18,7 +18,7 @@ interface ExtraPolicy {
 /** Where an environment's IAM applications differ from what its code declares; every list empty when they are as declared. */
 export interface ApplicationChanges {
   missingApplications: string[];
-  /** The deploy application's name: `rotate-keys` makes it with its key, `identities` does not. */
+  /** The deploy application's name: `rotate-keys` makes it with its key, `iam` does not. */
   deployApplication: string;
   policies: DeclaredPolicyStep[];
   /** The step of each key the engine keeps: the uploads key, then each bucket access's. */
@@ -26,7 +26,7 @@ export interface ApplicationChanges {
   extraPolicies: ExtraPolicy[];
 }
 
-/** The policies on the declared applications beside the declared ones: each widens what its application may do, so `identities` deletes it. */
+/** The policies on the declared applications beside the declared ones: each widens what its application may do, so `iam` deletes it. */
 async function extraPolicies(auth: ScwAuth, organizationId: string, declared: readonly DeclaredPolicy[]): Promise<ExtraPolicy[]> {
   const ids = new Map<string, string>();
   for (const policy of declared) {
@@ -42,7 +42,7 @@ async function extraPolicies(auth: ScwAuth, organizationId: string, declared: re
 
 /**
  * The application plan: where the deploy key's and the keyed applications differ from what the environment's code declares, in their
- * applications, policies and keys. Read with any key that reads IAM and secret metadata; nothing is written. The apply reads it at its start, and `identities` writes what it names.
+ * applications, policies and keys. Read with any key that reads IAM and secret metadata; nothing is written. The apply reads it at its start, and `iam` writes what it names.
  */
 export async function planApplicationChanges(opts: {
   auth: ScwAuth;

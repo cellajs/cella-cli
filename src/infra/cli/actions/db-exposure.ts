@@ -14,7 +14,7 @@ import {
 } from '../../lib/db-public-endpoint';
 import { deriveInfra } from '../../lib/naming';
 import { formatPostgresUrl } from '../../lib/postgres-url';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { createRdbClient, type RdbEndpoint } from '../../lib/scaleway/scaleway-rdb';
 import { engineFolder } from '../../lib/scaleway/secret-paths';
 import { pulumiConfigSet } from '../../lib/stack/pulumi-up';
@@ -137,7 +137,7 @@ export async function openDbEndpoints(context: InfraContext, secretKey: string):
 
 /** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error: the menu then falls back to the config. */
 export async function liveDbEndpoints(context: InfraContext): Promise<string[] | undefined> {
-  const { observer } = resolveOperatorIdentity();
+  const { observer } = resolveOperatorKeys();
   if (!observer) return undefined;
   const read = readDbExposure(context, observer.secretKey).then(
     (exposure) => exposure.endpoints.map(endpointAddress),

@@ -2,7 +2,7 @@
 
 import { keyedApplications } from '../../lib/scaleway/declared-applications';
 import { createApiKey, deleteApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { createProject, listProjects } from '../../lib/scaleway/scaleway-account';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
@@ -186,7 +186,7 @@ export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSt
       await writeApplicationKey({ auth: pair, secrets, organizationId, projectId, step });
     } catch (error) {
       keysKept = true;
-      console.warn(`${warningMark} ${keyed.key.label} incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`);
+      console.warn(`${warningMark} ${keyed.key.label} incomplete: ${errorMessage(error)}. Run ${pointTo('iam')}.`);
     }
   }
 
@@ -199,7 +199,7 @@ export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSt
   // A new observer reaches the projects the operator does, so it follows the operator.
   console.info('\n→ Observer');
   await ensureObserverForEnvironment({ ...context, projectId }, ownerKey, projectId).catch((error) =>
-    console.warn(`${warningMark} Observer incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`),
+    console.warn(`${warningMark} Observer incomplete: ${errorMessage(error)}. Run ${pointTo('iam')}.`),
   );
 
   printSummary({ rotated: Boolean(steps.remakeKeys), ciAccessKey: ciKey.accessKey, keptKeys: keysKept || Boolean(ciKey.purgeSkipped) });

@@ -3,7 +3,7 @@
 import type { DeclaredPolicy } from '../../lib/scaleway/declared-applications';
 import { declaredApplications, keyedApplications } from '../../lib/scaleway/declared-applications';
 import { iamBase } from '../../lib/scaleway/iam-client';
-import { organizationIdOfKey, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { organizationIdOfKey, resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
 import { type ScwAuth, scwSend } from '../../lib/scaleway/scw-fetch';
@@ -89,7 +89,7 @@ export async function endOnApplicationChanges(
   if (changes.length === 0) return;
   console.error(`${warningMark} The IAM applications of ${context.environment} differ from the declared ones:`);
   for (const line of changes) console.error(`  ${tildeMark} ${line}`);
-  console.error(`  ${pointTo('identities')} writes them. Nothing applied.`);
+  console.error(`  ${pointTo('iam')} writes them. Nothing applied.`);
   endAction(1);
 }
 
@@ -151,16 +151,16 @@ async function ensureTransloaditForEnvironment(context: InfraContext, auth: ScwA
 }
 
 /**
- * `identities`: make the applications the code declares, write their policies and the observer's, make the uploads and bucket keys and, where
+ * `iam`: make the applications the code declares, write their policies and the observer's, make the uploads and bucket keys and, where
  * the environment stores a Transloadit auth key, the app's Transloadit application with its key, at an Owner moment. They are IAM, which
  * neither the operator key nor the deploy key writes. An Owner API key is asked for only when something has to change: the plan is read
  * first with the observer key when this machine holds it.
  */
-export async function runApplications(context: InfraContext): Promise<void> {
+export async function runIamUpdate(context: InfraContext): Promise<void> {
   const { appConfig, projectId } = context;
   const registry = { slug: appConfig.slug, mode: context.environment };
   const names = appPrincipalNames(appConfig.appSlug);
-  console.info(pc.dim('\nidentities: write what differs from the declared IAM applications.\n'));
+  console.info(pc.dim('\niam: write what differs from the declared IAM applications.\n'));
 
   const show = (plan: ApplicationPlan): boolean => {
     if (applicationPlanIsEmpty(plan)) {
@@ -172,7 +172,7 @@ export async function runApplications(context: InfraContext): Promise<void> {
     return true;
   };
 
-  const { observer } = resolveOperatorIdentity();
+  const { observer } = resolveOperatorKeys();
   let plan: ApplicationPlan | undefined;
   if (observer) {
     const organizationId = await organizationIdOfKey(observer, projectId);

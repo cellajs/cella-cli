@@ -45,7 +45,7 @@ const archiveBody = 'the backend image archive';
 function bootPlan(overrides: Record<string, unknown> = {}) {
   return parseBootPlanJson(
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: 4,
       service: 'backend',
       profile: 'backend',
       services: ['backend'],
@@ -53,7 +53,7 @@ function bootPlan(overrides: Record<string, unknown> = {}) {
       imageContract: supportedImageContract,
       links: {
         env: envLink,
-        bootAccount: diagnosticsLink,
+        bootDiagnostics: diagnosticsLink,
         archives: [
           { name: 'backend', image: 'rg/ns/backend:abc123', url: archiveLink, sha256: createHash('sha256').update(archiveBody).digest('hex') },
         ],

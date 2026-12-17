@@ -6,7 +6,7 @@ import { bootDiagOn, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues } from '../../lib/deploy/failure-class';
 import { type ManagedKeyDefinition, managedKeys } from '../../lib/managed-keys';
 import { byMaker, type RuntimeSecretDefinition, runtimeSecrets } from '../../lib/runtime-secrets';
-import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { type KeyPair, resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import type { SecretManagerClient, SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
 import { checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { envFileFault } from '../../lib/utils/compose-env-value';
@@ -29,8 +29,8 @@ export interface SecretsKeys {
   read: KeyPair;
   /** The operator key, which every write runs on: asked for at the first write. */
   write: () => Promise<KeyPair>;
-  /** The key that mints a managed key, which writes IAM, with its organization: asked for when a mint is confirmed. */
-  identity: () => Promise<{ secretKey: string; organizationId: string }>;
+  /** The Owner API key that mints a managed key, which writes IAM, with its organization: asked for when a mint is confirmed. */
+  owner: () => Promise<{ secretKey: string; organizationId: string }>;
 }
 
 /** Esc at either value prompt rejects with `PromptBack`, which steps back to the list the value was opened from. */
@@ -143,11 +143,11 @@ async function handleMint(ctx: MenuContext, key: ManagedKeyDefinition): Promise<
     return;
   }
   try {
-    const identity = await ctx.keys.identity();
+    const owner = await ctx.keys.owner();
     await provisionManagedKey({
       definition: key,
-      auth: identity,
-      organizationId: identity.organizationId,
+      auth: owner,
+      organizationId: owner.organizationId,
       projectId: ctx.context.projectId,
       region: ctx.context.appConfig.s3.region,
       slug: ctx.context.appConfig.slug,
@@ -383,7 +383,7 @@ export async function runSecrets(context: InfraContext): Promise<void> {
     operator ??= await acquireOperatorKey(context);
     return operator;
   };
-  const observer = resolveOperatorIdentity().observer;
+  const observer = resolveOperatorKeys().observer;
   const reader = observer ?? (await operatorKey());
   // The notice is a courtesy: a bucket that admits no version read by the observer yet leaves it out.
   const notice = observer
@@ -392,22 +392,22 @@ export async function runSecrets(context: InfraContext): Promise<void> {
         () => undefined,
       )
     : undefined;
-  let identityKey: OwnerKey | undefined;
+  let ownerKey: OwnerKey | undefined;
   const pick = asksPerson();
 
   const keys: SecretsKeys = {
     read: reader,
     write: operatorKey,
-    identity: async () => {
-      identityKey ??= await acquireOwnerKey(context, 'Minting a managed key creates an application, a policy and a key.');
-      return identityKey;
+    owner: async () => {
+      ownerKey ??= await acquireOwnerKey(context, 'Minting a managed key creates an application, a policy and a key.');
+      return ownerKey;
     },
   };
   const outcome = await secretsMenu(context, keys, pick, notice);
   // A rotation ends on a redeploy of every machine, which carries the values set before it.
   if (outcome.rotated) return;
   // Esc on a table that took no key leaves the action: the menu comes back at once.
-  if (pick && !outcome.changed && !operator && !identityKey) throw new PromptBack();
-  if (identityKey) printRevokeReminder();
+  if (pick && !outcome.changed && !operator && !ownerKey) throw new PromptBack();
+  if (ownerKey) printRevokeReminder();
   await offerDeploy(context, operator, outcome.changed);
 }

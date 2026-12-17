@@ -6,7 +6,7 @@ import { componentsProvider } from './providers/components';
 import { databaseProvider } from './providers/database';
 import { dnsProvider } from './providers/dns';
 import { environmentsProvider } from './providers/environments';
-import { identityProvider } from './providers/identity';
+import { iamProvider } from './providers/iam';
 import { inventoryProvider } from './providers/inventory';
 import { liveProvider } from './providers/live';
 import { runsProvider } from './providers/runs';
@@ -20,7 +20,7 @@ import type { Check, CheckStatus, NextAction, ProbeSession, StatusProvider, Stat
 // biome-ignore lint/suspicious/noExplicitAny: heterogeneous provider fact types collapse at the registry boundary
 export const statusProviders: readonly StatusProvider<any>[] = [
   stackProvider,
-  identityProvider,
+  iamProvider,
   inventoryProvider,
   stateProvider,
   secretsProvider,
@@ -35,7 +35,7 @@ export const statusProviders: readonly StatusProvider<any>[] = [
 
 /** Priority order for the single top-level `nextAction`: the earliest problematic check wins, following the install to deploy to operate lifecycle. A trailing `.` matches by id prefix. */
 const nextActionPriority = [
-  'identity.project',
+  'iam.project',
   'inventory.',
   'config.stackState',
   'state.bucket',
@@ -57,8 +57,8 @@ const groupedCheckKeys: Readonly<Record<string, readonly string[]>> = {
   Deploys: ['runs.last', 'schedule.last', 'state.lock'],
   'Env vars': ['secrets.required'],
   Database: ['db.publicEndpoint'],
-  Access: ['inventory.applications', 'inventory.keys', 'inventory.policies', 'inventory.machines', 'identity.keyAges'],
-  Install: ['config.stackState', 'identity.project', 'state.bucket', 'inventory.mainJob', 'environments.lines'],
+  Access: ['inventory.applications', 'inventory.keys', 'inventory.policies', 'inventory.machines', 'iam.keyAges'],
+  Install: ['config.stackState', 'iam.project', 'state.bucket', 'inventory.mainJob', 'environments.lines'],
 };
 
 /** The group labels, in screen order. */

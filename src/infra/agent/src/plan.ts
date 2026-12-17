@@ -9,7 +9,7 @@ import { isRecord } from '../../lib/utils/guards';
  * by the applied engine, so it is part of the applied description: a release that bumps it ends `apply needed` until an apply publishes
  * an engine that writes it, and the agent refuses a plan of another version.
  */
-export const supportedSchemaVersion = 3;
+export const supportedSchemaVersion = 4;
 /** v2: the env file writes each value single-quoted, and an agent of v1 would learn the quotes as part of the value it redacts. */
 export const supportedImageContract = 'docker-node-boot-v2';
 
@@ -38,10 +38,9 @@ export interface BootPlan {
   imageContract: typeof supportedImageContract;
   /**
    * The links the deploy signed for the first boot, which end within minutes and which the deploy strips from the user data once the boot
-   * diagnostics arrived: the env file, the app's image archives and the upload of the boot diagnostics, under `bootAccount`, a name an
-   * agent of an older release reads. A reboot fetches nothing.
+   * diagnostics arrived: the env file, the app's image archives and the upload of the boot diagnostics. A reboot fetches nothing.
    */
-  links: { env: string; bootAccount: string; archives: ReleaseArchive[] };
+  links: { env: string; bootDiagnostics: string; archives: ReleaseArchive[] };
   bootDiagnostics: { logFile: string };
   /** The compose file cloud-init wrote beside the static `.env`. */
   docker: { composeFile: string };
@@ -180,7 +179,7 @@ export function parseBootPlanJson(json: string, planPath: string): BootPlan {
     services: servicesField(parsed),
     releaseSha: stringField(parsed, 'releaseSha'),
     imageContract,
-    links: { env: linkField(links, 'env'), bootAccount: linkField(links, 'bootAccount'), archives: archivesField(links) },
+    links: { env: linkField(links, 'env'), bootDiagnostics: linkField(links, 'bootDiagnostics'), archives: archivesField(links) },
     bootDiagnostics: { logFile },
     docker: { composeFile },
     agent: agentField(parsed),

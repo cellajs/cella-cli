@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { listApiKeys, resolveApplicationIdByName } from '../../scaleway/iam-client';
-import { organizationIdOfKey } from '../../scaleway/operator-identity';
+import { organizationIdOfKey } from '../../scaleway/operator-keys';
 import { allPrincipalNames } from '../../scaleway/principals';
 import { projectsOfOtherModes, projectVerdict } from '../../stack/project-per-mode';
 import { check, installAction, probed } from '../check';
@@ -17,7 +17,7 @@ interface KeyAge {
  * Resolved observer application id, or `null` when the app does not exist, and the age of every key of the environment's IAM applications.
  * `undefined` facts mean the probe could not run.
  */
-export type IdentityFacts = { observerAppId: string | null; keyAges: KeyAge[] };
+export type IamFacts = { observerAppId: string | null; keyAges: KeyAge[] };
 
 const ageInDays = (createdAt: string) => Math.max(0, Math.floor((Date.now() - Date.parse(createdAt)) / 86_400_000));
 
@@ -39,8 +39,8 @@ function keyAgesHeadline(ages: readonly KeyAge[]): string {
  * Scaleway project + observer application checks. The project id is a session fact; the observer application is resolved from
  * IAM by its canonical per-app name, the same lookup `pulumi up` does for its bucket statements.
  */
-export const identityProvider: StatusProvider<IdentityFacts> = {
-  domain: 'identity',
+export const iamProvider: StatusProvider<IamFacts> = {
+  domain: 'iam',
   async gather(session) {
     if (session.stackState !== 'bootstrapped') return undefined;
     const { key } = session;
@@ -60,7 +60,7 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
     return { observerAppId, keyAges };
   },
   evaluate(facts, session) {
-    const project = check('identity.project', 'Project');
+    const project = check('iam.project', 'Project');
     const own = projectVerdict(session.projectId, projectsOfOtherModes(session.mode));
     const checks = [
       own.status === 'missing'
@@ -70,7 +70,7 @@ export const identityProvider: StatusProvider<IdentityFacts> = {
           : { ...project.ok(session.projectId), headline: `project ${session.projectId.slice(0, 8)}-…` },
     ];
     if (session.stackState === 'bootstrapped') {
-      const ages = check('identity.keyAges', 'Key ages');
+      const ages = check('iam.keyAges', 'Key ages');
       checks.push(
         probed(ages, session, facts, 'could not read the keys', ({ keyAges }) =>
           keyAges.length > 0 ? { ...ages.ok(keyAgesLine(keyAges)), headline: keyAgesHeadline(keyAges) } : ages.ok('no key found'),

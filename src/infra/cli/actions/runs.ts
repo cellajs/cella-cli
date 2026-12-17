@@ -20,7 +20,7 @@ import type { RunStore } from '../../lib/deploy/run-store';
 import { commitName, type RemoteRef } from '../../lib/deploy/target';
 import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { makeS3Client, projectAccessKey } from '../../lib/scaleway/s3-client';
 import {
   isScheduledRun,
@@ -253,9 +253,9 @@ async function showMachines(reader: BootDiagnosticsReader, services: readonly st
  * boot diagnostics, and with `--sha <sha>` those of every machine of that release with the builder's report. Reads only.
  */
 export async function runRuns(context: InfraContext): Promise<void> {
-  const { observer } = resolveOperatorIdentity();
+  const { observer } = resolveOperatorKeys();
   if (!observer) {
-    console.error(`${crossMark} "logs" reads with the observer key, and this machine has none: ${pointTo('identities')} puts one here.`);
+    console.error(`${crossMark} "logs" reads with the observer key, and this machine has none: ${pointTo('iam')} puts one here.`);
     return endAction(1);
   }
   const { naming, region } = deriveInfra(context.appConfig);

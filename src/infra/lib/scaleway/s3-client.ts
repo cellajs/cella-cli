@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import type { S3Client } from '@aws-sdk/client-s3';
-import type { KeyPair } from './operator-identity';
+import type { KeyPair } from './operator-keys';
 import { scwS3Endpoint } from './scw-fetch';
 
 /**

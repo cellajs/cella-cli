@@ -3,20 +3,23 @@
 import { describe, expect, it } from 'vitest';
 import { owedWork, owedWorkLines, type PrivilegedFootprint } from './privileged-footprint';
 
+const declared = {
+  applications: ['cella-staging-vm-backend', 'cella-staging-boot'],
+  policies: [
+    {
+      name: 'cella-vm-backend-policy',
+      applicationName: 'cella-staging-vm-backend',
+      description: 'd',
+      rules: [{ permission_set_names: ['A'] }],
+      tags: [],
+    },
+  ],
+};
+const [declaredPolicy] = declared.policies;
+
 const footprint = (over: Partial<PrivilegedFootprint> = {}): PrivilegedFootprint => ({
   environment: 'staging',
-  identities: {
-    applications: ['cella-staging-vm-backend', 'cella-staging-boot'],
-    policies: [
-      {
-        name: 'cella-vm-backend-policy',
-        applicationName: 'cella-staging-vm-backend',
-        description: 'd',
-        rules: [{ permission_set_names: ['A'] }],
-        tags: [],
-      },
-    ],
-  },
+  applications: declared,
   resources: [{ type: 'scaleway:object/bucket:Bucket', name: 'public', inputs: { name: 'cella-staging-public', cors: [{ origins: ['a'] }] } }],
   ...over,
 });
@@ -33,12 +36,9 @@ describe('owedWork', () => {
   it('owes an Owner moment for a new service: its application and its policy', () => {
     const base = footprint();
     const head = footprint({
-      identities: {
-        applications: [...base.identities.applications, 'cella-staging-vm-mcp'],
-        policies: [
-          ...base.identities.policies,
-          { ...base.identities.policies[0]!, name: 'cella-vm-mcp-policy', applicationName: 'cella-staging-vm-mcp' },
-        ],
+      applications: {
+        applications: [...declared.applications, 'cella-staging-vm-mcp'],
+        policies: [...declared.policies, { ...declaredPolicy!, name: 'cella-vm-mcp-policy', applicationName: 'cella-staging-vm-mcp' }],
       },
     });
     expect(owedWork(base, head).ownerMoment).toEqual(['+ application cella-staging-vm-mcp', '+ policy cella-vm-mcp-policy']);
@@ -63,8 +63,8 @@ describe('owedWork', () => {
 
   it('owes an Owner moment for a policy whose rules changed', () => {
     const base = footprint();
-    const policy = { ...base.identities.policies[0]!, rules: [{ permission_set_names: ['A', 'B'] }] };
-    expect(owedWork(base, footprint({ identities: { ...base.identities, policies: [policy] } })).ownerMoment).toEqual([
+    const policy = { ...declaredPolicy!, rules: [{ permission_set_names: ['A', 'B'] }] };
+    expect(owedWork(base, footprint({ applications: { ...declared, policies: [policy] } })).ownerMoment).toEqual([
       '~ policy cella-vm-backend-policy',
     ]);
   });

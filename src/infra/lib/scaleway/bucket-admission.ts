@@ -5,7 +5,7 @@ import { appBucketName } from '../app-buckets';
 import { appBuckets } from '../description';
 import type { EngineConfig } from '../description/schema';
 import { deriveInfra } from '../naming';
-import type { KeyPair } from './operator-identity';
+import type { KeyPair } from './operator-keys';
 import { isAccessDenied, makeS3Client, stateKeyOf } from './s3-client';
 
 /** True when a bucket policy document admits the principal (`application_id:<id>` or `user_id:<id>`). */

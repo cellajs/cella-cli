@@ -62,7 +62,7 @@ function resolveDescription(): FileRegistries {
  */
 export const {
   appServices,
-  processIdentityEnv,
+  perProcessEnv,
   generalConfig,
   runtimeSecretsConfig,
   managedKeysConfig,

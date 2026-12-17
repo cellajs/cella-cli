@@ -217,7 +217,7 @@ export type GeneralConfig = z.infer<typeof generalSchema>;
 /** `cella/infra/description.yml`: the app's services, secrets, database, keys and general settings. */
 export const descriptionSchema = z.strictObject({
   general: generalSchema,
-  processIdentityEnv: z.array(variable),
+  perProcessEnv: z.array(variable),
   services: z.record(kebab, serviceSchema),
   runtimeSecrets: z.record(variable, runtimeSecretSchema),
   database: databaseSchema,

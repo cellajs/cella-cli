@@ -24,7 +24,7 @@ export function observerRules(opts: { projectIds: readonly string[]; organizatio
   ];
 }
 
-/** The observer's policy as `identities` compares and writes it, reaching `projectIds`. Its creation is the observer's own setup. */
+/** The observer's policy as `iam` compares and writes it, reaching `projectIds`. Its creation is the observer's own setup. */
 export function observerPolicy(opts: { slug: string; organizationId: string; projectIds: readonly string[] }): DeclaredPolicy {
   const application = appPrincipalNames(opts.slug).observer;
   return {

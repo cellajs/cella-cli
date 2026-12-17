@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { shutOutOfBuckets } from '../../lib/scaleway/bucket-admission';
-import { describeKey } from '../../lib/scaleway/operator-identity';
+import { describeKey } from '../../lib/scaleway/operator-keys';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { makeControlClient, readObjectEtag, stateBucket } from '../../lib/stack/control-store';

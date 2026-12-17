@@ -7,7 +7,7 @@ import { machineRoles } from '../../machine-roles';
 import { deriveInfra } from '../../naming';
 import { declaredApplications } from '../../scaleway/declared-applications';
 import { iamBase, type LiveRule, listOrganizationPolicies, policyRules } from '../../scaleway/iam-client';
-import { durableKeyLife, organizationIdOfKey } from '../../scaleway/operator-identity';
+import { durableKeyLife, organizationIdOfKey } from '../../scaleway/operator-keys';
 import { appPrincipalNames } from '../../scaleway/principals';
 import { scwFetch, scwListAll } from '../../scaleway/scw-fetch';
 import { commandOf, type JobDefinitionFacts, readJobDefinitionSecrets } from '../../scaleway/serverless-jobs';
@@ -265,7 +265,7 @@ function mainJobVerdict(
   return { ...builder.ok('runs the declared script, image, env and secret references'), headline: 'deploy job as declared' };
 }
 
-/** The environment's expectation, from the IAM applications `identities` writes and the app's own. */
+/** The environment's expectation, from the IAM applications `iam` writes and the app's own. */
 function expectationOf(appConfig: { slug: string; appSlug: string }, mode: string, projectId: string): InventoryExpectation {
   const app = appPrincipalNames(appConfig.appSlug);
   const declared = Object.fromEntries([

@@ -6,8 +6,8 @@ const keyPairPrompt = vi.fn();
 const requireIamManager = vi.fn();
 
 vi.mock('../prompts/key-pair', () => ({ keyPairPrompt: (...args: unknown[]) => keyPairPrompt(...args) }));
-vi.mock('../../lib/scaleway/operator-identity', async (original) => ({
-  ...(await original<typeof import('../../lib/scaleway/operator-identity')>()),
+vi.mock('../../lib/scaleway/operator-keys', async (original) => ({
+  ...(await original<typeof import('../../lib/scaleway/operator-keys')>()),
   requireIamManager: (...args: unknown[]) => requireIamManager(...args),
   organizationIdOfKey: async () => 'org-1',
 }));

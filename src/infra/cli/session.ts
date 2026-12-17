@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { KeyPair } from '../lib/scaleway/operator-identity';
+import type { KeyPair } from '../lib/scaleway/operator-keys';
 
 /**
  * What the operator typed in this run of the CLI, and what the run found out, so a menu session asks for each secret once. It lives in this

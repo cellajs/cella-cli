@@ -30,7 +30,7 @@ export const bucketAccessSuffix = (id: string, access: string): string => `bucke
 export const bucketAccessApplication = (slug: string, mode: string, id: string, access: string): string =>
   `${slug}-${mode}-${bucketAccessSuffix(id, access)}`;
 
-/** The runtime-folder containers of an access's key halves, which `identities` writes. */
+/** The runtime-folder containers of an access's key halves, which `iam` writes. */
 export const bucketKeySecretNames = (id: string, access: string): { accessKey: string; secretKey: string } => ({
   accessKey: `${bucketAccessSuffix(id, access)}-access-key`,
   secretKey: `${bucketAccessSuffix(id, access)}-secret-key`,
@@ -79,7 +79,7 @@ export function appBucketStatements(
 
 /**
  * The runtime secrets of the app's buckets, in declaration order: each bucket's path, which the program writes, then each access's key
- * halves, which `identities` writes into containers of the runtime folder that no Pulumi resource holds.
+ * halves, which `iam` writes into containers of the runtime folder that no Pulumi resource holds.
  */
 export function bucketRuntimeSecrets(buckets: Readonly<Record<string, AppBucketConfig>>): RuntimeSecretDefinition[] {
   return Object.entries(buckets).flatMap(([id, bucket]) => [
@@ -103,7 +103,7 @@ export function bucketRuntimeSecrets(buckets: Readonly<Record<string, AppBucketC
       (['accessKey', 'secretKey'] as const).map((half) => ({
         id: secretIdOf(variables[half]),
         secretName: bucketKeySecretNames(id, access)[half],
-        description: `${half === 'accessKey' ? 'Access key' : 'Secret key'} of the ${id} bucket's ${access} access (written by identities)`,
+        description: `${half === 'accessKey' ? 'Access key' : 'Secret key'} of the ${id} bucket's ${access} access (written by iam)`,
         envVar: variables[half],
         required: true,
         valueSource: 'engine' as const,

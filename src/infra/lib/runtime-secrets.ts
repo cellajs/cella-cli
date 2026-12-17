@@ -128,18 +128,18 @@ function unionRuntimeSecrets(consumers: readonly ServiceName[]): RuntimeSecretDe
 }
 
 /** The actions that store a required value, in the order to run them: an apply stops while an IAM update is owed. */
-const valueMakers = ['identities', 'apply', 'env'] as const;
+const valueMakers = ['iam', 'apply', 'env'] as const;
 export type ValueMaker = (typeof valueMakers)[number];
 
-/** The action that stores a runtime secret's value: `env` what an operator sets, `identities` a key's halves, `apply` all else. */
+/** The action that stores a runtime secret's value: `env` what an operator sets, `iam` a key's halves, `apply` all else. */
 export function makerOf({ valueSource, bucket }: Pick<RuntimeSecretDefinition, 'valueSource' | 'bucket'>): ValueMaker {
   if (valueSource === 'operator') return 'env';
-  return bucket?.key ? 'identities' : 'apply';
+  return bucket?.key ? 'iam' : 'apply';
 }
 
 const makers = new Map<string, ValueMaker>([
   ...runtimeSecrets.map((secret) => [secret.envVar, makerOf(secret)] as const),
-  ...uploadsKeySecrets.map(({ envVar }) => [envVar, 'identities'] as const),
+  ...uploadsKeySecrets.map(({ envVar }) => [envVar, 'iam'] as const),
 ]);
 
 /** The env vars by the action that stores their value, in the order to run the actions. One this checkout does not declare is left out. */

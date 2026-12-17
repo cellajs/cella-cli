@@ -182,7 +182,7 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
         say(`[deploy] ${opts.sha.slice(0, 10)} describes the app as the applied engine does`);
       });
 
-      // The deploy writes no value of the app's: the apply makes them, and `identities` the uploads key. Here it writes each role's env
+      // The deploy writes no value of the app's: the apply makes them, and `iam` the uploads key. Here it writes each role's env
       // file, which only it reads.
       const written = await step('Compose runtime env', () => writeEnvFiles(run, opts.sha, files));
       envs = written;

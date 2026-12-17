@@ -6,7 +6,7 @@ import { readLiveRecord } from '../deploy/live-record';
 import { findMainJob } from '../deploy/main-job';
 import type { EngineConfig } from '../description/schema';
 import { deriveInfra } from '../naming';
-import { type KeyPair, resolveOperatorIdentity } from '../scaleway/operator-identity';
+import { type KeyPair, resolveOperatorKeys } from '../scaleway/operator-keys';
 import { projectAccessKey } from '../scaleway/s3-client';
 import { listJobRuns, readJobDefinition } from '../scaleway/serverless-jobs';
 import { leaseLive, lockKey, makeControlClient, peekLock, stateBucket } from '../stack/control-store';
@@ -81,12 +81,12 @@ export function buildSession(
   context: Pick<StackContext, 'environment' | 'appConfig' | 'state' | 'projectId'>,
   operatorKey: KeyPair | undefined,
 ): ProbeSession {
-  const identity = resolveOperatorIdentity();
+  const keys = resolveOperatorKeys();
   const aws =
     process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
       ? { accessKey: process.env.AWS_ACCESS_KEY_ID, secretKey: process.env.AWS_SECRET_ACCESS_KEY }
       : undefined;
-  const key = identity.observer ?? identity.ambient ?? aws;
+  const key = keys.observer ?? keys.ambient ?? aws;
   const { environment: mode, appConfig, projectId } = context;
   let memo: Promise<ScalewayFacts> | undefined;
   return {

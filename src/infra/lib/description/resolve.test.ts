@@ -17,7 +17,7 @@ const baseFile = (): File => ({
     assets: { retentionDays: 14 },
     schedule: { everyMinutes: 5 },
   },
-  processIdentityEnv: ['SERVICE'],
+  perProcessEnv: ['SERVICE'],
   services: {
     api: { ...service, port: 4000, dockerfile: 'Dockerfile', lbRoute: 'path', env: { APP_ORIGIN: '@{web.url}' } },
     'bg-jobs': { ...service, port: 4006, reusesImageOf: 'api' },
@@ -200,7 +200,7 @@ describe('the description refuses', () => {
       'services.api.release.env.debug',
       (f) => Object.assign(f.services.api, { release: { env: { debug: '1' } } }),
     ],
-    ['a process identity entry that is no variable name', 'processIdentityEnv.1', (f) => f.processIdentityEnv.push('service')],
+    ['a per-process entry that is no variable name', 'perProcessEnv.1', (f) => f.perProcessEnv.push('service')],
     [
       'a runtime secret keyed by no variable name',
       'runtimeSecrets.mail-key',

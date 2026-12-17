@@ -12,13 +12,13 @@ const archive = { name: 'backend', image: 'rg.nl-ams.scw.cloud/ns/backend:abc123
 
 function plan(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    schemaVersion: 3,
+    schemaVersion: 4,
     service: 'backend',
     profile: 'backend',
     services: ['backend'],
     releaseSha: 'abc123',
     imageContract: supportedImageContract,
-    links: { env: link, bootAccount: link, archives: [archive] },
+    links: { env: link, bootDiagnostics: link, archives: [archive] },
     bootDiagnostics: { logFile: '/var/log/infra-boot.log' },
     docker: { composeFile: '/opt/app/compose.yml' },
     agent: { ports: [{ service: 'backend', agentPort: 9000, port: 4000 }], drainSeconds: 10 },
@@ -39,8 +39,8 @@ describe('parseBootPlanJson', () => {
   });
 
   it('must not fetch or upload through anything but an https link, nor load an archive without its digest', () => {
-    expect(() => parseBootPlanJson(plan({ links: { env: 'http://169.254.42.42/', bootAccount: link, archives: [] } }))).toThrow(/https link/);
-    expect(() => parseBootPlanJson(plan({ links: { env: link, bootAccount: link, archives: [{ ...archive, sha256: 'abc' }] } }))).toThrow(
+    expect(() => parseBootPlanJson(plan({ links: { env: 'http://169.254.42.42/', bootDiagnostics: link, archives: [] } }))).toThrow(/https link/);
+    expect(() => parseBootPlanJson(plan({ links: { env: link, bootDiagnostics: link, archives: [{ ...archive, sha256: 'abc' }] } }))).toThrow(
       /no sha256/,
     );
   });

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { commandTitle } from '../../../utils/display';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import type { SecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { parseEnvText, rootEnvFile } from '../../lib/utils/env-files';
@@ -81,7 +81,7 @@ export async function runEnvImport(context: InfraContext): Promise<void> {
     operator ??= await acquireOperatorKey(context);
     return operator;
   };
-  const reader = resolveOperatorIdentity().observer ?? (await operatorKey());
+  const reader = resolveOperatorKeys().observer ?? (await operatorKey());
   const { changed } = await importEnvFile(context, { read: reader, write: operatorKey });
   await offerDeploy(context, operator, changed);
 }

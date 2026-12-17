@@ -76,7 +76,7 @@ describe('the merge refuses', () => {
     // yaml defines a __proto__ key as the object's own entry
     ['a key a JavaScript object reads from its prototype', parse('services:\n  __proto__: { port: 4010 }\n'), 'services.__proto__: '],
     ['a null, which would remove a value', { services: { jobs: { env: null } } }, 'services.jobs.env: is null'],
-    ['a list member that is no plain value', { processIdentityEnv: [{ name: 'REPORT' }] }, 'processIdentityEnv.0: '],
+    ['a list member that is no plain value', { perProcessEnv: [{ name: 'REPORT' }] }, 'perProcessEnv.0: '],
     [
       'a service the template declares, declared whole',
       { services: { jobs: { port: 4006, startPeriod: '15s', replacementStrategy: 'start-first', instanceType: 'DEV1-S' } } },

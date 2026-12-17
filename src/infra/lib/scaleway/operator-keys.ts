@@ -17,7 +17,7 @@ export interface KeyPair {
  * - `ambient`: `SCW_ACCESS_KEY` / `SCW_SECRET_KEY` as the process found them (a CI job, a shell export): shown in diagnostics, never written to the env file.
  * A privileged key is not among them: the operator key and an Owner API key are typed at the prompt and never read from the environment.
  */
-interface OperatorIdentity {
+interface OperatorKeys {
   observer?: KeyPair;
   ambient?: KeyPair;
   /** Suspicious configuration, for the CLI to print once. */
@@ -38,7 +38,7 @@ function optionalKeyPair(env: NodeJS.ProcessEnv, accessVar: string, secretVar: s
   return accessKey && secretKey ? { accessKey, secretKey } : undefined;
 }
 
-export function resolveOperatorIdentity(env: NodeJS.ProcessEnv = process.env): OperatorIdentity {
+export function resolveOperatorKeys(env: NodeJS.ProcessEnv = process.env): OperatorKeys {
   const warnings: string[] = [];
   const observer = optionalKeyPair(env, observerKeyNames.accessKey, observerKeyNames.secretKey, warnings);
   const ambient = optionalKeyPair(env, 'SCW_ACCESS_KEY', 'SCW_SECRET_KEY', warnings);
