@@ -38,14 +38,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 const link = (object: string) => `https://app-boot-diag.s3.nl-ams.scw.cloud/${object}?X-Amz-Expires=900&X-Amz-Signature=${'f'.repeat(64)}`;
 const envLink = link('env/backend-abc123.env');
-const accountLink = link('boot-diag/backend-20261103T120000Z-boot.log');
+const diagnosticsLink = link('boot-diag/backend-20261103T120000Z-boot.log');
 const archiveLink = link('releases/abc123/images/backend.tar');
 const archiveBody = 'the backend image archive';
 
 function bootPlan(overrides: Record<string, unknown> = {}) {
   return parseBootPlanJson(
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: 4,
       service: 'backend',
       profile: 'backend',
       services: ['backend'],
@@ -53,7 +53,7 @@ function bootPlan(overrides: Record<string, unknown> = {}) {
       imageContract: supportedImageContract,
       links: {
         env: envLink,
-        bootAccount: accountLink,
+        bootDiagnostics: diagnosticsLink,
         archives: [
           { name: 'backend', image: 'rg/ns/backend:abc123', url: archiveLink, sha256: createHash('sha256').update(archiveBody).digest('hex') },
         ],
@@ -125,7 +125,7 @@ describe('boot', () => {
     expect((error as Error).message).toContain('failed with exit 1');
     expect(files.get('/opt/app/.env.runtime')).toContain('COOKIE_SECRET=');
     const uploads = sent.filter((request) => request.method === 'PUT');
-    expect(uploads.map((request) => request.url)).toEqual([accountLink]);
+    expect(uploads.map((request) => request.url)).toEqual([diagnosticsLink]);
     expect(uploads[0]?.body).toContain('failed_phase=start-service');
     expect(uploads[0]?.body).toContain('auth rejected [REDACTED]');
     expect(uploads[0]?.body).toContain('::cella:: boot start\nlauncher saw [REDACTED]');

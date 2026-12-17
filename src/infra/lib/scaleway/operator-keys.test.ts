@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearOrganizationEnv, makeFetch } from '../../tests/helpers/fake-fetch';
-import { classifyPrincipal, describeKey, organizationIdOfKey, requireIamManager, resolveOperatorIdentity } from './operator-identity';
+import { classifyPrincipal, describeKey, organizationIdOfKey, requireIamManager, resolveOperatorKeys } from './operator-keys';
 import { allPrincipalNames } from './principals';
 
 const names = allPrincipalNames({ slug: 'cella', appSlug: 'cella' }, 'production');
@@ -11,25 +11,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('resolveOperatorIdentity', () => {
-  it('must not read a privileged key from the environment: an Owner API key there is no part of the identity', () => {
-    const id = resolveOperatorIdentity({
+describe('resolveOperatorKeys', () => {
+  it('must not read a privileged key from the environment: an Owner API key there is not among them', () => {
+    const keys = resolveOperatorKeys({
       SCW_OWNER_ACCESS_KEY: 'SCWOWNER',
       SCW_OWNER_SECRET_KEY: 'o',
       SCW_BOOTSTRAP_ACCESS_KEY: 'SCWB',
       SCW_BOOTSTRAP_SECRET_KEY: 'b',
     });
-    expect(id).toEqual({ observer: undefined, ambient: undefined, warnings: [] });
+    expect(keys).toEqual({ observer: undefined, ambient: undefined, warnings: [] });
   });
   it("keeps the process's SCW_* pair apart as ambient, never as the observer key", () => {
-    const id = resolveOperatorIdentity({ SCW_ACCESS_KEY: 'SCWCI', SCW_SECRET_KEY: 'c' });
-    expect(id.observer).toBeUndefined();
-    expect(id.ambient).toEqual({ accessKey: 'SCWCI', secretKey: 'c' });
+    const keys = resolveOperatorKeys({ SCW_ACCESS_KEY: 'SCWCI', SCW_SECRET_KEY: 'c' });
+    expect(keys.observer).toBeUndefined();
+    expect(keys.ambient).toEqual({ accessKey: 'SCWCI', secretKey: 'c' });
   });
   it('treats a half-set pair as absent, with a warning, instead of aborting', () => {
-    const id = resolveOperatorIdentity({ SCW_OBSERVER_ACCESS_KEY: 'SCWX' });
-    expect(id.observer).toBeUndefined();
-    expect(id.warnings[0]).toMatch(/must be set together.*ignoring/);
+    const keys = resolveOperatorKeys({ SCW_OBSERVER_ACCESS_KEY: 'SCWX' });
+    expect(keys.observer).toBeUndefined();
+    expect(keys.warnings[0]).toMatch(/must be set together.*ignoring/);
   });
 });
 

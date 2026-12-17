@@ -4,7 +4,7 @@ import { commitRefs } from '../lib/deploy/git-remote';
 import type { LiveRecord } from '../lib/deploy/live-record';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
 import { menuPath } from '../lib/operator-actions';
-import { resolveOperatorIdentity } from '../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../lib/scaleway/operator-keys';
 import type { JobRun } from '../lib/scaleway/serverless-jobs';
 import { needsPerson, rowText, serviceChecks } from '../lib/status/check';
 import { buildStatusReport } from '../lib/status/registry';
@@ -42,14 +42,14 @@ export async function collectHome(context: InfraContext): Promise<HomeFacts> {
   ]);
   rememberReport(report);
   const facts = await session.scalewayFacts();
-  const identity = resolveOperatorIdentity();
+  const keys = resolveOperatorKeys();
   return {
     report,
     live: facts.live,
     jobRuns: facts.mainJob?.runs,
     refs: remote,
     liveEndpoints,
-    keyConfigured: Boolean(identity.observer ?? identity.ambient),
+    keyConfigured: Boolean(keys.observer ?? keys.ambient),
   };
 }
 
@@ -104,9 +104,9 @@ function failedToday(facts: HomeFacts, now: number): string {
   return failed > 1 ? `${failed} failed runs today` : '';
 }
 
-const securityIds = /^(inventory\.|identity\.keyAges$)/;
+const securityIds = /^(inventory\.|iam\.keyAges$)/;
 
-/** The security checks that found something: what exists beside the declared identities, and a key past its age. */
+/** The security checks that found something: what exists beside the declared IAM applications, and a key past its age. */
 function securityFindings(report: StatusReport): Check[] {
   return report.checks.filter((entry) => securityIds.test(entry.id) && needsPerson(entry));
 }
@@ -134,7 +134,7 @@ export function upNextOf(report: StatusReport, refs?: readonly RemoteRef[]): UpN
 }
 
 /** The checks the home folds into its own lines, or that only an install changes. */
-const folded = new Set(['runs.last', 'db.publicEndpoint', 'config.stackState', 'identity.project', 'environments.lines']);
+const folded = new Set(['runs.last', 'db.publicEndpoint', 'config.stackState', 'iam.project', 'environments.lines']);
 
 /**
  * The home screen under the header: the Live line always, then only what needs a person: a deploy that failed, waits or runs, an open
@@ -147,7 +147,7 @@ export function formatHome(facts: HomeFacts): string[] {
   if (report.stackState !== 'bootstrapped') return [];
   const lines: string[] = [];
   if (!facts.keyConfigured) {
-    lines.push(statusRow(warningMark, 'Not read', `this machine has no observer key: "${menuPath('identities')}" puts one here`));
+    lines.push(statusRow(warningMark, 'Not read', `this machine has no observer key: "${menuPath('iam')}" puts one here`));
   }
   // A last deploy shows when it needs a person, or when it is not what serves: one that runs, or one a roll back replaced.
   const last = check('runs.last');

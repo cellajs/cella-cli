@@ -1,20 +1,21 @@
 // review:unreviewed
 
-import type { DeclaredIdentities } from '../scaleway/declared-identities';
+import type { DeclaredApplications } from '../scaleway/declared-applications';
 
 /** What one environment's code declares that only an Owner moment or an apply writes (tasks/privileged-footprint.ts renders it). */
 export interface PrivilegedFootprint {
   environment: string;
-  identities: DeclaredIdentities;
+  /** The declared IAM applications and their policies; absent from a base older than it, which then reads as declaring none. */
+  applications?: DeclaredApplications;
   resources: Array<{ type: string; name: string; inputs: Record<string, unknown> }>;
   /** The hash of the applied description (lib/deploy/app-description.ts); absent from a base older than it. */
   description?: string;
 }
 
-/** What merging a change owes in one environment: an Owner moment for its identities, an apply for its privileged resources. */
+/** What merging a change owes in one environment: an Owner moment for its IAM applications, an apply for its privileged resources. */
 interface OwedWork {
   environment: string;
-  /** Applications and policies that are new, gone or changed: `identities`, with an Owner API key. */
+  /** Applications and policies that are new, gone or changed: `iam`, with an Owner API key. */
   ownerMoment: string[];
   /** Privileged resources that are new, gone or changed, and the applied description when it changed: an apply, on the operator key. */
   apply: string[];
@@ -42,9 +43,10 @@ function changes(base: Map<string, string>, head: Map<string, string>): string[]
 
 /** Compare a base's footprint with a head's: what the change owes, by kind. */
 export function owedWork(base: PrivilegedFootprint, head: PrivilegedFootprint): OwedWork {
-  const applications = (footprint: PrivilegedFootprint) => new Map(footprint.identities.applications.map((name) => [`application ${name}`, '']));
+  const applications = (footprint: PrivilegedFootprint) =>
+    new Map((footprint.applications?.applications ?? []).map((name) => [`application ${name}`, '']));
   const policies = (footprint: PrivilegedFootprint) =>
-    new Map(footprint.identities.policies.map((policy) => [`policy ${policy.name}`, canonical({ ...policy, rules: policy.rules })]));
+    new Map((footprint.applications?.policies ?? []).map((policy) => [`policy ${policy.name}`, canonical({ ...policy, rules: policy.rules })]));
   const resources = (footprint: PrivilegedFootprint) =>
     new Map(footprint.resources.map((resource) => [`${resource.type} ${resource.name}`, canonical(resource.inputs)]));
   // A release whose description differs ends apply needed, whatever the program declares.
@@ -62,7 +64,7 @@ export function owedWorkLines(owed: OwedWork): string[] {
   return [
     ...(owed.ownerMoment.length > 0
       ? [
-          `**${owed.environment} needs an Owner moment** (\`pnpm cella infra identities\`, with an Owner API key) before its next deploy:`,
+          `**${owed.environment} needs an Owner moment** (\`pnpm cella infra iam\`, with an Owner API key) before its next deploy:`,
           ...owed.ownerMoment.map((line) => `- \`${line}\``),
         ]
       : []),

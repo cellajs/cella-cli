@@ -2,16 +2,16 @@
 
 import { escaped, menuSelect, rule } from '../../../utils/menu';
 import { printable } from '../../../utils/terminal-text';
+import { bootDiagOn, failedDiagnosticsLines } from '../../lib/deploy/boot-diag';
 import {
-  accountExcerpt,
-  accountFailed,
-  type BootAccountReader,
-  bootAccountsPrefix,
-  bucketBootAccountReader,
-  releaseAccounts,
-  serviceAccountKeys,
-} from '../../lib/deploy/boot-accounts';
-import { bootDiagOn, failedAccountLines } from '../../lib/deploy/boot-diag';
+  type BootDiagnosticsReader,
+  bootDiagnosticsPrefix,
+  bootFailed,
+  bucketBootDiagnosticsReader,
+  diagnosticsExcerpt,
+  releaseDiagnostics,
+  serviceDiagnosticsKeys,
+} from '../../lib/deploy/boot-diagnostics';
 import { classifyRun, scalewayStatus } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { findMainJob } from '../../lib/deploy/main-job';
@@ -20,7 +20,7 @@ import type { RunStore } from '../../lib/deploy/run-store';
 import { commitName, type RemoteRef } from '../../lib/deploy/target';
 import { machineRoles } from '../../lib/machine-roles';
 import { deriveInfra } from '../../lib/naming';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { makeS3Client, projectAccessKey } from '../../lib/scaleway/s3-client';
 import {
   isScheduledRun,
@@ -44,7 +44,7 @@ const listLength = 10;
 const logTail = 40;
 
 /**
- * The machines' boot accounts a failed switch's record names: a failed one's error and the end of its log, a missing one said plainly
+ * The machines' boot diagnostics a failed switch's record names: a failed boot's error and the end of its log, missing ones said plainly
  * unless a 5xx of Scaleway's API failed the run, which left that machine unmade.
  */
 async function bootLines(record: RunRecord, store: RunStore): Promise<string[]> {
@@ -52,12 +52,15 @@ async function bootLines(record: RunRecord, store: RunStore): Promise<string[]> 
   for (const entry of record.boot ?? []) {
     if (!entry.key) {
       if (scalewayStatus(record.error) === undefined) {
-        lines.push('', `  ${warningMark} ${entry.service}: no account of this release: its agent never finished (its serial console says more)`);
+        lines.push(
+          '',
+          `  ${warningMark} ${entry.service}: no boot diagnostics of this release: its agent never finished (its serial console says more)`,
+        );
       }
       continue;
     }
     if (!entry.failed) continue;
-    lines.push('', ...(await failedAccountLines(store, { ...entry, key: entry.key })));
+    lines.push('', ...(await failedDiagnosticsLines(store, { ...entry, key: entry.key })));
   }
   return lines;
 }
@@ -69,7 +72,7 @@ function rewriteLines(what: string, growth: Growth<unknown> | undefined): string
 
 /**
  * One run in full: how it ended and, for a run that did not deploy, whose side that is on, its steps with their durations, a failed
- * machine's boot account, and the end of its log, each read by its first version.
+ * machine's boot diagnostics, and the end of its log, each read by its first version.
  */
 async function runDetailLines(reading: Growth<RunRecord>, store: RunStore, refs?: readonly RemoteRef[]): Promise<string[]> {
   const record = reading.newest;
@@ -205,52 +208,54 @@ export async function showRuns(
 }
 
 /**
- * The machines' own accounts, beside the runs: with `sha`, each service's account of that release and the builder's report; without, each
- * service's newest account, a boot outside any run included.
+ * The machines' boot diagnostics, beside the runs: with `sha`, those of each service of that release and the builder's report; without,
+ * each service's newest, a boot outside any run included.
  */
-async function showMachines(reader: BootAccountReader, services: readonly string[], opts: { sha?: string }): Promise<void> {
+async function showMachines(reader: BootDiagnosticsReader, services: readonly string[], opts: { sha?: string }): Promise<void> {
   const print = (...lines: string[]) => console.info(lines.join('\n'));
   if (opts.sha) {
-    for (const found of await releaseAccounts(reader, services, opts.sha)) {
-      if (!found.account) {
-        print(`${warningMark} ${found.service}: no account of ${opts.sha.slice(0, 10)}: its agent has not finished (its serial console says more)`);
+    for (const found of await releaseDiagnostics(reader, services, opts.sha)) {
+      if (!found.diagnostics) {
+        print(
+          `${warningMark} ${found.service}: no boot diagnostics of ${opts.sha.slice(0, 10)}: its agent has not finished (its serial console says more)`,
+        );
         continue;
       }
       print(
         '',
-        pc.bold(`${found.service} (${bootAccountsPrefix}${found.account.key})${found.account.failed ? ': boot failed' : ''}`),
-        printable(found.account.body),
+        pc.bold(`${found.service} (${bootDiagnosticsPrefix}${found.diagnostics.key})${found.diagnostics.failed ? ': boot failed' : ''}`),
+        printable(found.diagnostics.body),
       );
     }
     const keys = await reader.list();
     const builder = (name: string) => keys.find((key) => key.startsWith('builder/') && key.endsWith(`/${name}`) && key.includes(opts.sha ?? ''));
     for (const name of ['result', 'log']) {
       const key = builder(name);
-      if (key) print('', pc.bold(`builder (${bootAccountsPrefix}${key})`), printable(await reader.read(key)));
+      if (key) print('', pc.bold(`builder (${bootDiagnosticsPrefix}${key})`), printable(await reader.read(key)));
     }
     return;
   }
   const keys = await reader.list();
   for (const service of services) {
-    const [newest] = serviceAccountKeys(keys, service);
+    const [newest] = serviceDiagnosticsKeys(keys, service);
     if (!newest) {
-      print(`${warningMark} ${service}: no account was ever uploaded`);
+      print(`${warningMark} ${service}: no boot diagnostics were ever uploaded`);
       continue;
     }
     const body = await reader.read(newest);
-    print('', pc.bold(`${service} (${bootAccountsPrefix}${newest})${accountFailed(body) ? ': boot failed' : ''}`), ...accountExcerpt(body));
+    print('', pc.bold(`${service} (${bootDiagnosticsPrefix}${newest})${bootFailed(body) ? ': boot failed' : ''}`), ...diagnosticsExcerpt(body));
   }
 }
 
 /**
  * The environment's runs, on the observer key: what was deployed when, how it ended and where it stopped, read from the records each deploy
  * writes to the diagnostics bucket, beside the main job's runs that left none. With `--machines` it shows each service's newest
- * boot account, and with `--sha <sha>` every account of that release with the builder's report. Reads only.
+ * boot diagnostics, and with `--sha <sha>` those of every machine of that release with the builder's report. Reads only.
  */
 export async function runRuns(context: InfraContext): Promise<void> {
-  const { observer } = resolveOperatorIdentity();
+  const { observer } = resolveOperatorKeys();
   if (!observer) {
-    console.error(`${crossMark} "logs" reads with the observer key, and this machine has none: ${pointTo('identities')} puts one here.`);
+    console.error(`${crossMark} "logs" reads with the observer key, and this machine has none: ${pointTo('iam')} puts one here.`);
     return endAction(1);
   }
   const { naming, region } = deriveInfra(context.appConfig);
@@ -262,7 +267,7 @@ export async function runRuns(context: InfraContext): Promise<void> {
   if (sha || process.argv.includes('--machines')) {
     const services = machineRoles(context.appConfig).map((role) => role.role);
     const s3 = await makeS3Client(context.appConfig.s3.region, projectAccessKey(observer.accessKey, context.projectId), observer.secretKey);
-    return showMachines(bucketBootAccountReader(s3, naming.bootDiagBucket), services, { sha });
+    return showMachines(bucketBootDiagnosticsReader(s3, naming.bootDiagBucket), services, { sha });
   }
   const read = async (): Promise<{ jobRuns: JobRun[]; definition?: JobDefinitionFacts }> => {
     const definitionId = await findMainJob(context, observer);

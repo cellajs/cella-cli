@@ -8,11 +8,11 @@ import { serviceEndpoints } from './lib/services';
 import { type Environment, isEnvironment } from './lib/stack/environment';
 
 /**
- * Stack identity and derived addressing, shared by every resource module. The
+ * The stack's name and derived addressing, shared by every resource module. The
  * stack NAME is the config mode (program.ts derives APP_MODE from it before any
  * module loads the app's engine config); everything else here is a pure derivation
- * of that identity. Provider lookups and secret reads live with their
- * consumers (identities.ts).
+ * of that name. Provider lookups and secret reads live with their
+ * consumers (applications.ts).
  */
 const stackName = pulumi.getStack().split('/').pop() ?? '';
 

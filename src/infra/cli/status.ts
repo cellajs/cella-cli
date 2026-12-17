@@ -4,7 +4,7 @@ import { commandTitle, writeStdout } from '../../utils/display';
 import { terminalColumns, visibleWidth } from '../../utils/layout';
 import { commitRefs } from '../lib/deploy/git-remote';
 import { commitName, type RemoteRef } from '../lib/deploy/target';
-import type { KeyPair } from '../lib/scaleway/operator-identity';
+import type { KeyPair } from '../lib/scaleway/operator-keys';
 import { nameSubject, needsPerson, rowText, serviceChecks } from '../lib/status/check';
 import { inventoryProvider } from '../lib/status/providers/inventory';
 import { buildStatusReport, checkGroups, groupOf, providerChecks } from '../lib/status/registry';
@@ -134,7 +134,7 @@ function recentReport(mode: string): StatusReport | undefined {
   return lastReport;
 }
 
-/** The inventory alone (`inventory.*`), as `rotate-keys` prints it at its end: what remains beside the declared identities and machines. */
+/** The inventory alone (`inventory.*`), as `rotate-keys` prints it at its end: what remains beside the declared IAM applications and machines. */
 export async function printInventory(context: InfraContext, operatorKey: KeyPair): Promise<void> {
   const inventory = await providerChecks(inventoryProvider, buildSession(context, operatorKey));
   console.info(`\n${pc.bold('Inventory')} ${pc.dim('(what exists beside what the environment declares)')}`);

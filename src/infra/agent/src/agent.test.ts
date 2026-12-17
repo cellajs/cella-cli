@@ -47,13 +47,13 @@ function arrange(manifests: Array<Manifest | Error>, opts: { drainSeconds: numbe
   writeFileSync(
     planPath,
     JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: 4,
       service: 'backend',
       profile: 'backend',
       services: ['backend'],
       releaseSha: release,
       imageContract: supportedImageContract,
-      links: { env: link('env/backend.env'), bootAccount: link('boot-diag/backend-20261103T120000Z-boot.log'), archives: [] },
+      links: { env: link('env/backend.env'), bootDiagnostics: link('boot-diag/backend-20261103T120000Z-boot.log'), archives: [] },
       bootDiagnostics: { logFile: '/var/log/infra-boot.log' },
       docker: { composeFile: '/opt/app/compose.yml' },
       agent: { ports: [], drainSeconds: opts.drainSeconds },

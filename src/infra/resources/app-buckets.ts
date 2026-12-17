@@ -6,7 +6,7 @@ import { appBucketName, appBucketStatements, bucketAccessApplication } from '../
 import { appBuckets } from '../lib/description';
 import { engineConfig as appConfig } from '../lib/description/app';
 import { mode, naming, region, tagsAsMap } from '../pulumi-context';
-import { bucketAccessApplicationId, operatorPrincipals } from './identities';
+import { bucketAccessApplicationId, operatorPrincipals } from './applications';
 
 // A teardown keeps an app bucket with its policy, as it keeps the upload buckets, and an apply or install adopts one it finds live
 // (lib/stack/kept-resources.ts).

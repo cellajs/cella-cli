@@ -10,7 +10,7 @@ const envFiles = ['.env', { path: '.env.runtime', required: false as const }];
 /** Standard environment injected into every app service unless opted out. */
 const standardEnv = { NODE_ENV: 'production', APP_MODE: '${APP_MODE:-production}', TZ: 'UTC' } as const;
 
-/** Uniform identity healthcheck injected into every app service. The interval floors how fast `compose up --wait` can observe readiness at boot (the agent's boot waits on it), so it stays short; `start_interval` would scope that to startup but needs a compose/engine version floor the marketplace machine image cannot guarantee. After the boot, the agent restarts a container whose checks get no answer several times in a row (agent/src/liveness.ts). */
+/** Uniform healthcheck injected into every app service. The interval floors how fast `compose up --wait` can observe readiness at boot (the agent's boot waits on it), so it stays short; `start_interval` would scope that to startup but needs a compose/engine version floor the marketplace machine image cannot guarantee. After the boot, the agent restarts a container whose checks get no answer several times in a row (agent/src/liveness.ts). */
 function healthcheck(port: number, startPeriod: string): HealthCheck {
   return {
     test: ['CMD', 'wget', '-qO-', `http://127.0.0.1:${port}${healthContract.path}`],
@@ -79,16 +79,16 @@ function releaseBlock(slug: string, cfg: AppServiceConfig): ComposeService {
  * Assemble the app's `ComposeFile` from its service registry: one app block per service, publishing no port, as the placement decides
  * where its ports reach; zero-downtime overlap happens at the load balancer between two machines, not inside one.
  * A `release` step additionally emits a one-shot companion run at the new machine's boot before the app starts.
- * `processIdentityEnv` names the env keys selecting a container's process identity (which service);
+ * `perProcessEnv` names the env keys each process reads as its own, such as `SERVICE`, which selects the service a container runs;
  * they are never folded from a co-hosted service into the singleVM host.
  */
-export function assembleCompose(appServices: AppServices, processIdentityEnv: readonly string[]): ComposeFile {
+export function assembleCompose(appServices: AppServices, perProcessEnv: readonly string[]): ComposeFile {
   const services: Record<string, ComposeService> = {};
   for (const [slug, cfg] of Object.entries(appServices)) {
     services[slug] = appBlock(slug, cfg);
     if (cfg.release) services[releaseServiceName(slug)] = releaseBlock(slug, cfg);
   }
-  publishCoHostedEnv(appServices, services, new Set(processIdentityEnv));
+  publishCoHostedEnv(appServices, services, new Set(perProcessEnv));
   return { services };
 }
 
@@ -101,9 +101,9 @@ function singleVMHost(appServices: AppServices, blocks: Record<string, ComposeSe
 
 /**
  * Fold co-hosted service environments into the singleVM host block, which supplies their placeholders because co-hosted blocks do not start.
- * Equal collisions are accepted, conflicting values fail synthesis, and process-identity keys are skipped (folded services boot under the host's identity).
+ * Equal collisions are accepted, conflicting values fail synthesis, and per-process keys are skipped (folded services boot under the host's values).
  */
-function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, ComposeService>, processIdentityEnv: ReadonlySet<string>): void {
+function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, ComposeService>, perProcessEnv: ReadonlySet<string>): void {
   const host = singleVMHost(appServices, blocks);
   if (!host) return;
   const { hostSlug, hostBlock } = host;
@@ -111,7 +111,7 @@ function publishCoHostedEnv(appServices: AppServices, blocks: Record<string, Com
   for (const [slug, cfg] of Object.entries(appServices)) {
     if (!foldsIntoHost(cfg) || !cfg.env) continue;
     for (const [key, value] of Object.entries(cfg.env)) {
-      if (processIdentityEnv.has(key)) continue;
+      if (perProcessEnv.has(key)) continue;
       const existing = merged[key];
       if (existing !== undefined && existing !== value) {
         throw new Error(

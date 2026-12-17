@@ -11,7 +11,7 @@ import type { ReleaseManifest } from '../../lib/deploy/release-archives';
 import { type RunRecord, runOutcomeText } from '../../lib/deploy/run-record';
 import type { RunStore } from '../../lib/deploy/run-store';
 import { environmentsFile, type RemoteRef, sortedReleases } from '../../lib/deploy/target';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { isAccessDenied } from '../../lib/scaleway/s3-client';
 import { readRotations, storedBeforeKeyRotation } from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -109,9 +109,9 @@ function deployable(tag: string, manifest: ReleaseManifest | undefined, applied:
  * the target's runs expire after 60 days; a line in the environments file holds it for longer.
  */
 export async function runReleases(context: InfraContext): Promise<void> {
-  const { observer } = resolveOperatorIdentity();
+  const { observer } = resolveOperatorKeys();
   if (!observer) {
-    console.error(`${crossMark} "releases" reads with the observer key, and this machine has none: ${pointTo('identities')} puts one here.`);
+    console.error(`${crossMark} "releases" reads with the observer key, and this machine has none: ${pointTo('iam')} puts one here.`);
     return endAction(1);
   }
   const environment = context.environment;

@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import type { EngineConfig } from '../../lib/description/schema';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { makeS3Client } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';

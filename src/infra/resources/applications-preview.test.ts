@@ -6,7 +6,7 @@ import { installPulumiMocks, type MockHarness } from '../tests/helpers/pulumi-mo
 let h: MockHarness;
 let looked = false;
 
-// The uploads application before the identity update that makes it, as right after an upgrade that declares it: a plan must still render.
+// The uploads application before the IAM update that makes it, as right after an upgrade that declares it: a plan must still render.
 beforeAll(async () => {
   h = await installPulumiMocks({
     preview: true,
@@ -16,11 +16,11 @@ beforeAll(async () => {
       return true;
     },
   });
-  await import('./identities');
+  await import('./applications');
   await h.settle();
 });
 
-describe('identities module in a preview', () => {
+describe('applications module in a preview', () => {
   it('renders while the uploads application does not exist yet', () => {
     expect(looked).toBe(true);
   });

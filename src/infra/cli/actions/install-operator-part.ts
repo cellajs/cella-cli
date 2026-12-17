@@ -7,7 +7,7 @@ import { storeDeployKeyCopy } from '../../lib/deploy/main-job';
 import { deriveInfra } from '../../lib/naming';
 import { actionCommand } from '../../lib/operator-actions';
 import { ensureDnsZone } from '../../lib/scaleway/ensure-dns-zone';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { buildProviderEnv } from '../../lib/scaleway/provider-env';
 import { makeS3Client, stateKeyOf } from '../../lib/scaleway/s3-client';
 import { createSecretManagerClient } from '../../lib/scaleway/scaleway-secret-manager';
@@ -278,7 +278,7 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   if (selected.status !== 0) await mustRun('Pulumi stack init', 'pulumi', ['stack', 'init', stackName], childEnv);
   writeStackFileProjectId(environment, projectId);
 
-  // Stack config only needs a non-secret install marker: identity ids come from the IAM API.
+  // Stack config only needs a non-secret install marker: application ids come from the IAM API.
   const ciKey = moment?.ciKey;
   await copyDeployKeyForMainJob(context, operatorKey, projectId, ciKey);
   // Set once: a new value on each resume would change the committed stack file and ask for a commit every time.

@@ -1,7 +1,7 @@
 // review:unreviewed
 
 /**
- * Text from outside the checkout (a commit subject, a pull request title, a machine's boot account) as a terminal can print it:
+ * Text from outside the checkout (a commit subject, a pull request title, a machine's boot diagnostics) as a terminal can print it:
  * without the control characters that move the cursor, recolor a line or rewrite one already shown, and without the
  * bidirectional controls that show text in another order than it holds. Tab and line feed stay.
  */

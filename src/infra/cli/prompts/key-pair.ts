@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { createPrompt, isEnterKey, makeTheme, type Status, useKeypress, usePrefix, useState } from '@inquirer/core';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { pc } from '../../lib/utils/cli-output';
 import { withBack } from './back';
 import { maskedSecret, maskSecret } from './masked-secret';

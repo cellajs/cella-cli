@@ -12,7 +12,7 @@ general:
       production: 1
       staging: 5
 
-processIdentityEnv: [ SERVICE ]
+perProcessEnv: [ SERVICE ]
 
 services:
   backend:

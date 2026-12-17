@@ -19,7 +19,7 @@ export const unlockAction = actionStep('unlock', `Clear the stale lease via "${m
 export const dbCloseAction = actionStep('db-close', `Close the public DB endpoint via "${menuPath('db-close')}"`);
 
 const valueWords: Record<ValueMaker, string> = {
-  identities: 'Make the missing keys',
+  iam: 'Make the missing keys',
   apply: 'Make the missing values',
   env: 'Set the missing values',
 };
@@ -34,9 +34,9 @@ export function deployAction(mode: string): NextAction {
   return actionStep('deploy-now', `Start a run of ${mode}'s main job for its target`, ` --mode ${mode}`);
 }
 
-/** Read the last runs and the machines' boot accounts when a live service is wrong, then deploy again. */
+/** Read the last runs and the machines' boot diagnostics when a live service is wrong, then deploy again. */
 export function diagAction(mode: string): NextAction {
-  return actionStep('logs', "Read the last runs and the release's boot accounts, then start a run again", ` --mode ${mode} --machines`);
+  return actionStep('logs', "Read the last runs and the release's boot diagnostics, then start a run again", ` --mode ${mode} --machines`);
 }
 
 /** A check's detail with its subject named by its release: `deployed c19588d491` reads `deployed 0.34.0`. Only the subject's own forms change. */

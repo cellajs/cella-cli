@@ -25,8 +25,8 @@ vi.mock('node:child_process', async (original) => ({
   spawnSync: (...args: unknown[]) => spawnSync(...args),
 }));
 vi.mock('../prompts/key-pair', () => ({ keyPairPrompt: (...args: unknown[]) => keyPairPrompt(...args) }));
-vi.mock('../../lib/scaleway/operator-identity', async (original) => ({
-  ...(await original<typeof import('../../lib/scaleway/operator-identity')>()),
+vi.mock('../../lib/scaleway/operator-keys', async (original) => ({
+  ...(await original<typeof import('../../lib/scaleway/operator-keys')>()),
   requireIamManager: (...args: unknown[]) => requireIamManager(...args),
   organizationIdOfKey: async () => 'org-1',
 }));
@@ -43,7 +43,7 @@ const context = { appConfig, environment: 'production', projectId: 'project-1', 
 const token = `${appConfig.slug}-production`;
 const ownerDesc = { accessKey: 'SCWOWNER', bearer: 'owner', bearerId: 'user-1', name: 'owner@example.com' };
 
-/** Nothing of the environment was touched: no Pulumi run, no dump, no identity deleted. */
+/** Nothing of the environment was touched: no Pulumi run, no dump, no IAM application deleted. */
 const expectUntouched = () => {
   expect(spawn).not.toHaveBeenCalled();
   expect(spawnSync).not.toHaveBeenCalled();

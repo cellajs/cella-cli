@@ -9,7 +9,7 @@ import { commitRecords } from '../../lib/deploy/run-store';
 import { rotationTarget } from '../../lib/deploy/scheduled-run';
 import { commitName, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, resolveTarget, type Target } from '../../lib/deploy/target';
 import { deriveInfra } from '../../lib/naming';
-import { type KeyPair, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { type KeyPair, resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
 import { listJobRuns, runEnded } from '../../lib/scaleway/serverless-jobs';
 import {
@@ -47,7 +47,7 @@ export async function runStartDeploy(context: InfraContext, opts: { asked?: bool
   const name = commitName(await commitRefs(), target.sha);
   if (target.retry > 0) console.info(pc.dim(`\ndeploy-now: ${name} to ${environment}, retry ${target.retry}.\n`));
   // A deploy under way is followed, not doubled: the observer key finds it without a paste, the operator key once it is in hand.
-  const observer = resolveOperatorIdentity().observer;
+  const observer = resolveOperatorKeys().observer;
   if (observer && (await followIfLive(context, observer)) === 'deployed') return;
   if (!opts.asked && !(await confirmOrDefault({ id: 'deploy.confirm', message: `Deploy ${name} to ${environment}?`, default: true }))) return;
 

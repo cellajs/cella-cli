@@ -1,10 +1,10 @@
 // review:unreviewed
 
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { accountFailed, bootAccountsPrefix, readBootAccount } from '../lib/deploy/boot-accounts';
+import { bootDiagnosticsPrefix, bootFailed, readBootDiagnostics } from '../lib/deploy/boot-diagnostics';
 import { type LiveRecord, readLiveRecordForDeploy } from '../lib/deploy/live-record';
 import type { RunConfig } from '../lib/deploy/run-config';
-import { type RunBootAccount, type RunRecord, runLogKey } from '../lib/deploy/run-record';
+import { type RunBootDiagnostics, type RunRecord, runLogKey } from '../lib/deploy/run-record';
 import { putRunRecord } from '../lib/deploy/run-store';
 import { type MachineRole, machineRoles } from '../lib/machine-roles';
 import { actionCommand } from '../lib/operator-actions';
@@ -103,14 +103,14 @@ export async function leftovers(
   return [...strays, ...entries].flat();
 }
 
-/** The boot accounts this run's machines uploaded to the keys the compose step named, one per role; none for a role with no account yet. */
-export async function bootAccounts(run: RunConfig, envs: readonly MachineEnv[]): Promise<RunBootAccount[]> {
+/** The boot diagnostics this run's machines uploaded to the keys the compose step named, one entry per role; no key for a role with none yet. */
+export async function bootDiagnosticsOfRun(run: RunConfig, envs: readonly MachineEnv[]): Promise<RunBootDiagnostics[]> {
   const bucket = run.naming.bootDiagBucket;
   return Promise.all(
-    envs.map(async ({ service, bootAccount }): Promise<RunBootAccount> => {
-      const key = bootAccount.slice(bootAccountsPrefix.length);
-      const body = await readBootAccount(run.s3, bucket, key).catch(() => undefined);
-      return body === undefined ? { service } : { service, key, failed: accountFailed(body) };
+    envs.map(async ({ service, bootDiagnostics }): Promise<RunBootDiagnostics> => {
+      const key = bootDiagnostics.slice(bootDiagnosticsPrefix.length);
+      const body = await readBootDiagnostics(run.s3, bucket, key).catch(() => undefined);
+      return body === undefined ? { service } : { service, key, failed: bootFailed(body) };
     }),
   );
 }

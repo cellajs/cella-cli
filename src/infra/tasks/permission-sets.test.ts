@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { bucketAccessSets } from '../lib/app-buckets';
-import { keyedApplications } from '../lib/scaleway/declared-identities';
+import { keyedApplications } from '../lib/scaleway/declared-applications';
 import { deployRules } from '../lib/scaleway/deploy-policy';
 import { transloaditPolicy } from './transloadit-key';
 
@@ -64,7 +64,7 @@ describe('deploy key rights', () => {
     expect(all).toEqual(expect.arrayContaining(['PrivateNetworksFullAccess', 'InstancesPrivateNicCreate', 'InstancesPrivateNetworkInterfaceCreate']));
   });
 
-  it('reads nothing outside its own project, IAM included: a deploy plans no stack and reads no identity', () => {
+  it('reads nothing outside its own project, IAM included: a deploy plans no stack and reads no IAM application', () => {
     for (const rule of rules) expect(rule.project_ids).toEqual(['proj']);
   });
 });

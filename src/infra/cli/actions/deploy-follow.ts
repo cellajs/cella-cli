@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type BootDiag, bootDiagOn, failedAccountLines, liveCommit } from '../../lib/deploy/boot-diag';
+import { type BootDiag, bootDiagOn, failedDiagnosticsLines, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { mainJobOutcome, startTargetRun } from '../../lib/deploy/main-job';
@@ -11,7 +11,7 @@ import { commitName } from '../../lib/deploy/target';
 import { deriveInfra } from '../../lib/naming';
 import type { OperatorActionId } from '../../lib/operator-actions';
 import { byMaker } from '../../lib/runtime-secrets';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { type JobRun, readJobRun, runEnded } from '../../lib/scaleway/serverless-jobs';
 import { type LockInfo, leaseDeploys, leaseHeldByRun, leaseLive, lockKey, peekLock } from '../../lib/stack/control-store';
 import { checkMark, crossMark, pc, warningMark } from '../../lib/utils/cli-output';
@@ -21,7 +21,7 @@ import { asksPerson, type InfraContext, pointTo } from '../shared';
 
 const pollMs = 5_000;
 const maxTries = 3;
-/** How much of a crashed machine's boot account a failed deploy prints in place: its error, then the end of its log. */
+/** How much of a crashed machine's boot diagnostics a failed deploy prints in place: its error, then the end of its log. */
 const bootExcerptLines = 20;
 
 /** How a followed deploy ended, for the caller: as the main job reports it. */
@@ -30,12 +30,12 @@ export type FollowOutcome = ReturnType<typeof mainJobOutcome>;
 /** The actions that help after a deploy that did not deploy: its log and the env vars for a failure, what stores a value for a block. */
 export function deployFixes(outcome: FollowOutcome): OperatorActionId[] {
   if (outcome === 'failed') return ['logs', 'env'];
-  return outcome === 'blocked' ? ['identities', 'apply', 'env'] : [];
+  return outcome === 'blocked' ? ['iam', 'apply', 'env'] : [];
 }
 
 /**
  * What to run for a blocked deploy, as one line: the actions that store the values its record names. An apply and `env` start the target
- * again at their end, `identities` does not.
+ * again at their end, `iam` does not.
  */
 function blockedLine(record: RunRecord | undefined): string {
   if (record?.outcome === 'apply needed') return `${pointTo('apply')} from a checkout at this commit applies it and deploys the commit again.`;
@@ -45,7 +45,7 @@ function blockedLine(record: RunRecord | undefined): string {
   if (names.length === 0 || groups.flatMap((group) => group.envVars).length < names.length)
     return `${pointTo('logs')} names what is owed and what stores it.`;
   const steps: OperatorActionId[] = groups.map((group) => group.maker);
-  if (steps.at(-1) === 'identities') steps.push('deploy-now');
+  if (steps.at(-1) === 'iam') steps.push('deploy-now');
   return `Run ${steps.map((step) => pointTo(step)).join(', then ')}: the commit deploys again at the end.`;
 }
 
@@ -133,9 +133,9 @@ async function reportEnd(
     return undefined;
   }
   console.error(`${crossMark} ${verdict?.sentence ?? fallback}`);
-  // A crash of the release is read here, without a second screen: the failed machine's own account, as `logs` prints it.
+  // A crash of the release is read here, without a second screen: the failed machine's boot diagnostics, as `logs` prints them.
   const crashed = verdict?.side === 'release' ? record?.boot?.find((entry) => entry.failed && entry.key) : undefined;
-  if (crashed?.key) console.info((await failedAccountLines(diag.store, { ...crashed, key: crashed.key }, bootExcerptLines)).join('\n'));
+  if (crashed?.key) console.info((await failedDiagnosticsLines(diag.store, { ...crashed, key: crashed.key }, bootExcerptLines)).join('\n'));
   const live = await liveCommit(context, diag).catch(() => undefined);
   if (live) {
     const still = sha.startsWith(live) ? '' : ' still';

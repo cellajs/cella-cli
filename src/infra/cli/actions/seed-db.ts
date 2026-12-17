@@ -7,8 +7,8 @@ import { repoRoot } from '../../lib/utils/paths';
 import { Interrupted, shieldInterrupt } from '../prompts/abort';
 import { confirm } from '../prompts/back';
 import { endAction, endsAction, type InfraContext, pointTo } from '../shared';
+import { endOnApplicationChanges } from './applications';
 import { detectPublicIp, openEndpoint, prepareClose, prepareExpose, readDbCa, readPublicDsn, removeExposureOverlay } from './db-exposure';
-import { endOnIdentityChanges } from './identity';
 import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
 
 /**
@@ -33,7 +33,7 @@ export async function runSeedDatabase(context: InfraContext): Promise<void> {
   }
 
   const operator = await acquireAdmittedOperatorKey(context);
-  await endOnIdentityChanges(context, operator);
+  await endOnApplicationChanges(context, operator);
   // Exposure keys go into the gitignored overlay, never the committed stack config; see db-exposure.ts.
   const { env, stack, completed } = await runOperatorApply(context, operator, {
     operation: 'seed-db',

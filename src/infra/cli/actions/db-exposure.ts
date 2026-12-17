@@ -14,7 +14,7 @@ import {
 } from '../../lib/db-public-endpoint';
 import { deriveInfra } from '../../lib/naming';
 import { formatPostgresUrl } from '../../lib/postgres-url';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { createRdbClient, type RdbEndpoint } from '../../lib/scaleway/scaleway-rdb';
 import { engineFolder } from '../../lib/scaleway/secret-paths';
 import { pulumiConfigSet } from '../../lib/stack/pulumi-up';
@@ -27,7 +27,7 @@ import { within } from '../../lib/utils/retry';
 import { rolePasswordSecretName } from '../../tasks/ensure-database';
 import { confirm, input, steps } from '../prompts/back';
 import { endAction, endsAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
-import { endOnIdentityChanges } from './identity';
+import { endOnApplicationChanges } from './applications';
 import { acquireAdmittedOperatorKey, type OperatorApplyOptions, runOperatorApply } from './operator-apply';
 import { acquireOperatorKey } from './operator-key';
 
@@ -137,7 +137,7 @@ export async function openDbEndpoints(context: InfraContext, secretKey: string):
 
 /** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error: the menu then falls back to the config. */
 export async function liveDbEndpoints(context: InfraContext): Promise<string[] | undefined> {
-  const { observer } = resolveOperatorIdentity();
+  const { observer } = resolveOperatorKeys();
   if (!observer) return undefined;
   const read = readDbExposure(context, observer.secretKey).then(
     (exposure) => exposure.endpoints.map(endpointAddress),
@@ -190,7 +190,7 @@ async function convergeOrEnd(
   prepare: NonNullable<OperatorApplyOptions['prepare']>,
 ): Promise<{ env: NodeJS.ProcessEnv; stack: string }> {
   const operator = await acquireAdmittedOperatorKey(context);
-  await endOnIdentityChanges(context, operator);
+  await endOnApplicationChanges(context, operator);
   let result: Awaited<ReturnType<typeof runOperatorApply>>;
   try {
     result = await runOperatorApply(context, operator, { operation, prepare });

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import type { EngineConfig } from '../lib/description/schema';
 import { deriveInfra } from '../lib/naming';
 import { actionCommand, menuPath, type OperatorActionId } from '../lib/operator-actions';
-import type { KeyPair } from '../lib/scaleway/operator-identity';
+import type { KeyPair } from '../lib/scaleway/operator-keys';
 import { allPrincipalNames } from '../lib/scaleway/principals';
 import { buildProviderEnv } from '../lib/scaleway/provider-env';
 import { createSecretManagerClient, type SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';

@@ -16,7 +16,7 @@ import { buildRelease } from './build-release';
 import { type MadeMachine, takeLinksOff } from './clear-machine-links';
 import { composeEnv, type MachineEnv, writeEnvFiles } from './compose-env';
 import { buildDeployEnv, type DeployEnv } from './deploy-env';
-import { bootAccounts, type HeldLease, holdLease, leftovers, readLive, writeRunRecord } from './deploy-state';
+import { bootDiagnosticsOfRun, type HeldLease, holdLease, leftovers, readLive, writeRunRecord } from './deploy-state';
 import { publishEntryFiles } from './frontend-assets';
 import { refreshGeoip } from './geoip-refresh';
 import { smokeTest } from './smoke';
@@ -36,10 +36,10 @@ export interface DeployOptions {
   writer: string;
 }
 
-/** The steps from which a release's machines have booted: their boot accounts say why one did not come up. */
+/** The steps from which a release's machines have booted: their boot diagnostics say why one did not come up. */
 const stepsWithMachines = new Set(['Switch machines', 'Take the links off the new machines', 'Smoke tests']);
 
-/** What a failed deploy says last: the step it stopped at, and where to read the machines' boot accounts only when machines of the release booted. */
+/** What a failed deploy says last: the step it stopped at, and where to read the machines' boot diagnostics only when machines of the release booted. */
 export function deployFailureHint(err: unknown, mode: string): { description: string; command?: string } {
   const step = (err as { deployStep?: string } | undefined)?.deployStep;
   const where = step ? `It stopped at "${step}". ` : '';
@@ -55,7 +55,7 @@ export function deployFailureHint(err: unknown, mode: string): { description: st
   }
   if (step && !stepsWithMachines.has(step)) return { description: `${where}Re-running is safe: the live record says what serves.` };
   return {
-    description: `${where}Re-running is safe: a role that switched serves the target and is left as it is. The run's record names each new machine's boot account, and "logs" prints a failed one:`,
+    description: `${where}Re-running is safe: a role that switched serves the target and is left as it is. The run's record names each new machine's boot diagnostics, and "logs" prints a failed boot's:`,
     command: `${actionCommand('logs')} --mode ${mode}`,
   };
 }
@@ -63,7 +63,7 @@ export function deployFailureHint(err: unknown, mode: string): { description: st
 /**
  * The whole deploy, in order: the lease, the live record's verdict, the engine image it runs, each role's env file composed, the build, the
  * target's description held against the engine's, the env files written, the switch of every role that does not serve the target, the
- * links taken off the new machines, the frontend entry files, the smoke checks, and boot accounts on failure. It works with the deploy key
+ * links taken off the new machines, the frontend entry files, the smoke checks, and boot diagnostics on failure. It works with the deploy key
  * alone, and touches no Pulumi state, no network and no pool.
  */
 export async function runDeploy(opts: DeployOptions, run: RunConfig, env: DeployEnv): Promise<void> {
@@ -105,7 +105,7 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
     }
   };
 
-  // Each role's env object and boot account, as the compose step wrote them; cleared at the end of the run whatever stopped it.
+  // Each role's env object and boot diagnostics key, as the compose step wrote them; cleared at the end of the run whatever stopped it.
   let envs: MachineEnv[] | undefined;
   const switched: SwitchResult[] = [];
   const kept: SwitchResult[] = [];
@@ -182,7 +182,7 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
         say(`[deploy] ${opts.sha.slice(0, 10)} describes the app as the applied engine does`);
       });
 
-      // The deploy writes no value of the app's: the apply makes them, and `identities` the uploads key. Here it writes each role's env
+      // The deploy writes no value of the app's: the apply makes them, and `iam` the uploads key. Here it writes each role's env
       // file, which only it reads.
       const written = await step('Compose runtime env', () => writeEnvFiles(run, opts.sha, files));
       envs = written;
@@ -215,23 +215,23 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
           }),
         );
       } catch (err) {
-        say("[deploy] a switch failed; reading the release's boot accounts");
-        // This run's own keys: an account an earlier attempt at the same commit uploaded names another boot.
-        const accounts = await bootAccounts(run, written).catch((diagErr) => {
-          say(`[deploy] the boot accounts could not be read: ${errorMessage(diagErr)}`);
+        say("[deploy] a switch failed; reading the release's boot diagnostics");
+        // This run's own keys: boot diagnostics an earlier attempt at the same commit uploaded tell of another boot.
+        const diagnostics = await bootDiagnosticsOfRun(run, written).catch((diagErr) => {
+          say(`[deploy] the boot diagnostics could not be read: ${errorMessage(diagErr)}`);
           return undefined;
         });
-        if (accounts) {
-          recorder.boot(accounts);
-          for (const account of accounts) {
+        if (diagnostics) {
+          recorder.boot(diagnostics);
+          for (const entry of diagnostics) {
             say(
-              `[deploy] ${account.service}: ${account.key ? `${account.failed ? 'boot failed' : 'booted'} (${account.key})` : 'no account of this release: its agent has not finished'}`,
+              `[deploy] ${entry.service}: ${entry.key ? `${entry.failed ? 'boot failed' : 'booted'} (${entry.key})` : 'no boot diagnostics of this release: its agent has not finished'}`,
             );
           }
         }
         throw err;
       }
-      // Each new machine fetched its env file and archives: once its boot account arrived, its user data keeps no link and its env file goes.
+      // Each new machine fetched its env file and archives: once its boot diagnostics arrived, its user data keeps no link and its env file goes.
       await step('Take the links off the new machines', async () => {
         await takeLinksOff(run, { envs: written, machines: made(), wait: true });
         linksCleared = true;

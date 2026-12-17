@@ -44,7 +44,7 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
  */
 export async function appDescription(): Promise<Record<string, unknown>> {
   const [
-    { databaseConfig, appBuckets, appServices, processIdentityEnv, generalConfig },
+    { databaseConfig, appBuckets, appServices, perProcessEnv, generalConfig },
     { engineConfig: config, pathPrefixes, proxyHeaders, derivationProbes },
     { runtimeSecrets },
     { managedKeys },
@@ -73,7 +73,7 @@ export async function appDescription(): Promise<Record<string, unknown>> {
         { ...service, pathPrefix: pathPrefixes.get(slug), coHosted: foldsIntoHost(service) || undefined },
       ]),
     ),
-    processIdentityEnv,
+    perProcessEnv,
     general: generalConfig,
     health: healthContract,
     // A change to a derivation, or to what it calls, owes an apply: its answer for the probe stands where the wrapper that imports it would

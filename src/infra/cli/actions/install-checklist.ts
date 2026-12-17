@@ -7,7 +7,7 @@ import { answersTo, commitRefs } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
 import { deploysReleasesOnly, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
-import { resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
 import { detectComputeDeferred, detectStackState, type StackState } from '../../lib/stack/bootstrap-stack-state';
 import { checkMark, pc } from '../../lib/utils/cli-output';
@@ -182,7 +182,7 @@ export function defaultBranch(): string {
 }
 
 async function readAdminEmailSet(context: InfraContext, stackState: StackState): Promise<boolean | undefined> {
-  const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
+  const key = resolveOperatorKeys().observer ?? rememberedOperatorKey();
   const secretName = runtimeSecrets.find((secret) => secret.id === 'adminEmail')?.secretName;
   if (!key || !secretName || stackState === 'fresh' || !context.projectId) return undefined;
   const client = environmentSecrets(context, key.secretKey);
@@ -202,7 +202,7 @@ async function readRepositoryAccess(
   const anyone = await answersTo(repository, undefined);
   if (anyone !== false) return anyone ? 'public' : undefined;
   if (stackState === 'fresh' || !context.projectId) return 'missing';
-  const key = resolveOperatorIdentity().observer ?? rememberedOperatorKey();
+  const key = resolveOperatorKeys().observer ?? rememberedOperatorKey();
   if (!key) return undefined;
   const client = environmentSecrets(context, key.secretKey);
   return client.getSecretByName(repositoryKeyName, runtimeFolder).then(

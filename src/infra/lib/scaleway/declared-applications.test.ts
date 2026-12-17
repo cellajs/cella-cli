@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { sameRules } from './declared-identities';
+import { sameRules } from './declared-applications';
 
 describe('sameRules', () => {
   const wanted = [

@@ -46,7 +46,7 @@ export function installKeylessMocks(
         return { id: `${args.name}-id`, state: { ...args.inputs, ...computed, id: `${args.name}-id` } };
       },
       call(args) {
-        // The IAM data sources resources/identities.ts reads identity ids from: fixed stub ids let its consumers render without Scaleway.
+        // The IAM data sources resources/applications.ts reads application ids from: fixed stub ids let its consumers render without Scaleway.
         if (args.token.includes('getApplication')) {
           const name = String((args.inputs as { name?: string }).name ?? 'app');
           if (opts.absentApplication?.(name)) return { id: '', applicationId: '', name };

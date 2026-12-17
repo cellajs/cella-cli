@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 
 export interface UploadBootDiagnosticsOptions {
-  /** The boot account's upload link, which the deploy signed for this machine's first boot. */
+  /** The boot diagnostics' upload link, which the deploy signed for this machine's first boot. */
   url: string;
   service: string;
   releaseSha: string;
@@ -13,7 +13,7 @@ export interface UploadBootDiagnosticsOptions {
   failure?: string;
   logFile: string;
   appLogs?: string;
-  /** Redaction by value (see secret-redactor.ts), applied to the uploaded account: boot log and app logs. */
+  /** Redaction by value (see secret-redactor.ts), applied to the uploaded boot diagnostics: boot log and app logs. */
   redact: (text: string) => string;
 }
 
@@ -28,7 +28,7 @@ export function scrubSecretLines(text: string): string {
     .join('\n');
 }
 
-/** The boot log's tail that travels in the boot account: it accumulates every boot of the machine, and the newest lines name the failure. */
+/** The boot log's tail that travels in the boot diagnostics: it accumulates every boot of the machine, and the newest lines name the failure. */
 const bootLogTailChars = 256 * 1024;
 
 /**
@@ -44,7 +44,7 @@ async function readBootLogTail(logFile: string): Promise<string> {
   }
 }
 
-/** Upload the boot account through its link: the machine holds no key, and the link names the one object it may write. */
+/** Upload the boot diagnostics through their link: the machine holds no key, and the link names the one object it may write. */
 export async function uploadBootDiagnostics(opts: UploadBootDiagnosticsOptions): Promise<void> {
   const log = await readBootLogTail(opts.logFile);
   const parts = [`service=${opts.service}`, `release=${opts.releaseSha}`, `boot_rc=${opts.bootRc}`];
@@ -55,5 +55,5 @@ export async function uploadBootDiagnostics(opts: UploadBootDiagnosticsOptions):
   if (opts.appLogs?.trim()) parts.push('', '--- app logs ---', scrubSecretLines(opts.appLogs));
   const body = opts.redact(parts.join('\n'));
   const res = await fetch(opts.url, { method: 'PUT', body, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-  if (!res.ok) throw new Error(`boot account upload → ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) throw new Error(`boot diagnostics upload → ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }

@@ -1,8 +1,8 @@
 // review:unreviewed
 
-import { keyedApplications } from '../../lib/scaleway/declared-identities';
+import { keyedApplications } from '../../lib/scaleway/declared-applications';
 import { createApiKey, deleteApiKey, resolveApplicationIdByName } from '../../lib/scaleway/iam-client';
-import type { KeyPair } from '../../lib/scaleway/operator-identity';
+import type { KeyPair } from '../../lib/scaleway/operator-keys';
 import { appPrincipalNames } from '../../lib/scaleway/principals';
 import { createProject, listProjects } from '../../lib/scaleway/scaleway-account';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
@@ -144,7 +144,7 @@ async function ensureProjectId(auth: ScwAuth, opts: { slug: string; mode: Enviro
   return projectId;
 }
 
-/** What one Owner moment does beyond the identities every one writes: an install's or a rotation's. */
+/** What one Owner moment does beyond the IAM applications every one writes: an install's or a rotation's. */
 interface OwnerMomentSteps {
   /** What the sign-in line says the moment does. */
   does: string;
@@ -157,8 +157,8 @@ interface OwnerMomentSteps {
 }
 
 /**
- * An Owner moment: the project and every identity, written with an Owner API key typed at the prompt and checked as every Owner action
- * checks one, and nothing else runs on it (no Pulumi, no state, no value of the app's). The uploads application with its policy and key
+ * An Owner moment: the project and every IAM application, written with an Owner API key typed at the prompt and checked as every Owner
+ * action checks one, and nothing else runs on it (no Pulumi, no state, no value of the app's). The uploads application with its policy and key
  * (in the runtime folder), the deploy key (its copy for the main job), and the app's operators and observer: created when the app has
  * none, else given this environment's project in place; the observer's key goes to this machine's env files. Undefined when declined.
  */
@@ -186,7 +186,7 @@ export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSt
       await writeApplicationKey({ auth: pair, secrets, organizationId, projectId, step });
     } catch (error) {
       keysKept = true;
-      console.warn(`${warningMark} ${keyed.key.label} incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`);
+      console.warn(`${warningMark} ${keyed.key.label} incomplete: ${errorMessage(error)}. Run ${pointTo('iam')}.`);
     }
   }
 
@@ -199,7 +199,7 @@ export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSt
   // A new observer reaches the projects the operator does, so it follows the operator.
   console.info('\n→ Observer');
   await ensureObserverForEnvironment({ ...context, projectId }, ownerKey, projectId).catch((error) =>
-    console.warn(`${warningMark} Observer incomplete: ${errorMessage(error)}. Run ${pointTo('identities')}.`),
+    console.warn(`${warningMark} Observer incomplete: ${errorMessage(error)}. Run ${pointTo('iam')}.`),
   );
 
   printSummary({ rotated: Boolean(steps.remakeKeys), ciAccessKey: ciKey.accessKey, keptKeys: keysKept || Boolean(ciKey.purgeSkipped) });

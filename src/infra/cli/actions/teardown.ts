@@ -54,9 +54,9 @@ function keptNames(context: InfraContext, kept: readonly KeptResource[]): string
  * Tear an environment down in one act: the typed `<slug>-<mode>` and an Owner API key that ends within a day, and nothing else, as the Owner
  * key holds every right. Under the lease it deletes the builder machines and every role's machine with the live record that named them,
  * writes the final dump of the database into the boot-diag bucket, takes the kept resources out of the state (lib/stack/kept-resources.ts)
- * and destroys the rest. Then it removes the stack, deletes
- * every secret container but the kept ones and the environment's identities, and leaves the project id in `cella/infra/.env.<mode>`, where the
- * next install finds it and adopts what was kept. A dump that fails deletes nothing.
+ * and destroys the rest. Then it removes the stack, deletes every secret container but the kept ones and the environment's IAM
+ * applications, and leaves the project id in `cella/infra/.env.<mode>`, where the next install finds it and adopts what was kept. A dump
+ * that fails deletes nothing.
  */
 export async function runTeardown(context: InfraContext): Promise<void> {
   const { appConfig } = context;
@@ -79,9 +79,9 @@ export async function runTeardown(context: InfraContext): Promise<void> {
     return;
   }
 
-  const owner = await acquireOwnerKey(context, 'A teardown deletes the identities of the environment with its resources.');
+  const owner = await acquireOwnerKey(context, 'A teardown deletes the IAM applications of the environment with its resources.');
   if (!(await destroyStack(context, owner, kept))) return;
-  await deleteIdentities(context, owner);
+  await deleteApplications(context, owner);
   printRevokeReminder();
 }
 
@@ -229,8 +229,8 @@ async function sweepAfterDestroy(context: InfraContext, owner: OwnerKey, kept: r
   return true;
 }
 
-/** Delete the stack's identities: the per-mode group's applications with their keys and policies, then the group. The app's operator is not in it. */
-async function deleteIdentities(context: InfraContext, ownerKey: OwnerKey): Promise<void> {
+/** Delete the stack's IAM applications: the per-mode group's, with their keys and policies, then the group. The app's operator is not in it. */
+async function deleteApplications(context: InfraContext, ownerKey: OwnerKey): Promise<void> {
   const { appConfig } = context;
   const mode = context.environment;
   const group = `${appConfig.slug}-${mode}`;
@@ -249,8 +249,8 @@ async function deleteIdentities(context: InfraContext, ownerKey: OwnerKey): Prom
       return;
     }
     await deleteGroup({ auth: ownerKey, organizationId, slug: appConfig.slug, mode });
-    console.info(`${checkMark} Identities deleted.`);
+    console.info(`${checkMark} IAM applications deleted.`);
   } catch (error) {
-    console.warn(`${warningMark} Identities not all deleted: ${errorMessage(error)}. Delete the rest in the console (group ${group}).`);
+    console.warn(`${warningMark} IAM applications not all deleted: ${errorMessage(error)}. Delete the rest in the console (group ${group}).`);
   }
 }

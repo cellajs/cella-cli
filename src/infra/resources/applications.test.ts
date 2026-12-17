@@ -7,11 +7,11 @@ let h: MockHarness;
 
 beforeAll(async () => {
   h = await installPulumiMocks();
-  await import('./identities');
+  await import('./applications');
   await h.settle();
 });
 
-describe('identities module', () => {
+describe('applications module', () => {
   it('must not write IAM: the program declares no policy, as neither the operator key nor the deploy key may', () => {
     expect(h.byType('scaleway:iam/policy:Policy')).toEqual([]);
   });
@@ -19,7 +19,7 @@ describe('identities module', () => {
 
 describe('isAbsentPrincipal', () => {
   it("reads the provider's not-found, and nothing else, as an absent application", async () => {
-    const { isAbsentPrincipal } = await import('./identities');
+    const { isAbsentPrincipal } = await import('./applications');
     const providerNotFound = new Error(
       'invoking scaleway:iam/getApplication:getApplication: 1 error occurred:\n\t* no element found with the name cella-staging-staging-uploads',
     );

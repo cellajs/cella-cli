@@ -90,7 +90,7 @@ const operator = { accessKey: 'SCWOPERATOR', secretKey: 'operator-secret', organ
 const keys = {
   read: { accessKey: 'SCWOBSERVER', secretKey: 'observer-secret' },
   write: writeKey,
-  identity: async () => ({ secretKey: 'caller-secret', organizationId: 'org-1' }),
+  owner: async () => ({ secretKey: 'caller-secret', organizationId: 'org-1' }),
 };
 
 beforeEach(() => {
@@ -176,7 +176,7 @@ describe('secretsMenu', () => {
     expect(logged()).toContainEqual(expect.stringContaining('Deletion cancelled'));
   });
 
-  it('mints a managed key after confirmation, passing the caller identity through', async () => {
+  it('mints a managed key after confirmation, passing the Owner key through', async () => {
     menuSelect.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('mint').mockResolvedValueOnce(escaped);
     confirm.mockResolvedValueOnce(true);
     provisionManagedKey.mockResolvedValueOnce({ applicationId: 'app-ai', seeded: { 'scw-ai-api-key': 1 } });

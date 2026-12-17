@@ -3,7 +3,7 @@
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
 import { naming, region } from '../pulumi-context';
-import { observerApplicationId, operatorPrincipals } from './identities';
+import { observerApplicationId, operatorPrincipals } from './applications';
 
 /**
  * Deny-by-default policy on the Pulumi state bucket, which tasks/ensure-state-bucket.ts creates with versioning and SSE-ONE encryption.

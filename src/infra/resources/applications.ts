@@ -4,7 +4,7 @@ import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
 import { engineConfig as appConfig } from '../lib/description/app';
 import { actionCommand } from '../lib/operator-actions';
-import { declaresUploads } from '../lib/scaleway/declared-identities';
+import { declaresUploads } from '../lib/scaleway/declared-applications';
 import { allPrincipalNames } from '../lib/scaleway/principals';
 import { errorMessage } from '../lib/utils/errors';
 import { mode, organizationId } from '../pulumi-context';
@@ -51,12 +51,12 @@ function requirePrincipalId(
   return resolved.apply((id) => {
     if (id) return id;
     if (opts.pendingOnPreview && pulumi.runtime.isDryRun()) {
-      pulumi.log.warn(`IAM application for ${label} does not exist yet: \`${actionCommand('identities')}\` creates it.`);
+      pulumi.log.warn(`IAM application for ${label} does not exist yet: \`${actionCommand('iam')}\` creates it.`);
       // The engine shows an unknown input as "known after apply"; the type has no word for it.
       return pulumi.unknown as unknown as string;
     }
     throw new Error(
-      `IAM application for ${label} not found: run \`${actionCommand('resume')}\` first, or \`${actionCommand('identities')}\` after a registry change.`,
+      `IAM application for ${label} not found: run \`${actionCommand('resume')}\` first, or \`${actionCommand('iam')}\` after a registry change.`,
     );
   });
 }
@@ -107,7 +107,7 @@ export const observerApplicationId: pulumi.Output<string | undefined> = findAppl
 
 /**
  * Uploads application id, for the upload buckets' statements: the backend signs its uploads and presigned URLs with its key. Required where
- * the registry has upload buckets; a preview plans it before the next identity update makes it. Undefined without upload buckets.
+ * the registry has upload buckets; a preview plans it before the next IAM update makes it. Undefined without upload buckets.
  */
 export const uploadsApplicationId: pulumi.Output<string | undefined> = declaresUploads()
   ? requirePrincipalId(findApplicationId(names.uploads), `uploads ('${names.uploads}')`, { pendingOnPreview: true })
@@ -121,7 +121,7 @@ export const transloaditApplicationId: pulumi.Output<string | undefined> = decla
   ? findApplicationId(names.transloadit)
   : pulumi.output(undefined);
 
-/** An app bucket access's application id, for its bucket's policy: required, and planned on a preview before `identities` makes it. */
+/** An app bucket access's application id, for its bucket's policy: required, and planned on a preview before `iam` makes it. */
 export function bucketAccessApplicationId(name: string): pulumi.Output<string> {
   return requirePrincipalId(findApplicationId(name), `bucket access ('${name}')`, { pendingOnPreview: true });
 }

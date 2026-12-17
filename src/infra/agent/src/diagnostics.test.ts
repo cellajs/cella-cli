@@ -10,7 +10,7 @@ import { createSecretRedactor } from './secret-redactor';
 
 let tempDir: string | undefined;
 
-const accountLink = 'https://cella-boot-diag.s3.nl-ams.scw.cloud/boot-diag/backend-20260619T120000Z-boot.log?X-Amz-Signature=00';
+const diagnosticsLink = 'https://cella-boot-diag.s3.nl-ams.scw.cloud/boot-diag/backend-20260619T120000Z-boot.log?X-Amz-Signature=00';
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -37,7 +37,7 @@ async function upload(overrides: Partial<UploadBootDiagnosticsOptions> = {}) {
     return new Response('');
   });
   await uploadBootDiagnostics({
-    url: accountLink,
+    url: diagnosticsLink,
     service: 'backend',
     releaseSha: 'abc123',
     bootRc: 1,
@@ -62,11 +62,11 @@ describe('uploadBootDiagnostics', () => {
     expect(bodies[0]).toContain('boot_rc=1\nfailed_phase=release-command\n\n--- boot error ---\ndocker compose run timed out after 180s');
   });
 
-  it('uploads one account through its link, signing nothing itself', async () => {
+  it('uploads the boot diagnostics through their link, signing nothing itself', async () => {
     const { requests } = await upload({ logFile: await bootLog('hello boot') });
     expect(requests).toHaveLength(1);
     const first = requests[0]!;
-    expect(first).toMatchObject({ url: accountLink, method: 'PUT', auth: undefined });
+    expect(first).toMatchObject({ url: diagnosticsLink, method: 'PUT', auth: undefined });
     expect(first.body).toContain('release=abc123');
     expect(first.body).toContain('hello boot');
   });
@@ -103,7 +103,7 @@ describe('uploadBootDiagnostics', () => {
       appLogs: `backend  | token ${cookieSecret} rejected\nbackend  | pg auth failed for ${dbPassword}`,
     });
 
-    // Positive control: the account uploaded, with the diagnostic text around each secret.
+    // Positive control: the boot diagnostics uploaded, with the diagnostic text around each secret.
     expect(bodies).toHaveLength(1);
     const uploaded = bodies.join('\n');
     expect(uploaded).toContain('release failed: dial [REDACTED]');

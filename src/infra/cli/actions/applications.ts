@@ -1,17 +1,17 @@
 // review:unreviewed
 
-import type { DeclaredPolicy } from '../../lib/scaleway/declared-identities';
-import { declaredIdentities, keyedApplications } from '../../lib/scaleway/declared-identities';
+import type { DeclaredPolicy } from '../../lib/scaleway/declared-applications';
+import { declaredApplications, keyedApplications } from '../../lib/scaleway/declared-applications';
 import { iamBase } from '../../lib/scaleway/iam-client';
-import { organizationIdOfKey, resolveOperatorIdentity } from '../../lib/scaleway/operator-identity';
+import { organizationIdOfKey, resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { ensureApplication } from '../../lib/scaleway/scaleway-iam';
 import { type ScwAuth, scwSend } from '../../lib/scaleway/scw-fetch';
 import { changeMark, checkMark, pc, tildeMark, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { writeApplicationKey } from '../../tasks/application-keys';
+import { type ApplicationChanges, applicationChangeLines, planApplicationChanges } from '../../tasks/application-plan';
 import { planDeclaredPolicies, writeDeclaredPolicies } from '../../tasks/declared-policies';
-import { type IdentityChanges, identityChangeLines, planIdentityChanges } from '../../tasks/identity-plan';
 import { declaredObserverPolicy } from '../../tasks/setup-observer-app';
 import { planTransloadit, type TransloaditStep, writeTransloadit } from '../../tasks/transloadit-key';
 import { confirmOrDefault, endAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
@@ -19,17 +19,17 @@ import { ensureObserverForEnvironment, type ObserverStep, observerStep } from '.
 import { acquireOwnerKey, printRevokeReminder } from './owner-key';
 
 /**
- * What an identity update would change: the identity plan with the policies of the app's observer and Transloadit application among its
+ * What an IAM update would change: the application plan with the policies of the app's observer and Transloadit application among its
  * policies, and the step of each.
  */
-export interface IdentityPlan extends IdentityChanges {
+export interface ApplicationPlan extends ApplicationChanges {
   observer: ObserverStep;
   /** Absent where the environment stores no Transloadit auth key. */
   transloadit?: TransloaditStep;
 }
 
 /** True when the plan changes nothing. */
-export function identityPlanIsEmpty(plan: IdentityPlan): boolean {
+export function applicationPlanIsEmpty(plan: ApplicationPlan): boolean {
   return (
     plan.missingApplications.length === 0 &&
     plan.policies.every((step) => step.change === 'none') &&
@@ -41,7 +41,7 @@ export function identityPlanIsEmpty(plan: IdentityPlan): boolean {
 }
 
 /** The plan as lines to print. */
-function identityPlanLines(plan: IdentityPlan, names: Pick<AppPrincipalNames, 'observer' | 'transloadit'>): string[] {
+function applicationPlanLines(plan: ApplicationPlan, names: Pick<AppPrincipalNames, 'observer' | 'transloadit'>): string[] {
   const observerWords: Record<ObserverStep, string | undefined> = {
     none: undefined,
     create: 'to create, its key written to this machine',
@@ -55,15 +55,15 @@ function identityPlanLines(plan: IdentityPlan, names: Pick<AppPrincipalNames, 'o
   const observer = observerWords[plan.observer];
   const transloadit = transloaditWords[plan.transloadit ?? 'none'];
   return [
-    ...identityChangeLines(plan),
+    ...applicationChangeLines(plan),
     ...(observer ? [`observer ${names.observer}: ${observer}`] : []),
     ...(transloadit ? [`Transloadit application ${names.transloadit}: ${transloadit}`] : []),
   ];
 }
 
-/** The identity plan of the environment, read with `auth`. */
+/** The application plan of the environment, read with `auth`. */
 function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>, auth: ScwAuth, organizationId: string) {
-  return planIdentityChanges({
+  return planApplicationChanges({
     auth,
     organizationId,
     projectId: context.projectId,
@@ -74,27 +74,27 @@ function planChanges(context: Pick<InfraContext, 'appConfig' | 'environment' | '
 }
 
 /**
- * End a run on the operator key when the identities differ from the declared ones: they are IAM, which that key cannot write, and an `up`
- * would fail on them halfway.
+ * End a run on the operator key when the IAM applications differ from the declared ones: they are IAM, which that key cannot write, and
+ * an `up` would fail on them halfway.
  */
-export async function endOnIdentityChanges(
+export async function endOnApplicationChanges(
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
   key: { secretKey: string; organizationId: string },
 ): Promise<void> {
   const plan = await planChanges(context, key, key.organizationId).catch((error) => {
-    console.warn(`${warningMark} Could not read the identities (${errorMessage(error)}).`);
+    console.warn(`${warningMark} Could not read the IAM applications (${errorMessage(error)}).`);
     return undefined;
   });
-  const changes = plan ? identityChangeLines(plan) : [];
+  const changes = plan ? applicationChangeLines(plan) : [];
   if (changes.length === 0) return;
-  console.error(`${warningMark} The identities of ${context.environment} differ from the declared ones:`);
+  console.error(`${warningMark} The IAM applications of ${context.environment} differ from the declared ones:`);
   for (const line of changes) console.error(`  ${tildeMark} ${line}`);
-  console.error(`  ${pointTo('identities')} writes them. Nothing applied.`);
+  console.error(`  ${pointTo('iam')} writes them. Nothing applied.`);
   endAction(1);
 }
 
 /**
- * The observer's policy as an identity update writes it, beside the environment's: the app's, which no apply depends on, so the part an
+ * The observer's policy as an IAM update writes it, beside the environment's: the app's, which no apply depends on, so the part an
  * apply checks leaves it out. Empty while the app has no observer, as its creation writes it.
  */
 async function observerPolicies(
@@ -106,11 +106,11 @@ async function observerPolicies(
   return policy ? [policy] : [];
 }
 
-async function planIdentities(
+async function planApplications(
   auth: ScwAuth,
   organizationId: string,
   context: Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>,
-): Promise<IdentityPlan> {
+): Promise<ApplicationPlan> {
   const changes = await planChanges(context, auth, organizationId);
   const observer = await observerPolicies(auth, organizationId, context);
   const transloadit = await planTransloadit({
@@ -151,39 +151,39 @@ async function ensureTransloaditForEnvironment(context: InfraContext, auth: ScwA
 }
 
 /**
- * `identities`: make the applications the code declares, write their policies and the observer's, make the uploads and bucket keys and, where
+ * `iam`: make the applications the code declares, write their policies and the observer's, make the uploads and bucket keys and, where
  * the environment stores a Transloadit auth key, the app's Transloadit application with its key, at an Owner moment. They are IAM, which
  * neither the operator key nor the deploy key writes. An Owner API key is asked for only when something has to change: the plan is read
  * first with the observer key when this machine holds it.
  */
-export async function runIdentity(context: InfraContext): Promise<void> {
+export async function runIamUpdate(context: InfraContext): Promise<void> {
   const { appConfig, projectId } = context;
   const registry = { slug: appConfig.slug, mode: context.environment };
   const names = appPrincipalNames(appConfig.appSlug);
-  console.info(pc.dim('\nidentities: write what differs from the declared identities.\n'));
+  console.info(pc.dim('\niam: write what differs from the declared IAM applications.\n'));
 
-  const show = (plan: IdentityPlan): boolean => {
-    if (identityPlanIsEmpty(plan)) {
-      console.info(`${checkMark} The identities of ${context.environment} are as declared.`);
+  const show = (plan: ApplicationPlan): boolean => {
+    if (applicationPlanIsEmpty(plan)) {
+      console.info(`${checkMark} The IAM applications of ${context.environment} are as declared.`);
       return false;
     }
     console.info(`Changes in ${context.environment}:`);
-    for (const line of identityPlanLines(plan, names)) console.info(`  ${tildeMark} ${line}`);
+    for (const line of applicationPlanLines(plan, names)) console.info(`  ${tildeMark} ${line}`);
     return true;
   };
 
-  const { observer } = resolveOperatorIdentity();
-  let plan: IdentityPlan | undefined;
+  const { observer } = resolveOperatorKeys();
+  let plan: ApplicationPlan | undefined;
   if (observer) {
     const organizationId = await organizationIdOfKey(observer, projectId);
-    plan = await planIdentities(observer, organizationId, context);
+    plan = await planApplications(observer, organizationId, context);
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them with your Owner API key?', default: false }))) return;
   }
 
-  const ownerKey = await acquireOwnerKey(context, 'Updating identities writes applications and policies.');
+  const ownerKey = await acquireOwnerKey(context, 'An IAM update writes applications and policies.');
   if (!plan) {
-    plan = await planIdentities(ownerKey, ownerKey.organizationId, context);
+    plan = await planApplications(ownerKey, ownerKey.organizationId, context);
     if (!show(plan)) return;
     if (!(await confirmOrDefault({ message: 'Write them?', default: false }))) return;
   }
@@ -197,7 +197,7 @@ export async function runIdentity(context: InfraContext): Promise<void> {
   // A policy of an application still missing cannot be written: the deploy application comes with rotate-keys.
   const stillMissing = plan.missingApplications.filter((name) => !made.includes(name));
   await writeDeclaredPolicies(ownerKey, ownerKey.organizationId, [
-    ...declaredIdentities(registry, { projectId, organizationId: ownerKey.organizationId }).policies.filter(
+    ...declaredApplications(registry, { projectId, organizationId: ownerKey.organizationId }).policies.filter(
       (policy) => !stillMissing.includes(policy.applicationName),
     ),
     ...(await observerPolicies(ownerKey, ownerKey.organizationId, context)),
@@ -210,6 +210,6 @@ export async function runIdentity(context: InfraContext): Promise<void> {
   }
   if (plan.observer !== 'none') await ensureObserverForEnvironment(context, ownerKey, projectId);
   if (plan.transloadit) await ensureTransloaditForEnvironment(context, ownerKey, ownerKey.organizationId);
-  console.info(`${checkMark} The identities of ${context.environment} are written.`);
+  console.info(`${checkMark} The IAM applications of ${context.environment} are written.`);
   printRevokeReminder();
 }

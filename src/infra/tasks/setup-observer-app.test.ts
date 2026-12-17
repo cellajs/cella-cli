@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { describe, expect, it } from 'vitest';
-import { sameRules } from '../lib/scaleway/declared-identities';
+import { sameRules } from '../lib/scaleway/declared-applications';
 import { observerProjectPermissionSets, operatorProjectPermissionSets } from '../lib/scaleway/permissions';
 import { policyReach } from '../lib/scaleway/policy-reach';
 import { observerPolicy, observerRules } from './setup-observer-app';

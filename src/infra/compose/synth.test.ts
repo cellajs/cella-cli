@@ -29,7 +29,7 @@ describe('compose synth', () => {
       if (!foldsIntoHost(meta)) continue;
       const svc = machineComposeFile.services[meta.slug];
       for (const [key, value] of Object.entries(svc?.environment ?? {})) {
-        // Process-identity keys stay off the host: SERVICE configures which entrypoint a
+        // Per-process keys stay off the host: SERVICE configures which entrypoint a
         // *container* boots; the folded services boot in-process.
         if (key === 'SERVICE') {
           expect(host?.environment?.[key]).not.toBe(value);

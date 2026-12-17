@@ -10,7 +10,7 @@ import {
   type S3Client,
 } from '@aws-sdk/client-s3';
 import type { EngineConfig } from '../lib/description/schema';
-import type { KeyPair } from '../lib/scaleway/operator-identity';
+import type { KeyPair } from '../lib/scaleway/operator-keys';
 import { isAccessDenied, makeS3Client } from '../lib/scaleway/s3-client';
 import { stateBucket } from '../lib/stack/control-store';
 

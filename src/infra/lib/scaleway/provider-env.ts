@@ -20,7 +20,7 @@ interface ProviderEnvInput {
 
 /**
  * Build a child environment with an explicit Scaleway key and state backend, with local Scaleway profiles disabled so operator configuration
- * cannot shadow the supplied identity. The key also opens the S3-protocol state backend (`AWS_*`).
+ * cannot shadow the supplied key. The key also opens the S3-protocol state backend (`AWS_*`).
  */
 export function buildProviderEnv(infraDir: string, input: ProviderEnvInput): Record<string, string> {
   const { accessKey, secretKey, projectId, stateBackendUrl, organizationId } = input;

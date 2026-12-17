@@ -93,12 +93,12 @@ describe('a switch', () => {
     expect(ops).not.toContain('remove new-backend-b-1');
   });
 
-  it('drains and deletes a stop-first role first (one replication slot), and keeps the new one for its account when it fails', async () => {
+  it('drains and deletes a stop-first role first (one replication slot), and keeps the new one for its boot diagnostics when it fails', async () => {
     const { fx, ops } = fake({ serves: 'failed' });
     const kept: SwitchResult[] = [];
     const record = { schemaVersion: 1 as const, roles: { cdc: live() } };
     await expect(switchMachines({ roles: [roleOf('cdc')], pending: ['cdc'], record, target, switched: [], kept }, fx)).rejects.toThrow(
-      /stays for its boot account/,
+      /stays for its boot diagnostics/,
     );
     expect(ops).toEqual(['drain old', 'remove old', 'record cdc none', 'boot cdc b', 'serving? cdc b']);
     // The run's end keeps its links and env file: its boot may still need them.

@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-identity';
+import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-keys';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { findGroup } from '../../lib/scaleway/scaleway-iam';
 import { scwErrorStatus, scwUnanswered } from '../../lib/scaleway/scw-fetch';
