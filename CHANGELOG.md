@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.19.0](https://github.com/cellajs/cella-cli/compare/cli-0.18.0...cli-0.19.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infra:** boot diagnostics, IAM applications and the "iam" command name what they are ([#221](https://github.com/cellajs/cella-cli/issues/221))
+
+### 🔧 Small improvements
+
+* **infra:** boot diagnostics, IAM applications and the "iam" command name what they are ([#221](https://github.com/cellajs/cella-cli/issues/221)) ([750f59f](https://github.com/cellajs/cella-cli/commit/750f59f46a3fce4b506ada4f310fccb2f301be38))
+
 ## [0.18.0](https://github.com/cellajs/cella-cli/compare/cli-0.17.2...cli-0.18.0) (2026-12-16)
 
 
