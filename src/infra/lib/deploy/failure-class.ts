@@ -35,7 +35,7 @@ export function blockedValues(error: string | undefined): string[] {
 }
 
 /**
- * Whose side a run's end is on, by its outcome, failed step, error and boot accounts, the first rule that matches deciding: a value or
+ * Whose side a run's end is on, by its outcome, failed step, error and boot diagnostics, the first rule that matches deciding: a value or
  * an apply the operator owes, Scaleway failing under the deploy, the release's build or boot, or not known.
  */
 export function classifyRun(record: RunRecord): FailureClass {

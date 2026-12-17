@@ -56,7 +56,7 @@ export const dnsPermissionSets = ['DomainsDNSFullAccess'] as const;
 
 /**
  * Project-scoped sets for the observer application, the key a person and their agents read with: what `status`, `logs` and the plan of an
- * identity update read, each set named one by one, so a set that also reads secret values never comes in by a wider name. The key works from
+ * IAM update read, each set named one by one, so a set that also reads secret values never comes in by a wider name. The key works from
  * any address, so it holds no set that reads a secret in the clear: no Instances set, as a machine's user data holds the links to its env
  * file until the deploy strips them, and no registry set. Object Storage reads need the bucket policy too: the state and boot-diagnostics
  * buckets name the observer, the others do not.
@@ -69,7 +69,7 @@ export const observerProjectPermissionSets = [
   'ServerlessJobsReadOnly',
 ] as const;
 
-/** Org-scoped observer set: IAM reads, so `status` and the identity plan can name what exists. */
+/** Org-scoped observer set: IAM reads, so `status` and the application plan can name what exists. */
 export const observerOrgPermissionSets = ['IAMReadOnly'] as const;
 
 // Operators (`<app>-operator`, `<app>-operators`): the principals a person runs privileged actions as, one set per app

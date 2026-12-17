@@ -106,7 +106,7 @@ function failedToday(facts: HomeFacts, now: number): string {
 
 const securityIds = /^(inventory\.|identity\.keyAges$)/;
 
-/** The security checks that found something: what exists beside the declared identities, and a key past its age. */
+/** The security checks that found something: what exists beside the declared IAM applications, and a key past its age. */
 function securityFindings(report: StatusReport): Check[] {
   return report.checks.filter((entry) => securityIds.test(entry.id) && needsPerson(entry));
 }

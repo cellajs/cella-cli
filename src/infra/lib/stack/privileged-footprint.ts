@@ -1,17 +1,18 @@
 // review:unreviewed
 
-import type { DeclaredIdentities } from '../scaleway/declared-identities';
+import type { DeclaredApplications } from '../scaleway/declared-applications';
 
 /** What one environment's code declares that only an Owner moment or an apply writes (tasks/privileged-footprint.ts renders it). */
 export interface PrivilegedFootprint {
   environment: string;
-  identities: DeclaredIdentities;
+  /** The declared IAM applications, under the name a base checkout's engine writes them. */
+  identities: DeclaredApplications;
   resources: Array<{ type: string; name: string; inputs: Record<string, unknown> }>;
   /** The hash of the applied description (lib/deploy/app-description.ts); absent from a base older than it. */
   description?: string;
 }
 
-/** What merging a change owes in one environment: an Owner moment for its identities, an apply for its privileged resources. */
+/** What merging a change owes in one environment: an Owner moment for its IAM applications, an apply for its privileged resources. */
 interface OwedWork {
   environment: string;
   /** Applications and policies that are new, gone or changed: `identities`, with an Owner API key. */

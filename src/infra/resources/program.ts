@@ -8,7 +8,7 @@ import * as network from './network';
 import * as registry from './registry';
 import './secrets';
 import './state-bucket-policy';
-import './identities';
+import './applications';
 import './main-job';
 import { mode, naming, region } from '../pulumi-context';
 import * as lb from './loadbalancer';

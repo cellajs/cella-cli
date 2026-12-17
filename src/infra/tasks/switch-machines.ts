@@ -3,7 +3,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { appComposeFile, machineComposeFile } from '../compose/compose';
 import { renderCompose } from '../compose/synth';
-import { accountFailed, bootAccountsPrefix, readBootAccount } from '../lib/deploy/boot-accounts';
+import { bootDiagnosticsPrefix, bootFailed, readBootDiagnostics } from '../lib/deploy/boot-diagnostics';
 import { type DeployTarget, type LiveRecord, type LiveRole, recordRole } from '../lib/deploy/live-record';
 import { manifestKey, renderMachineUserData, renderManifest } from '../lib/deploy/machine-user-data';
 import { agentImageName, imageRepositoryOf, type ReleaseManifest, releaseArchiveKey } from '../lib/deploy/release-archives';
@@ -57,7 +57,7 @@ export interface SwitchEffects {
   machinesOf(role: string): Promise<RoleMachine[]>;
   /** Make the role's machine of the release on a slot and power it on; returns its id, and deletes it itself when the making fails. */
   boot(role: MachineRole, slot: Slot): Promise<string>;
-  /** Wait until the slot's address serves in every pool of the role, or its boot account arrived for a role no pool lists. */
+  /** Wait until the slot's address serves in every pool of the role, or its boot diagnostics arrived for a role no pool lists. */
   serving(role: MachineRole, slot: Slot): Promise<'serving' | 'failed' | 'timeout'>;
   /** Set `drain` in the machine's manifest: its agent answers 503, waits the drain seconds, and stops the containers. */
   drain(role: string, machine: string): Promise<void>;
@@ -105,7 +105,7 @@ async function retire(role: MachineRole, machine: RoleMachine, fx: SwitchEffects
  * delete the old one. A stop-first role (one replication slot, one scheduler) drains and deletes the old first, then boots the new. A
  * machine of the role that the live record does not name, which a run that died left, is drained and deleted before anything boots.
  * Before the switch a failure deletes the new machine and leaves the old serving; after it, the new one stays, recorded when it serves and
- * kept for its boot account when it does not.
+ * kept for its boot diagnostics when it does not.
  * @throws naming the role, the slot and how the new machine ended
  */
 export async function switchRole(plan: { role: MachineRole; live?: LiveRole; target: DeployTarget }, fx: SwitchEffects): Promise<SwitchResult> {
@@ -125,7 +125,7 @@ export async function switchRole(plan: { role: MachineRole; live?: LiveRole; tar
   if (outcome !== 'serving') {
     const how = outcome === 'failed' ? 'its boot failed' : `it did not serve within ${servingTimeoutSeconds} s`;
     if (stopFirst) {
-      throw new KeptMachineError(`${name}: ${how} on slot ${slot}; the old machine is gone, so the new one stays for its boot account`, {
+      throw new KeptMachineError(`${name}: ${how} on slot ${slot}; the old machine is gone, so the new one stays for its boot diagnostics`, {
         role: name,
         slot,
         machine,
@@ -206,8 +206,8 @@ export async function switchMachines(
 /** How long a machine's links to its env file and archives last: it fetches them within minutes of its power-on. */
 const fetchLinkSeconds = 15 * 60;
 
-/** How long a machine's boot account link lasts: through a boot that fails at the end of the deploy's wait. */
-const accountLinkSeconds = 30 * 60;
+/** How long a machine's boot diagnostics upload link lasts: through a boot that fails at the end of the deploy's wait. */
+const diagnosticsLinkSeconds = 30 * 60;
 
 /** What the live effects work from: the run's config and deploy key, the foundation the last apply made, and the release the build checked. */
 interface LiveSwitchContext {
@@ -242,8 +242,9 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
   const suppliers = proxyEnvSuppliers(run.proxyHeaders);
   const context = supplierContext(run.appConfig);
   const composeContent = renderCompose(machineComposeFile);
-  /** The boot account of the key, or undefined while none can be read. */
-  const readAccount = (key: string) => readBootAccount(run.s3, naming.bootDiagBucket, key.slice(bootAccountsPrefix.length)).catch(() => undefined);
+  /** The boot diagnostics under the key, or undefined while none can be read. */
+  const readDiagnostics = (key: string) =>
+    readBootDiagnostics(run.s3, naming.bootDiagBucket, key.slice(bootDiagnosticsPrefix.length)).catch(() => undefined);
   const envOf = (role: string) => {
     const env = ctx.envs.find((entry) => entry.service === role);
     if (!env) throw new Error(`switch: the compose step wrote no env file for ${role}`);
@@ -256,8 +257,8 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
     return { name, image: `${registry}/${name}:${ctx.sha}`, url, sha256: digest.sha256 };
   };
   const failed = async (role: string) => {
-    const body = await readAccount(envOf(role).bootAccount);
-    return body !== undefined && accountFailed(body);
+    const body = await readDiagnostics(envOf(role).bootDiagnostics);
+    return body !== undefined && bootFailed(body);
   };
   const poolsOf = (role: MachineRole) => role.pools.map((pool) => ctx.foundation.backends[pool.key] ?? '');
   const addressOf = (role: MachineRole, slot: Slot) => ctx.foundation.slots[role.role]?.[slot];
@@ -287,7 +288,7 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
         agentImage: { image: agent.image, url: agent.url, sha256: agent.sha256 },
         links: {
           env: await ctx.presigner.get(env.env, fetchLinkSeconds),
-          bootAccount: await ctx.presigner.put(env.bootAccount, accountLinkSeconds),
+          bootAccount: await ctx.presigner.put(env.bootDiagnostics, diagnosticsLinkSeconds),
           archives: await Promise.all(archives.map(archive)),
         },
         agentPorts: checkedServicesOf(role).map((service) => ({
@@ -325,10 +326,10 @@ function liveSwitchEffects(ctx: LiveSwitchContext): SwitchEffects {
         });
         return outcome === 'done' ? 'serving' : outcome;
       }
-      // No pool checks this role: its boot account says whether its release started.
+      // No pool checks this role: its boot diagnostics say whether its release started.
       while (Date.now() < deadline) {
-        const body = await readAccount(envOf(role.role).bootAccount).catch(() => undefined);
-        if (body !== undefined) return accountFailed(body) ? 'failed' : 'serving';
+        const body = await readDiagnostics(envOf(role.role).bootDiagnostics).catch(() => undefined);
+        if (body !== undefined) return bootFailed(body) ? 'failed' : 'serving';
         await sleep(5_000);
       }
       return 'timeout';

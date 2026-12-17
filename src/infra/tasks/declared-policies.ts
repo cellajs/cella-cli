@@ -1,7 +1,7 @@
 // review:unreviewed
 
-import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
-import { sameRules } from '../lib/scaleway/declared-identities';
+import type { DeclaredPolicy } from '../lib/scaleway/declared-applications';
+import { sameRules } from '../lib/scaleway/declared-applications';
 import { findPolicy, iamBase, policyRules, resolveApplicationIdByName } from '../lib/scaleway/iam-client';
 import { type ScwAuth, scwFetch, scwSend } from '../lib/scaleway/scw-fetch';
 

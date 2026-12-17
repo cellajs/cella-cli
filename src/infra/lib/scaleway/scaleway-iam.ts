@@ -39,7 +39,7 @@ export interface PolicyRule {
   condition?: string;
 }
 
-/** Per-identity differences in the scoped IAM application, policy, and API key flow. */
+/** Per-application differences in the scoped IAM application, policy, and API key flow. */
 export interface ScopedKeyConfig {
   /** Application/policy name suffix and API-key description prefix, e.g. `ci-deploy`. */
   suffix: string;

@@ -14,13 +14,19 @@ import { takeLinksOff } from './clear-machine-links';
 import { composeEnv, writeEnvFiles } from './compose-env';
 import type { DeployEnv } from './deploy-env';
 import { type DeployOptions, deployFailureHint, runDeploy } from './deploy-run';
-import { bootAccounts, holdLease, leftovers, readLive, writeRunRecord } from './deploy-state';
+import { bootDiagnosticsOfRun, holdLease, leftovers, readLive, writeRunRecord } from './deploy-state';
 import { publishEntryFiles } from './frontend-assets';
 import { refreshGeoip } from './geoip-refresh';
 import { smokeTest } from './smoke';
 import { switchToRelease } from './switch-machines';
 
-vi.mock('./deploy-state', () => ({ holdLease: vi.fn(), readLive: vi.fn(), leftovers: vi.fn(), bootAccounts: vi.fn(), writeRunRecord: vi.fn() }));
+vi.mock('./deploy-state', () => ({
+  holdLease: vi.fn(),
+  readLive: vi.fn(),
+  leftovers: vi.fn(),
+  bootDiagnosticsOfRun: vi.fn(),
+  writeRunRecord: vi.fn(),
+}));
 vi.mock('./compose-env', () => ({ composeEnv: vi.fn(), writeEnvFiles: vi.fn() }));
 vi.mock('./build-release', () => ({ buildRelease: vi.fn() }));
 vi.mock('./geoip-refresh', () => ({ refreshGeoip: vi.fn() }));
@@ -116,7 +122,7 @@ function arrange(
   });
   vi.mocked(writeEnvFiles).mockImplementation(async () => {
     ops.push('task:write-env');
-    return [{ service: 'backend', env: 'env/backend.env', bootAccount: 'boot-diag/backend-boot.log' }];
+    return [{ service: 'backend', env: 'env/backend.env', bootDiagnostics: 'boot-diag/backend-boot.log' }];
   });
   vi.mocked(refreshGeoip).mockImplementation(op('task:geoip-refresh'));
   vi.mocked(switchToRelease).mockImplementation(async (_run, request) => {
@@ -129,7 +135,7 @@ function arrange(
   });
   vi.mocked(publishEntryFiles).mockImplementation(op('publish-entry'));
   vi.mocked(smokeTest).mockImplementation(op('task:smoke'));
-  vi.mocked(bootAccounts).mockImplementation(async (_run, envs) => {
+  vi.mocked(bootDiagnosticsOfRun).mockImplementation(async (_run, envs) => {
     ops.push(`boot-diag:${envs.length}`);
     return [{ service: 'backend', key: 'backend-20261025T200000Z-boot.log', failed: true }, { service: 'cdc' }];
   });
@@ -176,7 +182,7 @@ describe('runDeploy sequencing', () => {
     expect(request?.target).toEqual({ sha: testSha, retry: 0, rotation: 3 });
   });
 
-  it('names the release’s boot accounts in the record, releases the lease, and skips publish when a switch fails', async () => {
+  it('names the release’s boot diagnostics in the record, releases the lease, and skips publish when a switch fails', async () => {
     const { ops, records } = arrange({ switchFails: true });
     await expect(runDeploy(baseOpts, run, deployEnv)).rejects.toThrow(/did not serve/);
     expect(records.at(-1)?.record.boot).toEqual([{ service: 'backend', key: 'backend-20261025T200000Z-boot.log', failed: true }, { service: 'cdc' }]);
@@ -306,7 +312,7 @@ describe('the run record', () => {
 });
 
 describe('deployFailureHint', () => {
-  it('names the step it stopped at, and points at the boot accounts only once machines booted', async () => {
+  it('names the step it stopped at, and points at the boot diagnostics only once machines booted', async () => {
     arrange();
     vi.mocked(buildRelease).mockRejectedValue(new Error('the builder failed'));
     const buildError = await runDeploy(baseOpts, run, deployEnv).catch((err: unknown) => err);

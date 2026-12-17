@@ -23,10 +23,10 @@ const runOutcomeSchema = z.enum(['running', 'deployed', 'unchanged', 'blocked', 
  */
 export type RunOutcome = z.infer<typeof runOutcomeSchema>;
 
-const runBootAccountSchema = z.object({ service: z.string(), key: z.string().optional(), failed: z.boolean().optional() });
+const runBootDiagnosticsSchema = z.object({ service: z.string(), key: z.string().optional(), failed: z.boolean().optional() });
 
-/** A new machine's account of the run's release: its key under `boot-diag/`, or none when that machine never uploaded one. */
-export type RunBootAccount = z.infer<typeof runBootAccountSchema>;
+/** One new machine's boot diagnostics of the run's release: their key under `boot-diag/`, or none when that machine never uploaded any. */
+export type RunBootDiagnostics = z.infer<typeof runBootDiagnosticsSchema>;
 
 const runRecordSchema = z.object({
   run: z.string(),
@@ -40,8 +40,8 @@ const runRecordSchema = z.object({
   steps: z.array(runStepSchema),
   failedStep: z.string().optional(),
   error: z.string().optional(),
-  /** Set when a switch failed: each role's account of the release, which `logs` prints for a failed boot. */
-  boot: z.array(runBootAccountSchema).optional(),
+  /** Set when a switch failed: each role's boot diagnostics of the release, which `logs` prints for a failed boot. */
+  boot: z.array(runBootDiagnosticsSchema).optional(),
 });
 
 /** One run, one record: what it deployed where, each step with its duration, the step that failed, and how it ended. */
@@ -101,9 +101,9 @@ export class RunRecorder {
     if (outcome === 'error') this.current.failedStep ??= title;
   }
 
-  /** Name the release's boot accounts, once a switch failed. */
-  boot(accounts: RunBootAccount[]): void {
-    this.current.boot = accounts;
+  /** Name the release's boot diagnostics, once a switch failed. */
+  boot(diagnostics: RunBootDiagnostics[]): void {
+    this.current.boot = diagnostics;
   }
 
   /** End the run. */
@@ -182,7 +182,7 @@ export function parseRunRecord(text: string): RunRecord | undefined {
 }
 
 /**
- * What a later version of a record changed of an earlier one, or undefined when it only added steps, the boot accounts or the end. The
+ * What a later version of a record changed of an earlier one, or undefined when it only added steps, the boot diagnostics or the end. The
  * deploy writes an ended record once, so after the end only the same record again grows it.
  */
 export function recordGrows(prev: RunRecord, next: RunRecord): string | undefined {
@@ -194,7 +194,7 @@ export function recordGrows(prev: RunRecord, next: RunRecord): string | undefine
     if (later.title !== step.title || later.seconds !== step.seconds || later.outcome !== step.outcome) return `changed step "${step.title}"`;
   }
   if (prev.failedStep && next.failedStep !== prev.failedStep) return 'changed the failed step';
-  if (prev.boot && JSON.stringify(next.boot) !== JSON.stringify(prev.boot)) return 'changed the boot accounts';
+  if (prev.boot && JSON.stringify(next.boot) !== JSON.stringify(prev.boot)) return 'changed the boot diagnostics';
   return undefined;
 }
 

@@ -24,7 +24,7 @@ export interface MachineUserDataParams {
   composeContent: string;
   /** The agent's image, the link to its archive and that archive's sha256: the launcher loads it before Compose starts it. */
   agentImage: { image: string; url: string; sha256: string };
-  /** The links the deploy signed for this machine's first boot: its env file, its boot account, the app's archives. */
+  /** The links the deploy signed for this machine's first boot: its env file, its boot diagnostics upload, the app's archives. */
   links: { env: string; bootAccount: string; archives: ReleaseArchive[] };
   /** Each service's agent port and the port its own `/health` answers on. */
   agentPorts: AgentPort[];
@@ -34,9 +34,9 @@ export interface MachineUserDataParams {
 
 /**
  * Ceiling on one `compose up --wait`: the release companion (migrations, job store install, admin seed) and the start of the app together.
- * It must fail and upload its account while the deploy still waits for the machine to serve (`servingTimeoutSeconds` in
+ * It must fail and upload its boot diagnostics while the deploy still waits for the machine to serve (`servingTimeoutSeconds` in
  * tasks/switch-machines.ts, counted from the power-on, by which the env file and the archives are still loading), or the deploy reports a
- * failure with no account to show. The backend's own lock and statement timeouts (SERVICE=migrate) sit below it.
+ * failure with no boot diagnostics to show. The backend's own lock and statement timeouts (SERVICE=migrate) sit below it.
  */
 export const composeWaitTimeoutSeconds = 240;
 
@@ -55,7 +55,7 @@ const machinePaths = (slug: string) => {
 
 /**
  * The machine's boot log: the first-boot script and the agent unit append to it, the serial console replays it, and the agent reads it,
- * mounted read-only at the same path, into every boot account.
+ * mounted read-only at the same path, into every upload of boot diagnostics.
  */
 const bootLogPath = '/var/log/infra-boot.log';
 

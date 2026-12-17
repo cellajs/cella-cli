@@ -13,8 +13,8 @@ import { errorMessage } from '../../lib/utils/errors';
 import { discardEngine, type PublishedEngine, publishEngine } from '../../tasks/publish-engine';
 import { confirm } from '../prompts/back';
 import { confirmOrDefault, endAction, type InfraContext, pointTo } from '../shared';
+import { endOnApplicationChanges } from './applications';
 import { openDbEndpoints, prepareClose, removeExposureOverlay } from './db-exposure';
-import { endOnIdentityChanges } from './identity';
 import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
 import { askToApply, reviewPlan } from './plan';
 import { checkoutIsPast, reusedManifest } from './release-fit';
@@ -56,8 +56,8 @@ export async function runApply(context: InfraContext): Promise<void> {
   if (openEndpoints.length > 0 && !(await askToCloseDbEndpoint(openEndpoints))) return;
   // Under the apply's lease, right before its `up`: the endpoint goes over the database API, and the `up` then removes the ACL.
   const closeDbEndpoint = openEndpoints.length > 0 ? prepareClose(context) : undefined;
-  // A missing identity would break the plan itself: the program looks up every application it names.
-  await endOnIdentityChanges(context, operator);
+  // A missing IAM application would break the plan itself: the program looks up every application it names.
+  await endOnApplicationChanges(context, operator);
   // A release waiting on an apply deploys only on the description of its own checkout: another one ends the action before the build.
   await checkWaitingRelease(context, operator);
   // Built and pushed before the plan, so the plan shows the main job's new image: until the `up` names it, nothing runs it.

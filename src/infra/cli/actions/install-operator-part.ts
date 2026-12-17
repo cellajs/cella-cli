@@ -278,7 +278,7 @@ export async function runOperatorPart(context: InfraContext, operatorKey: Operat
   if (selected.status !== 0) await mustRun('Pulumi stack init', 'pulumi', ['stack', 'init', stackName], childEnv);
   writeStackFileProjectId(environment, projectId);
 
-  // Stack config only needs a non-secret install marker: identity ids come from the IAM API.
+  // Stack config only needs a non-secret install marker: application ids come from the IAM API.
   const ciKey = moment?.ciKey;
   await copyDeployKeyForMainJob(context, operatorKey, projectId, ciKey);
   // Set once: a new value on each resume would change the committed stack file and ask for a commit every time.

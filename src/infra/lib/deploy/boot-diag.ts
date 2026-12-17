@@ -7,9 +7,9 @@ import { makeS3Client, stateKeyOf } from '../scaleway/s3-client';
 import { makeControlClient, type S3Like } from '../stack/control-store';
 import type { StackContext } from '../stack/stack-context';
 import { pc } from '../utils/cli-output';
-import { accountExcerpt, bootAccountsPrefix } from './boot-accounts';
+import { bootDiagnosticsPrefix, diagnosticsExcerpt } from './boot-diagnostics';
 import { readLiveRecord } from './live-record';
-import type { RunBootAccount } from './run-record';
+import type { RunBootDiagnostics } from './run-record';
 import { bucketRunStore, type RunStore } from './run-store';
 
 /** The environment's boot-diagnostics bucket on one key: its runs, and its other objects through the control client. */
@@ -39,15 +39,15 @@ export async function liveCommit(context: Pick<StackContext, 'appConfig' | 'envi
 }
 
 /**
- * A failed machine's boot account as a run's report prints it: a header naming the account, then its error and the end of its log.
- * @param maxLines how many lines of the log's end, `accountExcerpt`'s default when left out
+ * A failed machine's boot diagnostics as a run's report prints them: a header naming their key, then the error and the end of the log.
+ * @param maxLines how many lines of the log's end, `diagnosticsExcerpt`'s default when left out
  */
-export async function failedAccountLines(
-  store: Pick<RunStore, 'readBootAccount'>,
-  entry: RunBootAccount & { key: string },
+export async function failedDiagnosticsLines(
+  store: Pick<RunStore, 'readBootDiagnostics'>,
+  entry: RunBootDiagnostics & { key: string },
   maxLines?: number,
 ): Promise<string[]> {
-  const body = await store.readBootAccount(entry.key).catch(() => undefined);
-  const lines = body ? accountExcerpt(body, maxLines) : ['(the account has expired or cannot be read)'];
-  return [pc.dim(`  ${entry.service}: boot failed (${bootAccountsPrefix}${entry.key})`), ...lines.map((line) => `  ${line}`)];
+  const body = await store.readBootDiagnostics(entry.key).catch(() => undefined);
+  const lines = body ? diagnosticsExcerpt(body, maxLines) : ['(the boot diagnostics have expired or cannot be read)'];
+  return [pc.dim(`  ${entry.service}: boot failed (${bootDiagnosticsPrefix}${entry.key})`), ...lines.map((line) => `  ${line}`)];
 }

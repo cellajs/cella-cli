@@ -14,7 +14,7 @@ interface KeyAge {
 }
 
 /**
- * Resolved observer application id, or `null` when the app does not exist, and the age of every key of the environment's identities.
+ * Resolved observer application id, or `null` when the app does not exist, and the age of every key of the environment's IAM applications.
  * `undefined` facts mean the probe could not run.
  */
 export type IdentityFacts = { observerAppId: string | null; keyAges: KeyAge[] };
@@ -36,7 +36,7 @@ function keyAgesHeadline(ages: readonly KeyAge[]): string {
 }
 
 /**
- * Scaleway project + observer identity checks. The project id is a session fact; the observer application is resolved from
+ * Scaleway project + observer application checks. The project id is a session fact; the observer application is resolved from
  * IAM by its canonical per-app name, the same lookup `pulumi up` does for its bucket statements.
  */
 export const identityProvider: StatusProvider<IdentityFacts> = {

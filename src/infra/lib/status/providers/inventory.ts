@@ -5,7 +5,7 @@ import { type AppliedEngine, engineImageRef, engineImageRepository } from '../..
 import { declaredMainJob, type MainJobDeclaration, mainJobTimeLimitHours, scheduleEveryMinutes } from '../../deploy/main-job';
 import { machineRoles } from '../../machine-roles';
 import { deriveInfra } from '../../naming';
-import { declaredIdentities } from '../../scaleway/declared-identities';
+import { declaredApplications } from '../../scaleway/declared-applications';
 import { iamBase, type LiveRule, listOrganizationPolicies, policyRules } from '../../scaleway/iam-client';
 import { durableKeyLife, organizationIdOfKey } from '../../scaleway/operator-identity';
 import { appPrincipalNames } from '../../scaleway/principals';
@@ -265,11 +265,11 @@ function mainJobVerdict(
   return { ...builder.ok('runs the declared script, image, env and secret references'), headline: 'deploy job as declared' };
 }
 
-/** The environment's expectation, from the identities `identities` writes and the app's own. */
+/** The environment's expectation, from the IAM applications `identities` writes and the app's own. */
 function expectationOf(appConfig: { slug: string; appSlug: string }, mode: string, projectId: string): InventoryExpectation {
   const app = appPrincipalNames(appConfig.appSlug);
   const declared = Object.fromEntries([
-    ...declaredIdentities({ slug: appConfig.slug, mode }, { projectId, organizationId: '' }).policies.map((policy) => [
+    ...declaredApplications({ slug: appConfig.slug, mode }, { projectId, organizationId: '' }).policies.map((policy) => [
       policy.applicationName,
       policy.name,
     ]),
@@ -420,7 +420,7 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
         return listed(
           b,
           [...found.keys, ...found.operatorKeys.map((finding) => ({ ...finding, detail: `${finding.detail}: delete it in the console` }))],
-          ['one key per identity, as declared, and every operator key ends within a day', 'keys as declared'],
+          ['one key per application, as declared, and every operator key ends within a day', 'keys as declared'],
           {
             headline: [
               operator > 0 ? `${count(operator, 'operator key outlives', 'operator keys outlive')} a day` : '',
@@ -436,7 +436,7 @@ export const inventoryProvider: StatusProvider<InventoryFacts> = {
         );
       }),
       item('inventory.policies', 'Policies', (b, { found }) =>
-        listed(b, found.policies, ['one per identity, as declared', 'policies as declared'], {
+        listed(b, found.policies, ['one per application, as declared', 'policies as declared'], {
           headline: `${count(found.policies.length, 'policy', 'policies')} beside the declared ones`,
           fix: unknownMaker,
         }),

@@ -29,7 +29,7 @@ export function lbServerStats(auth: ScwAuth, zone: string, lbId: string): () => 
 
 /**
  * Wait until every pool given routes to `address` (`serving`), or none does any more (`out`). `failed` is asked each round: a machine
- * whose boot account says it failed ends the wait at once. A stats read that fails counts as no answer yet.
+ * whose boot diagnostics say it failed ends the wait at once. A stats read that fails counts as no answer yet.
  * @returns `done`, `failed`, or `timeout` once `timeoutMs` passed
  */
 export async function waitForPools(opts: {

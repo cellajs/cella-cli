@@ -83,7 +83,7 @@ export async function policyRules(auth: ScwAuth, policyId: string): Promise<Live
   return (await scwFetch<{ rules?: LiveRule[] | null }>(auth, 'GET', `${iamBase}/rules?policy_id=${policyId}&page_size=100`)).rules ?? [];
 }
 
-/** All api keys on an application (one page of 100; a declared identity holds one key). */
+/** All api keys on an application (one page of 100; a declared application holds one key). */
 export async function listApiKeys(auth: ScwAuth, organizationId: string, applicationId: string): Promise<ScwApiKey[]> {
   const { api_keys = [] } = await scwFetch<{ api_keys?: ScwApiKey[] }>(
     auth,

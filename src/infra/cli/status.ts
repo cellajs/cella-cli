@@ -134,7 +134,7 @@ function recentReport(mode: string): StatusReport | undefined {
   return lastReport;
 }
 
-/** The inventory alone (`inventory.*`), as `rotate-keys` prints it at its end: what remains beside the declared identities and machines. */
+/** The inventory alone (`inventory.*`), as `rotate-keys` prints it at its end: what remains beside the declared IAM applications and machines. */
 export async function printInventory(context: InfraContext, operatorKey: KeyPair): Promise<void> {
   const inventory = await providerChecks(inventoryProvider, buildSession(context, operatorKey));
   console.info(`\n${pc.bold('Inventory')} ${pc.dim('(what exists beside what the environment declares)')}`);

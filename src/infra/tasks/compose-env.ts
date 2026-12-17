@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
+import { bootDiagnosticsPrefix } from '../lib/deploy/boot-diagnostics';
 import { composeMachineEnvs, machineEnvEntries } from '../lib/deploy/machine-env';
 import { mainJobExit } from '../lib/deploy/main-job';
 import { envObjectKey, releaseMachine } from '../lib/deploy/release-archives';
@@ -11,13 +11,13 @@ import { createSecretManagerClient } from '../lib/scaleway/scaleway-secret-manag
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { ExitCodeError } from '../lib/utils/errors';
 
-/** One machine's env file of a release: the env object it is written to and the boot account key its machine uploads to. */
+/** One machine's env file of a release: the env object it is written to and the boot diagnostics key its machine uploads to. */
 export interface MachineEnv {
   service: string;
   /** Key of the env object in the boot-diag bucket, and the version written, which the deploy deletes once the machine booted. */
   env: string;
   envVersion?: string;
-  bootAccount: string;
+  bootDiagnostics: string;
 }
 
 /** The blocked end that names every value owed and what stores each kind. */
@@ -28,9 +28,9 @@ export function blocked(owed: string[]): ExitCodeError {
   );
 }
 
-/** A boot account's key, the time it is named at in the form the readers sort by (lib/deploy/boot-accounts.ts). */
-function bootAccountKey(service: string, now: Date): string {
-  return `${bootAccountsPrefix}${service}-${runStamp(now)}-boot.log`;
+/** A service's boot diagnostics key, the time it is named at in the form the readers sort by (lib/deploy/boot-diagnostics.ts). */
+function bootDiagnosticsKey(service: string, now: Date): string {
+  return `${bootDiagnosticsPrefix}${service}-${runStamp(now)}-boot.log`;
 }
 
 /**
@@ -57,7 +57,7 @@ export async function composeEnv(run: RunConfig): Promise<Record<string, string>
 /**
  * The deploy's step once the release is built and its description checked: write each role's env file to the boot-diag bucket under
  * `env/`, where only the deploy key reads it.
- * @returns each env object with the boot account key its machine uploads to, from which the deploy hands each new machine its links
+ * @returns each env object with the boot diagnostics key its machine uploads to, from which the deploy hands each new machine its links
  */
 export async function writeEnvFiles(run: RunConfig, sha: string, files: Readonly<Record<string, string>>): Promise<MachineEnv[]> {
   const { PutObjectCommand } = await import('@aws-sdk/client-s3');
@@ -66,7 +66,7 @@ export async function writeEnvFiles(run: RunConfig, sha: string, files: Readonly
   for (const [service, text] of Object.entries(files)) {
     const key = envObjectKey(releaseMachine(service, sha));
     const put = await run.s3.send(new PutObjectCommand({ Bucket: run.naming.bootDiagBucket, Key: key, Body: text, ContentType: 'text/plain' }));
-    written.push({ service, env: key, ...(put.VersionId ? { envVersion: put.VersionId } : {}), bootAccount: bootAccountKey(service, now) });
+    written.push({ service, env: key, ...(put.VersionId ? { envVersion: put.VersionId } : {}), bootDiagnostics: bootDiagnosticsKey(service, now) });
     console.info(`[compose-env] ${service}: ${key}`);
   }
   return written;

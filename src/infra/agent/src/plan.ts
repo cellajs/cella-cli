@@ -38,7 +38,8 @@ export interface BootPlan {
   imageContract: typeof supportedImageContract;
   /**
    * The links the deploy signed for the first boot, which end within minutes and which the deploy strips from the user data once the boot
-   * account arrived: the env file, the app's image archives and the boot account's upload. A reboot fetches nothing.
+   * diagnostics arrived: the env file, the app's image archives and the upload of the boot diagnostics, under `bootAccount`, a name an
+   * agent of an older release reads. A reboot fetches nothing.
    */
   links: { env: string; bootAccount: string; archives: ReleaseArchive[] };
   bootDiagnostics: { logFile: string };

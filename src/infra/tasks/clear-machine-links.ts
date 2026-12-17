@@ -17,8 +17,8 @@ export interface MadeMachine {
 
 /** What clearing a release's links does outside this module, so a test passes its own. */
 interface ClearLinksEffects {
-  /** True once the machine's boot account is in the bucket. */
-  accountArrived(key: string): Promise<boolean>;
+  /** True once the machine's boot diagnostics are in the bucket. */
+  diagnosticsArrived(key: string): Promise<boolean>;
   userData(serverId: string): Promise<string>;
   setUserData(serverId: string, text: string): Promise<void>;
   /** Delete the env file with its version, so no copy of the machine's values stays in the bucket. */
@@ -28,9 +28,9 @@ interface ClearLinksEffects {
 }
 
 /**
- * Take the links out of each new machine's cloud-init once its boot account arrived, and delete every env file of the run: the machine
+ * Take the links out of each new machine's cloud-init once its boot diagnostics arrived, and delete every env file of the run: the machine
  * fetched what it needs, and the metadata service then serves its plan and manifest and nothing that fetches or writes. With `waitMs` 0, as
- * at the end of a run, it waits for no account. A kept machine keeps both, as its boot may still fetch them: its links end within minutes
+ * at the end of a run, it waits for no boot diagnostics. A kept machine keeps both, as its boot may still fetch them: its links end within minutes
  * and its env file goes by the bucket's rule within a day. A machine that is gone, a user data that cannot be read, an env file already
  * deleted is said and passed over. Returns the roles cleared.
  */
@@ -48,7 +48,7 @@ export async function clearMachineLinks(
       continue;
     }
     const made = machines.filter((entry) => entry.role === env.service);
-    while (made.length > 0 && opts.waitMs > 0 && Date.now() < deadline && !(await fx.accountArrived(env.bootAccount).catch(() => false))) {
+    while (made.length > 0 && opts.waitMs > 0 && Date.now() < deadline && !(await fx.diagnosticsArrived(env.bootDiagnostics).catch(() => false))) {
       await fx.sleep(5_000);
     }
     for (const { machine } of made) {
@@ -80,7 +80,7 @@ export async function takeLinksOff(
     envs,
     machines,
     {
-      accountArrived: (key) =>
+      diagnosticsArrived: (key) =>
         run.s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key })).then(
           () => true,
           () => false,

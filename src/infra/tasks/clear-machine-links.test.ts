@@ -28,12 +28,12 @@ describe('clearMachineLinks', () => {
   it("must not leave a link in a booted machine's user data, nor its env file in the bucket", async () => {
     const stored = new Map([['srv-1', userData]]);
     const deleted: string[] = [];
-    const env = { service: 'backend', env: 'env/backend-abc.env', envVersion: 'v1', bootAccount: 'boot-diag/backend-x-boot.log' };
+    const env = { service: 'backend', env: 'env/backend-abc.env', envVersion: 'v1', bootDiagnostics: 'boot-diag/backend-x-boot.log' };
     await clearMachineLinks(
       [env],
       [{ role: 'backend', machine: 'srv-1' }],
       {
-        accountArrived: async () => true,
+        diagnosticsArrived: async () => true,
         userData: async (id) => stored.get(id) ?? '',
         setUserData: async (id, text) => void stored.set(id, text),
         deleteEnv: async (removed) => void deleted.push(`${removed.env}@${removed.envVersion}`),
@@ -51,12 +51,12 @@ describe('clearMachineLinks', () => {
 
   it('must not delete the env file of a machine a failed stop-first switch kept: its boot would fail on a missing file', async () => {
     const deleted: string[] = [];
-    const env = { service: 'cdc', env: 'env/cdc-abc.env', bootAccount: 'boot-diag/cdc-x-boot.log' };
+    const env = { service: 'cdc', env: 'env/cdc-abc.env', bootDiagnostics: 'boot-diag/cdc-x-boot.log' };
     await clearMachineLinks(
       [env],
       [{ role: 'cdc', machine: 'srv-2', kept: true }],
       {
-        accountArrived: async () => false,
+        diagnosticsArrived: async () => false,
         userData: async () => userData,
         setUserData: async () => {
           throw new Error('the kept machine keeps its links');

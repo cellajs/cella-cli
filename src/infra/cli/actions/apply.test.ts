@@ -35,7 +35,7 @@ vi.mock('./db-exposure', () => ({
 }));
 vi.mock('../prompts/back', () => ({ confirm: (...args: unknown[]) => confirm(...args) }));
 vi.mock('./owner-key', () => ({ printRevokeReminder: () => {} }));
-vi.mock('./identity', () => ({ endOnIdentityChanges: async () => {} }));
+vi.mock('./applications', () => ({ endOnApplicationChanges: async () => {} }));
 vi.mock('../../lib/deploy/boot-diag', () => ({
   bootDiagOn: async () => {
     throw new Error('the runs are not read in these tests');

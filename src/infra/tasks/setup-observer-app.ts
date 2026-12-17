@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
+import type { DeclaredPolicy } from '../lib/scaleway/declared-applications';
 import { observerOrgPermissionSets, observerProjectPermissionSets } from '../lib/scaleway/permissions';
 import { type PolicyReach, policyReach, readPolicy } from '../lib/scaleway/policy-reach';
 import { appPrincipalNames, principalSuffixes } from '../lib/scaleway/principals';

@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { sameRules } from '../lib/scaleway/declared-identities';
+import { sameRules } from '../lib/scaleway/declared-applications';
 import { resolveDnsProjectIds } from '../lib/scaleway/dns-zone-project';
 import { iamBase, type LiveRule } from '../lib/scaleway/iam-client';
 import { dnsPermissionSets, operatorOrgPermissionSets, operatorProjectPermissionSets } from '../lib/scaleway/permissions';

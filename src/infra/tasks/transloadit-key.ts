@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { runtimeSecrets } from '../lib/runtime-secrets';
-import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
+import type { DeclaredPolicy } from '../lib/scaleway/declared-applications';
 import { createApiKey, listApiKeys, resolveApplicationIdByName, type ScwApiKey } from '../lib/scaleway/iam-client';
 import { transloaditPermissionSets } from '../lib/scaleway/permissions';
 import { policyReach, readPolicy } from '../lib/scaleway/policy-reach';
@@ -20,7 +20,7 @@ interface TransloaditSecrets {
 /** What the app's Transloadit application needs for one environment, beside the rules of its policy: itself, or a key. */
 export type TransloaditStep = 'create' | 'key' | 'none';
 
-/** The Transloadit application for one environment as an identity update reads it. */
+/** The Transloadit application for one environment as an IAM update reads it. */
 interface TransloaditPlan {
   step: TransloaditStep;
   /** The policy as declared for the environment; absent while the app has no application, as its creation writes it. */

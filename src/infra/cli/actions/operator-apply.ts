@@ -58,7 +58,7 @@ interface OperatorApplyResult {
 /**
  * The operator apply shared by `apply`, the DB access actions, and seeding, on the operator key the caller holds, in order: take the
  * lease, apply the caller's config mutation, hold the plan against what the operator confirmed, then `pulumi up` with an orphan-prune/retry
- * loop. The caller checks the identities before: an `up` would fail on one that differs halfway.
+ * loop. The caller checks the IAM applications before: an `up` would fail on one that differs halfway.
  * Returns the provider env and stack for reading outputs after the lock releases, and exits the process on hard failures before the `up` loop.
  */
 export async function runOperatorApply(context: InfraContext, operator: OperatorKey, opts: OperatorApplyOptions): Promise<OperatorApplyResult> {

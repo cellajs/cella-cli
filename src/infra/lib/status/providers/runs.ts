@@ -79,8 +79,8 @@ function deployVerdict(
   }
   if (outcome === 'blocked' || outcome === 'apply needed') {
     const verdict = runs.warn(
-      `${sha} is blocked: its record names what is owed, an identity update, an apply or a secret`,
-      actionStep('logs', 'Read what is owed; the apply or storing the secret starts this target again, deploy-now after an identity update'),
+      `${sha} is blocked: its record names what is owed, an IAM update, an apply or a secret`,
+      actionStep('logs', 'Read what is owed; the apply or storing the secret starts this target again, deploy-now after an IAM update'),
       target,
     );
     return { ...verdict, headline: outcome === 'apply needed' ? `${sha} waits for an apply` : `${sha} is blocked`, ...when };
@@ -93,7 +93,7 @@ function deployVerdict(
 
 /**
  * How the environment's last deploy went: the newest record, or a run started by hand since that left none. A record that says running
- * is deploying while a deploy holds the lease under its run, and was interrupted otherwise. A blocked one owes an identity update, an apply
+ * is deploying while a deploy holds the lease under its run, and was interrupted otherwise. A blocked one owes an IAM update, an apply
  * or a secret, a failed one is read in `logs`.
  */
 export const runsProvider: StatusProvider<RunsFacts> = {

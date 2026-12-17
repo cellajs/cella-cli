@@ -24,7 +24,7 @@ const store = (records: RunRecord[], log = 'line 1\nline 2\n'): RunStore => ({
   },
   currentRecord: async (run) => records.find((r) => r.run === run),
   readLog: async () => ({ newest: log }),
-  readBootAccount: async (key) =>
+  readBootDiagnostics: async (key) =>
     key === 'backend-20261015T010300Z-boot.log' ? 'service=backend\nboot_rc=1\n\n--- boot error ---\nmigrate exited 1\n\nlast boot line' : undefined,
 });
 
@@ -85,7 +85,7 @@ describe('logs', () => {
     const detail = lines.join('\n');
     expect(detail).toContain('failed at "Switch machines"');
     expect(detail).toContain('migrate exited 1');
-    expect(detail).toContain('cdc: no account of this release');
+    expect(detail).toContain('cdc: no boot diagnostics of this release');
     expect(detail).toContain('line 2');
   });
 

@@ -27,7 +27,7 @@ import { within } from '../../lib/utils/retry';
 import { rolePasswordSecretName } from '../../tasks/ensure-database';
 import { confirm, input, steps } from '../prompts/back';
 import { endAction, endsAction, environmentSecrets, type InfraContext, pointTo } from '../shared';
-import { endOnIdentityChanges } from './identity';
+import { endOnApplicationChanges } from './applications';
 import { acquireAdmittedOperatorKey, type OperatorApplyOptions, runOperatorApply } from './operator-apply';
 import { acquireOperatorKey } from './operator-key';
 
@@ -190,7 +190,7 @@ async function convergeOrEnd(
   prepare: NonNullable<OperatorApplyOptions['prepare']>,
 ): Promise<{ env: NodeJS.ProcessEnv; stack: string }> {
   const operator = await acquireAdmittedOperatorKey(context);
-  await endOnIdentityChanges(context, operator);
+  await endOnApplicationChanges(context, operator);
   let result: Awaited<ReturnType<typeof runOperatorApply>>;
   try {
     result = await runOperatorApply(context, operator, { operation, prepare });

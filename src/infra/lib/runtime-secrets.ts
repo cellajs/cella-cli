@@ -127,7 +127,7 @@ function unionRuntimeSecrets(consumers: readonly ServiceName[]): RuntimeSecretDe
     });
 }
 
-/** The actions that store a required value, in the order to run them: an apply stops while an identity is owed. */
+/** The actions that store a required value, in the order to run them: an apply stops while an IAM update is owed. */
 const valueMakers = ['identities', 'apply', 'env'] as const;
 export type ValueMaker = (typeof valueMakers)[number];
 

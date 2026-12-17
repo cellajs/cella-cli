@@ -4,7 +4,7 @@ import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
 import { engineConfig as appConfig } from '../lib/description/app';
 import { actionCommand } from '../lib/operator-actions';
-import { declaresUploads } from '../lib/scaleway/declared-identities';
+import { declaresUploads } from '../lib/scaleway/declared-applications';
 import { allPrincipalNames } from '../lib/scaleway/principals';
 import { errorMessage } from '../lib/utils/errors';
 import { mode, organizationId } from '../pulumi-context';
@@ -107,7 +107,7 @@ export const observerApplicationId: pulumi.Output<string | undefined> = findAppl
 
 /**
  * Uploads application id, for the upload buckets' statements: the backend signs its uploads and presigned URLs with its key. Required where
- * the registry has upload buckets; a preview plans it before the next identity update makes it. Undefined without upload buckets.
+ * the registry has upload buckets; a preview plans it before the next IAM update makes it. Undefined without upload buckets.
  */
 export const uploadsApplicationId: pulumi.Output<string | undefined> = declaresUploads()
   ? requirePrincipalId(findApplicationId(names.uploads), `uploads ('${names.uploads}')`, { pendingOnPreview: true })

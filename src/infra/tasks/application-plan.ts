@@ -1,22 +1,22 @@
 // review:unreviewed
 
 import { menuPath } from '../lib/operator-actions';
-import { type DeclaredPolicy, declaredIdentities, keyedApplications } from '../lib/scaleway/declared-identities';
+import { type DeclaredPolicy, declaredApplications, keyedApplications } from '../lib/scaleway/declared-applications';
 import { listOrganizationPolicies, resolveApplicationIdByName } from '../lib/scaleway/iam-client';
 import { principalNames } from '../lib/scaleway/principals';
 import type { ScwAuth } from '../lib/scaleway/scw-fetch';
 import { type ApplicationKeySecrets, type ApplicationKeyStep, planApplicationKey } from './application-keys';
 import { type DeclaredPolicyStep, planDeclaredPolicies } from './declared-policies';
 
-/** A policy on one of the environment's identities beside the declared one, which no step of the engine writes. */
+/** A policy on one of the environment's IAM applications beside the declared one, which no step of the engine writes. */
 interface ExtraPolicy {
   id: string;
   name: string;
   application: string;
 }
 
-/** Where an environment's identities differ from what its code declares; every list empty when they are as declared. */
-export interface IdentityChanges {
+/** Where an environment's IAM applications differ from what its code declares; every list empty when they are as declared. */
+export interface ApplicationChanges {
   missingApplications: string[];
   /** The deploy application's name: `rotate-keys` makes it with its key, `identities` does not. */
   deployApplication: string;
@@ -26,7 +26,7 @@ export interface IdentityChanges {
   extraPolicies: ExtraPolicy[];
 }
 
-/** The policies on the declared identities beside the declared ones: each widens what its identity may do, so `identities` deletes it. */
+/** The policies on the declared applications beside the declared ones: each widens what its application may do, so `identities` deletes it. */
 async function extraPolicies(auth: ScwAuth, organizationId: string, declared: readonly DeclaredPolicy[]): Promise<ExtraPolicy[]> {
   const ids = new Map<string, string>();
   for (const policy of declared) {
@@ -41,19 +41,19 @@ async function extraPolicies(auth: ScwAuth, organizationId: string, declared: re
 }
 
 /**
- * The identity plan: where the deploy key and the keyed applications differ from what the environment's code declares, in their
+ * The application plan: where the deploy key's and the keyed applications differ from what the environment's code declares, in their
  * applications, policies and keys. Read with any key that reads IAM and secret metadata; nothing is written. The apply reads it at its start, and `identities` writes what it names.
  */
-export async function planIdentityChanges(opts: {
+export async function planApplicationChanges(opts: {
   auth: ScwAuth;
   organizationId: string;
   projectId: string;
   slug: string;
   mode: string;
   secrets: Pick<ApplicationKeySecrets, 'getSecretByName'>;
-}): Promise<IdentityChanges> {
+}): Promise<ApplicationChanges> {
   const { auth, organizationId, slug, mode } = opts;
-  const declared = declaredIdentities({ slug, mode }, { projectId: opts.projectId, organizationId });
+  const declared = declaredApplications({ slug, mode }, { projectId: opts.projectId, organizationId });
   const missingApplications: string[] = [];
   for (const name of declared.applications) if (!(await resolveApplicationIdByName(auth, organizationId, name))) missingApplications.push(name);
   const keys: ApplicationKeyStep[] = [];
@@ -70,7 +70,7 @@ export async function planIdentityChanges(opts: {
 }
 
 /** The changes as lines to print. */
-export function identityChangeLines(changes: IdentityChanges): string[] {
+export function applicationChangeLines(changes: ApplicationChanges): string[] {
   const words: Record<DeclaredPolicyStep['change'], string> = {
     none: 'as declared',
     create: 'to create',

@@ -11,5 +11,5 @@ export const runtimeFolder = '/runtime/';
 /** Folder for engine-internal keys: the deploy key's copy and the database passwords. Only the operator reads it. */
 export const engineFolder = '/engine/';
 
-/** The deploy key's condition on secret values: the runtime folder, and nothing else. The identity plan compares the live rule with this string. */
+/** The deploy key's condition on secret values: the runtime folder, and nothing else. The application plan compares the live rule with this string. */
 export const runtimeFolderCondition = `resource.name.startsWith("${runtimeFolder}")`;

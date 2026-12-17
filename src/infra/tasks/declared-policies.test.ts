@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DeclaredPolicy } from '../lib/scaleway/declared-identities';
+import type { DeclaredPolicy } from '../lib/scaleway/declared-applications';
 import { planDeclaredPolicies, writeDeclaredPolicies } from './declared-policies';
 
 const wanted: DeclaredPolicy[] = [

@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { DeclaredPolicy } from './declared-identities';
+import type { DeclaredPolicy } from './declared-applications';
 import { deployProjectPermissionSets, deploySecretMetadataSets, deploySecretValueSets } from './permissions';
 import { principalNames, principalTags } from './principals';
 import type { PolicyRule } from './scaleway-iam';

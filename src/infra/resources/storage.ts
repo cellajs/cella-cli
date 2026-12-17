@@ -2,7 +2,7 @@
 
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
-import { bootAccountsPrefix } from '../lib/deploy/boot-accounts';
+import { bootDiagnosticsPrefix } from '../lib/deploy/boot-diagnostics';
 import { liveRecordKey } from '../lib/deploy/live-record';
 import { envPrefix, releasesPrefix } from '../lib/deploy/release-archives';
 import { runsPrefix } from '../lib/deploy/run-record';
@@ -11,7 +11,7 @@ import { appStorageNeeds, services } from '../lib/services';
 import { controlRootPrefix, lockKey, rotationsKey } from '../lib/stack/control-store';
 import { mode, naming, region, serviceUrl, tagsAsMap } from '../pulumi-context';
 import { dumpsPrefix } from '../tasks/final-dump';
-import { ciDeployApplicationId, observerApplicationId, operatorPrincipals, transloaditApplicationId, uploadsApplicationId } from './identities';
+import { ciDeployApplicationId, observerApplicationId, operatorPrincipals, transloaditApplicationId, uploadsApplicationId } from './applications';
 
 // The app's buckets follow the service registry: the SPA bucket needs a default-route service, the upload buckets need an s3Access service, and browser CORS exists only when both do. The boot-diag bucket below is unconditional.
 const needs = appStorageNeeds(services);
@@ -276,9 +276,9 @@ const bootDiagBucket = new scaleway.object.Bucket(
     name: naming.bootDiagBucket,
     region,
     tags: tagsAsMap,
-    // Versioned, so the deploy key, which may delete objects, cannot erase a run record or a boot account: a deleted one stays for 60 days.
+    // Versioned, so the deploy key, which may delete objects, cannot erase a run record or boot diagnostics: a deleted object stays for 60 days.
     versioning: { enabled: true },
-    // Records, boot accounts and release archives keep as long as Scaleway keeps the job runs they describe. An env file holds a
+    // Records, boot diagnostics and release archives keep as long as Scaleway keeps the job runs they describe. An env file holds a
     // machine's secret values: it and its versions go within a day, and the deploy deletes it once the machine booted. A final dump
     // holds a whole database: it goes after the backup period, its versions within a day.
     lifecycleRules: [
@@ -288,7 +288,7 @@ const bootDiagBucket = new scaleway.object.Bucket(
         noncurrentVersionExpiration: { noncurrentDays: 60 },
         expiration: { expiredObjectDeleteMarker: true },
       },
-      { id: 'expire-boot-diag', enabled: true, expiration: { days: 60 }, prefix: bootAccountsPrefix },
+      { id: 'expire-boot-diag', enabled: true, expiration: { days: 60 }, prefix: bootDiagnosticsPrefix },
       { id: 'expire-runs', enabled: true, expiration: { days: 60 }, prefix: runsPrefix },
       { id: 'expire-releases', enabled: true, expiration: { days: 60 }, prefix: releasesPrefix },
       { id: 'expire-env', enabled: true, expiration: { days: 1 }, noncurrentVersionExpiration: { noncurrentDays: 1 }, prefix: envPrefix },
@@ -326,7 +326,7 @@ new scaleway.object.BucketPolicy(
                 Action: ['s3:ListBucket', 's3:ListBucketVersions', 's3:GetObject', 's3:GetObjectVersion'],
                 Resource: [
                   bootDiagBucket.name,
-                  pulumi.interpolate`${bootDiagBucket.name}/${bootAccountsPrefix}*`,
+                  pulumi.interpolate`${bootDiagBucket.name}/${bootDiagnosticsPrefix}*`,
                   pulumi.interpolate`${bootDiagBucket.name}/${runsPrefix}*`,
                   pulumi.interpolate`${bootDiagBucket.name}/${controlRootPrefix}*`,
                   // A release's manifest names its archives and its description, no value: Releases reads it to say what a rollback needs.
@@ -335,9 +335,9 @@ new scaleway.object.BucketPolicy(
               },
             ]
           : []),
-        // The release's archives, manifest and builder reports, the env files, the boot accounts, the run records, the lease and the live
+        // The release's archives, manifest and builder reports, the env files, the boot diagnostics, the run records, the lease and the live
         // record. A lost deploy key cannot rewrite the applied engine or the rotations, which only the operator key writes.
-        deployAccess(bootDiagBucket.name, [releasesPrefix, envPrefix, bootAccountsPrefix, runsPrefix], [lockKey(mode), liveRecordKey(mode)]),
+        deployAccess(bootDiagBucket.name, [releasesPrefix, envPrefix, bootDiagnosticsPrefix, runsPrefix], [lockKey(mode), liveRecordKey(mode)]),
         // Every deploy reads the rotations, to replace each machine booted before the newest rotation.
         {
           Sid: 'DeployReadsRotations',

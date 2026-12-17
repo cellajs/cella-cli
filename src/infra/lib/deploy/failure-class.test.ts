@@ -32,7 +32,7 @@ const cases: [string, RunRecord, Pick<FailureClass, 'side' | 'retryLikely'>, str
     'waits for your go',
   ],
   [
-    "a 5xx of Scaleway's API, though a machine left no account",
+    "a 5xx of Scaleway's API, though a machine left no boot diagnostics",
     failed({ failedStep: 'Switch machines', error: `Scaleway POST ${servers} → 503: {"message":"unavailable"}`, boot: [{ service: 'backend' }] }),
     { side: 'platform', retryLikely: true },
     `Scaleway's API failed (503) during "Switch machines"`,
@@ -79,7 +79,7 @@ const cases: [string, RunRecord, Pick<FailureClass, 'side' | 'retryLikely'>, str
     'The new backend machine crashed at boot',
   ],
   [
-    'a machine that left no account',
+    'a machine that left no boot diagnostics',
     failed({ failedStep: 'Switch machines', error: 'cdc never became healthy', boot: [{ service: 'cdc' }] }),
     { side: 'unknown', retryLikely: false },
     'The new cdc machine never answered the health check',

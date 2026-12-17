@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type BootDiag, bootDiagOn, failedAccountLines, liveCommit } from '../../lib/deploy/boot-diag';
+import { type BootDiag, bootDiagOn, failedDiagnosticsLines, liveCommit } from '../../lib/deploy/boot-diag';
 import { blockedValues, classifyRun } from '../../lib/deploy/failure-class';
 import { commitRefs } from '../../lib/deploy/git-remote';
 import { mainJobOutcome, startTargetRun } from '../../lib/deploy/main-job';
@@ -21,7 +21,7 @@ import { asksPerson, type InfraContext, pointTo } from '../shared';
 
 const pollMs = 5_000;
 const maxTries = 3;
-/** How much of a crashed machine's boot account a failed deploy prints in place: its error, then the end of its log. */
+/** How much of a crashed machine's boot diagnostics a failed deploy prints in place: its error, then the end of its log. */
 const bootExcerptLines = 20;
 
 /** How a followed deploy ended, for the caller: as the main job reports it. */
@@ -133,9 +133,9 @@ async function reportEnd(
     return undefined;
   }
   console.error(`${crossMark} ${verdict?.sentence ?? fallback}`);
-  // A crash of the release is read here, without a second screen: the failed machine's own account, as `logs` prints it.
+  // A crash of the release is read here, without a second screen: the failed machine's boot diagnostics, as `logs` prints them.
   const crashed = verdict?.side === 'release' ? record?.boot?.find((entry) => entry.failed && entry.key) : undefined;
-  if (crashed?.key) console.info((await failedAccountLines(diag.store, { ...crashed, key: crashed.key }, bootExcerptLines)).join('\n'));
+  if (crashed?.key) console.info((await failedDiagnosticsLines(diag.store, { ...crashed, key: crashed.key }, bootExcerptLines)).join('\n'));
   const live = await liveCommit(context, diag).catch(() => undefined);
   if (live) {
     const still = sha.startsWith(live) ? '' : ' still';

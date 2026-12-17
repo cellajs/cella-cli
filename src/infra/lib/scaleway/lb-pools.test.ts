@@ -36,7 +36,7 @@ describe('the pool read', () => {
     expect(out).toBe('done');
   });
 
-  it('ends at once when the boot account says the boot failed, and at its timeout otherwise', async () => {
+  it('ends at once when the boot diagnostics say the boot failed, and at its timeout otherwise', async () => {
     const stats = async () => [stat('api', '10.0.0.3', 'stopped')];
     expect(
       await waitForPools({ backendIds: ['api'], address: '10.0.0.3', want: 'serving', stats, timeoutMs: 60_000, failed: async () => true }),

@@ -11,7 +11,7 @@ import { uploadsPermissionSets } from './permissions';
 import { principalNames, principalSuffixes, principalTags } from './principals';
 import type { PolicyRule } from './scaleway-iam';
 
-/** One policy as it must be: the identity it belongs to, and its rules. */
+/** One policy as it must be: the application it belongs to, and its rules. */
 export interface DeclaredPolicy {
   name: string;
   /** The IAM application the policy grants to. */
@@ -22,7 +22,7 @@ export interface DeclaredPolicy {
 }
 
 /** What an Owner moment writes for one environment: the applications, and the policy of each. */
-export interface DeclaredIdentities {
+export interface DeclaredApplications {
   applications: string[];
   policies: DeclaredPolicy[];
 }
@@ -112,11 +112,11 @@ export function declaresUploads(): boolean {
   return appStorageNeeds(services).uploadBuckets;
 }
 
-/** Every identity an environment's code declares: the deploy key and the keyed applications, with their policies. */
-export function declaredIdentities(
+/** Every IAM application an environment's code declares: the deploy key's and the keyed ones, with their policies. */
+export function declaredApplications(
   appConfig: Pick<EngineConfig, 'slug' | 'mode'>,
   ids: { projectId: string; organizationId: string },
-): DeclaredIdentities {
+): DeclaredApplications {
   const { slug, mode } = appConfig;
   const keyed = keyedApplications({ slug, mode, projectId: ids.projectId });
   return {
