@@ -69,6 +69,24 @@ function isEntryFile(key: string): boolean {
   return (entryFileNames as readonly string[]).includes(key);
 }
 
+/**
+ * The `sha256-` source expressions of the inline import maps in a page, which a build with a chunk import map writes into index.html.
+ * @returns them space-separated, or undefined for a page without one
+ */
+export function importMapSources(html: string): string | undefined {
+  const maps = [...html.matchAll(/<script\b[^>]*\btype=["']?importmap["']?[^>]*>([\s\S]*?)<\/script>/gi)];
+  return maps.length ? maps.map((match) => `'sha256-${createHash('sha256').update(match[1]).digest('base64')}'`).join(' ') : undefined;
+}
+
+/** The S3 metadata of index.html that holds its import maps' source expressions, which the frontend's Caddy adds to the page's policy. */
+export const importMapMetadata = 'import-map-hash';
+
+/** An entry file's S3 metadata. */
+function entryMetadata(name: string, body: Buffer): Record<string, string> {
+  const sources = name === 'index.html' ? importMapSources(body.toString('utf8')) : undefined;
+  return sources ? { [importMapMetadata]: sources } : {};
+}
+
 /** Recursively list dist files as bucket keys (posix separators). */
 function listDistKeys(distDir: string): string[] {
   const keys: string[] = [];
@@ -168,6 +186,7 @@ export async function uploadFrontendAssets(opts: UploadAssetsOptions): Promise<{
         Body: body,
         ContentType: contentTypeFor(name),
         CacheControl: 'no-cache, no-store, must-revalidate',
+        Metadata: entryMetadata(name, body),
       }),
     );
   }
@@ -253,6 +272,7 @@ export async function publishEntryFiles(opts: {
         Body: body,
         ContentType: contentTypeFor(name),
         CacheControl: 'no-cache, no-store, must-revalidate',
+        Metadata: entryMetadata(name, body),
       }),
     );
     console.info(`[deploy] published ${name} (${body.length} bytes)`);

@@ -40,7 +40,7 @@
 
 	# A page under /embed/ shows inside an LTI platform's frame: its CSP lists the platforms that may frame it, and it
 	# sends no X-Frame-Options. Every other response is framed by the app alone. Neither block deletes a header, so
-	# both apply at once and never meet the deferred block below.
+	# both apply at once and never meet the deferred blocks below.
 	@framedByApp not path /embed/*
 	header @framedByApp {
 		Content-Security-Policy "{$FRONTEND_CSP}"
@@ -48,6 +48,20 @@
 	}
 	@embedded path /embed/*
 	header @embedded Content-Security-Policy "{$FRONTEND_EMBED_CSP}"
+
+	# A build with a chunk import map stores that inline script's source expression on index.html (tasks/frontend-assets.ts),
+	# and the page's policy allows it. A response without the metadata keeps the policy set above.
+	header {
+		Content-Security-Policy "script-src " "script-src {http.response.header.X-Amz-Meta-Import-Map-Hash} "
+		match header X-Amz-Meta-Import-Map-Hash *
+	}
+
+	# S3 sends no metadata with a 304, and its policy would lack the hash. A 304 without a policy leaves the browser the one
+	# it stored with the page.
+	header {
+		-Content-Security-Policy
+		match status 304
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"

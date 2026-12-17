@@ -49,8 +49,9 @@ const frontendCommand =
 
 /** Build the frontend of the commit the checkout is on in a keyless container. @returns the built files as a ustar archive */
 async function frontendArchive(build: HostBuild, nodeVersion: string, scriptFile: string): Promise<Buffer> {
+  const env = frontendBuildEnv(build.mode, build.env.enabledServices, build.sha);
   const args = [
-    ...['run', '--rm', '-i', '-e', 'APP_MODE', '-e', 'APP_ORIGIN', '-e', 'RELEASE_SHA'],
+    ...['run', '--rm', '-i', ...Object.keys(env).flatMap((name) => ['-e', name])],
     ...['-v', `${build.slug}-pnpm-store:/root/.local/share/pnpm/store`, '-v', `${scriptFile}:/script.sh:ro`],
     pinnedNodeImage(nodeVersion, 'bookworm-slim'),
     ...['bash', '-eo', 'pipefail', '-c', frontendCommand],
@@ -58,7 +59,7 @@ async function frontendArchive(build: HostBuild, nodeVersion: string, scriptFile
   const source = spawn('git', ['archive', 'HEAD'], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'inherit'] });
   const container = spawn('docker', args, {
     cwd: repoRoot,
-    env: { ...process.env, ...frontendBuildEnv(build.mode, build.env.enabledServices, build.sha) },
+    env: { ...process.env, ...env },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   // A build that ends early closes its stdin under the pipe: its exit code reports the failure.

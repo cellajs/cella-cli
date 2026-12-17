@@ -1,5 +1,6 @@
 // review:unreviewed
 
+import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,10 @@ import { missingSecurityHeaders, runSmoke, type SmokeStep, smokeTargets, smokeTe
 
 const testSha = 'abc1234';
 
-const hashedHtml = '<!doctype html><html><head><script type="module" src="/assets/index-abc123.js"></script></head><body></body></html>';
+/** A built page: the scripts it starts with are a library chunk every release shares and the release's own. */
+const pageOf = (...assets: string[]) =>
+  `<!doctype html><html><head>${assets.map((asset) => `<script type="module" src="${asset}"></script>`).join('')}</head><body></body></html>`;
+const hashedHtml = pageOf('/assets/rolldown-runtime-abc123.js', '/assets/app-abc123.js');
 
 /** A /health?depth=full body where every component is healthy. */
 const healthyComponents = JSON.stringify({
@@ -97,33 +101,33 @@ describe('runSmoke', () => {
     return running;
   };
 
-  /** A freshly built index.html that names `asset`, its path. */
-  const distOf = (asset: string) => {
+  /** The path of a freshly built index.html that starts with `assets`. */
+  const distOf = (...assets: string[]) => {
     const path = join(mkdtempSync(join(tmpdir(), 'smoke-dist-')), 'index.html');
-    writeFileSync(path, `<html><head><script type="module" src="${asset}"></script></head></html>`);
+    writeFileSync(path, pageOf(...assets));
     return path;
   };
 
   it('passes every check against a healthy deployment', async () => {
     const results = await smoke();
-    expect(results).toHaveLength(7);
+    expect(results).toHaveLength(8);
     expect(results.every((r) => r.status === 'ok')).toBe(true);
   });
 
-  it('fails when the entry script index.html names is gone from the bucket, as the SPA fallback answers it', async () => {
-    const lost = (url: string) => (url.includes('/assets/') ? Promise.resolve(res({ body: '<html>fallback</html>' })) : healthyGet(url));
+  it('fails when one entry script index.html names is gone from the bucket, as the SPA fallback answers it', async () => {
+    const lost = (url: string) => (url.includes('/assets/app-') ? Promise.resolve(res({ body: '<html>fallback</html>' })) : healthyGet(url));
     const results = await smoke({}, lost);
-    expect(results.find((r) => r.name === 'entry script loads')?.status).toBe('fail');
+    expect(results.find((r) => r.name === 'entry scripts load')).toMatchObject({ status: 'fail', detail: '/assets/app-abc123.js: status=200' });
   });
 
-  it('asserts the served bundle references the freshly built hash when a local bundle is given', async () => {
-    const pass = await smoke({ dist: distOf('/assets/index-abc123.js') });
+  it('fails a served page of another release, also when its first script is the chunk both releases share', async () => {
+    const pass = await smoke({ dist: distOf('/assets/rolldown-runtime-abc123.js', '/assets/app-abc123.js') });
     expect(pass.find((r) => r.name === 'index.html references freshly built bundle')?.status).toBe('ok');
 
-    const stale = await smoke({ dist: distOf('/assets/index-OLD.js') });
+    const stale = await smoke({ dist: distOf('/assets/rolldown-runtime-abc123.js', '/assets/app-NEW.js') });
     const check = stale.find((r) => r.name === 'index.html references freshly built bundle');
     expect(check?.status).toBe('fail');
-    expect(check?.detail).toContain('/assets/index-OLD.js');
+    expect(check?.detail).toBe('served does not reference /assets/app-NEW.js');
   });
 
   it('checks deployed SHA for every public service in the services matrix', async () => {
@@ -147,7 +151,7 @@ describe('runSmoke', () => {
     const sha = results.find((r) => r.name === 'api reports deployed SHA');
     expect(sha?.status).toBe('fail');
     expect(sha?.detail).toContain('old9999');
-    expect(results.filter((r) => r.status === 'ok')).toHaveLength(6);
+    expect(results.filter((r) => r.status === 'ok')).toHaveLength(7);
   });
 
   it('reports missing security headers', async () => {
@@ -160,6 +164,20 @@ describe('runSmoke', () => {
     expect(sec?.detail).toContain('X-Frame-Options');
   });
 
+  it('fails when the served page holds an import map its policy does not allow, as the page then stays blank', async () => {
+    const map = '{"imports":{"/assets/a-1.js":"/assets/a-2.js"}}';
+    const html = `<html><head><script type="importmap">${map}</script>${hashedHtml}</head></html>`;
+    const source = `'sha256-${createHash('sha256').update(map).digest('base64')}'`;
+    const served = (policy: string) => (url: string) =>
+      url === 'https://app/' ? Promise.resolve(res({ body: html, headers: secureHeaders({ 'Content-Security-Policy': policy }) })) : healthyGet(url);
+    const name = "index.html's policy allows its import map";
+
+    const blocked = await smoke({}, served("default-src 'self'; script-src 'self'"));
+    expect(blocked.find((r) => r.name === name)).toEqual({ name, status: 'fail', detail: `script-src lacks ${source}` });
+    const allowed = await smoke({}, served(`default-src 'self'; script-src ${source} 'self'`));
+    expect(allowed.find((r) => r.name === name)?.status).toBe('ok');
+  });
+
   it('requires the apex to redirect every path to the app host', async () => {
     const apexGet = (url: string, init?: { redirect: 'manual' }) => {
       if (!url.startsWith('https://apex/')) return healthyGet(url);
@@ -167,7 +185,7 @@ describe('runSmoke', () => {
       return Promise.resolve(res({ status: 301, ok: false, headers: new Headers({ location: url.replace('https://apex/', 'https://app/') }) }));
     };
     const pass = await smoke({ apex: 'https://apex' }, apexGet);
-    expect(pass).toHaveLength(8);
+    expect(pass).toHaveLength(9);
     expect(pass.every((r) => r.status === 'ok')).toBe(true);
   });
 
