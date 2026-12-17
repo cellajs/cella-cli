@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { importMapMetadata } from '../../tasks/frontend-assets';
 import { securityHeaders } from '../../tasks/smoke';
 
 const caddyDir = join(import.meta.dirname, '../../caddy');
@@ -44,6 +45,14 @@ describe('frontend Caddyfile', () => {
     );
     expect(caddyfile).toMatch(/@embedded path \/embed\/\*\s*\n\s*header @embedded Content-Security-Policy "\{\$FRONTEND_EMBED_CSP\}"/);
     expect(caddyfile.match(/X-Frame-Options "/g)).toHaveLength(1);
+  });
+
+  // The upload stores the hash as index.html's S3 metadata: a page whose policy lacks it stays blank.
+  it("adds the import map hash S3 holds with index.html to that page's policy, and sends no policy with a 304, which holds no metadata", () => {
+    const field = `X-Amz-Meta-${importMapMetadata}`;
+    const added = `Content-Security-Policy "script-src " "script-src {http.response.header.${field}} "\n\t\tmatch header ${field} *`;
+    expect(caddyfile.toLowerCase()).toContain(added.toLowerCase());
+    expect(caddyfile).toMatch(/header \{\n\s*-Content-Security-Policy\n\s*match status 304\n\s*\}/);
   });
 
   it("serves /health locally (the agent's check depends on it)", () => {

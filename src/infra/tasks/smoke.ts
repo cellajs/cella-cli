@@ -6,11 +6,11 @@ import { healthContract } from '../lib/health-contract';
 import { type HttpGet, type HttpResponse, httpGet, isHealthy } from '../lib/health-probes';
 import { errorMessage } from '../lib/utils/errors';
 import { pollUntil } from '../lib/utils/retry';
+import { importMapSources } from './frontend-assets';
 
-/** Extract the hashed entry script src (e.g. /assets/index-abc123.js) from HTML. */
-function extractEntryAsset(html: string): string | undefined {
-  const match = html.match(/src="([^"]*assets\/[^"]+\.js)"/);
-  return match?.[1];
+/** The hashed scripts a page starts with (e.g. /assets/app-abc123.js): the first can be a library chunk every release shares. */
+function extractEntryAssets(html: string): string[] {
+  return [...html.matchAll(/src="([^"]*assets\/[^"]+\.js)"/g)].map((match) => match[1]);
 }
 
 /** Response headers the frontend Caddy layer must inject, compared case-insensitively. A missing one means the Caddyfile regressed or the request bypassed Caddy. */
@@ -23,11 +23,6 @@ export const securityHeaders = [
   'Permissions-Policy',
   'Cross-Origin-Opener-Policy',
 ] as const;
-
-/** True when the HTML references a hashed entry script (e.g. /assets/index-abc.js). */
-function hasHashedAsset(html: string): boolean {
-  return extractEntryAsset(html) !== undefined;
-}
 
 /** True when the body looks like an HTML document (SPA fallback served index.html). */
 function isHtmlDocument(body: string): boolean {
@@ -62,11 +57,11 @@ const verdict = (ok: boolean, detail: string): Verdict => ({ status: ok ? 'ok' :
 
 /**
  * Run all smoke checks against the release `step` names, collecting every result (no short-circuit). The default route's index.html is
- * read once, for the three checks that read it.
+ * read once, for the four checks that read it.
  */
 export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResult[]> {
   const { defaultRouteUrl, primaryUrl } = smokeTargets(step);
-  const expectedAsset = resolveExpectedAsset(step.dist);
+  const expectedAssets = resolveExpectedAssets(step.dist);
   const expectedSha = step.sha;
   const results: SmokeResult[] = [];
   let index: Promise<HttpResponse> | undefined;
@@ -85,27 +80,29 @@ export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResu
     }
   };
 
-  // Require the exact local entry hash when available, otherwise any hashed entry asset. Skipped with the SPA and header checks when no default-route service exists.
+  // Require the exact local entry hashes when available, otherwise any hashed entry asset. Skipped with the SPA and header checks when no default-route service exists.
   if (defaultRouteUrl)
-    await check(expectedAsset ? 'index.html references freshly built bundle' : 'index.html references hashed asset', async () => {
+    await check(expectedAssets.length ? 'index.html references freshly built bundle' : 'index.html references hashed asset', async () => {
       const res = await readIndex();
-      const matched = expectedAsset ? res.body.includes(expectedAsset) : hasHashedAsset(res.body);
-      // Detail mirrors the branch that failed: a bad status, or a 200 whose HTML lacks the expected hashed entry asset.
+      const served = extractEntryAssets(res.body);
+      const absent = expectedAssets.filter((asset) => !served.includes(asset));
+      // Detail mirrors the branch that failed: a bad status, or a 200 whose HTML lacks an expected hashed entry asset.
       const detail = !res.ok
         ? `status=${res.status}`
-        : expectedAsset
-          ? `served does not reference ${expectedAsset}`
+        : absent.length
+          ? `served does not reference ${absent.join(', ')}`
           : 'no hashed entry asset found in served index.html';
-      return verdict(res.ok && matched, detail);
+      return verdict(res.ok && served.length > 0 && absent.length === 0, detail);
     });
 
   // A chunk the bucket lost answers the SPA fallback or a 404, while index.html still names it.
   if (defaultRouteUrl)
-    await check('entry script loads', async () => {
-      const entry = extractEntryAsset((await readIndex()).body);
-      if (!entry) return verdict(false, 'no hashed entry asset found in served index.html');
-      const res = await get(new URL(entry, `${defaultRouteUrl}/`).href);
-      return verdict(res.ok && !isHtmlDocument(res.body), `${entry}: status=${res.status}`);
+    await check('entry scripts load', async () => {
+      const entries = extractEntryAssets((await readIndex()).body);
+      if (!entries.length) return verdict(false, 'no hashed entry asset found in served index.html');
+      const answers = await Promise.all(entries.map(async (entry) => ({ entry, res: await get(new URL(entry, `${defaultRouteUrl}/`).href) })));
+      const lost = answers.filter(({ res }) => !res.ok || isHtmlDocument(res.body));
+      return verdict(lost.length === 0, lost.map(({ entry, res }) => `${entry}: status=${res.status}`).join(', '));
     });
 
   await check('primary /openapi.json reachable', async () => {
@@ -135,6 +132,16 @@ export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResu
       const res = await readIndex();
       const missing = missingSecurityHeaders(res.headers);
       return verdict(missing.length === 0, `missing: ${missing.join(', ')}`);
+    });
+
+  // A policy that leaves out the import map's hash blocks that inline script, and the page stays blank.
+  if (defaultRouteUrl)
+    await check("index.html's policy allows its import map", async () => {
+      const res = await readIndex();
+      const directives = (res.headers.get('Content-Security-Policy') ?? '').split(';').map((directive) => directive.trim().split(/\s+/));
+      const scriptSrc = directives.find(([name]) => name === 'script-src') ?? [];
+      const blocked = (importMapSources(res.body)?.split(' ') ?? []).filter((source) => !scriptSrc.includes(source));
+      return verdict(blocked.length === 0, `script-src lacks ${blocked.join(' ')}`);
     });
 
   if (defaultRouteUrl && step.apex) {
@@ -204,11 +211,11 @@ export function smokeTargets({ services, primary }: Pick<SmokeStep, 'services' |
 }
 
 /**
- * Resolve the expected hashed entry asset from the freshly built local bundle.
+ * Resolve the expected hashed entry assets from the freshly built local bundle, none without one.
  * A provided-but-unreadable `dist` is a hard failure: a wrong path or cwd must not turn the bundle check into a no-op.
  */
-function resolveExpectedAsset(dist: string | undefined): string | undefined {
-  if (!dist) return undefined;
+function resolveExpectedAssets(dist: string | undefined): string[] {
+  if (!dist) return [];
   let html: string;
   try {
     html = readFileSync(dist, 'utf-8');
@@ -217,10 +224,10 @@ function resolveExpectedAsset(dist: string | undefined): string | undefined {
       `Could not read ${dist}: ${errorMessage(err)}. The local bundle is required to verify the served bundle; check the path and the working directory.`,
     );
   }
-  const expectedAsset = extractEntryAsset(html);
-  if (expectedAsset) console.info(`Expecting served index.html to reference: ${expectedAsset}`);
+  const expectedAssets = extractEntryAssets(html);
+  if (expectedAssets.length) console.info(`Expecting served index.html to reference: ${expectedAssets.join(', ')}`);
   else console.warn(`! No hashed entry asset found in ${dist}; falling back to "references some hashed asset"`);
-  return expectedAsset;
+  return expectedAssets;
 }
 
 /** The deploy's last step: every smoke check against the release that serves; throws when one fails, and a warning only logs. */

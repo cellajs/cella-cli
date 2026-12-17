@@ -5,24 +5,24 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { keptPublishes, uploadFrontendAssets } from './frontend-assets';
+import { keptPublishes, publishEntryFiles, uploadFrontendAssets } from './frontend-assets';
 
 /** Objects the bucket already holds (key + ETag), served by the mocked listing. */
 let remoteObjects: Array<{ Key: string; ETag?: string }>;
 /** PutObject inputs captured per key. */
-let puts: Record<string, { CacheControl?: string; ContentType?: string }>;
+let puts: Record<string, { CacheControl?: string; ContentType?: string; Metadata?: Record<string, string> }>;
 
 vi.mock('@aws-sdk/client-s3', () => {
   class ListObjectsV2Command {
     constructor(public input: { ContinuationToken?: string }) {}
   }
   class PutObjectCommand {
-    constructor(public input: { Key: string; CacheControl?: string; ContentType?: string }) {}
+    constructor(public input: { Key: string; CacheControl?: string; ContentType?: string; Metadata?: Record<string, string> }) {}
   }
   class S3Client {
     async send(cmd: ListObjectsV2Command | PutObjectCommand) {
       if (cmd instanceof ListObjectsV2Command) return { Contents: remoteObjects, IsTruncated: false };
-      puts[cmd.input.Key] = { CacheControl: cmd.input.CacheControl, ContentType: cmd.input.ContentType };
+      puts[cmd.input.Key] = { CacheControl: cmd.input.CacheControl, ContentType: cmd.input.ContentType, Metadata: cmd.input.Metadata };
       return {};
     }
   }
@@ -77,6 +77,19 @@ describe('uploadFrontendAssets', () => {
     expect(puts['assets/app-def456.js']?.CacheControl).toBe('public, max-age=31536000, immutable');
     expect(puts['static/openapi.json']?.CacheControl).toBe('public, max-age=3600');
     expect(puts['favicon.ico']?.CacheControl).toBe('public, max-age=3600');
+  });
+
+  it("stores index.html's import map hash with it, under the release prefix and once published: the frontend's Caddy adds it to the policy", async () => {
+    const map = '{"imports":{"/assets/app-abc123.js":"/assets/app-def456.js"}}';
+    writeFileSync(join(distDir, 'index.html'), `<html><head><script type="importmap">${map}</script></head></html>`);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await uploadFrontendAssets({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40) });
+    await publishEntryFiles({ distDir, bucket: 'b', region: 'r', sha: 'c'.repeat(40), retentionDays: 14 });
+
+    const metadata = { 'import-map-hash': `'sha256-${createHash('sha256').update(map).digest('base64')}'` };
+    expect(puts[`releases/${'c'.repeat(40)}/index.html`]?.Metadata).toEqual(metadata);
+    expect(puts['index.html']?.Metadata).toEqual(metadata);
+    expect(puts['sw.js']?.Metadata).toEqual({});
   });
 
   it('re-uploads a hashed asset the bucket holds under other content: its name proves no content', async () => {
