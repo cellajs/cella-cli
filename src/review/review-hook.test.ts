@@ -183,10 +183,28 @@ describe('runReviewHook', () => {
     expect(await runReviewHook(repo, ['a.ts'])).toBe(0);
 
     const staged = exec('git show :README.md');
-    expect(staged).toContain('<summary>Reviewed so far: 1 file fully and 0 partly out of about 2 (50%)</summary>');
-    expect(staged).toContain('| (root) | 2 | 1 | 0 | 50% |');
+    expect(staged).toContain('<summary>Reviewed so far: 1 file fully and 0 partly out of about 2 (50%), 0 changed since review</summary>');
+    expect(staged).toContain('| (root) | 2 | 1 | 0 | 50% | 0 |');
     expect(staged).not.toContain('A line not yet staged.');
     expect(read('README.md')).toContain('A line not yet staged.');
-    expect(read('README.md')).toContain('(50%)</summary>');
+    expect(read('README.md')).toContain('(50%), 0 changed since review</summary>');
+  });
+
+  it('counts a reviewed file whose text changed since as changed, until its status is typed again', async () => {
+    write('README.md', '<!-- review:unreviewed -->\n# App\n\n<!-- review-count -->\n<!-- /review-count -->\n');
+    write('a.ts', '// review:unreviewed\n\nexport const a = 1;\n');
+    commit();
+    setStatus('a.ts', 'reviewed');
+    await runReviewHook(repo, ['a.ts']);
+    commit();
+
+    write('a.ts', read('a.ts').replace('a = 1', 'a = 2'));
+    await runReviewHook(repo, ['a.ts']);
+    expect(read('README.md')).toContain('| (root) | 2 | 0 | 0 | 0% | 1 |');
+    commit();
+
+    setStatus('a.ts', 'reviewed');
+    await runReviewHook(repo, ['a.ts']);
+    expect(read('README.md')).toContain('| (root) | 2 | 1 | 0 | 50% | 0 |');
   });
 });
