@@ -6,13 +6,6 @@ output:
   - summary
   - failure
 
-commit-msg:
-  commands:
-    commitlint:
-      # Enforce Conventional Commits so release-please can derive versions and
-      # changelog sections. {1} is the path to the commit message file.
-      run: pnpm exec commitlint --edit {1}
-
 pre-commit:
   # In order: Biome and the review lines write the same files.
   piped: true

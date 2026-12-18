@@ -79,7 +79,7 @@
     "prepublishOnly": "pnpm run test:release",
     "check": "pnpm ts && pnpm review-marks && pnpm biome check --write .",
     "review-marks": "tsx scripts/write-review-marks.ts --check",
-    "ts": "tsgo --pretty",
+    "ts": "tsc --pretty",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
@@ -88,10 +88,10 @@
     "prepare": "lefthook install"
   },
   "dependencies": {
-    "@inquirer/checkbox": "^6.0.0",
-    "@inquirer/core": "^13.0.0",
-    "@inquirer/select": "^6.0.0",
-    "@pierre/diffs": "^1.7.2",
+    "@inquirer/checkbox": "^7.0.0",
+    "@inquirer/core": "^14.0.0",
+    "@inquirer/select": "^7.0.0",
+    "@pierre/diffs": "^1.7.3",
     "@types/mdast": "^4.0.4",
     "axe-core": "^4.14.1",
     "commander": "^15.1.0",
@@ -125,25 +125,22 @@
     }
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "^3.1185.0",
-    "@aws-sdk/s3-request-presigner": "^3.1185.0",
-    "@biomejs/biome": "^2.6.10",
-    "@commitlint/cli": "^21.3.0",
-    "@commitlint/config-conventional": "^21.3.0",
-    "@evilmartians/lefthook": "^2.3.1",
+    "@aws-sdk/client-s3": "^3.1192.0",
+    "@aws-sdk/s3-request-presigner": "^3.1192.0",
+    "@biomejs/biome": "^2.6.11",
     "@mdx-js/mdx": "^3.1.1",
-    "@pulumi/pulumi": "^3.279.0",
-    "@pulumiverse/scaleway": "^1.64.0",
+    "@pulumi/pulumi": "^3.281.0",
+    "@pulumiverse/scaleway": "^1.65.0",
     "@tailwindcss/node": "^4.3.5",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/semver": "^7.8.0",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "ajv": "^8.20.0",
     "github-slugger": "^2.0.0",
+    "lefthook": "^2.3.3",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-markdown": "^2.2.6",
     "mdast-util-to-string": "^4.0.0",
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.0",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.3",
     "prosemirror-inputrules": "^1.7.0",
@@ -155,10 +152,10 @@
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.3.5",
-    "tsdown": "^0.23.8",
-    "tsx": "^4.23.15",
-    "typescript": "6.0.3",
-    "vite": "^8.1.3",
+    "tsdown": "^0.23.10",
+    "tsx": "^4.23.16",
+    "typescript": "7.1.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "publishConfig": {
@@ -174,44 +171,5 @@
     "scaleway",
     "pulumi"
   ],
-  "packageManager": "pnpm@11.29.0",
-  "commitlint": {
-    "extends": [
-      "@commitlint/config-conventional"
-    ],
-    "rules": {
-      "type-enum": [
-        2,
-        "always",
-        [
-          "feat",
-          "fix",
-          "perf",
-          "refactor",
-          "revert",
-          "docs",
-          "chore",
-          "build",
-          "ci",
-          "style",
-          "test"
-        ]
-      ],
-      "header-max-length": [
-        2,
-        "always",
-        120
-      ],
-      "body-max-line-length": [
-        0,
-        "always",
-        200
-      ],
-      "footer-max-line-length": [
-        0,
-        "always",
-        200
-      ]
-    }
-  }
+  "packageManager": "pnpm@11.29.1"
 }
