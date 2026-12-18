@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.0](https://github.com/cellajs/cella-cli/compare/cli-0.19.1...cli-0.20.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* the review count shows files changed since their review, the frontend asks for a phone's model, and the bench drops its stack sampler ([#228](https://github.com/cellajs/cella-cli/issues/228))
+
+### 🎉 New features
+
+* a page editor for an app's Markdown and MDX pages on its Vite dev server ([#225](https://github.com/cellajs/cella-cli/issues/225)) ([56ae6dc](https://github.com/cellajs/cella-cli/commit/56ae6dca8e09424e8f50ef8834f0dcebbfc5f5c3))
+* the review count shows files changed since their review, the frontend asks for a phone's model, and the bench drops its stack sampler ([#228](https://github.com/cellajs/cella-cli/issues/228)) ([2afd62f](https://github.com/cellajs/cella-cli/commit/2afd62f439f8e220ac164050a7b52482861f27bb))
+
 ## [0.19.1](https://github.com/cellajs/cella-cli/compare/cli-0.19.0...cli-0.19.1) (2026-12-17)
 
 
