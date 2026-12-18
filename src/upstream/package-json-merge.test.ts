@@ -197,10 +197,15 @@ describe('packages merge', () => {
     const rewritten = { build: 'tsc -b', lint: 'biome check --write .', test: 'vitest' };
     commitPkg(upstreamPath, (pkg) => (pkg.scripts = rewritten), 'rewrite scripts');
     fetchUpstream(repoRoot);
+    const lines: string[] = [];
+    vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
 
     await mergePackages();
 
     expect(readPkg(repoRoot).scripts).toEqual({ build: 'tsc -b', lint: 'my-linter', test: 'vitest' });
+    // The kept lint names upstream's rewrite, which arrives only by hand
+    expect(lines.join('\n')).toContain("package.json scripts.lint: upstream's is biome check --write .");
+    vi.restoreAllMocks();
   });
 
   it("keeps upstream's script order, with the app's own scripts where the app put them", async () => {

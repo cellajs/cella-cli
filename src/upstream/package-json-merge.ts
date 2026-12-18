@@ -37,6 +37,8 @@ interface RecordMergeResult {
   removed: string[];
   /** Entries upstream dropped that stay because the app still uses them */
   kept: { name: string; usedAt: string }[];
+  /** Entries both sides changed that keep the app's value, beside upstream's, which did not arrive */
+  held: { name: string; upstreamValue: string }[];
 }
 
 interface RecordMergeOptions {
@@ -59,11 +61,12 @@ const dependencyKeys = ['dependencies', 'devDependencies'];
  * `baseRecord` is the key at the merge-base: an entry whose app value still equals its base
  * value was never touched by the app and follows upstream, an update or a removal alike. An
  * entry the app changed stays, unless `bumpHigher` and upstream carries a strictly higher
- * version. An entry the app removed (in base, absent in app) is not re-added, and one upstream
- * dropped stays while `findUse` finds it in use. Without a base every upstream entry is added or
- * bumped and nothing is removed.
+ * version. One upstream changed too is `held`, unless the app's version is the higher one. An
+ * entry the app removed (in base, absent in app) is not re-added, and one upstream dropped stays
+ * while `findUse` finds it in use. Without a base every upstream entry is added or bumped and
+ * nothing is removed.
  * Returns the merged record sorted alphabetically (or in upstream's order, see `orderLikeUpstream`),
- * plus the keys added, updated, removed and kept.
+ * plus the keys added, updated, removed, kept and held.
  */
 function mergeRecord(
   appRecord: Record<string, string> | undefined,
@@ -79,6 +82,7 @@ function mergeRecord(
   const updated: string[] = [];
   const removed: string[] = [];
   const kept: RecordMergeResult['kept'] = [];
+  const held: RecordMergeResult['held'] = [];
 
   for (const [name, upstreamValue] of Object.entries(upstreamRecord)) {
     const appValue = merged[name];
@@ -97,6 +101,9 @@ function mergeRecord(
       // Both sides changed it: a strictly higher upstream version wins (with upstream's range prefix)
       merged[name] = upstreamValue;
       updated.push(name);
+    } else if (baseRecord && base[name] !== upstreamValue && !(bumpHigher && isHigherVersion(appValue, upstreamValue))) {
+      // Both sides changed it: the app's own value stays, and upstream's change is reported
+      held.push({ name, upstreamValue });
     }
     // Otherwise the app's own value stays
   }
@@ -119,7 +126,7 @@ function mergeRecord(
     : Object.keys(merged).sort((a, b) => a.localeCompare(b));
   const ordered = Object.fromEntries(keys.map((name) => [name, merged[name]]));
   const changed = added.length + updated.length + removed.length > 0;
-  return { merged: ordered, changed, added, updated, removed, kept };
+  return { merged: ordered, changed, added, updated, removed, kept, held };
 }
 
 /**
@@ -257,10 +264,11 @@ async function mergePackageJson(
   upstream: Pick<UpstreamContext, 'ref' | 'mergeBase'>,
   usage: AppUsage,
   relativePath: string,
-): Promise<{ updated: boolean; changes: string[]; kept: string[] }> {
+): Promise<{ updated: boolean; changes: string[]; kept: string[]; held: string[] }> {
   const { repoRoot } = config;
   const changes: string[] = [];
   const kept: string[] = [];
+  const held: string[] = [];
   const pkgRelPath = packageJsonPath(relativePath);
   const pkgPath = join(repoRoot, pkgRelPath);
   await requireRealFolder(repoRoot, pkgRelPath);
@@ -269,13 +277,13 @@ async function mergePackageJson(
   const upstreamFile = await readPackageJsonAtRef(repoRoot, upstream.ref, relativePath);
   const basePkg = (await readPackageJsonAtRef(repoRoot, upstream.mergeBase, relativePath))?.data;
 
-  if (!upstreamFile) return { updated: false, changes, kept };
+  if (!upstreamFile) return { updated: false, changes, kept, held };
 
   if (!appPkg) {
     const workspaceArrived = relativePath !== '' && existsSync(join(repoRoot, relativePath));
-    if (basePkg || !workspaceArrived || isIgnored(pkgRelPath, config)) return { updated: false, changes, kept };
+    if (basePkg || !workspaceArrived || isIgnored(pkgRelPath, config)) return { updated: false, changes, kept, held };
     writeFileSync(pkgPath, upstreamFile.raw.endsWith('\n') ? upstreamFile.raw : `${upstreamFile.raw}\n`, 'utf8');
-    return { updated: true, changes: ['copied from upstream (new workspace)'], kept };
+    return { updated: true, changes: ['copied from upstream (new workspace)'], kept, held };
   }
 
   const upstreamPkg = upstreamFile.data;
@@ -329,6 +337,7 @@ async function mergePackageJson(
       upstreamOrder: isScripts,
     });
     kept.push(...(result?.kept ?? []).map(({ name, usedAt }) => `${key}.${name}: used in ${usedAt}`));
+    held.push(...(result?.held ?? []).map(({ name, upstreamValue }) => `${key}.${name}: upstream's is ${upstreamValue}`));
     if (result?.changed) {
       appPkg[key] = result.merged;
       updated = true;
@@ -342,7 +351,7 @@ async function mergePackageJson(
 
   if (updated) writeFileSync(pkgPath, `${JSON.stringify(appPkg, null, 2)}\n`, 'utf8');
 
-  return { updated, changes, kept };
+  return { updated, changes, kept, held };
 }
 
 /**
@@ -352,7 +361,8 @@ async function mergePackageJson(
  * - Follow: an entry the app never touched (still equal to its base value) follows upstream,
  *   whether upstream rewrote a script, changed a range, or dropped the entry
  * - Keep: an entry the app added or changed stays, except that a strictly higher upstream
- *   version still bumps it; an entry the app removed is not re-added
+ *   version still bumps it; where upstream changed it too, its value is reported (a script above
+ *   all, which carries no version); an entry the app removed is not re-added
  * - Still used: a dependency or script upstream dropped stays while app-authored code still
  *   imports it, runs its CLI or runs the script (see package-usage.ts)
  * - `type` merges too (see mergeModuleType)
@@ -373,7 +383,7 @@ export async function runPackages(
   // Before any package.json is rewritten: the app-authored scripts are judged on the app's own copy
   const usage = await loadAppUsage(config.repoRoot, upstream.ref, upstream.mergeBase);
   const locations = await discoverPackageLocations(config.repoRoot, upstream.ref);
-  const reports: { path: string; changes: string[]; kept: string[] }[] = [];
+  const reports: { path: string; changes: string[]; kept: string[]; held: string[] }[] = [];
   const skipped: string[] = [];
 
   for (const location of locations) {
@@ -388,8 +398,8 @@ export async function runPackages(
 
     spinnerText(`merging ${location || 'root'}/package.json...`);
 
-    const { updated, changes, kept } = await mergePackageJson(config, upstream, usage, location);
-    if (updated || kept.length > 0) reports.push({ path: pkgRelPath, changes, kept });
+    const { updated, changes, kept, held } = await mergePackageJson(config, upstream, usage, location);
+    if (updated || kept.length > 0 || held.length > 0) reports.push({ path: pkgRelPath, changes, kept, held });
   }
 
   const changedCount = reports.filter(({ changes }) => changes.length > 0).length;
@@ -405,6 +415,12 @@ export async function runPackages(
   const kept = reports.flatMap(({ path, kept }) => kept.map((entry) => `${path} ${entry}`));
   const them = kept.length === 1 ? 'it' : 'them';
   printWarnList(`kept ${plural(kept.length, 'entry', 'entries')} upstream dropped, the app still uses ${them}:`, kept);
+  // Entries both sides changed: the app's value stays, and upstream's change arrives only by hand
+  const held = reports.flatMap(({ path, held }) => held.map((entry) => `${path} ${entry}`));
+  printWarnList(
+    `kept the app's own value of ${plural(held.length, 'entry', 'entries')} upstream changed too: take upstream's change by hand where it applies:`,
+    held,
+  );
   printWarnList(
     `skipped ${plural(skipped.length, 'conflicted package.json file')}, whose keys were not merged: resolve the conflicts, merge their keys by hand against upstream's package.json, then rerun \`pnpm cella upgrade\`:`,
     skipped,
