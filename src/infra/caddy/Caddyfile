@@ -68,6 +68,9 @@
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "{$FRONTEND_PERMISSIONS_POLICY}"
+		# A Chromium browser keeps this for the origin and sends the phone's model and system version with later
+		# requests, a sign-in link's navigation to the API too: the app's sessions list names a phone by them.
+		Accept-CH "Sec-CH-UA-Model, Sec-CH-UA-Platform-Version"
 		Cross-Origin-Opener-Policy "same-origin"
 		X-App-Version "{$RELEASE_SHA}"
 		-Server

@@ -12,18 +12,7 @@ import { parse } from 'yaml';
 /** The runtime names each subpath exports, which apps import: a name leaves only in a major release. */
 const subpathExports: Record<string, string[]> = {
   './config': ['defineConfig'],
-  './bench': [
-    'clearBenchSeeds',
-    'dbCounterDeltas',
-    'defineScenario',
-    'distributionOf',
-    'insertSeedRows',
-    'loadBenchSeeds',
-    'runBench',
-    'startStackSampler',
-    'walBytesBetween',
-    'writeBenchSeeds',
-  ],
+  './bench': ['clearBenchSeeds', 'defineScenario', 'distributionOf', 'insertSeedRows', 'loadBenchSeeds', 'runBench', 'writeBenchSeeds'],
   './style': ['classTexts', 'classTokens', 'isClassSource', 'lineColumn', 'loadTailwindNode', 'parseSource', 'repoFiles', 'splitToken'],
   './drive': ['loadPlaywright', 'mintSession', 'signOut'],
   './a11y': ['auditContrast', 'defineA11yApp', 'defineA11yBase', 'openState', 'settle'],

@@ -131,7 +131,7 @@ stays. More info: [src/audit](src/audit/README.md).
 
 `pnpm cella stats --since origin/main --md` prints what the branch committed by kind of file. A single `pnpm cella stats` counts the whole repository (include `-V` to list every file), with a row for each workspace package, or for each folder in a repository that declares none. `pnpm cella stats ../cella-cli` counts another repository, and `--since` works there too. In an app, an `app` column shows the share of each kind's and package's lines in files the template lacked at the last upgrade.
 
-Each file that takes a comment opens with a review line: `review:unreviewed`, or the status, reviewers, date and fingerprint once a person reviewed it. `pnpm cella stats` counts those lines by package or folder. The template's commit hook writes them through `@cellajs/cli/review`: it adds a missing line, stamps a person's review, and rewrites the README's count block. `pnpm check` adds missing lines and the count too, and stamps no review: a review is stamped against the commit that records it.
+Each file that takes a comment opens with a review line: `review:unreviewed`, or the status, reviewers, date and fingerprint once a person reviewed it. `pnpm cella stats` counts those lines by package or folder, and a reviewed file whose text no longer has that fingerprint counts as changed since review until a person types its status again. The template's commit hook writes them through `@cellajs/cli/review`: it adds a missing line, stamps a person's review, and rewrites the README's count block. `pnpm check` adds missing lines and the count too, and stamps no review: a review is stamped against the commit that records it.
 
 ## AI policy
 
@@ -149,33 +149,33 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 
 <!-- review-count -->
 <details>
-<summary>Reviewed so far: 0 files fully and 0 partly out of about 670 (0%)</summary>
+<summary>Reviewed so far: 0 files fully and 0 partly out of about 670 (0%), 0 changed since review</summary>
 
-| Folder | Files | Reviewed | Partly | Share |
-| :-- | --: | --: | --: | --: |
-| src/infra | 400 | 0 | 0 | 0% |
-| src/upstream | 43 | 0 | 0 | 0% |
-| src/style | 31 | 0 | 0 | 0% |
-| src/utils | 24 | 0 | 0 | 0% |
-| src/page-editor | 22 | 0 | 0 | 0% |
-| src/a11y | 20 | 0 | 0 | 0% |
-| src/bench | 20 | 0 | 0 | 0% |
-| src/audit | 19 | 0 | 0 | 0% |
-| tests | 16 | 0 | 0 | 0% |
-| src/pentest | 12 | 0 | 0 | 0% |
-| (root) | 11 | 0 | 0 | 0% |
-| src/exports | 9 | 0 | 0 | 0% |
-| src/i18n | 9 | 0 | 0 | 0% |
-| src/brand | 8 | 0 | 0 | 0% |
-| src/stats | 6 | 0 | 0 | 0% |
-| src/config | 5 | 0 | 0 | 0% |
-| src/review | 5 | 0 | 0 | 0% |
-| src | 4 | 0 | 0 | 0% |
-| src/screenshots | 3 | 0 | 0 | 0% |
-| .github | 2 | 0 | 0 | 0% |
-| scripts | 1 | 0 | 0 | 0% |
-| src/testbed | 1 | 0 | 0 | 0% |
-| **total** | **670** | **0** | **0** | **0%** |
+| Folder | Files | Reviewed | Partly | Share | Changed since |
+| :-- | --: | --: | --: | --: | --: |
+| src/infra | 400 | 0 | 0 | 0% | 0 |
+| src/upstream | 43 | 0 | 0 | 0% | 0 |
+| src/style | 31 | 0 | 0 | 0% | 0 |
+| src/utils | 24 | 0 | 0 | 0% | 0 |
+| src/page-editor | 22 | 0 | 0 | 0% | 0 |
+| src/a11y | 20 | 0 | 0 | 0% | 0 |
+| src/audit | 19 | 0 | 0 | 0% | 0 |
+| src/bench | 19 | 0 | 0 | 0% | 0 |
+| tests | 16 | 0 | 0 | 0% | 0 |
+| src/pentest | 12 | 0 | 0 | 0% | 0 |
+| (root) | 11 | 0 | 0 | 0% | 0 |
+| src/exports | 9 | 0 | 0 | 0% | 0 |
+| src/i18n | 9 | 0 | 0 | 0% | 0 |
+| src/brand | 8 | 0 | 0 | 0% | 0 |
+| src/stats | 6 | 0 | 0 | 0% | 0 |
+| src/config | 5 | 0 | 0 | 0% | 0 |
+| src/review | 5 | 0 | 0 | 0% | 0 |
+| src | 4 | 0 | 0 | 0% | 0 |
+| src/screenshots | 3 | 0 | 0 | 0% | 0 |
+| .github | 2 | 0 | 0 | 0% | 0 |
+| scripts | 1 | 0 | 0 | 0% | 0 |
+| src/testbed | 1 | 0 | 0 | 0% | 0 |
+| **total** | **670** | **0** | **0** | **0%** | **0** |
 
 </details>
 <!-- /review-count -->
