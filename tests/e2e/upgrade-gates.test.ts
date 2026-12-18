@@ -216,6 +216,18 @@ describe('upgrade stops before the merge', () => {
     expect(lines.join('\n')).toContain("stopped before it finished the merge on 'cella/upgrade/20260101-0000'");
   });
 
+  it('ships no branch named like an upgrade branch that holds no upgrade', async () => {
+    exec('git switch -q -c cella/upgrade/prep-20260101', env.repoRoot);
+    makeCommit(env.repoRoot, { files: { 'package.json': '{"name": "test-app"}\n' }, message: 'chore: bump cli' });
+    const head = exec('git rev-parse HEAD', env.repoRoot);
+
+    expect(await runUpgradeCommand(buildRuntimeConfig(env))).toBe(1);
+
+    expect(exec('git rev-parse --abbrev-ref HEAD', env.repoRoot)).toBe('cella/upgrade/prep-20260101');
+    expect(exec('git rev-parse HEAD', env.repoRoot)).toBe(head);
+    expect(lines.join('\n')).toContain("'cella/upgrade/prep-20260101' holds no committed upgrade");
+  });
+
   it('drops the branch when upstream needs a newer CLI', async () => {
     makeCommit(env.upstreamPath, {
       files: { 'package.json': '{"name": "test-upstream", "devDependencies": {"@cellajs/cli": "^999.0.0"}}\n' },
