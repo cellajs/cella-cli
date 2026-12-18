@@ -67,6 +67,12 @@ signed out, as an outsider and as the least role. Then it uses Nuclei and ZAP, a
 workflows. `cella/pentest.ts` describes the app and the findings it accepts. `pnpm cella pentest report` prints the last
 run. `--pdf` writes it for a customer. Checks and results: [src/pentest](src/pentest/README.md).
 
+### Page editor
+
+`@cellajs/cli/page-editor` edits the Markdown and MDX pages of your app in the browser tab that shows them, on the Vite
+dev server: hold ⌥ (Alt) and click a text, type, and leaving the text writes it to its source file. The template turns
+it on with `VITE_PAGE_EDITOR=true` in `frontend/.env`. More info: [src/page-editor](src/page-editor/README.md).
+
 ### Translations
 
 `pnpm cella i18n` checks the locale files against English, `i18n unused` lists the keys no code names. 
@@ -143,7 +149,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 
 <!-- review-count -->
 <details>
-<summary>Reviewed so far: 0 files fully and 0 partly out of about 650 (0%)</summary>
+<summary>Reviewed so far: 0 files fully and 0 partly out of about 670 (0%)</summary>
 
 | Folder | Files | Reviewed | Partly | Share |
 | :-- | --: | --: | --: | --: |
@@ -151,15 +157,16 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | src/upstream | 43 | 0 | 0 | 0% |
 | src/style | 31 | 0 | 0 | 0% |
 | src/utils | 24 | 0 | 0 | 0% |
+| src/page-editor | 22 | 0 | 0 | 0% |
 | src/a11y | 20 | 0 | 0 | 0% |
 | src/bench | 20 | 0 | 0 | 0% |
 | src/audit | 19 | 0 | 0 | 0% |
 | tests | 16 | 0 | 0 | 0% |
 | src/pentest | 12 | 0 | 0 | 0% |
 | (root) | 11 | 0 | 0 | 0% |
+| src/exports | 9 | 0 | 0 | 0% |
 | src/i18n | 9 | 0 | 0 | 0% |
 | src/brand | 8 | 0 | 0 | 0% |
-| src/exports | 8 | 0 | 0 | 0% |
 | src/stats | 6 | 0 | 0 | 0% |
 | src/config | 5 | 0 | 0 | 0% |
 | src/review | 5 | 0 | 0 | 0% |
@@ -168,7 +175,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | .github | 2 | 0 | 0 | 0% |
 | scripts | 1 | 0 | 0 | 0% |
 | src/testbed | 1 | 0 | 0 | 0% |
-| **total** | **650** | **0** | **0** | **0%** |
+| **total** | **670** | **0** | **0** | **0%** |
 
 </details>
 <!-- /review-count -->

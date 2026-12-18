@@ -31,6 +31,7 @@ export default defineConfig([
       screenshots: 'src/exports/screenshots.ts',
       pentest: 'src/exports/pentest.ts',
       review: 'src/exports/review.ts',
+      'page-editor': 'src/exports/page-editor.ts',
       'infra-program': 'src/infra/program.ts',
       'infra-contract': 'src/infra/contract.ts',
     },
@@ -54,6 +55,20 @@ export default defineConfig([
       writeSchema('infra-description.schema.json', schema);
       writeSchema('infra-description-app.schema.json', withoutRequired(schema));
     },
+  },
+  {
+    // The page editor's browser script: one file with its packages in it, which its Vite plugin serves to the app's pages
+    entry: { 'page-editor-client': 'src/page-editor/client/main.ts' },
+    platform: 'browser',
+    // The browsers that have what the script uses
+    target: ['chrome120', 'firefox121', 'safari17.4'],
+    fixedExtension: false,
+    deps: { alwaysBundle: [/./] },
+    minify: true,
+    clean: false,
+    dts: false,
+    sourcemap: false,
+    failOnWarn: true,
   },
   {
     // The agent every machine runs: one CommonJS file its image copies, with no dependency to install
