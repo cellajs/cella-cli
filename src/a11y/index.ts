@@ -11,9 +11,7 @@ import { runReport } from './report';
 import { appConfigSchema, loadScope } from './scope';
 
 type A11yOptions =
-  | { job: 'audit'; audit: AuditOptions }
-  | { job: 'report'; publish: boolean; draft: boolean }
-  | { job: 'decide'; decide: DecideOptions };
+  { job: 'audit'; audit: AuditOptions } | { job: 'report'; publish: boolean; draft: boolean } | { job: 'decide'; decide: DecideOptions };
 
 const list = (value: unknown) => (typeof value === 'string' ? value.split(',').filter(Boolean) : []);
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);

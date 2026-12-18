@@ -2,10 +2,10 @@
 # Reject a dependency version published less than a day ago; the value is minutes. Set here, every pnpm run
 # follows it, the install that `pnpm build` starts included.
 minimumReleaseAge: 1440
-overrides:
-  'esbuild@<0.28.1': '>=0.28.1'
 allowBuilds:
-  '@evilmartians/lefthook': true
+  # Without this verdict pnpm fails a checkout installed before the switch to `lefthook`; remove once all reinstalled.
+  '@evilmartians/lefthook': false
   esbuild: true
+  lefthook: true
   # Pulumi's gRPC stack asks to build protobufjs; it runs from its published files.
   protobufjs: false

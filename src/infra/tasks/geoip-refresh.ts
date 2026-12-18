@@ -43,8 +43,7 @@ export interface GeoipRefreshPlan {
 }
 
 type GeoipRefreshResult =
-  | { published: false; skipped: 'up-to-date' | 'fresh'; manifest: GeoipManifest }
-  | { published: true; manifest: GeoipManifest };
+  { published: false; skipped: 'up-to-date' | 'fresh'; manifest: GeoipManifest } | { published: true; manifest: GeoipManifest };
 
 const databaseUrl = (kind: GeoipKind, month: string): string => `https://download.db-ip.com/free/dbip-${kind}-lite-${month}.mmdb.gz`;
 
