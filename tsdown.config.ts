@@ -43,6 +43,8 @@ export default defineConfig([
     deps: { dts: { neverBundle: true } },
     // An unresolved import only warns, and the bundle then crashes at start
     failOnWarn: true,
+    // TypeScript 7 emits the declarations, and the dts plugin warns on every build that its API is new
+    suppressWarnings: 'TypeScript Go is experimental',
     // The engine's build files, which the apply and the builder read beside the bundle (lib/utils/paths.ts)
     copy: [
       { from: 'src/infra/Dockerfile', to: 'dist/infra-assets' },
