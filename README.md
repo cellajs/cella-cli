@@ -154,7 +154,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | Folder | Files | Reviewed | Partly | Share | Changed since |
 | :-- | --: | --: | --: | --: | --: |
 | src/infra | 400 | 0 | 0 | 0% | 0 |
-| src/upstream | 43 | 0 | 0 | 0% | 0 |
+| src/upstream | 44 | 0 | 0 | 0% | 0 |
 | src/style | 31 | 0 | 0 | 0% | 0 |
 | src/utils | 24 | 0 | 0 | 0% | 0 |
 | src/page-editor | 22 | 0 | 0 | 0% | 0 |
