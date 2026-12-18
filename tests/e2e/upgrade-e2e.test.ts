@@ -435,6 +435,33 @@ describe('upgrade e2e', () => {
       expect(readRepoFile(env.repoRoot, 'README.md')).toContain('<<<<<<<');
       expect(result.autoMergedFiles).toContain('shared.ts');
     });
+
+    it("keeps the app's review line in a file both sides changed, a conflict over that line alone included", async () => {
+      const body = Array.from({ length: 9 }, (_, i) => `line ${i + 1}`).join('\n');
+      const file = (mark: string, text = body) => `// review:${mark}\n\n${text}\n`;
+      makeCommit(env.upstreamPath, { files: { 'taken.ts': file('unreviewed'), 'both.ts': file('unreviewed') }, message: 'chore: add files' });
+      fetchUpstream(env.repoRoot);
+      await runUpgrade(buildRuntimeConfig(env));
+      await commitMerge('upgrade: files');
+
+      // Upstream stamps both files and edits their top; the app edits their bottom and stamps both.ts its own way
+      const upstreamMark = 'reviewed by:upstream-dev (2026-01-01, 0123abcd)';
+      const top = body.replace('line 3', 'line 3 (upstream)');
+      makeCommit(env.upstreamPath, { files: { 'taken.ts': file(upstreamMark, top), 'both.ts': file(upstreamMark, top) }, message: 'feat: upstream' });
+      const bottom = body.replace('line 9', 'line 9 (app)');
+      makeCommit(env.repoRoot, {
+        files: { 'taken.ts': file('unreviewed', bottom), 'both.ts': file('partly by:app-dev', bottom) },
+        message: 'feat: app',
+      });
+
+      fetchUpstream(env.repoRoot);
+      const result = await runUpgrade(buildRuntimeConfig(env));
+
+      const merged = body.replace('line 3', 'line 3 (upstream)').replace('line 9', 'line 9 (app)');
+      expect(readRepoFile(env.repoRoot, 'taken.ts')).toBe(file('unreviewed', merged));
+      expect(readRepoFile(env.repoRoot, 'both.ts')).toBe(file('partly by:app-dev', merged));
+      expect(result.conflicts).toEqual([]);
+    });
   });
 
   describe('multi-cycle upgrade', () => {

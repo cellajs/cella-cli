@@ -21,8 +21,10 @@ import {
   cutUpgradeBranch,
   discardUnusedUpgradeBranch,
   discardUpgradeBranch,
+  holdsCommittedUpgrade,
   isUpgradeBranch,
   recordReviewStop,
+  refuseBranchWithoutUpgrade,
   reviewStopShown,
   undoUnfinishedMerge,
   upgradeFinishedMerge,
@@ -49,7 +51,9 @@ export async function runUpgradeCommand(config: RuntimeConfig): Promise<number> 
   // Where an earlier run stopped: a merge to commit or undo, or a committed upgrade to ship.
   const currentBranch = await getCurrentBranch(repoRoot);
   if (isUpgradeBranch(currentBranch)) {
-    if (!(await mergeInProgress(repoRoot))) return shipUpgradeBranch(config, currentBranch);
+    if (!(await mergeInProgress(repoRoot))) {
+      return (await holdsCommittedUpgrade(repoRoot)) ? shipUpgradeBranch(config, currentBranch) : refuseBranchWithoutUpgrade(currentBranch);
+    }
     return (await upgradeFinishedMerge(repoRoot)) ? commitUpgradeMerge(config, currentBranch) : undoUnfinishedMerge(config, currentBranch);
   }
 

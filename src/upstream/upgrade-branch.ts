@@ -218,6 +218,21 @@ export async function clearReviewStop(repoRoot: string): Promise<void> {
   await rm(await gitPath(repoRoot, reviewStopFile), { force: true });
 }
 
+/** Whether HEAD holds a committed upgrade: its manifest records another upgrade point than the commit it was cut from. */
+export async function holdsCommittedUpgrade(repoRoot: string): Promise<boolean> {
+  const cutPoint = await getMergeBase(repoRoot, 'HEAD', await resolveTrunkRef(repoRoot, defaultBranch));
+  const [committed, atCut] = await Promise.all([readUpgradePointAtRef(repoRoot, 'HEAD'), readUpgradePointAtRef(repoRoot, cutPoint)]);
+  return committed !== atCut;
+}
+
+/** Refuse to ship an upgrade branch that holds no committed upgrade, such as one a person named like it. */
+export function refuseBranchWithoutUpgrade(branch: string): number {
+  console.info();
+  console.info(pc.yellow(`'${branch}' holds no committed upgrade: \`cella upgrade\` ships only a branch it merged an upgrade on.`));
+  console.info(pc.dim(`to upgrade, switch to '${defaultBranch}' and rerun. to keep this branch, rename it out of '${upgradeBranchPrefix}/'.`));
+  return 1;
+}
+
 /**
  * Handle a merge in progress no upgrade run finished. On a branch without a committed upgrade it is
  * an upgrade run's own, stopped by ctrl-c or a throw: the merge goes, and the branch with it, which
@@ -227,11 +242,9 @@ export async function clearReviewStop(repoRoot: string): Promise<void> {
 export async function undoUnfinishedMerge(config: RuntimeConfig, branch: string): Promise<number> {
   const { repoRoot } = config;
   const trunk = defaultBranch;
-  const cutPoint = await getMergeBase(repoRoot, 'HEAD', await resolveTrunkRef(repoRoot, trunk));
-  const [committed, atCut] = await Promise.all([readUpgradePointAtRef(repoRoot, 'HEAD'), readUpgradePointAtRef(repoRoot, cutPoint)]);
 
   console.info();
-  if (committed !== atCut) {
+  if (await holdsCommittedUpgrade(repoRoot)) {
     console.info(pc.yellow(`'${branch}' has a merge in progress that \`cella upgrade\` did not start.`));
     console.info(pc.dim('finish it with `git commit` or undo it with `git merge --abort`, then rerun to ship.'));
     return 1;

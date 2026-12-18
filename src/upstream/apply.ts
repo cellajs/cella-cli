@@ -8,6 +8,7 @@ import { checkoutFromRef, getConflictedFiles, git, merge, mergeInProgress, moveF
 import { changedFromUpstream } from './classify';
 import type { AnalyzedFile } from './model';
 import { formatMergeInProgressDetail } from './report';
+import { keepAppReviewLines } from './review-lines';
 import { withUpgradePointGraft } from './upgrade-point';
 
 /** What {@link applyDirectMerge} left in the app. */
@@ -21,8 +22,9 @@ interface AppliedMerge {
 /**
  * Apply the merge directly in the app (`git merge --no-commit`), with no worktree so conflicts
  * surface in the IDE, and leave it staged for IDE 3-way conflict resolution, conflicts keeping their
- * markers. git's result stands for every file but the protected ones: files are classified from git
- * refs before the merge starts, so those go back to the app side in one batch right after it.
+ * markers. git's result stands for every file but the protected ones, which go back to the app side in
+ * one batch right after it: files are classified from git refs before the merge starts. A file both
+ * sides changed keeps the app's review line ({@link keepAppReviewLines}).
  */
 export async function applyDirectMerge(repoRoot: string, upstreamRef: string, mergeBaseRef: string, files: AnalyzedFile[]): Promise<AppliedMerge> {
   const restored: string[] = [];
@@ -51,6 +53,7 @@ export async function applyDirectMerge(repoRoot: string, upstreamRef: string, me
     spinnerText(`→ ${from} → ${to}: keeping your copy (moved in upstream)`);
     await moveFromRef(repoRoot, 'HEAD', from, to);
   }
+  await keepAppReviewLines(repoRoot, files);
 
   const remainingConflicts = await getConflictedFiles(repoRoot);
   const conflicted = new Set(remainingConflicts);
