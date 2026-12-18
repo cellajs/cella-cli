@@ -30,6 +30,7 @@ const subpathExports: Record<string, string[]> = {
   './screenshots': ['defineScreenshotsApp', 'defineScreenshotsBase'],
   './pentest': ['definePentestApp', 'definePentestBase'],
   './review': ['runReviewCheck', 'runReviewHook'],
+  './page-editor': ['pageEditor', 'requireOwnPage'],
   // An app's infra workspace runs these: the Pulumi program, and the engine its own tests check files against
   './infra/program': [],
   './infra/contract': [
@@ -100,6 +101,15 @@ describe('release package', () => {
     const validate = new Ajv2020({ allErrors: true }).compile(schema);
     const description = parse(readFileSync(join(repoRoot, 'src/infra/tests/fixtures/app/cella/infra/description.yml'), 'utf8'));
     expect(validate(description), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  // The plugin reads its browser script from beside its own built file
+  it('serves the page editor its browser script', () => {
+    const script = `const { pageEditor } = await import('@cellajs/cli/page-editor');
+      const parse = () => ({ type: 'root', children: [] });
+      const { vitePlugin } = pageEditor({ repoRoot: process.cwd(), routeOf: () => undefined, createProcessor: () => ({ parse }), syntaxPlugins: [] });
+      console.log(vitePlugin.load(vitePlugin.resolveId('virtual:page-editor')).length);`;
+    expect(Number(run(process.execPath, ['--input-type=module', '-e', script]))).toBeGreaterThan(100_000);
   });
 
   // Plain Node refuses some specifiers vitest and tsx resolve, such as a folder, and a dynamic import loads only when its step runs
