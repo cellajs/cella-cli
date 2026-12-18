@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.1](https://github.com/cellajs/cella-cli/compare/cli-0.20.0...cli-0.20.1) (2026-12-18)
+
+
+### 🎉 New features
+
+* **infra:** a short link of 10 characters reaches the API ([#229](https://github.com/cellajs/cella-cli/issues/229)) ([26624f2](https://github.com/cellajs/cella-cli/commit/26624f24c4d6f3e3452539923e7278243cd7a137))
+
+
+### 🐞 Bug fixes
+
+* **upgrade:** a branch without a committed upgrade is not shipped, an entry both sides changed is reported, and a merged file keeps the app's review line ([#231](https://github.com/cellajs/cella-cli/issues/231)) ([6fbdb53](https://github.com/cellajs/cella-cli/commit/6fbdb534b451693c3966e2ab01aeba5d7844532e))
+
 ## [0.20.0](https://github.com/cellajs/cella-cli/compare/cli-0.19.1...cli-0.20.0) (2026-12-18)
 
 
