@@ -152,11 +152,11 @@
 		}
 	}
 
-	# A share link and a short link (shared/src/share-link.ts), a code of 12 or of
-	# 10 characters, go to their page under the API's links, which unfurls a share
-	# in chats and sends a browser on into the app.
-	@shareLink path_regexp ^/[0-9](?:[a-zA-Z0-9]{9}|[a-zA-Z0-9]{11})(?:/[a-zA-Z][1-9][0-9]*)?(?:\?|$)
-	handle @shareLink {
+	# A short link (shared/src/short-link.ts), a code of 14 characters, goes to its
+	# page under the API's links, which unfurls a shared row in chats and sends a
+	# browser on into the app.
+	@shortLink path_regexp ^/[0-9][a-zA-Z0-9]{13}(?:/[a-zA-Z][1-9][0-9]*)?(?:\?|$)
+	handle @shortLink {
 		redir * /api/links{uri}
 	}
 
