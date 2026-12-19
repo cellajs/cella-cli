@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.21.0](https://github.com/cellajs/cella-cli/compare/cli-0.20.1...cli-0.21.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infra:** a short link of 14 characters reaches the API, and the share link matcher goes ([#232](https://github.com/cellajs/cella-cli/issues/232))
+
+### 🎉 New features
+
+* **infra:** a short link of 14 characters reaches the API, and the share link matcher goes ([#232](https://github.com/cellajs/cella-cli/issues/232)) ([3a89340](https://github.com/cellajs/cella-cli/commit/3a893403e8e08c3f5258c1e777db94148a70a41b))
+
 ## [0.20.1](https://github.com/cellajs/cella-cli/compare/cli-0.20.0...cli-0.20.1) (2026-12-18)
 
 
