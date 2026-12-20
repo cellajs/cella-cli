@@ -2,18 +2,20 @@
 # Reject a dependency version published less than a day ago; the value is minutes. Set here, every pnpm run
 # follows it, the install that `pnpm build` starts included.
 minimumReleaseAge: 1440
-# Published 2026-12-17 21:07 UTC: remove once that is a day ago. The platform binaries come only at typescript's version.
-minimumReleaseAgeExclude:
-  - typescript@7.1.2
-  - '@typescript/typescript-*'
 allowBuilds:
   # Without this verdict pnpm fails a checkout installed before the switch to `lefthook`; remove once all reinstalled.
   '@evilmartians/lefthook': false
-  esbuild: true
-  lefthook: true
+  # esbuild finds its platform package without its install script, and `prepare` installs the git hooks.
+  esbuild: false
+  lefthook: false
   # Pulumi's gRPC stack asks to build protobufjs; it runs from its published files.
   protobufjs: false
 peerDependencyRules:
   allowedVersions:
     # Pulumi loads TypeScript only for a TypeScript program; an app's infra runs program.mjs with `typescript: false`.
     '@pulumi/pulumi>typescript': '7'
+# Refuses a version with less publish evidence (a trusted publisher, provenance) than an earlier version of its package
+# has, as a publish with a stolen token would show. A listed maintainer published this one by hand.
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  - '@pierre/theme@2.1.0'
