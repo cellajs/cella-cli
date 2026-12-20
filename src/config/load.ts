@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { configFile } from '../upstream/managed-files';
 import { errorMessage } from '../utils/errors';
-import { resolveModuleFolders } from './app-modules';
 import { type CellaCliConfig, cellaConfigSchema } from './types';
 
 /**
@@ -50,7 +49,8 @@ export async function loadConfig(repoRoot: string): Promise<CellaCliConfig> {
   }
   const config: CellaCliConfig = result.data;
 
-  // The folders of `maintainer: 'app'` modules are app territory: they join `ignored`
+  // The folders of `maintainer: 'app'` modules are app territory: they join `ignored`. The parser loads only here
+  const { resolveModuleFolders } = await import('./app-modules');
   const appModuleFolders = resolveModuleFolders(realRepoRoot, 'app');
   if (appModuleFolders.length > 0) config.ignored = [...new Set([...(config.ignored ?? []), ...appModuleFolders])];
 

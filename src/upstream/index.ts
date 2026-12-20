@@ -4,13 +4,10 @@ import type { Command, CommandOption, MenuContext } from '../command';
 import { loadConfig } from '../config/load';
 import type { EngineOptions, RuntimeConfig } from '../config/types';
 import { warningMark } from '../utils/display';
-import { type AdoptOptions, runAdopt } from './adopt';
-import { type AlignOptions, runAlign } from './align';
+import type { AdoptOptions } from './adopt';
+import type { AlignOptions } from './align';
 import { type Outcome, outcomes, splitList } from './alignments';
-import { type AnalyzeOutput, runAnalyze } from './analyze';
-import { validateOverrides } from './protection';
-import { runUpgradeCommand } from './upgrade';
-import { resolveUpstream } from './upstream-ref';
+import type { AnalyzeOutput } from './analyze';
 
 /**
  * What the upstream code runs on: the app's config, the repository, the upstream branch tip as last fetched (analyze
@@ -18,7 +15,11 @@ import { resolveUpstream } from './upstream-ref';
  * override entry that cannot work at that tip.
  */
 async function upstreamContext(repoRoot: string, engine: EngineOptions = {}): Promise<RuntimeConfig> {
-  const config = await loadConfig(repoRoot);
+  const [config, { resolveUpstream }, { validateOverrides }] = await Promise.all([
+    loadConfig(repoRoot),
+    import('./upstream-ref'),
+    import('./protection'),
+  ]);
   const { branchRef } = resolveUpstream(config);
   const warnings = await validateOverrides(config, repoRoot, branchRef);
   for (const warning of warnings) console.info(`${warningMark} ${warning}`);
@@ -76,6 +77,7 @@ export const analyzeCommand: Command<AnalyzeOutput & EngineOptions> = {
     unpinned: opts.unpinned === true,
   }),
   run: async (repoRoot, { track, ref, unpinned, ...output }) => {
+    const { runAnalyze } = await import('./analyze');
     await runAnalyze(await upstreamContext(repoRoot, { track, ref, unpinned }), output);
     return 0;
   },
@@ -95,7 +97,7 @@ export const upgradeCommand: Command<EngineOptions> = {
     keepConfig: opts.keepConfig === true,
     unpinned: opts.unpinned === true,
   }),
-  run: async (repoRoot, options) => runUpgradeCommand(await upstreamContext(repoRoot, options)),
+  run: async (repoRoot, options) => (await import('./upgrade')).runUpgradeCommand(await upstreamContext(repoRoot, options)),
 };
 
 /** The `--outcome` list of `align mark`. */
@@ -150,7 +152,7 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     if (!id || extra.length > 0) throw new Error(`${job} takes one alignment id: cella align ${job} <id>`);
     return job === 'run' ? { job, id, codemodArgs: passthrough } : { job, id };
   },
-  run: async (repoRoot, options) => runAlign(await upstreamContext(repoRoot), options),
+  run: async (repoRoot, options) => (await import('./align')).runAlign(await upstreamContext(repoRoot), options),
 };
 
 export const adoptCommand: Command<AdoptOptions> = {
@@ -163,5 +165,5 @@ export const adoptCommand: Command<AdoptOptions> = {
   options: [['--fork <name>', 'pre-select a fork by name (skips the fork selection prompt)'], jsonOption],
   machineOutput: ['json'],
   parse: ({ opts }) => ({ fork: text(opts.fork), json: opts.json === true }),
-  run: async (repoRoot, options) => runAdopt(await upstreamContext(repoRoot), options),
+  run: async (repoRoot, options) => (await import('./adopt')).runAdopt(await upstreamContext(repoRoot), options),
 };

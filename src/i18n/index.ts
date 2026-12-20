@@ -2,10 +2,7 @@
 
 import process from 'node:process';
 import type { Command } from '../command';
-import { input } from '../utils/prompts';
-import { type RenameOptions, runRename } from './rename';
-import { runStatus } from './status';
-import { runUnused } from './unused';
+import type { RenameOptions } from './rename';
 
 type I18nOptions = Partial<RenameOptions> & { job: 'status' | 'unused' | 'rename'; json: boolean };
 
@@ -13,6 +10,7 @@ type I18nOptions = Partial<RenameOptions> & { job: 'status' | 'unused' | 'rename
 async function renameKeys(options: Partial<RenameOptions>): Promise<RenameOptions> {
   if (options.from && options.to) return { from: options.from, to: options.to };
   if (!process.stdin.isTTY) throw new Error('rename takes two keys: cella i18n rename <ns:old> <ns:new>');
+  const { input } = await import('../utils/prompts');
   const from = options.from ?? (await input({ message: 'key to rename (ns:key):' }));
   const to = options.to ?? (await input({ message: `new name for ${from}:` }));
   return { from: from.trim(), to: to.trim() };
@@ -42,8 +40,8 @@ export const i18nCommand: Command<I18nOptions, I18nOptions['job']> = {
     return { job, json, from, to };
   },
   run: async (repoRoot, options) => {
-    if (options.job === 'status') return runStatus(repoRoot, options.json);
-    if (options.job === 'unused') return runUnused(repoRoot, options.json);
-    return runRename(repoRoot, await renameKeys(options), options.json);
+    if (options.job === 'status') return (await import('./status')).runStatus(repoRoot, options.json);
+    if (options.job === 'unused') return (await import('./unused')).runUnused(repoRoot, options.json);
+    return (await import('./rename')).runRename(repoRoot, await renameKeys(options), options.json);
   },
 };

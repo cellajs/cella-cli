@@ -1,8 +1,8 @@
 // review:unreviewed
 
-import { writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { defineConfig } from 'tsdown';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { defineConfig, type Rolldown } from 'tsdown';
 import { z } from 'zod';
 // The build script loads this file through tsx: the schema's modules import each other without file extensions
 import { descriptionSchema } from './src/infra/lib/description/schema';
@@ -18,6 +18,28 @@ const withoutRequired = (node: unknown): unknown => {
     Object.entries(node).flatMap(([key, value]) => (key === 'required' && Array.isArray(value) ? [] : [[key, withoutRequired(value)]])),
   );
 };
+
+/** The license text of each package a build bundles from node_modules, which the MIT and ISC terms require beside the code. */
+function bundledLicenses(fileName: string): Rolldown.Plugin {
+  return {
+    name: 'bundled-licenses',
+    generateBundle(_, bundle) {
+      const roots = new Set<string>();
+      for (const chunk of Object.values(bundle)) {
+        for (const id of chunk.type === 'chunk' ? chunk.moduleIds : []) {
+          const root = id.match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//)?.[1];
+          if (root) roots.add(root);
+        }
+      }
+      const texts = [...roots].sort().map((root) => {
+        const { name, version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+        const file = readdirSync(root).find((entry) => /^licen[cs]e/i.test(entry));
+        return `${name}@${version}\n\n${file ? readFileSync(join(root, file), 'utf8').trim() : 'no license file'}\n`;
+      });
+      this.emitFile({ type: 'asset', fileName, source: texts.join('\n') });
+    },
+  };
+}
 
 export default defineConfig([
   {
@@ -39,10 +61,12 @@ export default defineConfig([
     fixedExtension: false,
     sourcemap: true,
     dts: true,
-    // Declarations import playwright and typescript types from the app's own install
-    deps: { dts: { neverBundle: true } },
+    // Declarations import playwright and typescript types from the app's own install. The prompts and the command line
+    // parser ship inside the bundle: an app installs none of their packages
+    deps: { alwaysBundle: ['commander', /^@inquirer\//], dts: { neverBundle: true } },
     // An unresolved import only warns, and the bundle then crashes at start
     failOnWarn: true,
+    plugins: [bundledLicenses('bundled-licenses.txt')],
     // TypeScript 7 emits the declarations, and the dts plugin warns on every build that its API is new
     suppressWarnings: 'TypeScript Go is experimental',
     // The engine's build files, which the apply and the builder read beside the bundle (lib/utils/paths.ts)
@@ -66,6 +90,7 @@ export default defineConfig([
     target: ['chrome120', 'firefox121', 'safari17.4'],
     fixedExtension: false,
     deps: { alwaysBundle: [/./] },
+    plugins: [bundledLicenses('page-editor-client-licenses.txt')],
     minify: true,
     clean: false,
     dts: false,

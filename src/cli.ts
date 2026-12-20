@@ -5,7 +5,6 @@ import { Command as CommanderCommand, Option } from 'commander';
 import type { Command, CommandGroup, MenuContext } from './command';
 import { commands } from './commands';
 import { commandTitle, header, version } from './utils/display';
-import { pickFromMenu } from './utils/menu';
 
 /** A command with the options it parsed; `machineOutput` when one of them keeps stdout for the payload. */
 export interface Selection {
@@ -137,6 +136,7 @@ export async function promptForCommand(context: MenuContext, start?: string): Pr
       .filter((command) => command.group === group)
       .map(({ name, summary, handsOver }) => ({ value: name, label: handsOver ? `${name} ›` : name, description: summary })),
   );
+  const { pickFromMenu } = await import('./utils/menu');
   // A step back from a job pick returns the pointer to the command it left
   let pointer = start;
   while (true) {

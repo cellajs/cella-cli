@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { Node, type ObjectLiteralExpression, Project, type SourceFile, SyntaxKind } from 'ts-morph';
+import ts from '@typescript/typescript6';
 import type { CellaCliConfig } from '../config/types';
 import { git } from '../utils/git';
 import { configFile } from './managed-files';
@@ -16,27 +16,23 @@ interface OverrideLists {
 const listKeys = ['pinned', 'ignored'] as const;
 
 /** The object literal passed to `defineConfig`. */
-function findConfigObject(sourceFile: SourceFile): ObjectLiteralExpression | undefined {
-  for (const call of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-    const arg = call.getArguments()[0];
-    if (call.getExpression().getText() === 'defineConfig' && Node.isObjectLiteralExpression(arg)) return arg;
-  }
-  return undefined;
+function findConfigObject(node: ts.Node, file: ts.SourceFile): ts.ObjectLiteralExpression | undefined {
+  const arg = ts.isCallExpression(node) ? node.arguments[0] : undefined;
+  if (ts.isCallExpression(node) && node.expression.getText(file) === 'defineConfig' && arg && ts.isObjectLiteralExpression(arg)) return arg;
+  return ts.forEachChild(node, (child) => findConfigObject(child, file));
 }
 
 /**
  * String entries of the top-level property `name`: undefined when absent (spreads are not followed), null when its
  * value is no array literal. Other elements (spreads, variables) are skipped.
  */
-function readList(config: ObjectLiteralExpression, name: string): string[] | null | undefined {
-  for (const property of config.getProperties()) {
-    if (!Node.isPropertyAssignment(property) && !Node.isShorthandPropertyAssignment(property)) continue;
-    if (property.getName().replace(/^['"`]|['"`]$/g, '') !== name) continue;
-    const value = Node.isPropertyAssignment(property) ? property.getInitializer() : undefined;
-    if (!Node.isArrayLiteralExpression(value)) return null;
-    return value
-      .getElements()
-      .flatMap((element) => (Node.isStringLiteral(element) || Node.isNoSubstitutionTemplateLiteral(element) ? [element.getLiteralValue()] : []));
+function readList(config: ts.ObjectLiteralExpression, name: string, file: ts.SourceFile): string[] | null | undefined {
+  for (const property of config.properties) {
+    if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) continue;
+    if (property.name.getText(file).replace(/^['"`]|['"`]$/g, '') !== name) continue;
+    const value = ts.isPropertyAssignment(property) ? property.initializer : undefined;
+    if (!value || !ts.isArrayLiteralExpression(value)) return null;
+    return value.elements.flatMap((element) => (ts.isStringLiteral(element) || ts.isNoSubstitutionTemplateLiteral(element) ? [element.text] : []));
   }
   return undefined;
 }
@@ -47,11 +43,11 @@ function readList(config: ObjectLiteralExpression, name: string): string[] | nul
  */
 export function parseOverrideLists(source: string): OverrideLists | null {
   try {
-    const project = new Project({ useInMemoryFileSystem: true, skipLoadingLibFiles: true });
-    const config = findConfigObject(project.createSourceFile('cella.config.ts', source));
+    const file = ts.createSourceFile('cella.config.ts', source, ts.ScriptTarget.Latest, true);
+    const config = findConfigObject(file, file);
     if (!config) return null;
 
-    const [pinned, ignored] = listKeys.map((key) => readList(config, key));
+    const [pinned, ignored] = listKeys.map((key) => readList(config, key, file));
     if (pinned === null || ignored === null) return null;
     return { pinned: pinned ?? [], ignored: ignored ?? [] };
   } catch {

@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { ts } from 'ts-morph';
+import ts from '@typescript/typescript6';
 
 /** A whitespace-separated token of a string and its offset in the source file. */
 type Token = { token: string; offset: number };

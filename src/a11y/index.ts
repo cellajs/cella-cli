@@ -1,14 +1,8 @@
 // review:unreviewed
 
 import type { Command } from '../command';
-import { withTestbed } from '../testbed';
-import { loadAppConfig, toolDir } from '../utils/app';
-import { selectEntries } from '../utils/app-adapter';
-import { requireChromium } from '../utils/browser';
-import { type AuditOptions, runAudit } from './audit';
-import { type DecideOptions, runDecide } from './decide';
-import { runReport } from './report';
-import { appConfigSchema, loadScope } from './scope';
+import type { AuditOptions } from './audit';
+import type { DecideOptions } from './decide';
 
 type A11yOptions =
   { job: 'audit'; audit: AuditOptions } | { job: 'report'; publish: boolean; draft: boolean } | { job: 'decide'; decide: DecideOptions };
@@ -29,9 +23,18 @@ function parseA11y({ job, opts }: { job: A11yOptions['job']; opts: Record<string
 }
 
 async function runA11y(repoRoot: string, options: A11yOptions): Promise<number> {
+  const { loadAppConfig, toolDir } = await import('../utils/app');
   const resultsDir = toolDir(repoRoot, 'a11y');
-  if (options.job === 'decide') return runDecide(repoRoot, options.decide);
-  if (options.job === 'report') return runReport(repoRoot, resultsDir, options);
+  if (options.job === 'decide') return (await import('./decide')).runDecide(repoRoot, options.decide);
+  if (options.job === 'report') return (await import('./report')).runReport(repoRoot, resultsDir, options);
+
+  const [{ withTestbed }, { selectEntries }, { requireChromium }, { runAudit }, { appConfigSchema, loadScope }] = await Promise.all([
+    import('../testbed'),
+    import('../utils/app-adapter'),
+    import('../utils/browser'),
+    import('./audit'),
+    import('./scope'),
+  ]);
 
   // Before the testbed starts: a scope that does not fit this CLI, or a missing browser, fails in seconds
   const scope = await loadScope(repoRoot);
