@@ -2,17 +2,13 @@
 
 import { rootPackage } from '../../../utils/app';
 import { supportedImageContract, supportedSchemaVersion } from '../../agent/src/plan';
-import { type EngineConfig, foldsIntoHost } from '../description/schema';
-import { type DatabaseRole, databaseRoles, postgresRoleNames } from '../stores';
+import type { EngineConfig } from '../description/schema';
 import { repoRoot } from '../utils/paths';
 import { descriptionHash } from './applied-engine';
 import { supplierContext } from './static-env';
 
-/** An engine login's connection string under its marker before app logins named one by its SQL role: the rename alone changes no app's hash. */
-const engineRoles = new Map<string, { role: DatabaseRole }>(databaseRoles.map((role) => [postgresRoleNames[role], { role }]));
-
 /** The fields of the engine config the engine reads, and no other field of the app's config: a change to one of them owes an apply. */
-function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { backendUrl: string } {
+function engineFields(config: EngineConfig): EngineConfig {
   const { s3 } = config;
   return {
     slug: config.slug,
@@ -20,8 +16,7 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
     mode: config.mode,
     domain: config.domain,
     frontendUrl: config.frontendUrl,
-    // Under its name before the template renamed it: the rename alone changes no app's hash
-    backendUrl: config.apiUrl,
+    apiUrl: config.apiUrl,
     singleVM: config.singleVM,
     s3: {
       region: s3.region,
@@ -45,7 +40,7 @@ function engineFields(config: EngineConfig): Omit<EngineConfig, 'apiUrl'> & { ba
 export async function appDescription(): Promise<Record<string, unknown>> {
   const [
     { databaseConfig, appBuckets, appServices, perProcessEnv, generalConfig },
-    { engineConfig: config, pathPrefixes, proxyHeaders, derivationProbes },
+    { engineConfig: config, proxyHeaders, derivationProbes },
     { runtimeSecrets },
     { managedKeys },
     { healthContract },
@@ -65,29 +60,20 @@ export async function appDescription(): Promise<Record<string, unknown>> {
     toolchain: { node: pkg.engines?.node, packageManager: pkg.packageManager, repository: pkg.repository },
     // The agent is the release's and its boot plan the engine's: the contract they share must match.
     bootPlan: { schemaVersion: supportedSchemaVersion, imageContract: supportedImageContract },
-    // The path stands where `description.yml` stated it as `pathPrefix`: reading it from the app's config alone changes no app's hash
-    // `coHosted` stands where `description.yml` stated it: deriving it from the placement changes no app's hash
-    services: Object.fromEntries(
-      Object.entries(appServices).map(([slug, service]) => [
-        slug,
-        { ...service, pathPrefix: pathPrefixes.get(slug), coHosted: foldsIntoHost(service) || undefined },
-      ]),
-    ),
+    services: appServices,
     perProcessEnv,
     general: generalConfig,
     health: healthContract,
     // A change to a derivation, or to what it calls, owes an apply: its answer for the probe stands where the wrapper that imports it would
-    runtimeSecrets: runtimeSecrets.map(({ derivedFrom, database, ...secret }) => ({
+    runtimeSecrets: runtimeSecrets.map(({ derivedFrom, ...secret }) => ({
       ...secret,
-      ...(database && { database: engineRoles.get(database.login) ?? database }),
       ...(derivedFrom && {
         derivedFrom: { secretId: derivedFrom.secretId, reference: derivedFrom.reference, probe: derivationProbes[derivedFrom.reference] },
       }),
     })),
     database: databaseConfig,
     managedKeys,
-    // Absent without app buckets, which leaves the hash of an app that declares none as it was
-    ...(Object.keys(appBuckets).length > 0 && { buckets: appBuckets }),
+    buckets: appBuckets,
     env: Object.fromEntries(Object.entries(proxyEnvSuppliers(proxyHeaders)).map(([name, supply]) => [name, supply(context)])),
   };
 }
