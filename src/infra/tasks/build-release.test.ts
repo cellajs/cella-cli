@@ -91,7 +91,6 @@ const run = {
 const input = (overrides: Partial<BuildInput> = {}): BuildInput => ({
   sha,
   buildImages: [{ service: 'backend', dockerfile: 'Dockerfile', target: 'backend' }],
-  services: [{ service: 'frontend', publicUrl: 'https://app.example' }],
   withFrontend: true,
   ...overrides,
 });
