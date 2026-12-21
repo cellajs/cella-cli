@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.1](https://github.com/cellajs/cella-cli/compare/cli-0.21.0...cli-0.21.1) (2026-12-21)
+
+
+### 🔧 Small improvements
+
+* a command loads only its own code, the compiler API comes from TypeScript 6 directly, and the menus ship inside the bundle ([#235](https://github.com/cellajs/cella-cli/issues/235)) ([ec04585](https://github.com/cellajs/cella-cli/commit/ec04585b0bb1add6e694434e2dc90cfbf96a164e))
+
 ## [0.21.0](https://github.com/cellajs/cella-cli/compare/cli-0.20.1...cli-0.21.0) (2026-12-19)
 
 
