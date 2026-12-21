@@ -103,23 +103,27 @@ export type AppServices = Readonly<Record<string, AppServiceConfig>>;
 export const foldsIntoHost = (service: Pick<AppServiceConfig, 'primaryRollout' | 'placement'>): boolean =>
   !service.primaryRollout && service.placement === undefined;
 
-/** An entry of `runtimeSecrets`, keyed by its variable. */
-export const runtimeSecretSchema = z.strictObject({
-  description: z.string().min(1),
-  services: z.array(kebab).min(1),
-  /**
-   * Defaults to the variable in kebab-case, except on a generated secret, which states it. Pulumi names the secret's resources by it, so
-   * it never changes.
-   */
-  secretName: kebab.optional(),
-  required: z.boolean().optional(),
-  generation: z.literal('random').optional(),
-  rotatable: z.boolean().optional(),
-  group: z.string().optional(),
-  derivedFrom: z.strictObject({ secret: variable, with: referenceSchema }).optional(),
-  /** False for a value the operator sets that is no secret, such as an email address or a public client id: `env` shows it as it is typed. */
-  secret: z.boolean().optional(),
-});
+/** An entry of `runtimeSecrets`, keyed by its variable: it reaches its `services` and every service that runs one of its `images`. */
+export const runtimeSecretSchema = z
+  .strictObject({
+    description: z.string().min(1),
+    services: z.array(kebab).min(1).optional(),
+    /** Each image under the slug of the service that builds it: a service with `reusesImageOf` runs it too. */
+    images: z.array(kebab).min(1).optional(),
+    /**
+     * Defaults to the variable in kebab-case, except on a generated secret, which states it. Pulumi names the secret's resources by it, so
+     * it never changes.
+     */
+    secretName: kebab.optional(),
+    required: z.boolean().optional(),
+    generation: z.literal('random').optional(),
+    rotatable: z.boolean().optional(),
+    group: z.string().optional(),
+    derivedFrom: z.strictObject({ secret: variable, with: referenceSchema }).optional(),
+    /** False for a value the operator sets that is no secret, such as an email address or a public client id: `env` shows it as it is typed. */
+    secret: z.boolean().optional(),
+  })
+  .refine((entry) => entry.services !== undefined || entry.images !== undefined, 'takes services, images or both');
 
 /** The provider's levels a login takes on the app database. Scaleway also reads back `custom` and `none`, which no login is given. */
 const loginLevels = ['readonly', 'readwrite', 'all'] as const;

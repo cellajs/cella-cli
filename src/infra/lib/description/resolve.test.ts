@@ -19,12 +19,12 @@ const baseFile = (): File => ({
   },
   perProcessEnv: ['SERVICE'],
   services: {
-    api: { ...service, port: 4000, dockerfile: 'Dockerfile', lbRoute: 'path', env: { APP_ORIGIN: '@{web.url}' } },
+    api: { ...service, port: 4000, dockerfile: 'Dockerfile', lbRoute: 'path', env: { WEB_URL: '@{web.url}' } },
     'bg-jobs': { ...service, port: 4006, reusesImageOf: 'api' },
     web: { ...service, dockerfile: 'engine:proxy', port: 80, lbRoute: 'default', headers: 'shared/csp.ts#headers' },
   },
   runtimeSecrets: {
-    SIGNING_KEY: { secretName: 'signing-key', description: 'Signs tokens', services: ['api'], generation: 'random', rotatable: true },
+    SIGNING_KEY: { secretName: 'signing-key', description: 'Signs tokens', images: ['api'], generation: 'random', rotatable: true },
     PUBLIC_KEY: { description: 'Verifies tokens', services: ['bg-jobs'], derivedFrom: { secret: 'SIGNING_KEY', with: 'shared/key.ts#publicKey' } },
     MAIL_API_KEY: { description: 'Sends mail', services: ['api'], group: 'Mail' },
   },
@@ -189,6 +189,12 @@ describe('the description refuses', () => {
       (f) => Object.assign(f.runtimeSecrets.MAIL_API_KEY, { secretName: 'uploads-access-key' }),
     ],
     ['a generated secret without its stored name', 'runtimeSecrets.SIGNING_KEY.secretName', (f) => delete f.runtimeSecrets.SIGNING_KEY.secretName],
+    ['a secret that names no service and no image', 'runtimeSecrets.MAIL_API_KEY', (f) => delete f.runtimeSecrets.MAIL_API_KEY.services],
+    [
+      'an image no service builds, as one that reuses another',
+      'runtimeSecrets.SIGNING_KEY.images.0',
+      (f) => Object.assign(f.runtimeSecrets.SIGNING_KEY, { images: ['bg-jobs'] }),
+    ],
     // A key holding a line break would add a key of its own to the rendered Compose file
     [
       'an env key that is no variable name',
@@ -274,11 +280,7 @@ describe('the description refuses', () => {
       (f) => Object.assign(f.services.api, { release: { env: { WEB_TAG: 'old' } } }),
     ],
     // Compose would interpolate it from the static env file
-    [
-      'a Compose placeholder in an env value',
-      'services.api.env.APP_ORIGIN',
-      (f) => Object.assign(f.services.api, { env: { APP_ORIGIN: '${APP_ORIGIN}' } }),
-    ],
+    ['a Compose placeholder in an env value', 'services.api.env.WEB_URL', (f) => Object.assign(f.services.api, { env: { WEB_URL: '${WEB_URL}' } })],
     // The static env file cuts an unquoted value at a # after whitespace
     ['a # after whitespace in an env value', 'services.api.env.NOTE', (f) => Object.assign(f.services.api, { env: { NOTE: 'a #b' } })],
     [
@@ -387,6 +389,7 @@ describe('the description defaults', async () => {
     ['the image of a service that reuses another', appServices['bg-jobs'].image, '${REGISTRY}/api:${BG_JOBS_TAG:-latest}'],
     ['the stored name', runtimeSecretsConfig.mailApiKey.secretName, 'mail-api-key'],
     ['the id', Object.keys(runtimeSecretsConfig), ['signingKey', 'publicKey', 'mailApiKey']],
+    ['the services of a secret by image, one that reuses the image included', runtimeSecretsConfig.signingKey.services, ['api', 'bg-jobs']],
     [
       'a generated secret',
       runtimeSecretsConfig.signingKey,
