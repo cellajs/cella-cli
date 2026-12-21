@@ -2,7 +2,7 @@
 
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { Project, ts } from 'ts-morph';
+import ts from '@typescript/typescript6';
 import { isGeneratedFile, listRepoFiles } from '../utils/repo-files';
 
 /** A place in a repository's code. */
@@ -137,13 +137,10 @@ function resolveTemplates(repoPath: string, pending: Map<string, PendingSite[]>)
   }
   for (const [config, files] of byConfig) {
     const parsed = config ? ts.getParsedCommandLineOfConfigFile(config, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} }) : undefined;
-    // ts-morph's project serves the lib files its TypeScript ships without on disk
-    const project = new Project({
-      compilerOptions: { ...parsed?.options, noEmit: true, incremental: false, skipLibCheck: true },
-      skipAddingFilesFromTsConfig: true,
+    const program = ts.createProgram({
+      rootNames: files.map((file) => join(repoPath, file)),
+      options: { ...parsed?.options, noEmit: true, incremental: false, skipLibCheck: true },
     });
-    for (const file of files) project.addSourceFileAtPath(join(repoPath, file));
-    const program = project.getProgram().compilerObject;
     const checker = program.getTypeChecker();
     const keysOf = (node: ts.TemplateExpression): string[] | undefined => {
       const parts: { values: string[]; tail: string }[] = [];

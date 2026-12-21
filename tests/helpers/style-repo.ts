@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { checkFile } from '../../src/style/index';
 import type { Finding, Rule, StyleRun } from '../../src/style/rule';
+import { checkFile } from '../../src/style/run';
 
 /** This checkout: its devDependencies stand in for the TypeScript and Tailwind an app installs. */
 export const cliRoot = resolve(__dirname, '../..');

@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { extname } from 'node:path';
-import { ts } from 'ts-morph';
+import ts from '@typescript/typescript6';
 import { type Comment, fileComments, isCommentSource, scriptExtensions } from './comments';
 import { type Finding, lineColumn, parseSource, type Rule } from './rule';
 

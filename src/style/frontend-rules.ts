@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ts } from 'ts-morph';
+import ts from '@typescript/typescript6';
 import { classNamePattern } from './class-strings';
 import { type Finding, isFrontendSource, lineColumn, parseSource, type Rule, type StyleRun } from './rule';
 

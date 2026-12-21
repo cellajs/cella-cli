@@ -1,7 +1,6 @@
 // review:unreviewed
 
 import type { Command } from '../command';
-import { runAudit } from './audit';
 
 export const auditCommand: Command<'report' | 'fix', 'report' | 'fix'> = {
   name: 'audit',
@@ -15,5 +14,5 @@ export const auditCommand: Command<'report' | 'fix', 'report' | 'fix'> = {
     ['fix', 'ask which updates and security decisions to take, then write them with one install'],
   ],
   parse: ({ job }) => job,
-  run: (repoRoot, job) => runAudit(repoRoot, job === 'fix'),
+  run: async (repoRoot, job) => (await import('./audit')).runAudit(repoRoot, job === 'fix'),
 };

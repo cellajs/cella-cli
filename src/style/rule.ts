@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { extname } from 'node:path';
-import { ts } from 'ts-morph';
+import ts from '@typescript/typescript6';
 import { isGeneratedFile } from '../utils/repo-files';
 import type { BranchChanges } from './branch';
 import type { TailwindContext } from './tailwind-class-rules';

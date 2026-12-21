@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { ts } from 'ts-morph';
+import ts from '@typescript/typescript6';
 import { type Finding, lineColumn, parseSource, type Rule } from './rule';
 
 /** Backend sources outside the two helpers, tests and mock builders. */
