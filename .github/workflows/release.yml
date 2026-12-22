@@ -123,7 +123,9 @@ jobs:
           name: package
           path: package
 
+      # `./`: npm reads `package/<file>.tgz` as the GitHub repository `package/<file>.tgz`, and only a path that starts
+      # with a dot or a slash as a file.
       - name: Publish to npm
         env:
           DIST_TAG: ${{ github.event_name == 'workflow_dispatch' && 'next' || 'latest' }}
-        run: npm publish package/*.tgz --provenance --access public --tag "$DIST_TAG"
+        run: npm publish ./package/*.tgz --provenance --access public --tag "$DIST_TAG"
