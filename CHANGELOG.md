@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.22.0](https://github.com/cellajs/cella-cli/compare/cli-0.21.1...cli-0.22.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **infra:** a runtime secret names its images, the applied description is what the files say, and one testbed mode ([#238](https://github.com/cellajs/cella-cli/issues/238))
+
+### 🎉 New features
+
+* **infra:** a runtime secret names its images, the applied description is what the files say, and one testbed mode ([#238](https://github.com/cellajs/cella-cli/issues/238)) ([43bc08f](https://github.com/cellajs/cella-cli/commit/43bc08f6d656cacc5c4e1bdcc563276533c6aa17))
+
+
+### 🐞 Bug fixes
+
+* **ci:** the publish job reads its tarball as a file path ([#240](https://github.com/cellajs/cella-cli/issues/240)) ([dd67546](https://github.com/cellajs/cella-cli/commit/dd6754610005caf7573f3068a52621e41ebc986d))
+* **security:** a release tag deploys only a commit that states its version ([#239](https://github.com/cellajs/cella-cli/issues/239)) ([6863bcc](https://github.com/cellajs/cella-cli/commit/6863bccdd0762d00c4ffe9ecbc24a59ac21cdd31))
+
 ## [0.21.1](https://github.com/cellajs/cella-cli/compare/cli-0.21.0...cli-0.21.1) (2026-12-21)
 
 
