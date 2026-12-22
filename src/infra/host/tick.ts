@@ -22,10 +22,10 @@ const gitTimeoutMs = 5 * 60_000;
 /** One git command in the checkout the timer runs from, with the machine's own access to `origin`. */
 const inCheckout = (...args: string[]): Promise<string> => git(undefined, ['-C', repoRoot, ...args], { timeoutMs: gitTimeoutMs });
 
-/** The environments file at a commit; empty when that commit has none. */
-async function environmentsText(commit: string): Promise<string> {
-  const listed = await inCheckout('ls-tree', '--name-only', commit, '--', environmentsFile);
-  return listed.trim() ? inCheckout('show', `${commit}:${environmentsFile}`) : '';
+/** One file's content at a commit the checkout holds; empty when that commit has no such file. */
+async function fileText(commit: string, path: string): Promise<string> {
+  const listed = await inCheckout('ls-tree', '--name-only', commit, '--', path);
+  return listed.trim() ? inCheckout('show', `${commit}:${path}`) : '';
 }
 
 /** Run a command in a folder with this process's output; resolves its exit code, 1 when it cannot start or a signal ended it. */
@@ -71,7 +71,7 @@ export async function hostTick({ mode }: { mode: Environment }): Promise<number>
   if (!head) throw new Error('origin names no default branch');
   await inCheckout('fetch', '-q', 'origin', head);
   const recorded = readRunRecords(paths);
-  const target = await findTarget(mode, await environmentsText(head), listRemote, async () => recorded);
+  const target = await findTarget(mode, await fileText(head, environmentsFile), listRemote, async () => recorded);
   if ('done' in target) {
     console.info(target.done);
     return 0;
@@ -85,7 +85,13 @@ export async function hostTick({ mode }: { mode: Environment }): Promise<number>
   await inCheckout('fetch', '-q', 'origin', target.sha);
   if (deploysReleasesOnly(mode)) {
     const refs = await listRemote(['refs/tags/*']);
-    const refusal = await releaseRefusal({ environment: mode, sha: target.sha, refs, onDefaultBranch: () => onDefaultBranch(target.sha) });
+    const refusal = await releaseRefusal({
+      environment: mode,
+      sha: target.sha,
+      refs,
+      onDefaultBranch: () => onDefaultBranch(target.sha),
+      packageJson: () => fileText(target.sha, 'package.json'),
+    });
     if (refusal) {
       recordFailed(paths, mode, target, refusal);
       return 1;

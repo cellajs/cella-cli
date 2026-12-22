@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readEnvironmentsFile } from '../lib/deploy/environments-file';
-import { defaultBranchContains, listRemoteRefs } from '../lib/deploy/git-remote';
+import { defaultBranchContains, listRemoteRefs, packageJsonAt } from '../lib/deploy/git-remote';
 import { readRepositoryKey, repositoryReadError, repositoryUrl } from '../lib/deploy/repository-key';
 import { bucketRunStore, commitRecords, putRunRecord } from '../lib/deploy/run-store';
 import type { ScheduledEffects } from '../lib/deploy/scheduled-run';
@@ -40,6 +40,8 @@ export interface RepositoryReads {
   releaseRefs(): Promise<RemoteRef[]>;
   /** Whether the default branch contains the commit. */
   onDefaultBranch(sha: string): Promise<boolean>;
+  /** The root `package.json` at a commit the default branch contains; '' without one. */
+  packageJson(sha: string): Promise<string>;
   /** The environments file at the head of the default branch. */
   environmentsFile(): Promise<string>;
   listRemote(patterns: string[]): Promise<RemoteRef[]>;
@@ -62,6 +64,10 @@ export function repositoryReads({ mode, key, projectId }: MainJobScope): Reposit
     onDefaultBranch: async (sha) => {
       const dir = await tempDir('default-branch-');
       return withKey((readKey) => defaultBranchContains({ repository, key: readKey, dir, sha }));
+    },
+    packageJson: async (sha) => {
+      const dir = await tempDir('release-version-');
+      return withKey((readKey) => packageJsonAt({ repository, key: readKey, dir, sha }));
     },
     environmentsFile: async () => {
       const dir = await tempDir('environments-');
