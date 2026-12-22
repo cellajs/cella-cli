@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { fetchDefaultHead, git } from './git-remote';
+import { fetchDefaultHead, fileAt } from './git-remote';
 import { environmentsFile } from './target';
 
 /**
@@ -10,6 +10,5 @@ import { environmentsFile } from './target';
  */
 export async function readEnvironmentsFile(opts: { repository: string; key: string | undefined; dir: string }): Promise<string> {
   const head = await fetchDefaultHead(opts, ['--depth', '1', '--filter=blob:none']);
-  const listed = (await git(opts.key, ['-C', opts.dir, 'ls-tree', head, environmentsFile])).trim();
-  return listed ? git(opts.key, ['-C', opts.dir, 'cat-file', 'blob', `${head}:${environmentsFile}`]) : '';
+  return fileAt(opts, head, environmentsFile);
 }

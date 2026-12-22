@@ -28,8 +28,16 @@ const refs: RemoteRef[] = [
   { sha: '4'.repeat(40), ref: 'refs/tags/nightly' },
 ];
 
-/** `offBranch`: the commits the default branch does not contain. `scheduled`: the run reads its target as a scheduled run does. */
-function arrange(opts: { stamp?: EngineStamp; refs?: RemoteRef[] | Error; offBranch?: string[]; scheduled?: boolean } = {}) {
+/** The version each release commit states in its package.json: its tag's. */
+const stated: Record<string, string> = { ['1'.repeat(40)]: '0.25.0', ['3'.repeat(40)]: '0.26.0' };
+
+/**
+ * `offBranch`: the commits the default branch does not contain. `states`: the version a commit's package.json states, where it is not its
+ * tag's. `scheduled`: the run reads its target as a scheduled run does.
+ */
+function arrange(
+  opts: { stamp?: EngineStamp; refs?: RemoteRef[] | Error; offBranch?: string[]; states?: Record<string, string>; scheduled?: boolean } = {},
+) {
   const listed: string[] = [];
   const records: RunRecord[] = [];
   const released: string[] = [];
@@ -41,6 +49,7 @@ function arrange(opts: { stamp?: EngineStamp; refs?: RemoteRef[] | Error; offBra
       return opts.refs ?? refs;
     },
     onDefaultBranch: async (sha) => !opts.offBranch?.includes(sha),
+    packageJson: async (sha) => JSON.stringify({ version: opts.states?.[sha] ?? stated[sha] }),
     environmentsFile: async () => '',
     listRemote: async () => refs,
   }));
@@ -134,6 +143,18 @@ describe('a main job run', () => {
     expect(records[1]).toMatchObject({ run: records[0]?.run, target: '3'.repeat(40), startedAt: records[0]?.startedAt });
     expect(records[1]?.error).toMatch(/default branch only, which does not contain 0\.26\.0/);
     expect(released).toHaveLength(1);
+  });
+
+  it('must not deploy a tag on a commit that states another version: the right to make a tag picks no commit of the default branch', async () => {
+    // 0.26.0 points to a commit of the default branch that states 0.25.0: an old release, or work no release holds yet.
+    const { records } = arrange({ stamp: stamp('production'), states: { ['3'.repeat(40)]: '0.25.0' }, scheduled: true });
+    expect(await mainJob({ DEPLOY_KEY_JSON: key, SCW_DEFAULT_PROJECT_ID: 'p' })).toBe(1);
+    expect(deploy).not.toHaveBeenCalled();
+    expect(records[1]?.error).toMatch(/0\.26\.0 points to 3{40}, whose package\.json states version 0\.25\.0/);
+    // A start by hand passes the same check.
+    arrange({ stamp: stamp('production'), states: { ['1'.repeat(40)]: '0.24.0' } });
+    expect(await mainJob({ ...env, TARGET_SHA: '1'.repeat(40) })).toBe(1);
+    expect(deploy).not.toHaveBeenCalled();
   });
 
   it('fails a release check that cannot list the tags, as a private repository without its read key answers', async () => {

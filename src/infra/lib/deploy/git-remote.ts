@@ -71,21 +71,48 @@ export async function answersTo(repository: string, key: string | undefined): Pr
   }
 }
 
-/**
- * Fetch the head of the repository's default branch into `dir`, an empty folder, as a partial clone under `fetchArgs`; a private
- * repository's read key goes as a header with every fetch.
- * @returns the head's commit id
- * @throws when the repository names no default branch or a git command fails.
- */
-export async function fetchDefaultHead(opts: { repository: string; key: string | undefined; dir: string }, fetchArgs: string[]): Promise<string> {
-  const head = (await listRemoteRefs(opts.repository, opts.key)(['HEAD'])).find((ref) => ref.ref === 'HEAD')?.sha;
-  if (!head) throw new Error(`${opts.repository} names no default branch`);
+/** A repository read into `dir`, an empty folder; a private repository's read key goes as a header with every fetch. */
+interface RepositoryRead {
+  repository: string;
+  key: string | undefined;
+  dir: string;
+}
+
+/** Fetch one commit of the repository into `dir` as a partial clone under `fetchArgs`. */
+async function fetchCommit(opts: RepositoryRead, fetchArgs: string[], commit: string): Promise<void> {
   await git(opts.key, ['init', '-q', '--bare', opts.dir]);
   await git(opts.key, ['-C', opts.dir, 'remote', 'add', 'origin', opts.repository]);
   await git(opts.key, ['-C', opts.dir, 'config', 'extensions.partialClone', 'origin']);
   await git(opts.key, ['-C', opts.dir, 'config', 'remote.origin.promisor', 'true']);
-  await git(opts.key, ['-C', opts.dir, 'fetch', '-q', ...fetchArgs, 'origin', head]);
+  await git(opts.key, ['-C', opts.dir, 'fetch', '-q', ...fetchArgs, 'origin', commit]);
+}
+
+/**
+ * Fetch the head of the repository's default branch into `dir` as a partial clone under `fetchArgs`.
+ * @returns the head's commit id
+ * @throws when the repository names no default branch or a git command fails.
+ */
+export async function fetchDefaultHead(opts: RepositoryRead, fetchArgs: string[]): Promise<string> {
+  const head = (await listRemoteRefs(opts.repository, opts.key)(['HEAD'])).find((ref) => ref.ref === 'HEAD')?.sha;
+  if (!head) throw new Error(`${opts.repository} names no default branch`);
+  await fetchCommit(opts, fetchArgs, head);
   return head;
+}
+
+/** One file's content at a commit `dir` holds without file contents; '' when that commit has no such file. */
+export async function fileAt(opts: { key: string | undefined; dir: string }, commit: string, path: string): Promise<string> {
+  const listed = (await git(opts.key, ['-C', opts.dir, 'ls-tree', commit, path])).trim();
+  return listed ? git(opts.key, ['-C', opts.dir, 'cat-file', 'blob', `${commit}:${path}`]) : '';
+}
+
+/**
+ * The root `package.json` at a commit of the repository, or '' when that commit has none. The commit is fetched into `dir` without its
+ * history or file contents, and then only this one file's content. Ask only for a commit the default branch contains.
+ * @throws when a git command fails.
+ */
+export async function packageJsonAt(opts: RepositoryRead & { sha: string }): Promise<string> {
+  await fetchCommit(opts, ['--depth', '1', '--filter=blob:none'], opts.sha);
+  return fileAt(opts, opts.sha, 'package.json');
 }
 
 /**
@@ -93,7 +120,7 @@ export async function fetchDefaultHead(opts: { repository: string; key: string |
  * or file contents. The commit asked about is never fetched: a tag may point at a history of any length.
  * @throws when the repository names no default branch or a git command fails.
  */
-export async function defaultBranchContains(opts: { repository: string; key: string | undefined; dir: string; sha: string }): Promise<boolean> {
+export async function defaultBranchContains(opts: RepositoryRead & { sha: string }): Promise<boolean> {
   const head = await fetchDefaultHead(opts, ['--filter=tree:0']);
   // Read whole: the 16 MB `git` keeps of an answer hold about 400,000 commit ids.
   return (await git(opts.key, ['-C', opts.dir, 'rev-list', head])).split('\n').includes(opts.sha);
