@@ -63,8 +63,9 @@ const castTable: CastRule[] = [
   },
   {
     id: 'test-cast',
-    pattern: /\bas\s+(?:never\b|unknown\s+as\b)/,
-    message: 'say in a comment why the cast is needed, or build the value with a fixture',
+    pattern: /\bas\s+(?:never\b|unknown\s+as\b)|\.json\(\)\)?\s*as\b/,
+    message:
+      'say in a comment why the cast is needed, or build the value with a fixture; take a response body from call(), a zod.gen schema or isRecord',
     reads: isTestFile,
     passesWithComment: true,
   },

@@ -14,9 +14,9 @@ What an operator does with it, how a release flows, the status checks and the vo
 
 ## The description
 
-`cella/infra/description.yml` states what only a deployment knows: the services, the runtime secrets, the database, the managed keys, the general settings and the env keys that select which service a container runs. The schema is strict. An unknown key, a wrong type or a broken rule stops the load, and the message names the key's path.
+`cella/infra/description.yml` states what only a deployment knows: the services, the runtime secrets with the services or images that read them, the database, the managed keys, the general settings and the env keys that select which service a container runs. The schema is strict. An unknown key, a wrong type or a broken rule stops the load, and the message names the key's path.
 
-An app keeps its own deployment lines in `cella/infra/description.app.yml`: a service or a secret of its own, its services in the template's lists, a value it sets otherwise. The template ships no such file. An upgrade keeps it as the app wrote it. Without one, the engine reads `description.yml` alone.
+An app keeps its own deployment lines in `cella/infra/description.app.yml`: a service or a secret of its own, its services in the template's lists, a value it sets otherwise. The template ships none, and an upgrade keeps it as written. Without one, the engine reads `description.yml` alone.
 
 The engine merges the app's file into `description.yml` before the file stage. Two maps merge key by key, the template's keys first. Two lists join: the template's members, then each of the app's it lacks. Any other value of the app's replaces the template's. A per-mode value is replaced whole: the app's file states every mode. The stages check the merged description, and the applied description's hash is taken of it.
 
@@ -24,7 +24,7 @@ The load refuses a `null`, a prototype key or a list member that is no plain val
 
 `pnpm cella infra description` lists each replaced value with both values on stderr. A plan counts them on one line before it starts. The list stays out of the hash.
 
-The engine reads the description in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The CLI's menus and several engine modules read the services and the secrets before the mode is known. The file stage serves them: it reads the file and imports nothing of the app.
+The engine reads the description in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The file stage serves the CLI's menus and the engine modules that read the services and secrets before the mode is known: it imports nothing of the app.
 
 The app stage loads once the mode is set, imports `appConfig` and refuses a port the file states otherwise. A routed service's path is stated in `appConfig` alone: the app stage reads it from the service's URL.
 
@@ -66,7 +66,7 @@ The load refuses an id or access name that makes no valid bucket, application or
 
 An editor validates the file against the JSON Schema with a first line such as `# yaml-language-server: $schema=../node_modules/@cellajs/cli/dist/infra-description.schema.json`. The schema holds the structure, the key patterns and the enums. The app's file takes `infra-description-app.schema.json` in that line: the same schema with no field required.
 
-The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required`, `derivedFrom` and `secret` go together, a generated secret's `secretName`, the services and secrets an entry names, a login's name and variable, a bucket's names and accesses, unique ids and stored names, reserved names, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
+The load alone checks the rules across fields and entries: the proxy's `headers`, which of `generation`, `rotatable`, `required`, `derivedFrom` and `secret` go together, a generated secret's `secretName`, the services, images and secrets an entry names, a login's name and variable, a bucket's names and accesses, unique ids and stored names, reserved names, and the comparison with `appConfig`. A file the editor accepts can still fail the load: the engine has the last word.
 
 ## File map
 

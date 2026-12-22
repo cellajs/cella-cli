@@ -30,7 +30,7 @@ The CLI runs on macOS and Linux with Node 26 or later. It assumes it can call `g
 ## Testbed
 
 `pnpm testbed` starts a complete copy of the app on a database and ports of its own. The database is seeded once and migrated on every start, and ctrl-c stops it
-all. It needs Docker and a `db_testbed` service in `backend/compose.yaml`.
+all. It needs Docker and a `db_testbed` service in `backend/compose.yaml`. Its API skips the checks development runs on every response, as production does.
 
 `pnpm testbed -- <command>` runs a command against a testbed, with its ports and database URLs in the environment.
 `pnpm testbed stop` stops one that was left behind.

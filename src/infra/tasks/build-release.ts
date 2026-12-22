@@ -71,11 +71,10 @@ export interface BuildEffects {
   sleep(ms: number): Promise<void>;
 }
 
-/** What the deploy hands its build: the release, the images to bake, the services whose URLs the frontend build reads, and whether it has a frontend. */
+/** What the deploy hands its build: the release, the images to bake, and whether it has a frontend. */
 export interface BuildInput {
   sha: string;
   buildImages: BuildImageRow[];
-  services: { service: string; publicUrl?: string }[];
   withFrontend: boolean;
   /** The last key rotation, absent before the first: a manifest stored at or before it, or with no stored time, may be the lost deploy key's and counts as missing. */
   keysRotatedAt?: string;
@@ -338,7 +337,7 @@ function builderCloudInit(
       APP_MODE: mode,
     },
     links,
-    frontendEnv: withFrontend ? frontendBuildEnv(mode, input.services, sha) : {},
+    frontendEnv: withFrontend ? frontendBuildEnv(mode, sha) : {},
     bake: bakeDefinition(input.buildImages, {
       registry: scwRegistryHost(region),
       namespace: naming.registryNamespace,

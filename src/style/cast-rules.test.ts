@@ -43,12 +43,16 @@ const cases: { rule: string; file?: string; reported: string[]; passing: string[
       'const user = { id: 1 } as never;',
       'const row = mock as unknown as Row;',
       '// Seeded rows\n\nconst row = {\n  id: 1,\n} as unknown as Row;',
+      'const body = (await res.json()) as HealthResponse;',
+      'const rows = res.json() as Promise<Row[]>;',
     ],
     passing: [
       '// The mock leaves out the relations\nconst row = mock as unknown as Row;',
       '// The mock leaves out the relations\nconst row = {\n  id: 1,\n} as unknown as Row;',
       'const user = {} as never; // read for its id alone',
       '<p>Saved as never before</p>',
+      'const body = zHealthResponse.parse(await res.json());',
+      '// The launch route has no zod.gen schema\nconst body = (await res.json()) as Launch;',
     ],
   },
   {

@@ -49,7 +49,7 @@ const frontendCommand =
 
 /** Build the frontend of the commit the checkout is on in a keyless container. @returns the built files as a ustar archive */
 async function frontendArchive(build: HostBuild, nodeVersion: string, scriptFile: string): Promise<Buffer> {
-  const env = frontendBuildEnv(build.mode, build.env.enabledServices, build.sha);
+  const env = frontendBuildEnv(build.mode, build.sha);
   const args = [
     ...['run', '--rm', '-i', ...Object.keys(env).flatMap((name) => ['-e', name])],
     ...['-v', `${build.slug}-pnpm-store:/root/.local/share/pnpm/store`, '-v', `${scriptFile}:/script.sh:ro`],

@@ -247,8 +247,16 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
   const secrets: Record<string, RuntimeSecretConfig> = {};
   for (const [variable, entry] of Object.entries(file.runtimeSecrets)) {
     const path = `runtimeSecrets.${variable}`;
-    const { secretName = storedNameOf(variable), required, generation, rotatable, derivedFrom, group, description, services, secret } = entry;
-    refuseUnknownServices(file, `${path}.services`, services);
+    const { secretName = storedNameOf(variable), required, generation, rotatable, derivedFrom, group, description, secret } = entry;
+    const { services: named = [], images = [] } = entry;
+    refuseUnknownServices(file, `${path}.services`, named);
+    images.forEach((image, index) => {
+      if (!Object.hasOwn(file.services, image) || file.services[image].reusesImageOf !== undefined) {
+        refuse(`${path}.images.${index}`, `names no image '${image}': an image takes the slug of the service that builds it`);
+      }
+    });
+    const runners = Object.entries(file.services).filter(([slug, service]) => images.includes(service.reusesImageOf ?? slug));
+    const services = [...new Set([...named, ...runners.map(([slug]) => slug)])];
     if (generation === 'random' && entry.secretName === undefined) {
       refuse(`${path}.secretName`, 'a generated secret states its stored name: another name makes a new container with a new value');
     }

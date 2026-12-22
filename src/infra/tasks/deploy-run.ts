@@ -159,7 +159,6 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
         buildRelease(run, {
           sha: opts.sha,
           buildImages: env.buildImages,
-          services: env.enabledServices,
           withFrontend: Boolean(env.frontendBucket),
           keysRotatedAt,
         }),

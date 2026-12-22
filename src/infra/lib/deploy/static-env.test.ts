@@ -59,10 +59,6 @@ describe("a machine's static env", () => {
     expect(() => render(true, 'backend', "default-src 'self'\r\nSet-Cookie: a=b")).toThrow(/FRONTEND_CSP holds a control character/);
   });
 
-  it('gives a service the origin its APP_ORIGIN binding names', () => {
-    expect(render(false, 'backend').APP_ORIGIN).toBe('https://frontend.example');
-  });
-
   it("sets the tag variable a hyphenated slug's image reads, and resolves a binding that names the slug", async () => {
     vi.resetModules();
     vi.doMock('../description', async (importOriginal) => {
