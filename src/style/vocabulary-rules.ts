@@ -82,7 +82,7 @@ interface WordFamily {
   forms: string[];
   /** The advice printed after the matched form. */
   message: string;
-  /** Literal terms holding a form that pass, matched in any case: a platform's own error code or message. */
+  /** Literal terms holding a form that pass, matched in any case: a platform's own error code or message, a feature's own word. */
   kept: string[];
 }
 
@@ -96,7 +96,8 @@ const wordFamilies: WordFamily[] = [
   {
     forms: ['answer', 'answers', 'answered', 'answering', 'unanswered'],
     message: 'write response, respond or return',
-    kept: [],
+    // A FAQ pairs each question with its text under this key
+    kept: ['faq.answer_'],
   },
 ];
 

@@ -207,6 +207,11 @@ describe('replaced-word', () => {
     expect(found('backend/src/x.ts', source)).toEqual([]);
   });
 
+  it('passes the FAQ key and still finds the word beside it', () => {
+    expect(found('frontend/src/x.tsx', `t(\`about:faq.${answ}er_\${n}\`)`)).toEqual([]);
+    expect(found('frontend/src/x.tsx', `const ${answ}er = 'about:faq.${answ}er_1';`).map(({ column }) => column)).toEqual([7]);
+  });
+
   it('finds a form beside a kept term', () => {
     expect(found('backend/src/x.ts', `const ${refus}ed = { code: 'ECONNREFUSED' };`).map(({ column }) => column)).toEqual([7]);
   });
@@ -217,6 +222,8 @@ describe('replaced-word', () => {
     `cella/alignments/20261218T0011-${refus}ed-values/README.md`,
     'cella/cella.alignments.json',
     'backend/drizzle/20261209151812_baseline/migration.sql',
+    'cella/AGENTS.md',
+    'cella/a11y-ledger.json',
     'pnpm-lock.yaml',
   ])('skips %s', (file) => {
     expect(found(file, `${refus}ed ${answ}ers`)).toEqual([]);
