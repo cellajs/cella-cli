@@ -58,7 +58,7 @@ export function appendValues(path: string, entries: ReadonlyMap<string, string>)
 }
 
 /**
- * The calls `ensureSecrets` makes, answered from the host's values: a secret is addressed by its `secretName`, its value is kept under its
+ * The calls `ensureSecrets` makes, served from the host's values: a secret is addressed by its `secretName`, its value is kept under its
  * `envVar`. Every secret the definitions name has a container, empty while the values hold nothing for it.
  */
 export function valuesSecretClient(

@@ -10,7 +10,7 @@ export interface AgentState {
   draining: boolean;
 }
 
-/** One answer of a service's own `/health`; `status` 0 when it did not answer. */
+/** One response of a service's own `/health`; `status` 0 when it did not respond. */
 interface ServiceProbe {
   status: number;
   version?: string;
@@ -20,11 +20,11 @@ interface ServiceProbe {
 const probeTimeoutMs = 800;
 
 /**
- * The agent's answer to the load balancer's check for one service: 200 only when the release booted, the machine is not draining, and the
- * service's own `/health` answers 2xx with the release this machine was made for in `x-app-version`; 503 otherwise, which takes the machine
+ * The agent's response to the load balancer's check for one service: 200 only when the release booted, the machine is not draining, and the
+ * service's own `/health` returns 2xx with the release this machine was made for in `x-app-version`; 503 otherwise, which takes the machine
  * out of the pool within a second and a half.
  */
-export function healthAnswer(state: AgentState, probe: ServiceProbe | undefined, release: string): 200 | 503 {
+export function healthStatus(state: AgentState, probe: ServiceProbe | undefined, release: string): 200 | 503 {
   if (!state.booted || state.draining || !probe) return 503;
   return probe.status >= 200 && probe.status < 300 && probe.version === release ? 200 : 503;
 }
@@ -41,7 +41,7 @@ async function probeService(port: number): Promise<ServiceProbe> {
 
 /**
  * Serve `/health/<service>` on each service's agent port, on every address of the host: the load balancer reaches it over the private
- * network, which the role's security group admits it to. A draining or unbooted machine answers without asking the service.
+ * network, which the role's security group admits it to. A draining or unbooted machine responds without asking the service.
  */
 export function serveHealth(opts: { ports: readonly AgentPort[]; release: string; state: () => AgentState; log: (message: string) => void }): void {
   for (const { service, agentPort, port } of opts.ports) {
@@ -51,8 +51,8 @@ export function serveHealth(opts: { ports: readonly AgentPort[]; release: string
         return;
       }
       const state = opts.state();
-      const answer = state.booted && !state.draining ? probeService(port) : Promise.resolve(undefined);
-      void answer.then((result) => res.writeHead(healthAnswer(state, result, opts.release)).end());
+      const probed = state.booted && !state.draining ? probeService(port) : Promise.resolve(undefined);
+      void probed.then((result) => res.writeHead(healthStatus(state, result, opts.release)).end());
     });
     server.on('error', (error) => opts.log(`agent port ${agentPort} for ${service}: ${error.message}`));
     server.listen(agentPort, '0.0.0.0');

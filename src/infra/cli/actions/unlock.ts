@@ -119,7 +119,7 @@ async function reviewPendingOperations(context: InfraContext, opts: { s3: S3Like
   }
 
   console.info(
-    '\n  A pending create means Pulumi asked Scaleway for the resource and never saw the answer. If that create went through, Scaleway holds a\n' +
+    '\n  A pending create means Pulumi asked Scaleway for the resource and never saw the response. If that create went through, Scaleway holds a\n' +
       '  resource the state does not track. NOT in state: dropping the entry orphans it, and the next up creates a second one or fails on its name.\n' +
       '  Recorded in state: a later run created the resource again, so the entry is stale, but the first create may have left a duplicate.\n' +
       `  ${pc.bold('Check the Scaleway console for each resource before clearing.')}`,

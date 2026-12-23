@@ -59,7 +59,7 @@ export interface SwitchEffects {
   boot(role: MachineRole, slot: Slot): Promise<string>;
   /** Wait until the slot's address serves in every pool of the role, or its boot diagnostics arrived for a role no pool lists. */
   serving(role: MachineRole, slot: Slot): Promise<'serving' | 'failed' | 'timeout'>;
-  /** Set `drain` in the machine's manifest: its agent answers 503, waits the drain seconds, and stops the containers. */
+  /** Set `drain` in the machine's manifest: its agent responds with 503, waits the drain seconds, and stops the containers. */
   drain(role: string, machine: string): Promise<void>;
   /** Wait until no pool of the role routes to the slot's address; false at the timeout. */
   out(role: MachineRole, slot: Slot): Promise<boolean>;

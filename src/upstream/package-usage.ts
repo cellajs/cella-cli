@@ -18,7 +18,7 @@ interface AppSource {
 }
 
 /**
- * Answers where the app's own code still uses an entry upstream dropped; undefined when nowhere. The package merge
+ * Tells where the app's own code still uses an entry upstream dropped; undefined when nowhere. The package merge
  * removes such an entry when the app never touched it in package.json, but an app can use an inherited entry without
  * touching it: an import in an app-only module, a CLI in an app script, a script name in an app workflow. Upstream does
  * not use what it dropped: a reference in app-authored content is the app's own. A false match keeps the entry,

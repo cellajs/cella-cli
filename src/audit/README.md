@@ -51,7 +51,7 @@ once, at the end, and only when the outcome differs from what is there.
 | `auditConfig.ignoreGhsas`  | every entry, removed when the advisory no longer applies or a fix arrives        |                                                                |
 
 For each advisory the audit looks up the published versions itself; it does not trust the patched version an advisory
-claims. Most outcomes need no answer from you:
+claims. Most outcomes need no decision from you:
 
 - **A fix that fits.** The audit writes an override. When the fix lies inside the range the parents ask for, the
   lockfile holds the fixed version on its own, and the following run drops the override.

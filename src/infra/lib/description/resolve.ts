@@ -56,7 +56,7 @@ export interface AppRegistries {
   pathPrefixes: ReadonlyMap<string, string>;
   /** Undefined when no service runs the engine's proxy. */
   proxyHeaders: ProxyHeaders | undefined;
-  /** What each derived secret's function answers for `derivationProbe`, by its reference: a change to the function or what it calls moves it. */
+  /** What each derived secret's function returns for `derivationProbe`, by its reference: a change to the function or what it calls moves it. */
   derivationProbes: Readonly<Record<string, string>>;
 }
 

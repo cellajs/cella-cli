@@ -8,7 +8,7 @@ const now = Date.parse('2026-11-27T13:00:00Z');
 const ago = (minutes: number) => now - minutes * minute;
 const startedAt = now - 50_000;
 
-/** A check Docker ran this long after the container's start: exit -1 got no answer, 1 an error answer, 0 a 2xx. */
+/** A check Docker ran this long after the container's start: exit -1 got no response, 1 an error response, 0 a 2xx. */
 const check = (secondsAfterStart: number, exitCode: number) => ({
   start: startedAt + secondsAfterStart * 1000,
   exitCode,
@@ -30,12 +30,12 @@ const none: RestartVerdict = { act: 'none' };
 
 describe('whether the agent restarts a container', () => {
   const cases: [rule: string, container: ContainerReading, record: RestartRecord, verdict: RestartVerdict][] = [
-    ['restarts one whose last three checks got no answer', hung(), fresh, { act: 'restart', silentChecks: 3, restart: 1 }],
-    ['waits while two checks in a row got no answer', hung({ health: unhealthy(check(20, 0), check(30, -1), check(40, -1)) }), fresh, none],
-    // A dependency that is away answers with an error, and a restart would not bring it back
-    ['leaves one that answers with an error', hung({ health: unhealthy(check(20, 1), check(30, 1), check(40, 1)) }), fresh, none],
+    ['restarts one whose last three checks got no response', hung(), fresh, { act: 'restart', silentChecks: 3, restart: 1 }],
+    ['waits while two checks in a row got no response', hung({ health: unhealthy(check(20, 0), check(30, -1), check(40, -1)) }), fresh, none],
+    // A service whose dependency is away responds with an error, and a restart would not bring it back
+    ['leaves one that responds with an error', hung({ health: unhealthy(check(20, 1), check(30, 1), check(40, 1)) }), fresh, none],
     [
-      'counts no silence an answer broke',
+      'counts no silence a response broke',
       hung({ health: unhealthy(check(0, -1), check(10, -1), check(20, 1), check(30, -1), check(40, -1)) }),
       fresh,
       none,

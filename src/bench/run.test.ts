@@ -35,7 +35,7 @@ beforeAll(async () => {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       return res.write('event: change\ndata: {"seq":1}\n\n');
     }
-    // `/hang` never answers.
+    // `/hang` never responds.
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   target = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

@@ -58,7 +58,7 @@ export type PublishTimes = Record<string, string>;
 
 export interface PlanInput {
   advisories: Advisory[];
-  /** Publish times per package name; a package the registry did not answer for is absent. */
+  /** Publish times per package name; a package the registry did not respond for is absent. */
   published: Record<string, PublishTimes>;
   /** The settings from before the run. */
   previous: AuditSettings;
@@ -219,7 +219,7 @@ export function planSecurity(input: PlanInput): SecurityItem[] {
 export function liveExcludes(input: Omit<PlanInput, 'advisories'>): string[] {
   return input.previous.releaseAgeExcludes.filter((entry) => {
     const versioned = parseVersionedExclude(entry);
-    // Kept as well when the registry gave no answer for the package: silence is not proof of age.
+    // Kept as well when the registry gave no response for the package: silence is not proof of age.
     if (!versioned || !input.published[versioned.name]) return true;
     return publishedAgo(versioned.name, versioned.version, input) < input.releaseAgeMinutes * 60_000;
   });

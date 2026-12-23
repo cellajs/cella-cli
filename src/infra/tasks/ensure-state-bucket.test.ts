@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ensureBucket, hardenStateBucket, requireBucketInProject } from './ensure-state-bucket';
 
-/** An S3 client whose HEAD answers 200 or throws with this status, and whose CREATE answers 200 or throws an error of this name. */
+/** An S3 client whose HEAD returns 200 or throws with this status, and whose CREATE returns 200 or throws an error of this name. */
 function makeS3(head: number, create?: 200 | string) {
   const send = async (cmd: { constructor: { name: string } }) => {
     if (cmd.constructor.name === 'HeadBucketCommand') {

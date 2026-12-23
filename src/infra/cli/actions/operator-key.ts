@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-keys';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { findGroup } from '../../lib/scaleway/scaleway-iam';
-import { scwErrorStatus, scwUnanswered } from '../../lib/scaleway/scw-fetch';
+import { scwErrorStatus, scwGaveNoVerdict } from '../../lib/scaleway/scw-fetch';
 import { crossMark, pc, withSpinner } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { keyPairPrompt } from '../prompts/key-pair';
@@ -50,9 +50,9 @@ async function bearerVerdict(desc: KeyDescription, pair: KeyPair, names: AppPrin
       return { rejection: `${pair.accessKey} is a key of '${desc.name}', not of '${names.operator}'. ${operatorKeyHowto(names)}` };
     }
   } else {
-    // A read Scaleway did not answer is no verdict on the key: it goes to the caller, which keeps the key.
+    // A read Scaleway did not respond to is no verdict on the key: it goes to the caller, which keeps the key.
     const group = await findGroup(pair, organizationId, names.operators).catch((error: unknown) => {
-      if (scwUnanswered(error)) throw error;
+      if (scwGaveNoVerdict(error)) throw error;
       return undefined;
     });
     if (!group) {
@@ -110,8 +110,8 @@ async function judgeKey(pair: KeyPair, names: AppPrincipalNames): Promise<Judgem
     const verdict = await bearerVerdict(desc, pair, names);
     return 'rejection' in verdict ? { lines: [verdict.rejection], rejected: true } : verdict;
   } catch (error) {
-    if (scwUnanswered(error)) {
-      return { lines: [`Could not reach Scaleway: ${errorMessage(error)}`, 'Scaleway did not reject the key: it never answered.'], rejected: false };
+    if (scwGaveNoVerdict(error)) {
+      return { lines: [`Could not reach Scaleway: ${errorMessage(error)}`, 'Scaleway did not reject the key: it never responded.'], rejected: false };
     }
     const status = scwErrorStatus(error);
     return { lines: rejectionLines({ status, detail: errorMessage(error), names }), rejected: true, status };
@@ -125,7 +125,7 @@ type KeyWayOut = 'wait' | 'another' | 'retry' | typeof leaveChoice;
 
 /**
  * Ask what to do with a key Scaleway did not take. A rejected key is dropped. A 403 may be a policy that has not held yet: waiting comes
- * first. A key Scaleway never answered on is read again.
+ * first. A key Scaleway gave no verdict on is read again.
  */
 function keyWaysOut(judged: { rejected: boolean; status?: number }): Promise<KeyWayOut> {
   const rows: Array<WayOut<KeyWayOut>> = judged.rejected
@@ -163,7 +163,7 @@ export interface OperatorKey extends KeyPair {
  *
  * Both halves are typed once per run. The key is proven by asking IAM who bears it, with the key itself: that names the application or
  * the user and its organization, and needs no right beyond the IAM read the operators hold. A key Scaleway rejects is dropped and another
- * is asked for in place; one it never answered on is kept and read again.
+ * is asked for in place; one it gave no verdict on is kept and read again.
  */
 export async function acquireOperatorKey(stack: StackRef): Promise<OperatorKey> {
   const names = appPrincipalNames(stack.appConfig.appSlug);

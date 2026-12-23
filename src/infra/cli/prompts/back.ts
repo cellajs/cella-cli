@@ -3,7 +3,7 @@
 import { emitKeypressEvents } from 'node:readline';
 import inquirerSelect from '@inquirer/select';
 import { confirm as confirmPrompt, type InputPromptConfig, input as inputPrompt } from '../../../utils/prompts';
-import { recalledAnswer, rememberAnswer } from '../session';
+import { recalledInput, rememberInput } from '../session';
 
 /** Thrown when the operator presses Esc at a prompt: a flow goes back one step, and its first step back to the menu. */
 export class PromptBack extends Error {
@@ -45,7 +45,7 @@ export async function withBack<T>(ask: (context: PromptContext) => Promise<T>): 
 }
 
 /**
- * Run a flow's prompts as steps: Esc at a step goes back to the one before, whose prompt offers its earlier answer when it has an `id`, and
+ * Run a flow's prompts as steps: Esc at a step goes back to the one before, whose prompt offers its earlier input when it has an `id`, and
  * Esc at the first leaves the flow with {@link PromptBack}.
  */
 export async function steps(list: ReadonlyArray<() => Promise<void>>): Promise<void> {
@@ -60,26 +60,26 @@ export async function steps(list: ReadonlyArray<() => Promise<void>>): Promise<v
   }
 }
 
-/** A prompt's config with the id its answer is kept under, for a step back or a retry. */
+/** A prompt's config with the id its input is kept under, for a step back or a retry. */
 type Recorded<C> = C & { id?: string };
 
-/** A yes/no question that Esc steps back from. With an `id` the answer given earlier in the action is the default. */
+/** A yes/no question that Esc steps back from. With an `id` the choice given earlier in the action is the default. */
 export async function confirm(config: Recorded<{ message: string; default?: boolean }>): Promise<boolean> {
-  const earlier = config.id === undefined ? undefined : recalledAnswer(config.id);
+  const earlier = config.id === undefined ? undefined : recalledInput(config.id);
   const fallback = typeof earlier === 'boolean' ? earlier : config.default !== false;
-  const answer = await withBack((context) => confirmPrompt({ message: config.message, default: fallback }, context));
-  if (config.id !== undefined) rememberAnswer(config.id, answer);
-  return answer;
+  const choice = await withBack((context) => confirmPrompt({ message: config.message, default: fallback }, context));
+  if (config.id !== undefined) rememberInput(config.id, choice);
+  return choice;
 }
 
-/** A line of text that Esc steps back from. With an `id` the answer given earlier in the action is the default. */
+/** A line of text that Esc steps back from. With an `id` the input given earlier in the action is the default. */
 export async function input(config: Recorded<InputPromptConfig>): Promise<string> {
-  const earlier = config.id === undefined ? undefined : recalledAnswer(config.id);
-  const answer = await withBack((context) =>
+  const earlier = config.id === undefined ? undefined : recalledInput(config.id);
+  const entry = await withBack((context) =>
     inputPrompt({ message: config.message, default: typeof earlier === 'string' ? earlier : config.default, validate: config.validate }, context),
   );
-  if (config.id !== undefined) rememberAnswer(config.id, answer);
-  return answer;
+  if (config.id !== undefined) rememberInput(config.id, entry);
+  return entry;
 }
 
 /** Inquirer's select, which Esc steps back from, without its help line. */

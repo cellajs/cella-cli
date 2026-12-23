@@ -92,7 +92,7 @@ async function liveStatus(auth: ScwAuth, id: string): Promise<LiveCertStatus> {
  * Clear the stack's errored load balancer certificates before an apply: each leaves the state, and an errored one leaves Scaleway too.
  * The `up` then makes it anew behind its DNS gate. A certificate the state keeps for a dependent stays, in the state and live.
  * @param env the provider env of the stack, which `pulumi` reads the backend from
- * @throws when the state cannot be exported or Scaleway does not answer
+ * @throws when the state cannot be exported or Scaleway does not respond
  */
 export async function repairCerts(env: NodeJS.ProcessEnv, stack: string, auth: ScwAuth): Promise<void> {
   const stateCerts = await certsInState(env, stack);

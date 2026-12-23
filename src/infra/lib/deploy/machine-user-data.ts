@@ -26,7 +26,7 @@ export interface MachineUserDataParams {
   agentImage: { image: string; url: string; sha256: string };
   /** The links the deploy signed for this machine's first boot: its env file, its boot diagnostics upload, the app's archives. */
   links: { env: string; bootDiagnostics: string; archives: ReleaseArchive[] };
-  /** Each service's agent port and the port its own `/health` answers on. */
+  /** Each service's agent port and the port its own `/health` responds on. */
   agentPorts: AgentPort[];
   /** Seconds a draining machine keeps its connections after its check turned red, before its containers stop. */
   drainSeconds: number;

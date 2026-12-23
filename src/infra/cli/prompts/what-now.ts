@@ -32,7 +32,7 @@ export function keptKeyNote(): string | undefined {
 
 /**
  * Ask what to do after a failure: `? What now?` over its rows, with `note` dim under the highlighted row's line. Esc and Ctrl-C pick the
- * row that leaves, else the last one; without a terminal nobody can answer, so it is picked at once.
+ * row that leaves, else the last one; without a terminal nobody can choose, so it is picked at once.
  */
 export async function whatNow<T extends string>(rows: ReadonlyArray<WayOut<T>>, note?: string): Promise<T> {
   const leave = rows.find((row) => row.value === leaveChoice) ?? rows.at(-1);

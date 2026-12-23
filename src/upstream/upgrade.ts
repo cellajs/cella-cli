@@ -203,7 +203,7 @@ function runPnpmStep(repoRoot: string, args: string[]): boolean {
   return spawnSync('pnpm', args, { cwd: repoRoot, stdio: 'inherit' }).status === 0;
 }
 
-/** Take the security fixes that fit the app's ranges. An audit without an answer or a package left open never stops the upgrade. */
+/** Take the security fixes that fit the app's ranges. An audit without a result or a package left open never stops the upgrade. */
 async function fixAdvisories(repoRoot: string): Promise<void> {
   console.info(pc.dim('running pnpm audit...'));
   const fixes = await applyRangeFixes(repoRoot);

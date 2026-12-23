@@ -188,7 +188,7 @@ export async function discardUnusedUpgradeBranch(repoRoot: string, branch: Upgra
 /**
  * Whether the merge in progress is one an upgrade run took past its merge step: the manifest records MERGE_HEAD as the
  * upstream commit. A run stopped by ctrl-c or a throw before the manifest leaves a merge without it. A run stopped
- * after it can end before its stop printed anything, which {@link reviewStopShown} answers.
+ * after it can end before its stop printed anything, which {@link reviewStopShown} tells.
  */
 export async function upgradeFinishedMerge(repoRoot: string): Promise<boolean> {
   // MERGE_HEAD of a release tag names the tag object

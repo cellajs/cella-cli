@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { answersTo } from '../../lib/deploy/git-remote';
+import { respondsTo } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
 import type { SecretManagerClient, SecretManagerSecret } from '../../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../../lib/scaleway/secret-paths';
@@ -14,7 +14,7 @@ const tokenAdvice = 'Make a fine-grained GitHub token for this repository only, 
 /**
  * Store, replace or remove the read-only key a private repository is fetched with, in the runtime folder of this environment's
  * project, on the operator key. A scheduled run reads the environments file and the release tags with it, and the deploy writes it into the
- * builder's cloud-init. A key the repository does not answer is not stored. An empty answer removes a stored key, for a repository anyone
+ * builder's cloud-init. A key the repository does not respond to is not stored. An empty input removes a stored key, for a repository anyone
  * may read.
  */
 export async function runRepositoryKey(context: InfraContext): Promise<void> {
@@ -34,13 +34,13 @@ export async function runRepositoryKey(context: InfraContext): Promise<void> {
 }
 
 /**
- * Store a key once the repository answers to it, read without this machine's git login, which would answer in its place.
- * @returns false, said in a line, when the repository does not answer to it
+ * Store a key once the repository responds to it, read without this machine's git login, which would open the repository in its place.
+ * @returns false, said in a line, when the repository does not respond to it
  */
 async function storeKey(context: InfraContext, secrets: SecretManagerClient, stored: SecretManagerSecret | undefined, key: string) {
   const repository = repositoryUrl();
-  if (!(await answersTo(repository, key))) {
-    console.error(`${crossMark} ${repository} did not answer to that key, so it is not stored.`);
+  if (!(await respondsTo(repository, key))) {
+    console.error(`${crossMark} ${repository} did not respond to that key, so it is not stored.`);
     return false;
   }
   const container =
@@ -62,7 +62,7 @@ async function storeKey(context: InfraContext, secrets: SecretManagerClient, sto
  */
 export async function settleRepositoryKey(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   const repository = repositoryUrl();
-  if ((await answersTo(repository, undefined)) !== false) return true;
+  if ((await respondsTo(repository, undefined)) !== false) return true;
   const secrets = environmentSecrets(context, operator.secretKey);
   const stored = await secrets.getSecretByName(repositoryKeyName, runtimeFolder);
   if ((stored?.version_count ?? 0) > 0) return true;

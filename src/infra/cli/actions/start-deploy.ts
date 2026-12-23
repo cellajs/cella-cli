@@ -100,7 +100,7 @@ export async function environmentTarget(context: InfraContext): Promise<Target |
  * time Object Storage stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever
  * this machine's clock says.
  * @param rejection what a rejection of the lease says has become of the action, which made its change before it records it
- * @throws for a key rotation whose lease answers no stored time, as when an Unlock removed it: nothing is recorded
+ * @throws for a key rotation whose lease holds no stored time, as when an Unlock removed it: nothing is recorded
  */
 export async function recordRotationUnderLease(
   context: InfraContext,

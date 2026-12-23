@@ -38,7 +38,7 @@ describe('git parsing', () => {
   });
 
   describe('isAncestor', () => {
-    it('throws for a commit the clone lacks: git cannot answer, which is no "no"', async () => {
+    it('throws for a commit the clone lacks: git cannot tell, which is no "no"', async () => {
       await expect(isAncestor(repoPath, 'f'.repeat(40), 'HEAD')).rejects.toThrow();
     });
   });

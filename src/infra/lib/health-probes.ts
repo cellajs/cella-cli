@@ -3,7 +3,7 @@
 import { healthContract } from './health-contract';
 
 /**
- * Fetch `url` and `read` its answer, both aborted once `timeoutMs` passed. A ws(s):// URL is fetched over http(s)://: a WebSocket service's
+ * Fetch `url` and `read` its response, both aborted once `timeoutMs` passed. A ws(s):// URL is fetched over http(s)://: a WebSocket service's
  * health endpoint speaks HTTP, and fetch rejects the ws scheme.
  */
 async function fetchWithTimeout<T>(url: string, timeoutMs: number, init: RequestInit, read: (res: Response) => T | Promise<T>): Promise<T> {
@@ -23,7 +23,7 @@ export interface HttpResponse {
   body: string;
 }
 
-/** Performs a single HTTP GET; `redirect: 'manual'` answers a redirect as the response it is. Injectable so the smoke checks can be unit-tested. */
+/** Performs a single HTTP GET; `redirect: 'manual'` returns a redirect as the response it is. Injectable so the smoke checks can be unit-tested. */
 export type HttpGet = (url: string, init?: { redirect: 'manual' }) => Promise<HttpResponse>;
 
 /** A GET with no-cache headers, aborted once `timeoutMs` passed. */
@@ -41,13 +41,13 @@ interface ProbeResult {
   status: number;
   /** Value of the X-App-Version header, lowercased lookup, or undefined. */
   version: string | undefined;
-  /** The answer is an HTML page: the frontend's route answered where the service has none, with the release header of the frontend. */
+  /** The response is an HTML page: the frontend's route responded where the service has none, with the release header of the frontend. */
   html?: true;
 }
 
 /**
  * A probe is healthy on any 2xx (the SPA proxy's 200, the API services' 204) AND a served version matching the expected SHA.
- * A 2xx with a stale or missing version means the old machine is still answering.
+ * A 2xx with a stale or missing version means the old machine is still responding.
  */
 export function isHealthy(result: ProbeResult, expectedSha: string): boolean {
   const statusOk = result.status >= 200 && result.status < 300;

@@ -59,7 +59,7 @@ Where an environment deploys releases only, as production does, the look applies
 
 The look reads git with the machine's own access to `origin`, and starts nothing while a deploy runs. The timer must not start a look while one runs, and a systemd `oneshot` service does not.
 
-A run's record is the deploy's own, opened once it holds the host. What fails before that leaves no record, and the next look tries again: a remote that does not answer, an install that fails. Two ends the look records itself, as failed: a target the release rule rejects, and a deploy that ends before its record.
+A run's record is the deploy's own, opened once it holds the host. What fails before that leaves no record, and the next look tries again: a remote that does not respond, an install that fails. Two ends the look records itself, as failed: a target the release rule rejects, and a deploy that ends before its record.
 
 ## The state folder
 
@@ -81,13 +81,13 @@ An operator reads the project from the folder with `docker compose ps` and `dock
 
 ## When it fails
 
-| What you see                                   | Cause                                                                           | What answers it                                            |
+| What you see                                   | Cause                                                                           | What fixes it                                              |
 | ---------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `Blocked: required runtime values are not set` | The values file lacks a required value                                          | Write it into the values file, then run `host deploy`      |
 | `another deploy of this host runs as pid <n>`  | A deploy runs, or another process took the id of one that died                  | Wait for it, or remove the lock file when no deploy runs   |
 | The ingress serves no certificate              | The host name does not resolve to the host, or ports 80 and 443 do not reach it | Caddy retries on its own once they do                      |
 | The smoke checks fail on a first deploy        | The public address does not reach the host yet                                  | Fix the address, then raise the retry counter              |
-| The smoke checks fail, the app answers outside | The router does not send its own public address back in                         | Name the app's hosts in `/etc/hosts` as `127.0.0.1`        |
+| The smoke checks fail, the app serves outside  | The router does not send its own public address back in                         | Name the app's hosts in `/etc/hosts` as `127.0.0.1`        |
 | `the upload to <bucket> ... failed: Forbidden` | The uploads key may not write the frontend bucket, or the bucket is absent      | Fix the key or the bucket, then run `host deploy`          |
 | The tree differs from the commit               | A changed or an untracked file in the checkout                                  | `hostDeploy` rejects: the images would not be the commit's |
 | A record stays `running`                       | The deploy died, as at a reboot                                                 | Raise the retry counter                                    |

@@ -33,7 +33,7 @@ function engineFields(config: EngineConfig): EngineConfig {
 
 /**
  * The app as the engine of one environment sees it: the engine config's fields, every registry of `cella/infra/description.yml` the apply and the
- * deploy read (the runtime secrets and managed keys as the engine reads them, each derived secret with what its function answers for the engine's probe input),
+ * deploy read (the runtime secrets and managed keys as the engine reads them, each derived secret with what its function returns for the engine's probe input),
  * each value the engine supplies to the proxy's env, the boot plan's contract version, and the Node, pnpm and repository the root
  * `package.json` names, which the builder and the engine run on. Run once `APP_MODE` names the environment: the app stage loads here.
  */
@@ -64,7 +64,7 @@ export async function appDescription(): Promise<Record<string, unknown>> {
     perProcessEnv,
     general: generalConfig,
     health: healthContract,
-    // A change to a derivation, or to what it calls, owes an apply: its answer for the probe stands where the wrapper that imports it would
+    // A change to a derivation, or to what it calls, owes an apply: its result for the probe stands where the wrapper that imports it would
     runtimeSecrets: runtimeSecrets.map(({ derivedFrom, ...secret }) => ({
       ...secret,
       ...(derivedFrom && {

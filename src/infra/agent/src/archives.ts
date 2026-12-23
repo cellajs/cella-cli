@@ -20,7 +20,7 @@ const fetchAttemptTimeoutSeconds = 240;
 /** Fetch one archive to `path`, returning the sha256 of what arrived. */
 async function download(url: string, path: string): Promise<string> {
   const res = await fetch(url, { signal: AbortSignal.timeout(fetchAttemptTimeoutSeconds * 1000) });
-  if (!res.ok || !res.body) throw new Error(`the archive's link answered ${res.status}`);
+  if (!res.ok || !res.body) throw new Error(`the archive's link returned ${res.status}`);
   const hash = createHash('sha256');
   const hashing = new Transform({
     transform(chunk: Buffer, _encoding, done) {

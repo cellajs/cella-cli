@@ -48,7 +48,7 @@ describe('acquireOwnerKey in one run of the CLI', () => {
     expect(second).toMatchObject({ accessKey: first.accessKey, secretKey: 'typed-secret' });
   });
 
-  it('must not offer a key again that failed its validation, and keeps one whose check Scaleway never answered', async () => {
+  it('must not offer a key again that failed its validation, and keeps one whose check Scaleway never responded to', async () => {
     await acquire();
     requireIamManager.mockRejectedValueOnce(new Error('Scaleway GET https://api.scaleway.com/iam failed after 3 attempts: fetch failed'));
     await expect(acquire()).rejects.toMatchObject({ name: 'ActionEnded' });

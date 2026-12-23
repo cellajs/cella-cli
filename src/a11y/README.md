@@ -37,8 +37,8 @@ to Partially Supports, and the checklist lists decided rows whose evidence names
 ## The report
 
 `a11y report` renders the ledger as a draft VPAT and the checklist for the manual pass. With `--publish` it puts the
-report where the app serves it and prints what the statement needs. It rejects the publish while rows are open or decided by an agent
-only, unless `--draft` publishes them as provisional.
+report where the app serves it and prints what the statement needs. It rejects the publish while rows are open or
+decided by an agent only, unless `--draft` publishes them as provisional.
 
 ## One state from a script
 

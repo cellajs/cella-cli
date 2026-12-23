@@ -642,7 +642,7 @@ async function cleanupEmptyParentDirs(cwd: string, relativePath: string): Promis
 
 /**
  * Whether `ancestor` is an ancestor of `descendant`.
- * @throws when git cannot answer, such as for a commit this clone lacks.
+ * @throws when git cannot tell, such as for a commit this clone lacks.
  */
 export async function isAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {
   try {

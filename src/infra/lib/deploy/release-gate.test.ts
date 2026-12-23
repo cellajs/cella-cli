@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followsReleases, rerunReleaseCheck } from './release-gate';
 
-// A `gh` on PATH that logs every call and answers the lookups: the run is in progress until its status is read a second time.
+// A `gh` on PATH that logs every call and responds to the lookups: the run is in progress until its status is read a second time.
 const fakeGh = `#!/bin/sh
 echo "$*" >> "$GH_LOG"
 case "$*" in

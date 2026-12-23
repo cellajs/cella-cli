@@ -63,7 +63,7 @@ async function waitForPrivateNic(auth: ScwAuth, zone: string, serverId: string, 
 }
 
 /**
- * Set the security group of a private NIC. Scaleway answers this call with a 500 at times, and a group set twice changes nothing: a 500
+ * Set the security group of a private NIC. Scaleway responds to this call with a 500 at times, and a group set twice changes nothing: a 500
  * is sent again.
  */
 async function setPrivateNicGroup(auth: ScwAuth, zone: string, nicId: string, securityGroupId: string): Promise<void> {
@@ -72,7 +72,7 @@ async function setPrivateNicGroup(auth: ScwAuth, zone: string, nicId: string, se
     attempts: 4,
     delayMs: 3_000,
     retryable: (error) => scwErrorStatus(error) === 500,
-    onRetry: (attempt) => console.warn(`[scw] PATCH ${url} attempt ${attempt} answered 500; retrying`),
+    onRetry: (attempt) => console.warn(`[scw] PATCH ${url} attempt ${attempt} returned 500; retrying`),
   });
 }
 

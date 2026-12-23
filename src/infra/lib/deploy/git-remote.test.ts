@@ -20,7 +20,7 @@ function gitIn(dir: string, ...args: string[]): string {
 function repositoryWithStrayRelease() {
   const repository = join(work, 'origin');
   execFileSync('git', ['init', '-q', '-b', 'main', repository]);
-  // What a host answers: a partial fetch, and a fetch of a commit by its id.
+  // What a host returns: a partial fetch, and a fetch of a commit by its id.
   gitIn(repository, 'config', 'uploadpack.allowFilter', 'true');
   gitIn(repository, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
   gitIn(repository, 'commit', '-q', '--allow-empty', '-m', 'first');

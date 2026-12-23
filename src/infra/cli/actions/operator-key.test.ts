@@ -7,8 +7,8 @@ import type { InfraContext } from '../shared';
 const maskedSecret = vi.fn();
 const input = vi.fn();
 
-// The terminal prompts and the Owner key's own action: the effects a person answers. Scaleway is the fake below, behind fetch.
-// The key prompt as the person answers it: the access key, then the secret key, as the two fakes resolve them.
+// The terminal prompts and the Owner key's own action: the effects that wait on a person. Scaleway is the fake below, behind fetch.
+// The key prompt as the person fills it in: the access key, then the secret key, as the two fakes resolve them.
 vi.mock('../prompts/key-pair', () => ({
   keyPairPrompt: async (opts: unknown) => {
     const accessKey = ((await input(opts)) as string).trim();
@@ -38,26 +38,26 @@ const keyReads: Array<{ accessKey: string; secretKey: string }> = [];
 
 /** A fake Scaleway: the IAM reads that tell a key's bearer, its end and the operators group. */
 async function fakeScaleway(url: string, init?: { headers?: Record<string, string> }) {
-  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const { pathname, searchParams } = new URL(url);
   const keyRead = pathname.match(/\/api-keys\/([^/]+)$/);
   if (keyRead?.[1]) {
     keyReads.push({ accessKey: keyRead[1], secretKey: init?.headers?.['X-Auth-Token'] ?? '' });
     const bearer = bearers.get(keyRead[1]);
-    if (bearer === undefined) return answer(404, { message: 'not found' });
-    if (typeof bearer === 'number') return answer(bearer, { message: 'no' });
-    return answer(200, { access_key: keyRead[1], application_id: bearer.application, user_id: bearer.user, expires_at: bearer.expiresAt });
+    if (bearer === undefined) return respond(404, { message: 'not found' });
+    if (typeof bearer === 'number') return respond(bearer, { message: 'no' });
+    return respond(200, { access_key: keyRead[1], application_id: bearer.application, user_id: bearer.user, expires_at: bearer.expiresAt });
   }
   const application = pathname.match(/\/applications\/([^/]+)$/)?.[1];
-  if (application) return answer(200, { name: application, organization_id: 'org-1' });
+  if (application) return respond(200, { name: application, organization_id: 'org-1' });
   const user = pathname.match(/\/users\/([^/]+)$/)?.[1];
-  if (user) return answer(200, { email: `${user}@example.com`, type: 'member', organization_id: 'org-1' });
+  if (user) return respond(200, { email: `${user}@example.com`, type: 'member', organization_id: 'org-1' });
   if (pathname.endsWith('/groups')) {
     const name = searchParams.get('name');
-    return answer(200, { groups: members && name === names.operators ? [{ id: 'group-1', name, user_ids: members }] : [] });
+    return respond(200, { groups: members && name === names.operators ? [{ id: 'group-1', name, user_ids: members }] : [] });
   }
-  if (pathname.endsWith('/secrets')) return answer(200, { secrets: [], total_count: 0 });
-  return answer(404, { message: `no fake for ${pathname}` });
+  if (pathname.endsWith('/secrets')) return respond(200, { secrets: [], total_count: 0 });
+  return respond(404, { message: `no fake for ${pathname}` });
 }
 
 const errorsPrinted = () => vi.mocked(console.error).mock.calls.flat().join(' ');
@@ -171,7 +171,7 @@ describe('acquireOperatorKey', () => {
     expect(maskedSecret).toHaveBeenCalledTimes(2);
   });
 
-  it('must not forget a remembered key when Scaleway does not answer: only a rejection drops it', async () => {
+  it('must not forget a remembered key when Scaleway does not respond: only a rejection drops it', async () => {
     await acquireOperatorKey(stack);
     bearers.set('SCWOPERATOR', 503);
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
@@ -182,7 +182,7 @@ describe('acquireOperatorKey', () => {
     expect(rememberedOperatorKey()).toBeUndefined();
   });
 
-  it('ends the action on an empty answer, before any call to Scaleway', async () => {
+  it('ends the action on an empty input, before any call to Scaleway', async () => {
     input.mockResolvedValueOnce('  ');
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
     expect(maskedSecret).not.toHaveBeenCalled();

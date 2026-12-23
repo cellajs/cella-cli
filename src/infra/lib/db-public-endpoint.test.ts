@@ -35,7 +35,7 @@ describe('publicEndpoints', () => {
 });
 
 /**
- * A fake RDB client whose `getInstance` answers the next read, the last one repeating, and that records each call. The helpers sleep between
+ * A fake RDB client whose `getInstance` returns the next read, the last one repeating, and that records each call. The helpers sleep between
  * reads on fake timers, which `settle` runs to the end.
  */
 function fakeClient(reads: RdbInstance[], aclRules: string[] = []) {
@@ -101,7 +101,7 @@ describe('closePublicEndpoints', () => {
 
 describe('openPublicEndpoint', () => {
   // db-open after a db-close: the instance has no endpoint, whatever the stack state still records.
-  it('makes the endpoint on an instance without one and answers it once it is dialable', async () => {
+  it('makes the endpoint on an instance without one and returns it once it is dialable', async () => {
     const { client, steps } = fakeClient(
       [
         instance('ready', [privateEndpoint]),

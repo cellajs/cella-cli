@@ -45,7 +45,7 @@ interface FeedRequest {
   gh: string | null;
 }
 
-/** What the feeds answered; null where a feed was not asked or did not answer. */
+/** What the feeds returned; null where a feed was not asked or did not respond. */
 export interface Feeds {
   /** The releases in the majors of the requested Node versions. */
   node: NodeRelease[] | null;
@@ -60,7 +60,7 @@ export interface Feeds {
   ghAdvisories: VulnerabilitySeverity[] | null;
 }
 
-/** The parsed JSON answer of a URL; null for an error status, a timeout or unparsable output. */
+/** The parsed JSON response of a URL; null for an error status, a timeout or unparsable output. */
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   try {
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) });
@@ -83,7 +83,7 @@ const hubTag = (entry: unknown): HubTag | null => {
  * Node releases from nodejs.org in the majors of `versions`. The index gives a release day only,
  * so a release from the last two days, where the day alone cannot settle the release age, gets its
  * exact time from the Last-Modified header of its checksum file (the end of its day when that does
- * not answer).
+ * not respond).
  */
 async function fetchNodeReleases(versions: string[], now: number): Promise<NodeRelease[] | null> {
   const index = await fetchJson('https://nodejs.org/dist/index.json');
@@ -117,7 +117,7 @@ async function fetchNodeReleases(versions: string[], now: number): Promise<NodeR
   return releases;
 }
 
-/** The Docker Hub tags of a pin's line; null for a tag that names no minor, or when Docker Hub does not answer. */
+/** The Docker Hub tags of a pin's line; null for a tag that names no minor, or when Docker Hub does not respond. */
 async function fetchImageTags(pin: { image: string; tag: string }): Promise<ImageTags | null> {
   const shape = pin.tag.match(minorTag);
   if (!shape) return null;
@@ -134,12 +134,12 @@ async function fetchImageTags(pin: { image: string; tag: string }): Promise<Imag
 
 /** The npm advisories against any of the pnpm versions. */
 async function fetchPnpmAdvisories(versions: string[]): Promise<BulkAdvisory[] | null> {
-  const answer = await fetchJson('https://registry.npmjs.org/-/npm/v1/security/advisories/bulk', {
+  const advisories = await fetchJson('https://registry.npmjs.org/-/npm/v1/security/advisories/bulk', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ pnpm: versions }),
   });
-  return answer ? ((answer as { pnpm?: BulkAdvisory[] }).pnpm ?? []) : null;
+  return advisories ? ((advisories as { pnpm?: BulkAdvisory[] }).pnpm ?? []) : null;
 }
 
 async function fetchGhReleases(): Promise<Release[] | null> {
@@ -158,14 +158,14 @@ async function fetchGhReleases(): Promise<Release[] | null> {
  * entry counts as moderate.
  */
 async function fetchOsvSeverities(module: string, version: string): Promise<VulnerabilitySeverity[] | null> {
-  const answer = await fetchJson('https://api.osv.dev/v1/query', {
+  const listed = await fetchJson('https://api.osv.dev/v1/query', {
     method: 'POST',
     body: JSON.stringify({ package: { name: module, ecosystem: 'Go' }, version }),
   });
-  if (!answer) return null;
+  if (!listed) return null;
   type OsvVuln = { id: string; aliases?: string[]; database_specific?: { severity?: string } };
   const byGhsa = new Map<string, VulnerabilitySeverity>();
-  for (const vuln of (answer as { vulns?: OsvVuln[] }).vulns ?? []) {
+  for (const vuln of (listed as { vulns?: OsvVuln[] }).vulns ?? []) {
     const id = [vuln.id, ...(vuln.aliases ?? [])].find((alias) => alias.startsWith('GHSA-')) ?? vuln.id;
     const severity = severities.find((level) => level === vuln.database_specific?.severity?.toLowerCase());
     if (severity || !byGhsa.has(id)) byGhsa.set(id, severity ?? 'moderate');
@@ -176,7 +176,7 @@ async function fetchOsvSeverities(module: string, version: string): Promise<Vuln
 /**
  * Ask every feed the request needs, in parallel: the release and advisory feeds the audit checks the runtime pins and
  * this machine's tools against. Each feed is asked once per run, for every version that needs it. A fetch never
- * throws: a feed that does not answer is null, which leaves only its runtime or tool unchecked.
+ * throws: a feed that does not respond is null, which leaves only its runtime or tool unchecked.
  */
 export async function fetchFeeds(request: FeedRequest, cwd: string, now: number): Promise<Feeds> {
   const pnpm = request.pnpm.length > 0;

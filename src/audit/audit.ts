@@ -79,7 +79,7 @@ async function readRuntimes(repoRoot: string, now: number) {
  * the table come the security fixes this machine's own Node, pnpm and gh miss, and what pnpm audit reports before the
  * prompt the security pass waits for. The picked updates become file edits that the security pass stages, checks and
  * writes: the workspace changes once, with a single install.
- * @returns 1 when a step gave no answer or failed, 0 for a report, a cancelled prompt and a written fix
+ * @returns 1 when a step gave no result or failed, 0 for a report, a cancelled prompt and a written fix
  */
 export async function runAudit(repoRoot: string, fix: boolean): Promise<number> {
   const spinner = createSpinner('checking packages and runtimes...');
@@ -93,7 +93,7 @@ export async function runAudit(repoRoot: string, fix: boolean): Promise<number> 
       readRuntimes(repoRoot, now),
     ]);
     if (!outdated) {
-      spinnerFail('pnpm outdated gave no answer: run pnpm -r outdated to see why');
+      spinnerFail('pnpm outdated gave no result: run pnpm -r outdated to see why');
       console.info(`${warningMark} security pass skipped: it runs after the update check`);
       return 1;
     }
@@ -315,7 +315,7 @@ function printManifestLinks(rows: UpdateRow[], repoRoot: string): void {
   }
 }
 
-/** The packages pnpm holds back (`updateConfig.ignoreDependencies`), the ones a patch does, and the runtimes whose feed did not answer. */
+/** The packages pnpm holds back (`updateConfig.ignoreDependencies`), the ones a patch does, and the runtimes whose feed did not respond. */
 function printNotes(repoRoot: string, rows: UpdateRow[], unchecked: string[]): void {
   const ignored = asRecord(workspaceSetting(repoRoot, 'updateConfig')).ignoreDependencies;
   const held = Array.isArray(ignored) ? ignored.map(String) : [];
@@ -323,7 +323,7 @@ function printNotes(repoRoot: string, rows: UpdateRow[], unchecked: string[]): v
   for (const [patch, own] of Map.groupBy(rows, (row) => row.heldBy)) {
     if (patch) console.info(`  ${pc.dim(`held: ${own.map((row) => row.name).join(', ')} · needs a new patch for ${patch}`)}`);
   }
-  if (unchecked.length > 0) console.info(`  ${pc.dim(`not checked, no answer from the feed: ${unchecked.join(', ')}`)}`);
+  if (unchecked.length > 0) console.info(`  ${pc.dim(`not checked, no response from the feed: ${unchecked.join(', ')}`)}`);
 }
 
 /** The tools this machine works with, each with the security fixes it misses and how to get them. */
@@ -344,7 +344,7 @@ function printLocalTools(checks: LocalToolCheck[]): void {
  */
 function printReported(advisories: Advisory[] | null): void {
   if (!advisories) {
-    console.info(`${warningMark} pnpm audit gave no answer: a row in the table can lack its dot`);
+    console.info(`${warningMark} pnpm audit gave no result: a row in the table can lack its dot`);
     console.info();
     return;
   }
@@ -404,9 +404,9 @@ function updateChoices(rows: UpdateRow[]): Array<{ name: string; value: string; 
 async function confirmUpdate(): Promise<boolean> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
   try {
-    const answer = await confirm({ message: 'update packages?', default: false });
+    const confirmed = await confirm({ message: 'update packages?', default: false });
     console.info();
-    return answer;
+    return confirmed;
   } catch {
     return false;
   }

@@ -235,7 +235,7 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
       const build = { mode, sha, slug: naming.slug, namespace: naming.registryNamespace, env, paths, frontend: frontend !== undefined };
       await step('Build', () => buildRelease(build));
       if (frontend) {
-        // The bucket's answer alone, such as `Forbidden`, names neither the bucket nor the key.
+        // The bucket's response alone, such as `Forbidden`, names neither the bucket nor the key.
         await step('Upload', () =>
           uploadFrontendAssets({ distDir: paths.frontend, sha, ...frontend }).catch((error: unknown) => {
             const key = uploadsKeySecrets.map(({ envVar }) => envVar).join(' and ');

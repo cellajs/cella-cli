@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('autoAcceptDefaults', () => {
-  it('must not let the environment answer for the operator: INFRA_NON_INTERACTIVE no longer exists', () => {
+  it('must not let the environment decide for the operator: INFRA_NON_INTERACTIVE no longer exists', () => {
     vi.stubEnv('INFRA_NON_INTERACTIVE', '1');
     expect(autoAcceptDefaults()).toBe(false);
   });

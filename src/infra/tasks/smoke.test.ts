@@ -114,7 +114,7 @@ describe('runSmoke', () => {
     expect(results.every((r) => r.status === 'ok')).toBe(true);
   });
 
-  it('fails when one entry script index.html names is gone from the bucket, as the SPA fallback answers it', async () => {
+  it('fails when one entry script index.html names is gone from the bucket, as the SPA fallback serves it', async () => {
     const lost = (url: string) => (url.includes('/assets/app-') ? Promise.resolve(res({ body: '<html>fallback</html>' })) : healthyGet(url));
     const results = await smoke({}, lost);
     expect(results.find((r) => r.name === 'entry scripts load')).toMatchObject({ status: 'fail', detail: '/assets/app-abc123.js: status=200' });
@@ -238,7 +238,7 @@ describe('runSmoke', () => {
     expect(components?.detail).toBe('cdc=unhealthy(rls_bypass_missing)');
   });
 
-  it('fails, not warns, when the aggregate answers a non-ok status with no component issues', async () => {
+  it('fails, not warns, when the aggregate returns a non-ok status with no component issues', async () => {
     const results = await smoke({}, getWith(healthyComponents, 503));
     const components = results.find((r) => r.name === 'primary components healthy');
     expect(components?.status).toBe('fail');

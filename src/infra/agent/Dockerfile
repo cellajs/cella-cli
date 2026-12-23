@@ -2,8 +2,8 @@
 # review:unreviewed
 # The agent: the infra-agent Compose service every machine runs. It boots the
 # machine's release (the env file, the archives, compose up with the migrate
-# companion), then answers the load balancer's health checks, restarts an app
-# container that stops answering, and drains on its manifest's order. It
+# companion), then responds to the load balancer's health checks, restarts an app
+# container that stops responding, and drains on its manifest's order. It
 # ships as an archive of the release, which the launcher checks against its
 # digest and loads at the first boot.
 #

@@ -28,7 +28,7 @@ describe('carriesSecretValues', () => {
   });
 });
 
-describe('a Scaleway call that is answered with an error status', () => {
+describe('a Scaleway call that gets an error status', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -49,7 +49,7 @@ describe('a Scaleway call that is answered with an error status', () => {
     ['POST', 503, 1],
     ['GET', 500, 1],
     ['GET', 404, 1],
-  ])('%s answered %i is sent %i times, and the error carries the status', async (method, status, sent) => {
+  ])('%s that gets %i is sent %i times, and the error carries the status', async (method, status, sent) => {
     const fetch = vi.fn(async () => new Response('a body that names 404 and 503', { status }));
     vi.stubGlobal('fetch', fetch);
     const failure = scwSend({ secretKey: 'k' }, method, 'https://api.scaleway.com/lb/v1/certificates/404').catch((error: unknown) => error);

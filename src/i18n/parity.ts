@@ -115,7 +115,7 @@ export function isPluralOf(english: Record<string, string>, key: string): boolea
   return !!form && pluralGroups(english).has(groupKey(form.base, form.ordinal));
 }
 
-/** The English text a translated key answers to: its own, or for a plural form English lacks, the `_other` form. */
+/** The English text a translated key corresponds to: its own, or for a plural form English lacks, the `_other` form. */
 export function englishFor(english: Record<string, string>, key: string): string | undefined {
   if (key in english) return english[key];
   const form = pluralForm(key);

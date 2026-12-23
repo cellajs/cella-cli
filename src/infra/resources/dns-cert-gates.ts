@@ -3,7 +3,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as pulumi from '@pulumi/pulumi';
 
-/** Resolvers polled for propagation; both must answer with the LB IP. */
+/** Resolvers polled for propagation; both must return the LB IP. */
 const publicResolvers = ['8.8.8.8', '1.1.1.1'];
 
 const dnsTimeoutMs = 300_000;
@@ -19,19 +19,19 @@ const dnsPropagationProvider: pulumi.dynamic.ResourceProvider = {
   async create(inputs: DnsGateState) {
     const { Resolver } = await import('node:dns/promises');
     const deadline = Date.now() + dnsTimeoutMs;
-    let lastSeen = 'no answers yet';
+    let lastSeen = 'no addresses yet';
     while (Date.now() < deadline) {
-      const answersPerResolver = await Promise.all(
+      const addressesPerResolver = await Promise.all(
         publicResolvers.map(async (server) => {
           const resolver = new Resolver({ timeout: 3_000, tries: 1 });
           resolver.setServers([server]);
           return resolver.resolve4(inputs.fqdn).catch(() => [] as string[]);
         }),
       );
-      if (answersPerResolver.every((answers) => answers.includes(inputs.expectedIp))) {
+      if (addressesPerResolver.every((addresses) => addresses.includes(inputs.expectedIp))) {
         return { id: `${inputs.fqdn}=${inputs.expectedIp}`, outs: inputs };
       }
-      lastSeen = publicResolvers.map((server, i) => `${server}→[${answersPerResolver[i]!.join(',') || 'NXDOMAIN'}]`).join(' ');
+      lastSeen = publicResolvers.map((server, i) => `${server}→[${addressesPerResolver[i]!.join(',') || 'NXDOMAIN'}]`).join(' ');
       await sleep(pollIntervalMs);
     }
     throw new Error(

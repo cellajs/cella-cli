@@ -58,7 +58,7 @@ function recordFailed(paths: HostPaths, mode: string, target: Target, why: strin
  * timer runs from stays as it is, and nothing that lies in it reaches a release.
  *
  * The record of a run is the deploy's own, opened once it holds the host. What comes before leaves none, and the next look tries again:
- * a remote that does not answer, an install that fails, a deploy that finds the host held. Two ends are the look's to record, as a look
+ * a remote that does not respond, an install that fails, a deploy that finds the host held. Two ends are the look's to record, as a look
  * would meet them again every time: a target the release rule rejects, and a deploy that ends before its record.
  * @returns 0 when it starts nothing, else the exit status of the install or the deploy
  * @throws when git cannot read the remote or the environments file
@@ -66,7 +66,7 @@ function recordFailed(paths: HostPaths, mode: string, target: Target, why: strin
 export async function hostTick({ mode }: { mode: Environment }): Promise<number> {
   const paths = hostPaths(deriveInfra(engineConfig).naming.slug);
   const listRemote = async (patterns: string[]) => parseLsRemote(await inCheckout('ls-remote', 'origin', ...patterns));
-  // The remote's own answer names the default branch: the checkout's `origin/HEAD` is a local ref no fetch moves.
+  // The remote's own response names the default branch: the checkout's `origin/HEAD` is a local ref no fetch moves.
   const head = (await listRemote(['HEAD'])).find((ref) => ref.ref === 'HEAD')?.sha;
   if (!head) throw new Error('origin names no default branch');
   await inCheckout('fetch', '-q', 'origin', head);

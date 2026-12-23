@@ -94,7 +94,7 @@ export async function readObjectEtag(s3: S3Like, bucket: string, key: string): P
   }
 }
 
-/** HEAD an object for the time Object Storage stored it; null when the object does not exist or the answer names no time. */
+/** HEAD an object for the time Object Storage stored it; null when the object does not exist or the response names no time. */
 export async function readObjectModified(s3: S3Like, bucket: string, key: string): Promise<Date | null> {
   const { HeadObjectCommand } = await s3sdk();
   try {

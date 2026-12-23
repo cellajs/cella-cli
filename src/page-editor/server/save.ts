@@ -16,7 +16,7 @@ function trimRange(source: string, [start, end]: [number, number], isCell: boole
 /**
  * Merges an edit made on `target.base` into the file's current text.
  * @param linksTo - where a heading of the file is linked from, by its anchor.
- * @returns the answer, and the text to write when it is `saved`.
+ * @returns the result, and the text to write when it is `saved`.
  * @throws when Markdown cannot hold the edited text, alone or beside what changed in the file meanwhile.
  */
 export function saveEdit(

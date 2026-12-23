@@ -22,7 +22,7 @@ export interface HomeFacts {
   report: StatusReport;
   live?: LiveRecord;
   jobRuns?: readonly JobRun[];
-  /** The repository's tags and branch heads, when it answered in time: they name the commits. */
+  /** The repository's tags and branch heads, when it responded in time: they name the commits. */
   refs?: RemoteRef[];
   liveEndpoints?: string[];
   /** False when this machine holds no observer key, so every Scaleway check is unknown. */

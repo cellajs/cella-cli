@@ -11,7 +11,7 @@ export const allSlots: readonly Slot[] = ['a', 'b'];
 
 export const otherSlot = (slot: Slot): Slot => (slot === 'a' ? 'b' : 'a');
 
-/** The port on which a machine's agent answers the load balancer's check for `slug` at `/health/<slug>`: the service's own, shifted. */
+/** The port on which a machine's agent responds to the load balancer's check for `slug` at `/health/<slug>`: the service's own, shifted. */
 export function agentPort(slug: string): number {
   const service = servicesByName.get(slug);
   if (!service) throw new Error(`machine-roles: '${slug}' is no service of the registry`);
@@ -109,7 +109,7 @@ export function startServicesOf(role: Pick<MachineRole, 'role' | 'services'>): [
   return [role.role, ...role.services.filter((service) => service.slug !== role.role && service.placement === 'host').map((s) => s.slug)];
 }
 
-/** The services the agent answers the load balancer for on a role's machine: each it carries that a pool checks. */
+/** The services the agent responds to the load balancer for on a role's machine: each it carries that a pool checks. */
 export function checkedServicesOf(role: Pick<MachineRole, 'services'>): ServiceDefinition[] {
   return role.services.filter((service) => servicePools(service).length > 0);
 }

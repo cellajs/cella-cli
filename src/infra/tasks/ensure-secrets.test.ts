@@ -12,7 +12,7 @@ function secret(secretName: string): RuntimeSecretDefinition {
   return found;
 }
 
-/** A stand-in for the app's derivation, which answers a promise as the lazily imported function does. */
+/** A stand-in for the app's derivation, which returns a promise as the lazily imported function does. */
 const derive = async (source: string) => `derived-from:${source}`;
 
 /** The fixture's Yjs key pair, its public key derived by the stand-in. */

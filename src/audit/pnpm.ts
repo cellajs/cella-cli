@@ -64,7 +64,7 @@ export async function runPnpmJson(args: string[], cwd: string): Promise<unknown>
 
 /**
  * Parsed `pnpm audit --json`; null when the audit could not run. A clean audit is a result with
- * no advisories. A caller then tells "nothing found" from "no answer".
+ * no advisories. A caller then tells "nothing found" from "no result".
  */
 export async function runPnpmAudit(cwd: string): Promise<AuditResult | null> {
   const result = (await runPnpmJson(['audit', '--json'], cwd)) as Partial<AuditResult> | null;
@@ -74,7 +74,7 @@ export async function runPnpmAudit(cwd: string): Promise<AuditResult | null> {
 
 /**
  * Publish time per version of a package, as its registry lists them, next to `created` and
- * `modified` keys; null when it does not answer, or when `name` starts with `-` and would pass as an option.
+ * `modified` keys; null when it does not respond, or when `name` starts with `-` and would pass as an option.
  */
 export async function fetchPublishTimes(name: string, cwd: string): Promise<Record<string, string> | null> {
   if (name.startsWith('-')) return null;

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAgent } from './agent';
 import { boot } from './boot';
 import { mustExec } from './exec';
-import { type AgentState, healthAnswer, serveHealth } from './health';
+import { type AgentState, healthStatus, serveHealth } from './health';
 import { type Manifest, readManifest } from './manifest';
 import { supportedImageContract } from './plan';
 
@@ -21,25 +21,25 @@ vi.mock('./manifest', () => ({ readManifest: vi.fn() }));
 const release = 'c'.repeat(40);
 const up = { status: 204, version: release };
 
-describe("the agent's answer to the load balancer", () => {
+describe("the agent's response to the load balancer", () => {
   it('is 200 only while the release booted, the machine is not draining, and the service serves this release', () => {
-    expect(healthAnswer({ booted: true, draining: false }, up, release)).toBe(200);
-    expect(healthAnswer({ booted: true, draining: false }, { status: 200, version: release }, release)).toBe(200);
+    expect(healthStatus({ booted: true, draining: false }, up, release)).toBe(200);
+    expect(healthStatus({ booted: true, draining: false }, { status: 200, version: release }, release)).toBe(200);
     // Not booted yet, or a boot that failed: the new machine takes no traffic.
-    expect(healthAnswer({ booted: false, draining: false }, up, release)).toBe(503);
-    // Draining: the old machine leaves the pool while the service still answers.
-    expect(healthAnswer({ booted: true, draining: true }, up, release)).toBe(503);
+    expect(healthStatus({ booted: false, draining: false }, up, release)).toBe(503);
+    // Draining: the old machine leaves the pool while the service still responds.
+    expect(healthStatus({ booted: true, draining: true }, up, release)).toBe(503);
     // Another release on the port, a failing service, or none at all.
-    expect(healthAnswer({ booted: true, draining: false }, { status: 204, version: 'o'.repeat(40) }, release)).toBe(503);
-    expect(healthAnswer({ booted: true, draining: false }, { status: 503, version: release }, release)).toBe(503);
-    expect(healthAnswer({ booted: true, draining: false }, { status: 0 }, release)).toBe(503);
+    expect(healthStatus({ booted: true, draining: false }, { status: 204, version: 'o'.repeat(40) }, release)).toBe(503);
+    expect(healthStatus({ booted: true, draining: false }, { status: 503, version: release }, release)).toBe(503);
+    expect(healthStatus({ booted: true, draining: false }, { status: 0 }, release)).toBe(503);
   });
 });
 
 const planPath = join(mkdtempSync(join(tmpdir(), 'agent-')), 'boot-plan.json');
 const link = (object: string) => `https://app-boot-diag.s3.nl-ams.scw.cloud/${object}?X-Amz-Expires=900&X-Amz-Signature=${'f'.repeat(64)}`;
 
-/** The agent's modules answer as given: each read takes the next manifest, the last one again once they run out. */
+/** The agent's modules return as arranged: each read takes the next manifest, the last one again once they run out. */
 function arrange(manifests: Array<Manifest | Error>, opts: { drainSeconds: number; bootFails?: boolean }) {
   const ops: string[] = [];
   let read = 0;
@@ -91,7 +91,7 @@ beforeEach(() => {
 const manifest = (drain: boolean): Manifest => ({ role: 'backend', release, drain });
 
 describe("the agent's life", () => {
-  it('answers before it boots, and on a drain order answers 503, keeps connections for the drain seconds, then stops the containers', async () => {
+  it('responds before it boots, and on a drain order responds with 503, keeps connections for the drain seconds, then stops the containers', async () => {
     const { ops, state } = arrange([manifest(false), manifest(false), new Error('metadata busy'), manifest(true)], { drainSeconds: 10 });
     const end = await runAgent(planPath);
     expect(ops).toEqual(['serve', 'boot', 'sleep 2000', 'sleep 2000', 'sleep 2000', 'sleep 10000', 'stop']);
@@ -105,7 +105,7 @@ describe("the agent's life", () => {
     expect(ops).toEqual(['serve', 'sleep 5000', 'stop']);
   });
 
-  it('keeps answering 503 after a failed boot, until the deploy deletes the machine', async () => {
+  it('keeps responding with 503 after a failed boot, until the deploy deletes the machine', async () => {
     arrange([manifest(false), manifest(false), manifest(false), manifest(true)], { drainSeconds: 0, bootFails: true });
     expect(await runAgent(planPath)).toEqual({ booted: false, draining: true });
   });

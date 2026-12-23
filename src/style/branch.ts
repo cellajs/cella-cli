@@ -45,7 +45,7 @@ export function changedLinesFromDiff(diff: string): Map<string, Set<number>> {
 /**
  * Upstream's copy of `file` at `commit`: from the object store when it holds the commit, else from GitHub's raw files of
  * `repo`, which a CI checkout without the upstream remote reaches. Null when upstream has no such file or neither
- * source answers.
+ * source responds.
  */
 async function upstreamCopy(root: string, commit: string, local: boolean, repo: string | undefined, file: string): Promise<string | null> {
   if (local) {

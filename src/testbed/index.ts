@@ -17,7 +17,7 @@ import { onShutdown } from '../utils/signals';
 
 /** Above the checkout's own ports, clear of `pnpm dev` and of a second stack at offset 50 or 60. */
 const portShift = 70;
-/** How long the servers get to answer, the frontend build included. */
+/** How long the servers get to respond, the frontend build included. */
 const startupTimeoutMs = 5 * 60_000;
 /** How long the servers get to exit before they are killed. */
 const stopTimeoutMs = 10_000;
@@ -67,7 +67,7 @@ interface TestbedOptions {
   command: string[];
 }
 
-/** A testbed a tool runs against: where it answers, and the env that points a process at it. */
+/** A testbed a tool runs against: where it responds, and the env that points a process at it. */
 export interface TestbedHandle {
   frontendUrl: string;
   apiUrl: string;
@@ -252,12 +252,12 @@ function logTail(testbed: Testbed, lines = 30): string {
   return readFileSync(logPath(testbed), 'utf8').trimEnd().split('\n').slice(-lines).join('\n');
 }
 
-/** Waits until the frontend and the API answer; ends early with `failure()` once `alive()` turns false. */
-async function untilAnswering(testbed: Testbed, alive: () => boolean, failure: () => string): Promise<void> {
+/** Waits until the frontend and the API respond; ends early with `failure()` once `alive()` turns false. */
+async function untilResponding(testbed: Testbed, alive: () => boolean, failure: () => string): Promise<void> {
   const deadline = Date.now() + startupTimeoutMs;
   while (!((await reachable(testbed.frontendUrl)) && (await reachable(`${testbed.apiUrl}/health`)))) {
     if (!alive()) throw new Error(failure());
-    if (Date.now() > deadline) throw new Error(`nothing answered at ${testbed.frontendUrl} within five minutes`);
+    if (Date.now() > deadline) throw new Error(`nothing responded at ${testbed.frontendUrl} within five minutes`);
     await sleep(2000);
   }
 }
@@ -268,10 +268,10 @@ interface Started {
   exited: Promise<void>;
 }
 
-/** Starts the database and the servers, and resolves once both answer; `drop` removes the database on stop. */
+/** Starts the database and the servers, and resolves once both respond; `drop` removes the database on stop. */
 async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Promise<Started> {
   if (await reachable(testbed.frontendUrl)) {
-    throw new Error(`something already answers at ${testbed.frontendUrl}: \`pnpm testbed stop\` ends a testbed left behind`);
+    throw new Error(`something already responds at ${testbed.frontendUrl}: \`pnpm testbed stop\` ends a testbed left behind`);
   }
   mkdirSync(testbed.stateDir, { recursive: true });
   // The log holds what the servers print, a session or a key among it
@@ -334,7 +334,7 @@ async function startTestbed(testbed: Testbed, fresh: boolean, drop = false): Pro
 
     createSpinner('building the frontend and starting the servers');
     const servers = stack;
-    await untilAnswering(
+    await untilResponding(
       testbed,
       () => servers.exitCode === null,
       () => `the servers stopped while starting:\n${logTail(testbed)}`,
@@ -399,7 +399,7 @@ function ownLock(testbed: Testbed): Lock | undefined {
 }
 
 /**
- * Runs `use` against a testbed: the one this checkout holds, once it answers, else one started for it and stopped after,
+ * Runs `use` against a testbed: the one this checkout holds, once it responds, else one started for it and stopped after,
  * ctrl-c included. A `destructive` command writes and deletes rows, so it gets a testbed of its own on a new database,
  * removed after the run. `blankEnv` names the env the servers get as an empty string.
  * @throws for a destructive command while any testbed runs, and for one that needs other data than the running testbed holds
@@ -416,7 +416,7 @@ export async function withTestbed<T>(
     throw new Error(`a testbed runs at ${lock.frontendUrl}: this command needs ${needs}, so stop that one first (\`pnpm testbed stop\`)`);
   }
   if (lock) {
-    await untilAnswering(
+    await untilResponding(
       testbed,
       () => isAlive(lock.pid),
       () => 'the testbed stopped while starting',

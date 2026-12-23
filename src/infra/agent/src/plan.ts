@@ -21,7 +21,7 @@ export interface ReleaseArchive {
   sha256: string;
 }
 
-/** One service the agent answers the load balancer's check for: on `agentPort`, from the service's own `/health` on `port`. */
+/** One service the agent responds to the load balancer's check for: on `agentPort`, from the service's own `/health` on `port`. */
 export interface AgentPort {
   service: string;
   agentPort: number;

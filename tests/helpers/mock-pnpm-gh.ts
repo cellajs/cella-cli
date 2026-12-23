@@ -22,7 +22,7 @@ export function mockPnpmAndGh(actual: typeof import('node:child_process')): type
     return (actual.spawnSync as (...args: unknown[]) => unknown)(command, ...rest);
   }) as typeof import('node:child_process')['spawnSync'];
   const runFile = promisify(actual.execFile) as (...args: unknown[]) => unknown;
-  // Callers promisify `execFile`, which node answers through this symbol
+  // Callers promisify `execFile`, which node resolves through this symbol
   const execFile = Object.assign(actual.execFile.bind(null), {
     [promisify.custom]: (command: string, ...rest: unknown[]) =>
       command === 'pnpm' ? Promise.resolve({ stdout: '{"advisories":{}}', stderr: '' }) : runFile(command, ...rest),

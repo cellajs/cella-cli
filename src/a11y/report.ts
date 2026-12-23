@@ -215,7 +215,7 @@ function publishReport(
   { open, byAgent, failing, unconfirmed }: Rows,
   { pdfPath, resultsDir, draft }: { pdfPath: string; resultsDir: string; draft: boolean },
 ): void {
-  // An open row has no answer, and an agent's answer is provisional
+  // An open row has no decision, and an agent's decision is provisional
   if (unconfirmed && !draft) {
     const ids = [...open, ...byAgent].map((r) => r.id).join(', ');
     throw new Error(

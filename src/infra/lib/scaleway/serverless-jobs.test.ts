@@ -52,7 +52,7 @@ describe('the Serverless Jobs calls', () => {
       everyMinutes: 1,
       image: `rg.nl-ams.scw.cloud/app/infra-engine@sha256:${'1'.repeat(64)}`,
     });
-    // As Scaleway answered: v1alpha1 gives the definition and every run an empty command and no startup command.
+    // As Scaleway responded: v1alpha1 gives the definition and every run an empty command and no startup command.
     const command = (url: string, startup_command: string[]) =>
       url.includes('/v1alpha2/') ? { command: '', startup_command, args: [] } : { command: '' };
     const values = { TARGET_SHA: 'a'.repeat(40), RETRY: '0' };

@@ -29,7 +29,7 @@ export async function fetchRuntimeEnv(opts: {
   const content = await retry(
     async () => {
       const res = await fetch(opts.url, { method: 'GET', signal: AbortSignal.timeout(fetchAttemptTimeoutSeconds * 1000) });
-      if (!res.ok) throw new Error(`the env file's link answered ${res.status}`);
+      if (!res.ok) throw new Error(`the env file's link returned ${res.status}`);
       return res.text();
     },
     { attempts: opts.attempts, delayMs: opts.retryDelayMs },

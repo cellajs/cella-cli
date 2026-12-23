@@ -11,7 +11,7 @@ import {
   requireIamManager,
 } from '../../lib/scaleway/operator-keys';
 import { allPrincipalNames } from '../../lib/scaleway/principals';
-import { scwUnanswered } from '../../lib/scaleway/scw-fetch';
+import { scwGaveNoVerdict } from '../../lib/scaleway/scw-fetch';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { keyPairPrompt } from '../prompts/key-pair';
@@ -54,7 +54,7 @@ export async function acquireOwnerKey(
   try {
     organizationId = await organizationIdOfKey(pair, projectId);
   } catch (error) {
-    if (scwUnanswered(error)) endUnanswered(error);
+    if (scwGaveNoVerdict(error)) endWithoutVerdict(error);
     forgetOwnerKey();
     console.error(
       `${warningMark} Could not resolve the organization id (${errorMessage(error)}). Set SCW_DEFAULT_ORGANIZATION_ID (.env) and re-run.`,
@@ -66,7 +66,7 @@ export async function acquireOwnerKey(
   try {
     ({ desc, role } = await requireIamManager({ pair, names, organizationId }));
   } catch (error) {
-    if (scwUnanswered(error)) endUnanswered(error);
+    if (scwGaveNoVerdict(error)) endWithoutVerdict(error);
     forgetOwnerKey();
     console.error(`${warningMark} ${errorMessage(error)}`);
     endAction(1);
@@ -93,8 +93,8 @@ export async function acquireOwnerKey(
   return { ...pair, organizationId, bearer: desc };
 }
 
-/** End the action on a check Scaleway gave no answer to: the key was not rejected, so a key the run holds stays for the retry. */
-function endUnanswered(error: unknown): never {
+/** End the action on a check Scaleway gave no verdict on: the key was not rejected, so a key the run holds stays for the retry. */
+function endWithoutVerdict(error: unknown): never {
   console.error(`${warningMark} Could not reach Scaleway to check the Owner key (${errorMessage(error)}).`);
   if (rememberedOwnerKey()) console.error(pc.dim('  Scaleway did not reject it: the key is kept for this run.'));
   return endAction(1);

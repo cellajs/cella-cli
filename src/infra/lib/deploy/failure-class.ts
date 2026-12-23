@@ -99,7 +99,7 @@ export function classifyRun(record: RunRecord): FailureClass {
   if (silent) {
     return {
       side: 'unknown',
-      sentence: `The new ${silent.service} machine never answered the health check: almost always a crash at boot. Its serial console in the Scaleway console says how far it got.`,
+      sentence: `The new ${silent.service} machine never responded to the health check: almost always a crash at boot. Its serial console in the Scaleway console says how far it got.`,
       retryLikely: false,
     };
   }

@@ -7,7 +7,7 @@ import { getFlag } from './lib/utils/args';
 import { crossMark, pc } from './lib/utils/cli-output';
 import { ExitCodeError, errorMessage } from './lib/utils/errors';
 
-/** A task is handed the words after its name and answers the process's exit code; one that answers no number ends 0. */
+/** A task is handed the words after its name and returns the process's exit code; one that returns no number ends 0. */
 type Task = (words: string[]) => Promise<unknown>;
 
 /**
@@ -38,7 +38,7 @@ function usageError(args: CliArgs): string | undefined {
 
 /**
  * Runs a task, or the infra CLI with every other first word: the CLI ends the process itself, after a prompt aborted at its
- * top level too. The help and a command line the CLI rejects are answered before the CLI's import loads the app's config. With `back`,
+ * top level too. The help and a command line the CLI rejects are handled before the CLI's import loads the app's config. With `back`,
  * the package menu opened the CLI, and its menu's `← Back` returns here.
  * @returns a task's exit code, 0 after the help or a step back, 2 for a command line the CLI rejects
  */
@@ -74,7 +74,7 @@ export async function runInfra(words: string[], { back = false } = {}): Promise<
 
 /**
  * Runs one task to its end.
- * @returns the code the task answered, else 0; the code an `ExitCodeError` names, or 1 for another error
+ * @returns the code the task returned, else 0; the code an `ExitCodeError` names, or 1 for another error
  */
 export async function runTask(task: Task, words: string[]): Promise<number> {
   try {

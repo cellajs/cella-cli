@@ -157,7 +157,7 @@ describe('a main job run', () => {
     expect(deploy).not.toHaveBeenCalled();
   });
 
-  it('fails a release check that cannot list the tags, as a private repository without its read key answers', async () => {
+  it('fails a release check that cannot list the tags, as a private repository without its read key responds', async () => {
     arrange({ stamp: stamp('production'), refs: new Error('git ls-remote failed: Authentication failed') });
     expect(await mainJob({ ...env, TARGET_SHA: '1'.repeat(40) })).toBe(1);
     expect(deploy).not.toHaveBeenCalled();

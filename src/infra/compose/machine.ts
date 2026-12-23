@@ -4,7 +4,7 @@ import { type AppServiceConfig, type AppServices, foldsIntoHost } from '../lib/d
 import type { ComposeFile, ComposeService } from './types';
 
 /**
- * A service's agent port, on which the machine's agent answers the load balancer's check for it, is its own port shifted by this: it moves
+ * A service's agent port, on which the machine's agent responds to the load balancer's check for it, is its own port shifted by this: it moves
  * only with that port, so a registry change moves no other service's check.
  */
 export const agentPortOffset = 5000;
@@ -16,8 +16,8 @@ export const agentService = 'infra-agent';
 export const agentProfile = 'agent';
 
 /**
- * The agent: on the host network, where it answers the load balancer on each service's agent port and reads its manifest from the metadata
- * service, which answers only a source port below 1024, so it keeps that one capability and drops the rest. It drives the host's Docker
+ * The agent: on the host network, where it responds to the load balancer on each service's agent port and reads its manifest from the metadata
+ * service, which responds only to a source port below 1024, so it keeps that one capability and drops the rest. It drives the host's Docker
  * daemon through its socket, reads its plan from `AGENT_DIR` (`/etc/<slug>`, set in the machine's `.env`) and the boot log read-only.
  * The machine's unit supervises it, so Docker restarts it never.
  */

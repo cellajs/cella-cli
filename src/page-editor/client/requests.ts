@@ -11,8 +11,8 @@ import {
   undoResponseSchema,
 } from '../blocks';
 
-const errorOf = (answer: unknown) =>
-  typeof answer === 'object' && answer !== null && 'error' in answer && typeof answer.error === 'string' ? answer.error : null;
+const errorOf = (body: unknown) =>
+  typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string' ? body.error : null;
 
 async function post<TSchema extends z.ZodType>(action: 'open' | 'save' | 'undo', body: object, schema: TSchema): Promise<z.infer<TSchema>> {
   const response = await fetch(`/__page-editor/${action}`, {
@@ -20,16 +20,16 @@ async function post<TSchema extends z.ZodType>(action: 'open' | 'save' | 'undo',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const answer: unknown = await response.json().catch(() => null);
-  if (response.ok) return schema.parse(answer);
-  throw new Error(errorOf(answer) ?? `The dev server answered ${response.status}`);
+  const parsed: unknown = await response.json().catch(() => null);
+  if (response.ok) return schema.parse(parsed);
+  throw new Error(errorOf(parsed) ?? `The dev server returned ${response.status}`);
 }
 
 /** `ref` is the `data-doc-block` value of the rendered block. */
 export const openBlock = (ref: string): Promise<OpenedBlock> => post('open', { ref }, openResponseSchema);
 
-/** Writes the edit to its source file, or answers the conflict when the same text changed there meanwhile. */
+/** Writes the edit to its source file, or returns the conflict when the same text changed there meanwhile. */
 export const saveBlock = (request: SaveRequest): Promise<SaveResponse> => post('save', request, saveResponseSchema);
 
-/** Puts back the text a save replaced; `version` is the one that save answered. */
+/** Puts back the text a save replaced; `version` is the one that save returned. */
 export const undoSave = (version: string): Promise<UndoResponse> => post('undo', { version }, undoResponseSchema);

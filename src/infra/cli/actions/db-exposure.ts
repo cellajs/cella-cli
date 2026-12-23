@@ -135,7 +135,7 @@ export async function openDbEndpoints(context: InfraContext, secretKey: string):
   return instanceId ? publicEndpoints(await client.getInstance(instanceId)).map(endpointAddress) : [];
 }
 
-/** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without an answer in time and on any error: the menu then falls back to the config. */
+/** The live public endpoints, read with the observer key within 4 seconds. Undefined without that key, without a response in time and on any error: the menu then falls back to the config. */
 export async function liveDbEndpoints(context: InfraContext): Promise<string[] | undefined> {
   const { observer } = resolveOperatorKeys();
   if (!observer) return undefined;
@@ -220,7 +220,7 @@ export async function runExposeDatabase(context: InfraContext): Promise<void> {
   let acl = '';
   await steps([
     async () => {
-      // The prompt resolves only after `validate` accepts the answer: its parse is the one kept.
+      // The prompt resolves only after `validate` accepts the input: its parse is the one kept.
       await input({
         id: 'db-open.acl',
         message: 'Allow from',

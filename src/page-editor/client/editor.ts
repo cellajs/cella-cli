@@ -109,30 +109,30 @@ function offerCopy(text: string, reason: string) {
   showToast('warning', 'Your text is not saved', { id: `${offerId}${++offers}`, timeoutMs: 0, description: reason, action });
 }
 
-/** Whether leaving the tab loses typed text: an open text with a change, or an offer to copy one that nobody answered. */
+/** Whether leaving the tab loses typed text: an open text with a change, or an offer to copy one that nobody acted on. */
 export const hasUnsavedText = () => !!state.session?.isChanged || hasToast(offerId);
 
 /**
- * Writes `blocks` in place of the open block and closes it, or shows the conflict and answers false.
+ * Writes `blocks` in place of the open block and closes it, or shows the conflict and returns false.
  * @throws when the text cannot be saved; the block stays open.
  */
 async function save(session: BlockSession, blocks: DocBlock[]): Promise<boolean> {
   session.setEditable(false);
   setState({ selected: null });
   try {
-    const answer = await saveBlock({ target: session.target, content: blocks });
-    if (answer.status === 'conflict') {
-      session.target = answer.target;
-      session.setBlocks(answer.mine);
+    const result = await saveBlock({ target: session.target, content: blocks });
+    if (result.status === 'conflict') {
+      session.target = result.target;
+      session.setBlocks(result.mine);
       session.setConflict(true);
-      setState({ conflict: answer });
+      setState({ conflict: result });
       return false;
     }
-    if (answer.status === 'saved') {
+    if (result.status === 'saved') {
       // The editor keeps showing the new text until the page does
       releaseUpdates();
-      if (session.host.isConnected) await pageShows(answer.version);
-      const { brokenLinks, version } = answer;
+      if (session.host.isConnected) await pageShows(result.version);
+      const { brokenLinks, version } = result;
       const action = { label: 'Undo', onClick: () => void undo(version) };
       const saved = `Saved to ${session.target.file}`;
       if (!brokenLinks.length) showToast('success', saved, { action });
@@ -155,7 +155,7 @@ const leaveOnce = (leave: () => Promise<boolean>) => {
   return leaving;
 };
 
-/** Saves and closes the open block; false while a conflict waits for an answer. */
+/** Saves and closes the open block; false while a conflict waits for a decision. */
 async function leave(): Promise<boolean> {
   const { session, conflict } = state;
   if (leaving) return leaving;
@@ -208,7 +208,7 @@ function cancelBlock() {
   showToast('info', 'Change dropped', { action: { label: 'Put back', onClick: () => void reopen(ref, blocks, text) } });
 }
 
-/** Answers a conflict: writes one of the two texts, or goes on editing mine from there. */
+/** Settles a conflict: writes one of the two texts, or goes on editing mine from there. */
 export async function resolveConflict(choice: 'mine' | 'theirs' | 'edit') {
   const { session, conflict } = state;
   if (!session || !conflict || leaving) return;

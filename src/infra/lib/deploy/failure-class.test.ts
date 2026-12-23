@@ -56,7 +56,7 @@ const cases: [string, RunRecord, Pick<FailureClass, 'side' | 'retryLikely'>, str
     'a download link that expired before the machine fetched it, though its boot failed',
     failed({
       failedStep: 'Switch machines',
-      error: 'backend never became healthy: fetch-env answered 403',
+      error: 'backend never became healthy: fetch-env returned 403',
       boot: [{ service: 'backend', key: 'backend-20261108T120300Z-boot.log', failed: true }],
     }),
     { side: 'platform', retryLikely: true },
@@ -82,11 +82,11 @@ const cases: [string, RunRecord, Pick<FailureClass, 'side' | 'retryLikely'>, str
     'a machine that left no boot diagnostics',
     failed({ failedStep: 'Switch machines', error: 'cdc never became healthy', boot: [{ service: 'cdc' }] }),
     { side: 'unknown', retryLikely: false },
-    'The new cdc machine never answered the health check',
+    'The new cdc machine never responded to the health check',
   ],
   [
     'failed smoke tests',
-    failed({ failedStep: 'Smoke tests', error: 'smoke: /api/health answered 502' }),
+    failed({ failedStep: 'Smoke tests', error: 'smoke: /api/health returned 502' }),
     { side: 'release', retryLikely: false },
     'the smoke tests failed',
   ],

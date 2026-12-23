@@ -14,7 +14,7 @@ export interface RenderedResource {
 
 /**
  * Install Pulumi mocks that let the program render without a key and without Scaleway: every resource echoes its inputs, the few outputs
- * only a provider computes get fixed stubs, and the data sources the program reads (IAM applications and groups) answer with fixed ids.
+ * only a provider computes get fixed stubs, and the data sources the program reads (IAM applications and groups) return fixed ids.
  * Returns the list the declared resources are collected into. The unit tests render through it, and so does the pull request check that
  * compares what a change declares (tasks/privileged-footprint.ts).
  */
@@ -80,7 +80,7 @@ export async function settleRender(resources: readonly unknown[]): Promise<void>
 }
 
 /**
- * The fetch of a keyless render. The program's direct reads get fixed answers: the load balancer's private address from IPAM, and the
+ * The fetch of a keyless render. The program's direct reads get fixed responses: the load balancer's private address from IPAM, and the
  * engine folder's secrets the main job's definition references, as present. Any other call is rejected, so a render never reaches the network.
  */
 export const keylessFetch: typeof fetch = async (input) => {

@@ -40,7 +40,7 @@ export async function loadAppConfig<T>(repoRoot: string, schema: z.ZodType<T>, m
 
 /**
  * `schema` over an app config that may give `key` under `formerKey`, its name before the template renamed it. The parse
- * answers the value as `key`, and `key` wins when the config gives both. Read until 1.0.
+ * returns the value as `key`, and `key` wins when the config gives both. Read until 1.0.
  */
 export function withFormerKey<T extends z.ZodObject>(schema: T, key: keyof T['shape'] & string, formerKey: string) {
   return z.preprocess((config) => {

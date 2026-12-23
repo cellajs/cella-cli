@@ -13,11 +13,11 @@ export function carriesSecretValues(url: string): boolean {
 
 const redacted = '[redacted: secret-bearing endpoint]';
 
-// A rejected fetch is a transient network failure, and so is an answer of `transientStatuses`: one blip must not fail a deploy's read.
+// A rejected fetch is a transient network failure, and so is a response of `transientStatuses`: one blip must not fail a deploy's read.
 const attempts = 3;
 const retryDelayMs = 2000;
 
-/** Answers of an endpoint that did no work: too many requests, or a gateway that reached no service. */
+/** Responses of an endpoint that did no work: too many requests, or a gateway that reached no service. */
 const transientStatuses = new Set([429, 502, 503, 504]);
 
 /** The longest a `Retry-After` holds a call. */
@@ -100,16 +100,16 @@ async function request(auth: ScwAuth, method: string, url: string, body?: string
   }
 }
 
-/** The HTTP status a failed Scaleway call carried, on the error {@link scwFetch} throws; undefined for a failure without an answer. */
+/** The HTTP status a failed Scaleway call carried, on the error {@link scwFetch} throws; undefined for a failure without a response. */
 export function scwErrorStatus(error: unknown): number | undefined {
   return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : undefined;
 }
 
 /**
- * True when Scaleway gave no verdict on a call: it never answered, its answer was no JSON, or it failed on its own side (5xx, 429). A key
+ * True when Scaleway gave no verdict on a call: it never responded, its response was no JSON, or it failed on its own side (5xx, 429). A key
  * such a call carried was not rejected, so the CLI keeps it.
  */
-export function scwUnanswered(error: unknown): boolean {
+export function scwGaveNoVerdict(error: unknown): boolean {
   const status = scwErrorStatus(error);
   if (status !== undefined) return status >= 500 || status === 429;
   return error instanceof Error && /Scaleway \S+ \S+ (failed after \d+ attempts|returned an empty body|returned non-JSON body)/.test(error.message);
@@ -146,7 +146,7 @@ export async function scwSend(auth: ScwAuth, method: string, url: string, body?:
   await request(auth, method, url, body === undefined ? undefined : JSON.stringify(body));
 }
 
-/** Authenticated Scaleway call that sends and answers plain text, as a machine's user data does. */
+/** Authenticated Scaleway call that sends and returns plain text, as a machine's user data does. */
 export function scwText(auth: ScwAuth, method: string, url: string, text?: string): Promise<string> {
   return request(auth, method, url, text, 'text/plain');
 }

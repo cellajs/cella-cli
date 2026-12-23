@@ -91,7 +91,7 @@ function writeShot(image: Buffer, path: string, format: Format): void {
 
 /**
  * The rectangle of the window that `frame` covers, on whole pixels: between two, a one-pixel border blurs.
- * @throws when its element is missing or the window cuts it off, which Playwright answers with a smaller image
+ * @throws when its element is missing or the window cuts it off, for which Playwright returns a smaller image
  */
 async function frameClip(page: Page, { from, width, height, margin = 0 }: Frame, device: Device) {
   const corner = await page.locator(from).first().boundingBox({ timeout: 5000 });

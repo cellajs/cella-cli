@@ -32,7 +32,7 @@ A **reference** names an export of an app file as `'<path from the app root>#<ex
 
 A service's `dockerfile` is `engine:proxy`, the engine's frontend proxy, or a path inside the app with no leading `/` and no `..` segment. An `env` value is literal or holds `@{<service>.<property>}` for a value the engine fills. It takes no `$`, which Compose would interpolate, and no `#` after whitespace, where a machine's env file ends it. The load rejects a slug, an env key or a managed key's suffix the engine uses itself, naming what uses it.
 
-A generated secret states its `secretName`, the container that keeps its value: another name would make a new container with a new value. The applied description holds what each derivation answers for a fixed probe input: a change to the function, or to what it calls, owes an apply. A derivation is a pure function of any string. One that throws on the probe stops every task, and one that answers otherwise on each call owes an apply every time.
+A generated secret states its `secretName`, the container that keeps its value: another name would make a new container with a new value. The applied description holds what each derivation returns for a fixed probe input: a change to the function, or to what it calls, owes an apply. A derivation is a pure function of any string. One that throws on the probe stops every task, and one that returns another value on each call owes an apply every time.
 
 ### Database logins
 

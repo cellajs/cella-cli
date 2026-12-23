@@ -205,7 +205,7 @@ async function waitForBuilder(fx: BuildEffects, log: (message: string) => void, 
     }
     if (result) {
       const tail = (await report('log')) ?? '';
-      // A private repository answers a fetch without its key as if the commit were not there.
+      // A private repository responds to a fetch without its key as if the commit were not there.
       const hint = lastStep === 'clone' ? `\nA private repository needs its read key: \`${actionCommand('repository-key')}\`.` : '';
       throw new Error(`the builder failed at '${lastStep ?? 'its start'}'. The end of its log:\n${tail}${hint}`);
     }

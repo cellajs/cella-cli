@@ -124,7 +124,7 @@ export async function runReleases(context: InfraContext): Promise<void> {
   ]);
   if (!refs) {
     console.error(
-      `${crossMark} The repository did not answer, so no release can be listed: check the repository in package.json, and the read key of a private one.`,
+      `${crossMark} The repository did not respond, so no release can be listed: check the repository in package.json, and the read key of a private one.`,
     );
     return endAction(1);
   }

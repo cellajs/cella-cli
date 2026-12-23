@@ -93,7 +93,7 @@ export function assembleReport(session: Pick<ProbeSession, 'mode' | 'stackState'
   };
 }
 
-/** One provider's checks. A gather failure, or one that gives no answer within `budgetMs`, degrades the domain to its undefined-facts evaluation. */
+/** One provider's checks. A gather failure, or one that gives no result within `budgetMs`, degrades the domain to its undefined-facts evaluation. */
 export async function providerChecks<F>(provider: StatusProvider<F>, session: ProbeSession, budgetMs?: number): Promise<Check[]> {
   const gather = provider.gather(session).catch(() => undefined);
   return provider.evaluate(budgetMs ? await within(budgetMs, gather) : await gather, session);

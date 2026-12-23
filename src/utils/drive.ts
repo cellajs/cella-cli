@@ -7,7 +7,7 @@ import { importFromWorkspace } from './app';
 
 type Playwright = typeof import('playwright');
 
-/** A signed-in user of the app: where it answers and the cookie that signs a browser or a request in. */
+/** A signed-in user of the app: where it responds and the cookie that signs a browser or a request in. */
 export interface Session {
   email: string;
   frontendUrl: string;

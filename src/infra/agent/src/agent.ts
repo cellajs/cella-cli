@@ -21,14 +21,14 @@ const watchEveryRounds = 5;
 const stopTimeoutMs = 120_000;
 
 /**
- * The agent's life on a machine, for the boot plan at `planPath`. It answers the load balancer at once, 503 until the release booted. A
+ * The agent's life on a machine, for the boot plan at `planPath`. It responds to the load balancer at once, 503 until the release booted. A
  * manifest that already says drain, as after a reboot of a drained machine, starts nothing. It then reads the manifest every two seconds:
- * on `drain` it answers 503, waits the role's drain seconds while the load balancer lets connections finish, and stops the app containers.
- * A boot that failed leaves it answering 503 until the deploy deletes the machine. Resolves once it drained; the health ports keep the
+ * on `drain` it responds with 503, waits the role's drain seconds while the load balancer lets connections finish, and stops the app containers.
+ * A boot that failed leaves it responding with 503 until the deploy deletes the machine. Resolves once it drained; the health ports keep the
  * process alive until the machine goes.
  *
  * Once the boot completed, every fifth read that orders no drain is followed by a watch round, which restarts an app container that stopped
- * answering (liveness.ts). Reads and rounds take turns in this one loop: a drain never begins while a restart is under way.
+ * responding (liveness.ts). Reads and rounds take turns in this one loop: a drain never begins while a restart is under way.
  */
 export async function runAgent(planPath: string): Promise<AgentState> {
   const plan = parseBootPlanJson(await readFile(planPath, 'utf-8'), planPath);

@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { answersTo, commitRefs } from '../../lib/deploy/git-remote';
+import { commitRefs, respondsTo } from '../../lib/deploy/git-remote';
 import { repositoryKeyName, repositoryUrl } from '../../lib/deploy/repository-key';
 import { deploysReleasesOnly, environmentsFile, localEnvironmentsText, parseEnvironmentsFile, sortedReleases } from '../../lib/deploy/target';
 import { runtimeSecrets } from '../../lib/runtime-secrets';
@@ -39,7 +39,7 @@ export interface ChecklistFacts {
    * another reason than a key, or no key reads the runtime folder.
    */
   repositoryAccess?: 'public' | 'stored' | 'missing';
-  /** Undefined when not read: no operator key in the session, or Secret Manager did not answer. */
+  /** Undefined when not read: no operator key in the session, or Secret Manager did not respond. */
   adminEmailSet?: boolean;
   mode: string;
 }
@@ -199,7 +199,7 @@ async function readRepositoryAccess(
   repository: string | undefined,
 ): Promise<ChecklistFacts['repositoryAccess']> {
   if (!repository) return undefined;
-  const anyone = await answersTo(repository, undefined);
+  const anyone = await respondsTo(repository, undefined);
   if (anyone !== false) return anyone ? 'public' : undefined;
   if (stackState === 'fresh' || !context.projectId) return 'missing';
   const key = resolveOperatorKeys().observer ?? rememberedOperatorKey();

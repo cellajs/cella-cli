@@ -83,7 +83,7 @@ export function asksPerson(): boolean {
   return hasPerson() && !autoAcceptDefaults();
 }
 
-/** `confirm` that resolves to its default under `--defaults`; an `id` keeps the answer for a step back or a retry. */
+/** `confirm` that resolves to its default under `--defaults`; an `id` keeps the choice for a step back or a retry. */
 export async function confirmOrDefault(opts: { message: string; default: boolean; id?: string }): Promise<boolean> {
   if (autoAcceptDefaults()) {
     console.info(pc.dim(`  [defaults] ${opts.message} -> ${opts.default ? 'yes' : 'no'}`));

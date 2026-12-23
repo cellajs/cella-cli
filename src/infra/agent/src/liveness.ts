@@ -7,8 +7,8 @@ import { type ExecFn, execCommand, mustExec } from './exec';
 import type { BootPlan } from './plan';
 
 /**
- * Docker's checks of a container in a row that got no answer before the agent restarts it. Docker checks plain `/health` every 5 s with a
- * 5 s timeout (compose/infrastructure.ts): three silent checks are about half a minute in which the process answered nothing at all.
+ * Docker's checks of a container in a row that got no response before the agent restarts it. Docker checks plain `/health` every 5 s with a
+ * 5 s timeout (compose/infrastructure.ts): three silent checks are about half a minute in which the process did not respond at all.
  */
 const silentChecksBeforeRestart = 3;
 
@@ -21,10 +21,10 @@ const maxRestartsPerWindow = 3;
 /** The wait after a restart before the next one, doubled by each restart in the window. */
 const restartBackoffMs = 2 * 60_000;
 
-/** Docker's exit code for a check it ended at its timeout or could not run. An error answer, such as a 503 while a dependency is away, exits 1. */
-const noAnswer = -1;
+/** Docker's exit code for a check it ended at its timeout or could not run. An error response, such as a 503 while a dependency is away, exits 1. */
+const noResponse = -1;
 
-/** Seconds a restart lets the stop signal work before Docker kills the process: one that answered no check handles no signal either. */
+/** Seconds a restart lets the stop signal work before Docker kills the process: one that responded to no check handles no signal either. */
 const restartStopSeconds = 10;
 
 /** Ceiling on the docker calls of a watch round. */
@@ -58,13 +58,13 @@ export type RestartVerdict =
   | { act: 'defer'; until: number }
   | { act: 'give-up'; restarts: number };
 
-/** The checks since the container's start that got no answer, counted back from the last. */
+/** The checks since the container's start that got no response, counted back from the last. */
 function silentChecks(container: ContainerReading): number {
   const checks = container.health?.checks ?? [];
   let count = 0;
   for (let index = checks.length - 1; index >= 0; index--) {
     const check = checks[index];
-    if (!check || check.start < container.startedAt || check.exitCode !== noAnswer) break;
+    if (!check || check.start < container.startedAt || check.exitCode !== noResponse) break;
     count++;
   }
   return count;
@@ -72,7 +72,7 @@ function silentChecks(container: ContainerReading): number {
 
 /**
  * Whether the agent restarts a container now: one that runs, that Docker marks unhealthy (only past its start period), and whose last
- * {@link silentChecksBeforeRestart} checks since its start got no answer at all. One that answers with an error, as one whose dependency
+ * {@link silentChecksBeforeRestart} checks since its start got no response at all. One that responds with an error, as one whose dependency
  * is away, is left. Never a container whose restart policy is `no`, and never one given up on; the agent watches only between its boot and
  * a drain (agent.ts). A restart waits out the backoff, and a container that needs more than {@link maxRestartsPerWindow} is given up.
  */
