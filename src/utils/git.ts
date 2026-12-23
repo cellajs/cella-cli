@@ -77,8 +77,16 @@ export async function gitWithInput(args: string[], cwd: string, input: string | 
     maxBuffer,
     encoding: 'buffer',
   });
-  running.child.stdin?.end(input);
-  return (await running).stdout;
+  // A git that exits before it reads its stdin breaks the pipe (EPIPE): its exit status, which `running` carries, is the result.
+  let stdinError: Error | undefined;
+  running.child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE') stdinError = error;
+  });
+  if (input.length > 0) running.child.stdin?.end(input);
+  else running.child.stdin?.end();
+  const { stdout } = await running;
+  if (stdinError) throw stdinError;
+  return stdout;
 }
 
 /** The object `ref` resolves to (`rev-parse -q --verify`), or null when it does not resolve. */
