@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.23.0](https://github.com/cellajs/cella-cli/compare/cli-0.22.0...cli-0.23.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **style:** a replaced word is a finding in any file, path or locale key ([#243](https://github.com/cellajs/cella-cli/issues/243))
+* **infra:** a short link is /+code, apart from an organization's /@slug ([#242](https://github.com/cellajs/cella-cli/issues/242))
+
+### 🎉 New features
+
+* **infra:** a short link is /+code, apart from an organization's /[@slug](https://github.com/slug) ([#242](https://github.com/cellajs/cella-cli/issues/242)) ([135bdc1](https://github.com/cellajs/cella-cli/commit/135bdc1c19cbe586482c1220f23aa4ccef985e4a))
+* **style:** a replaced word is a finding in any file, path or locale key ([#243](https://github.com/cellajs/cella-cli/issues/243)) ([1be2a3d](https://github.com/cellajs/cella-cli/commit/1be2a3d9a139b1013d09297ebcff4fe187a272e0))
+* **upgrade:** an alignment's rename table renames words on both sides before the merge, and align rename applies one to the working tree ([#245](https://github.com/cellajs/cella-cli/issues/245)) ([e4e50c1](https://github.com/cellajs/cella-cli/commit/e4e50c106fb5a2912c254c3ff2fbd71d8ec7ae32))
+
 ## [0.22.0](https://github.com/cellajs/cella-cli/compare/cli-0.21.1...cli-0.22.0) (2026-12-22)
 
 
