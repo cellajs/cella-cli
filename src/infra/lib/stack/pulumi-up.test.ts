@@ -31,7 +31,7 @@ describe('parseOrphanedDeletes', () => {
     expect(parseOrphanedDeletes(output)).toEqual([urn]);
   });
 
-  it('collects delete URNs of secrets the secret move deleted before the up, which Secret Manager refuses to act on', () => {
+  it('collects delete URNs of secrets the secret move deleted before the up, which Secret Manager will not act on', () => {
     // The up of the first apply after 20261103T1222-infra-no-machine-keys, in production on 2026-11-04.
     const version = 'urn:pulumi:production::infra::scaleway:secrets/version:Version::secret-version-database-ssl-ca@yjs';
     const secret = 'urn:pulumi:production::infra::scaleway:secrets/secret:Secret::secret-database-ssl-ca@yjs';

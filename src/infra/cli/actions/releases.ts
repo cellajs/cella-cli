@@ -156,7 +156,7 @@ export async function runReleases(context: InfraContext): Promise<void> {
 
   let operator: OperatorKey | undefined;
   const stored = await readManifest(diag, picked.sha).catch(async (error: unknown) => {
-    // A bucket policy that refuses the observer the manifest leaves it to the operator key.
+    // A bucket policy that denies the observer the manifest leaves it to the operator key.
     if (!isAccessDenied(error)) throw error;
     operator = await acquireOperatorKey(context);
     return readManifest(await bootDiagOn(context, operator), picked.sha);

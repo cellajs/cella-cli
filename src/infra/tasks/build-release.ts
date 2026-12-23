@@ -145,7 +145,7 @@ export async function buildRelease(
         } catch (error) {
           const next = run.zones[index + 1];
           if (!next || !isOutOfStock(error)) throw error;
-          // Scaleway makes the machine, then refuses to power it on.
+          // Scaleway makes the machine, then will not power it on.
           await fx.removeBuilders();
           log(`  ~ ${zone} has no ${builderType} in stock: trying ${next}`);
         }

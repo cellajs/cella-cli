@@ -47,10 +47,10 @@ it('refuses an arriving symlink beside a folder that differs from it in case', a
   expect(fs.existsSync(victim)).toBe(true);
 });
 
-it('refuses to remove a file whose folder resolves through a symlink', async () => {
+it('will not remove a file whose folder resolves through a symlink', async () => {
   fs.mkdirSync(path.join(env.repoRoot, 'own'));
   fs.symlinkSync(path.dirname(victim), path.join(env.repoRoot, 'own/link'));
 
-  await expect(removeFilesFully(env.repoRoot, ['own/link/target.txt'])).rejects.toThrow(/refused to change/);
+  await expect(removeFilesFully(env.repoRoot, ['own/link/target.txt'])).rejects.toThrow(/will not change/);
   expect(fs.existsSync(victim)).toBe(true);
 });

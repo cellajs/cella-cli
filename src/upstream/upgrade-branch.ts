@@ -141,7 +141,7 @@ export async function resolveTrunkRef(repoRoot: string, trunk: string): Promise<
 
 /**
  * Leave the upgrade branch for the trunk, after shipping it. When another worktree has the trunk
- * checked out, git refuses to switch to it: detach at the pushed tip. This worktree then keeps the
+ * checked out, git will not switch to it: detach at the pushed tip. This worktree then keeps the
  * upgrade it shipped and holds no branch, and the upgrade branch can be deleted once its PR lands.
  * Returns where it left HEAD.
  */
@@ -225,7 +225,7 @@ export async function holdsCommittedUpgrade(repoRoot: string): Promise<boolean> 
   return committed !== atCut;
 }
 
-/** Refuse to ship an upgrade branch that holds no committed upgrade, such as one a person named like it. */
+/** Reject shipping an upgrade branch that holds no committed upgrade, such as one a person named like it. */
 export function refuseBranchWithoutUpgrade(branch: string): number {
   console.info();
   console.info(pc.yellow(`'${branch}' holds no committed upgrade: \`cella upgrade\` ships only a branch it merged an upgrade on.`));

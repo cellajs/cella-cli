@@ -3,7 +3,7 @@
 /**
  * Tests for running `cella upgrade` from a linked git worktree.
  *
- * Git refuses to switch to a branch another worktree has checked out, so the upgrade never checks
+ * Git will not switch to a branch another worktree has checked out, so the upgrade never checks
  * the trunk out: it compares refs to bring the trunk up to date, cuts the upgrade branch from where
  * the run started, and detaches at the pushed tip after shipping when the main checkout holds the trunk.
  * Covers the worktree-aware git helpers and full `runUpgradeCommand` runs, with `pnpm` (install +

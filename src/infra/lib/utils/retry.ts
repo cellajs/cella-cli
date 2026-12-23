@@ -7,7 +7,7 @@ interface RetryOptions {
   attempts: number;
   /** Delay between attempts, in milliseconds: one number, or what the failed attempt asks for. */
   delayMs: number | ((error: unknown) => number);
-  /** Whether a failure may be tried again; one it refuses rejects at once. Every failure may when it is left out. */
+  /** Whether a failure may be tried again; any other rejects at once. Every failure may when it is left out. */
   retryable?: (error: unknown) => boolean;
   /** Called after a failed attempt that will be retried (not on the last one). */
   onRetry?: (attempt: number, error: unknown) => void;

@@ -105,7 +105,7 @@ export async function branchExists(cwd: string, branch: string): Promise<boolean
 /**
  * The worktree that has `branch` checked out, or null when none has.
  *
- * Git refuses to switch to a branch another worktree has checked out (and to move its ref), so
+ * Git will not switch to a branch another worktree has checked out (and to move its ref), so
  * callers that would switch to a shared branch such as the trunk check here first.
  */
 export async function getBranchWorktree(cwd: string, branch: string): Promise<string | null> {
@@ -122,7 +122,7 @@ export async function getBranchWorktree(cwd: string, branch: string): Promise<st
  * Fast-forward a branch no worktree has checked out to `ref`, without checking it out.
  *
  * Fetching from the repository itself (`git fetch . <ref>:<branch>`) moves the branch ref only,
- * and git refuses when that is not a fast-forward or a worktree has the branch checked out.
+ * and git rejects the move when that is not a fast-forward or a worktree has the branch checked out.
  */
 export async function fastForwardBranch(cwd: string, branch: string, ref: string): Promise<void> {
   await git(['fetch', '--quiet', '.', `${ref}:refs/heads/${branch}`], cwd);
@@ -168,7 +168,7 @@ export async function getTrackingStatus(cwd: string, branch?: string): Promise<T
  * Push a branch to a remote, setting upstream tracking.
  *
  * `forceWithLease` allows a rewritten branch (see `flattenBranch`) to replace the version
- * already on the remote, while still refusing to overwrite remote commits we haven't seen.
+ * already on the remote, while it still never overwrites remote commits we haven't seen.
  */
 export async function pushBranch(cwd: string, remote: string, branch: string, options: { forceWithLease?: boolean } = {}): Promise<void> {
   await git(['push', '-u', ...(options.forceWithLease ? ['--force-with-lease'] : []), remote, branch], cwd, {
@@ -388,7 +388,7 @@ export async function fileExistsAtRef(cwd: string, ref: string, filePath: string
 
 /**
  * Check out paths from a ref into index and worktree. During a merge this also settles unmerged
- * (conflicted) paths on `ref`'s version, which `git restore --source` refuses to do.
+ * (conflicted) paths on `ref`'s version, which `git restore --source` will not do.
  */
 export async function checkoutFromRef(cwd: string, ref: string, paths: string[]): Promise<void> {
   await git(['checkout', ref, '--', ...paths], cwd);
@@ -591,7 +591,7 @@ export async function requireRealFolder(cwd: string, path: string): Promise<void
     // A folder that does not exist yet is made by the write itself
     if (!entry) return;
     if (entry.isSymbolicLink()) {
-      throw new Error(`refused to change ${printable(path)}: its folder ${printable(folder)} is a symlink. Remove the link, then rerun.`);
+      throw new Error(`will not change ${printable(path)}: its folder ${printable(folder)} is a symlink. Remove the link, then rerun.`);
     }
   }
 }

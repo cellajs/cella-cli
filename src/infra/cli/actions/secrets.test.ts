@@ -134,7 +134,7 @@ describe('secretsMenu', () => {
     expect(putSecretValue).toHaveBeenCalledWith(expect.objectContaining({ secretId: 'c-gh', value: 'gh-secret' }));
   });
 
-  it('refuses to create a missing container, asks for no key and tells the operator to apply first', async () => {
+  it('will not create a missing container, asks for no key and tells the operator to apply first', async () => {
     listSecretsUnder.mockResolvedValue([]);
     menuSelect.mockResolvedValueOnce('Brevo email').mockResolvedValueOnce('set').mockResolvedValueOnce(escaped);
 

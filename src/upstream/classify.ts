@@ -398,12 +398,12 @@ export function caseCollisions(trees: Trees, files: AnalyzedFile[], appMoved: Re
   return [...pairs.values()];
 }
 
-/** The text naming each pair of {@link caseCollisions}: upgrade and adopt refuse with it, analyze prints it. */
+/** The text naming each pair of {@link caseCollisions}: upgrade and adopt stop with it, analyze prints it. */
 export function caseCollisionText(pairs: [string, string][]): string {
   const list = pairs.map(([arriving, other]) => `${arriving} (arriving) and ${other}`).join(', ');
   return (
     `these paths differ only in letter case, and a case-insensitive disk stores each pair as one file: ${list}. ` +
-    'Upgrade and adopt refuse to run until one path of each pair is renamed or removed.'
+    'Upgrade and adopt will not run until one path of each pair is renamed or removed.'
   );
 }
 

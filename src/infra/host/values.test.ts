@@ -69,7 +69,7 @@ describe('the values file', () => {
     );
   });
 
-  it('refuses to append a value that would start a line of its own', () => {
+  it('will not append a value that would start a line of its own', () => {
     writeFileSync(path, 'MAIL_SENDER=kept\n');
     expect(() => appendValues(path, new Map([['SIGNING_KEY', 'abc\nADMIN_EMAIL=someone@else.example']]))).toThrow('SIGNING_KEY');
     expect(readFileSync(path, 'utf8')).toBe('MAIL_SENDER=kept\n');

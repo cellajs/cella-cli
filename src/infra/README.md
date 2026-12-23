@@ -48,7 +48,7 @@ The load refuses a name an engine role or PostgreSQL keeps, a service the descri
 
 ### App buckets
 
-`buckets` declares the app's private buckets, each under an id. The apply makes the bucket `<slug>-<id>` with a policy that refuses every principal it does not name. A teardown keeps it with its files.
+`buckets` declares the app's private buckets, each under an id. The apply makes the bucket `<slug>-<id>` with a policy that denies every principal it does not name. A teardown keeps it with its files.
 
 Each entry of `access` is an application of its own: its `rights` (`read`, `write`, `delete`), the `services` that read its key, and the two `variables` the key's halves fill. `iam` makes the application, its policy and its key, and writes the halves into the runtime folder, as it does the uploads key. `rotate-keys` makes them anew.
 

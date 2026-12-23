@@ -37,7 +37,7 @@ Both forms run. Under `singleVM` the host process carries the co-hosted services
 
 ## A deploy
 
-A deploy runs on the host, from a checkout of the app at the commit it deploys. The checkout holds that commit alone: a changed or an untracked file refuses the deploy.
+A deploy runs on the host, from a checkout of the app at the commit it deploys. The checkout holds that commit alone: the deploy rejects a changed or an untracked file.
 
 1. It reads the values file and generates each value the engine makes: the random secrets, the values derived from them and the database passwords. What it generated it appends to the file, once.
 2. It writes the Compose file, each role's static env and the ingress configuration into the state folder.

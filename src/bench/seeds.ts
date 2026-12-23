@@ -86,7 +86,7 @@ function validateBenchSeeds(seeds: BenchSeed[]): void {
     names.add(name);
     if (seed.kind === 'custom') continue;
 
-    // Called for its refusal: a seed no cleanup finds is refused at load, before any row is written
+    // Called for the error it throws: a seed no cleanup finds is rejected at load, before any row is written
     cleanupWhereOf(seed, '');
     const variant = seed.idVariant;
     if (!variant) continue;

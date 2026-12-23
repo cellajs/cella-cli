@@ -69,7 +69,7 @@ export async function sequenceDatabaseReset(client: ResetClient, plan: ResetData
   const instance = await client.findInstance(plan.instanceName);
   if (!instance) throw new Error(`No managed database instance named '${plan.instanceName}' in this region/project.`);
   if (instance.status !== 'ready') {
-    throw new Error(`Instance '${plan.instanceName}' is '${instance.status}', not 'ready': refusing to reset.`);
+    throw new Error(`Instance '${plan.instanceName}' is '${instance.status}', not 'ready': will not reset.`);
   }
 
   const databases = await client.listDatabases(instance.id);

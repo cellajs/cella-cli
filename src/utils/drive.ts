@@ -38,7 +38,7 @@ export function loadPlaywright(repoRoot = process.cwd()): Promise<Playwright> {
 }
 
 /**
- * Signs `email` in through the backend's `session:mint` script, which refuses outside development and test. The script
+ * Signs `email` in through the backend's `session:mint` script, which will not run outside development and test. The script
  * prints `<cookie name>=<signed value>` and a curl line with the API URL, both from the config of the environment it runs
  * in, so a testbed's shifted ports and a linked worktree's are written down nowhere.
  * @throws when the script prints no session, as for an email with no user

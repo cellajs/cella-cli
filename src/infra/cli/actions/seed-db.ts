@@ -13,11 +13,11 @@ import { acquireAdmittedOperatorKey, runOperatorApply } from './operator-apply';
 
 /**
  * Demo data on a non-production environment: expose the database to THIS machine's IP, run the backend seeds, and close the endpoint again, including on failure.
- * Refuses production.
+ * Will not run against production.
  */
 export async function runSeedDatabase(context: InfraContext): Promise<void> {
   if (context.environment === 'production') {
-    console.error(`${crossMark} Seeding refuses to run against production.`);
+    console.error(`${crossMark} Seeding will not run against production.`);
     endAction(1);
   }
 

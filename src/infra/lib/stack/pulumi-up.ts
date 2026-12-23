@@ -46,7 +46,7 @@ export function classifyDuplicateSecretError(output: string): { name?: string } 
 }
 
 /**
- * Delete URNs whose live object is gone, so pruning them from state is safe: the provider returned not-found, or Secret Manager refused to act
+ * Delete URNs whose live object is gone, so pruning them from state is safe: the provider returned not-found, or Secret Manager would not act
  * on a secret deleted outside the state (a copy the secret move removed before the `up`). Update and read failures are excluded: those
  * resources still exist.
  */

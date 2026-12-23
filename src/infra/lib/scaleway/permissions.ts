@@ -18,7 +18,7 @@ export const deployProjectPermissionSets = [
   'InstancesIpWrite',
   'InstancesIpDelete',
   // A v1 private NIC at a reserved address needs both families and the private network's write set: a measured create without any one
-  // of them was refused 403, and the v2 path answers 404.
+  // of them was rejected with 403, and the v2 path returns 404.
   'InstancesPrivateNetworkInterfaceCreate',
   'InstancesPrivateNetworkInterfaceWrite',
   'InstancesPrivateNetworkInterfaceDelete',
