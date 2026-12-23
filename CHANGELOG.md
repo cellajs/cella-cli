@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.2](https://github.com/cellajs/cella-cli/compare/cli-0.23.1...cli-0.23.2) (2026-12-23)
+
+
+### 🐞 Bug fixes
+
+* **style:** the replaced-word rule stays out of the run until the template's rename sweep pins it ([#248](https://github.com/cellajs/cella-cli/issues/248)) ([1a53f73](https://github.com/cellajs/cella-cli/commit/1a53f7396326c4b539dec4f85063be52ffa3c53b))
+
 ## [0.23.1](https://github.com/cellajs/cella-cli/compare/cli-0.23.0...cli-0.23.1) (2026-12-23)
 
 
