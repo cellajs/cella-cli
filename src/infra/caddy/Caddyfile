@@ -152,10 +152,11 @@
 		}
 	}
 
-	# A short link (shared/src/short-link.ts), a code of 14 characters, goes to its
-	# page under the API's links, which unfurls a shared row in chats and sends a
-	# browser on into the app.
-	@shortLink path_regexp ^/[0-9][a-zA-Z0-9]{13}(?:/[a-zA-Z][1-9][0-9]*)?(?:\?|$)
+	# A short link (shared/src/short-link.ts), a `+` and a code of 14 characters,
+	# goes to its page under the API's links, which unfurls a shared row in chats
+	# and sends a browser on into the app. The `+` keeps it apart from an
+	# organization's `/@slug` and from every app page.
+	@shortLink path_regexp ^/\+[0-9][a-zA-Z0-9]{13}(?:/[a-zA-Z][1-9][0-9]*)?(?:\?|$)
 	handle @shortLink {
 		redir * /api/links{uri}
 	}
