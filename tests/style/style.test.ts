@@ -14,6 +14,8 @@ const seam = word('se', 'am');
 const maybe = word('may', 'be');
 const legacy = word('leg', 'acy');
 const name = word('cel', 'la');
+const refus = 'refus';
+const answ = 'answ';
 
 /** `cella style` as `pnpm cella style` runs it from the root of the repository in `root`. */
 function run(root: string, ...args: string[]) {
@@ -35,6 +37,8 @@ const dirty = makeRepo({
     `const k = '${name}_id';`,
   ].join('\n'),
   'backend/src/long.ts': ['// one', '// two', '// three', '// four', '', 'const x = 1;'].join('\n'),
+  [`backend/src/${answ}ers.ts`]: 'export const a = 1;\n',
+  'shared/locales/en/common.json': `{\n  "launch_${refus}ed": "Launch ${refus}ed"\n}\n`,
   'cella/infra/c.yaml': [
     `# ${bearing} in infra`,
     `# ${dash} still required`,
@@ -71,6 +75,7 @@ const placement =
 const storeRead = '  frontend/src/comp.tsx:4:16 [store-selector] useCount() subscribes to every field; select the values this component reads';
 const tokenBoundary = `  frontend/src/comp.tsx:2:37 [concrete-language] "${term}": name the precise rule, constraint, guarantee, requirement, contract, precondition, or assumption`;
 const required = [
+  `  backend/src/${answ}ers.ts [replaced-word] "${answ}ers": write response, respond or return`,
   placement,
   `  backend/src/rules.ts:1:8 [em-dash] "${dash}": split the sentence, use a colon, or drop the clause`,
   `  backend/src/rules.ts:1:14 [em-dash] "${dash}": split the sentence, use a colon, or drop the clause`,
@@ -88,6 +93,7 @@ const required = [
   storeRead,
   `  shared/config/x.jsonc:2:6 [concrete-language] "${term}": name the precise rule, constraint, guarantee, requirement, contract, precondition, or assumption`,
   `  shared/config/x.jsonc:3:36 [em-dash] "${dash}": split the sentence, use a colon, or drop the clause`,
+  `  shared/locales/en/common.json:2:11 [replaced-word] "${refus}ed": write reject, rejected or rejection`,
 ];
 describe('style check', () => {
   it('reports every required finding in file order, changelogs and infra wording excluded', () => {

@@ -24,6 +24,19 @@ export const templateExceptions: StyleExceptions = {
       // The CLI writes this file, and `align mark --missed` copies a maintainer's note into it word for word
       'cella/cella.alignments.json',
     ],
+    'replaced-word': [
+      // release-please copies merged commit titles verbatim
+      'CHANGELOG.md',
+      'cella/CHANGELOG.md',
+      // An alignment describes a rename, the old words included
+      'cella/alignments/',
+      // The CLI writes this file: alignment ids and a maintainer's notes, word for word
+      'cella/cella.alignments.json',
+      // Applied migrations are history: databases already ran their SQL as written
+      'backend/drizzle/',
+      // The lockfile lists packages by their own names
+      'pnpm-lock.yaml',
+    ],
     // The marketing site and the docs content are the template's own voice
     'product-name': ['frontend/src/modules/marketing/', 'frontend/src/content/'],
     // Agent-associated wording, skipped in cella/infra/ and in alignments, which address app maintainers

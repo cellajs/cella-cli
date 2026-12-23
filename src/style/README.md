@@ -17,7 +17,8 @@ read whole.
 
 The template's exceptions are the only ones: files a rule skips, such as the changelogs for the source-control term, and
 class names the template sets as hooks for an app's styles. An app has no exceptions of its own. A finding on its code is
-fixed there, or, when the rule misreads it, in the rule.
+fixed there, or, when the rule misreads it, in the rule. The kept terms of `replaced-word` are the template's as well,
+one list per word family in `vocabulary-rules.ts`: an app keeps no term of its own.
 
 ## Rules
 
@@ -36,6 +37,7 @@ fixed there, or, when the rule misreads it, in the rule.
 | `consequence-tail`              | `, so` joining a reason and its consequence                                                                                                                                 | comments, Markdown and MDX prose, on the lines the branch changed since its merge base with `origin/main`, in an app only on lines that a diff from upstream's copy adds; alignments and migration notes exempt |
 | `source-control-term`           | the CLI's source-control term                                                                                                                                               | file paths and text, in a script its comments alone, outside the `fork:` markers and the exempt files                                                                                                           |
 | `product-name`                  | `cella_*`, `Cella*`, `_cella-*`, `cellajs.com`                                                                                                                              | `backend/src`, `shared/src` and `frontend/src`, outside tests, marketing and content                                                                                                                            |
+| `replaced-word`                 | a form of a replaced word in any case, also inside a longer word: `refuse`, `refusal` and `answer` with their inflections; a kept term such as `ECONNREFUSED` passes        | file paths and the whole text of every file, in a JSON file under a `locales` folder its keys alone, outside the changelogs, the alignments and their record, `backend/drizzle/` and the lockfile               |
 | `component-declaration`         | a component declared as an arrow function, or a helper such as `memo` wrapping an unnamed render function                                                                   | frontend `.tsx` sources                                                                                                                                                                                         |
 | `store-selector`                | a zustand store called without a selector                                                                                                                                   | frontend sources                                                                                                                                                                                                |
 | `route-context-selector`        | `useRouteContext()` without `select`                                                                                                                                        | frontend sources                                                                                                                                                                                                |
