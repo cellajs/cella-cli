@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { check } from '../../tests/helpers/style-repo';
-import { productNameRule, sourceControlTermRule } from './vocabulary-rules';
+import { productNameRule, replacedWordRule, sourceControlTermRule } from './vocabulary-rules';
 
 const legacyTerm = ['fo', 'rk'].join('');
 
@@ -119,5 +119,106 @@ describe('product-name', () => {
     expect(check([productNameRule], 'frontend/src/content/docs/x.mdx', source)).toEqual([]);
     expect(check([productNameRule], 'infra/lib/x.ts', source)).toEqual([]);
     expect(check([productNameRule], 'frontend/src/modules/me/x.tsx', source)).toHaveLength(1);
+  });
+});
+
+describe('replaced-word', () => {
+  // Stems that hold no form themselves, so a rename of this repository leaves the cases as written
+  const refus = 'refus';
+  const answ = 'answ';
+  const Refus = 'Refus';
+  const Answ = 'Answ';
+  const reject = 'write reject, rejected or rejection';
+  const respond = 'write response, respond or return';
+  const found = (file: string, source: string) =>
+    check([replacedWordRule], file, source).map(({ line, column, term, message }) => ({ line, column, term, message }));
+
+  it.each([
+    [`${refus}e`, `${refus}e`, reject],
+    [`${refus}ed`, `${refus}ed`, reject],
+    [`${refus}es`, `${refus}es`, reject],
+    [`${refus}ing`, `${refus}ing`, reject],
+    [`${refus}al`, `${refus}al`, reject],
+    [`${refus}als`, `${refus}als`, reject],
+    [`${answ}er`, `${answ}er`, respond],
+    [`${answ}ers`, `${answ}ers`, respond],
+    [`${answ}ered`, `${answ}ered`, respond],
+    [`${answ}ering`, `${answ}ering`, respond],
+    [`un${answ}ered`, `un${answ}ered`, respond],
+    // Capitalized and uppercase, inside a longer identifier; a camelCase hump after a form is no plural
+    [`const ${refus}edIds = [];`, `${refus}ed`, reject],
+    [`class Yjs${Refus}al {}`, `${Refus}al`, reject],
+    [`lti_launch_${refus}ed`, `${refus}ed`, reject],
+    [`${refus.toUpperCase()}AL_REASON`, `${refus.toUpperCase()}AL`, reject],
+    [`${refus}alSpan`, `${refus}al`, reject],
+    [`const ${answ}erMs = 5;`, `${answ}er`, respond],
+    [`type Range${Answ}er = {};`, `${Answ}er`, respond],
+    [`${answ}erSchema`, `${answ}er`, respond],
+  ])('finds %s', (source, term, message) => {
+    expect(found('backend/src/x.ts', source)).toEqual([{ line: 1, column: source.indexOf(term) + 1, term, message }]);
+  });
+
+  it('reads the whole text: code, strings and comments of a script, Markdown prose and code blocks', () => {
+    const script = [`// The ${answ}er of the API`, `const reason = '${refus}ed';`, 'export {};'].join('\n');
+    expect(found('backend/src/x.ts', script).map(({ line, column }) => ({ line, column }))).toEqual([
+      { line: 1, column: 8 },
+      { line: 2, column: 17 },
+    ]);
+    const doc = ['# Guide', '', `The API ${refus}es it.`, '', '```ts', `const ${answ}ered = true;`, '```'].join('\n');
+    expect(found('docs/guide.md', doc).map(({ line, column }) => ({ line, column }))).toEqual([
+      { line: 3, column: 9 },
+      { line: 6, column: 7 },
+    ]);
+    for (const file of ['schema.sql', 'ci.yml', 'run.sh', 'theme.css', 'config.json']) {
+      expect(found(file, `x ${refus}al`)).toHaveLength(1);
+    }
+  });
+
+  it('finds a form in a file or folder name, the finding on the path itself', () => {
+    expect(check([replacedWordRule], `frontend/src/${answ}ers/${refus}ed-values.ts`, 'export {};')).toEqual([
+      { file: `frontend/src/${answ}ers/${refus}ed-values.ts`, rule: 'replaced-word', term: `${refus}ed`, message: reject },
+      { file: `frontend/src/${answ}ers/${refus}ed-values.ts`, rule: 'replaced-word', term: `${answ}ers`, message: respond },
+    ]);
+  });
+
+  it("reads a locale file's keys alone: a value is text for users", () => {
+    const locale = [
+      '{',
+      `  "lti_launch_${refus}ed": "Launch ${refus}ed",`,
+      `  "quoted": "a \\"${answ}er\\": kept",`,
+      `  "nested": { "${answ}ered": "${answ}ered" }`,
+      '}',
+    ].join('\n');
+    expect(found('shared/locales/en/error.json', locale).map(({ line, column, term }) => ({ line, column, term }))).toEqual([
+      { line: 2, column: 15, term: `${refus}ed` },
+      { line: 4, column: 16, term: `${answ}ered` },
+    ]);
+    // A JSON file outside a `locales` folder is read whole
+    expect(found('shared/config/x.json', `{ "k": "${refus}ed" }`)).toHaveLength(1);
+  });
+
+  it.each([
+    'ECONNREFUSED',
+    `new Error('connect ECONNREFUSED 127.0.0.1:5432')`,
+    `{ code: 'econnrefused' }`,
+    `connection ${refus}ed`,
+    `Connection ${refus}ed by peer`,
+  ])('passes the kept term in %s', (source) => {
+    expect(found('backend/src/x.ts', source)).toEqual([]);
+  });
+
+  it('finds a form beside a kept term', () => {
+    expect(found('backend/src/x.ts', `const ${refus}ed = { code: 'ECONNREFUSED' };`).map(({ column }) => column)).toEqual([7]);
+  });
+
+  it.each([
+    'CHANGELOG.md',
+    'cella/CHANGELOG.md',
+    `cella/alignments/20261218T0011-${refus}ed-values/README.md`,
+    'cella/cella.alignments.json',
+    'backend/drizzle/20261209151812_baseline/migration.sql',
+    'pnpm-lock.yaml',
+  ])('skips %s', (file) => {
+    expect(found(file, `${refus}ed ${answ}ers`)).toEqual([]);
   });
 });

@@ -75,3 +75,56 @@ export const productNameRule: Rule = {
       }),
     ),
 };
+
+/** A family of word forms the template replaced. */
+interface WordFamily {
+  /** Lowercase forms, each also matched capitalized and uppercase, inside a longer identifier or path too. */
+  forms: string[];
+  /** The advice printed after the matched form. */
+  message: string;
+  /** Literal terms holding a form that pass, matched in any case: a platform's own error code or message. */
+  kept: string[];
+}
+
+/** The replaced word families: a new family is one entry, a kept term one more string in its `kept` list. */
+const wordFamilies: WordFamily[] = [
+  {
+    forms: ['refuse', 'refused', 'refuses', 'refusing', 'refusal', 'refusals'],
+    message: 'write reject, rejected or rejection',
+    kept: ['ECONNREFUSED', 'connection refused'],
+  },
+  {
+    forms: ['answer', 'answers', 'answered', 'answering', 'unanswered'],
+    message: 'write response, respond or return',
+    kept: [],
+  },
+];
+
+/** Every casing of each family's forms, longest first: `refusalSpan` holds `refusal`, never `refusalS`. */
+const familyPatterns = wordFamilies.map(({ forms, message, kept }) => {
+  const casings = forms.flatMap((form) => [form, `${form[0].toUpperCase()}${form.slice(1)}`, form.toUpperCase()]);
+  return { pattern: new RegExp(casings.sort((a, b) => b.length - a.length).join('|'), 'g'), message, kept };
+});
+
+/** A locale file's keys in place and its values blanked: a value is text for users. */
+function localeKeys(source: string): string {
+  return source.replace(/"(?:[^"\\]|\\.)*"(\s*:)?/g, (match, colon?: string) => (colon ? match : blankOut(match)));
+}
+
+/** A replaced word in a file's path and its whole text; in a JSON file under a `locales` folder, its keys alone. */
+export const replacedWordRule: Rule = {
+  id: 'replaced-word',
+  reads: () => true,
+  check: (file, source) => {
+    const text = file.endsWith('.json') && file.split('/').includes('locales') ? localeKeys(source) : source;
+    return familyPatterns.flatMap(({ pattern, message, kept }) => {
+      const unkept = (value: string) => kept.reduce((masked, term) => masked.replace(new RegExp(RegExp.escape(term), 'gi'), blankOut), value);
+      const finding = (term: string): Finding => ({ file, rule: 'replaced-word', term, message });
+      const scanned = text.search(pattern) === -1 ? '' : unkept(text);
+      return [
+        ...[...unkept(file).matchAll(pattern)].map((match) => finding(match[0])),
+        ...[...scanned.matchAll(pattern)].map((match) => ({ ...finding(match[0]), ...lineColumn(scanned, match.index) })),
+      ];
+    });
+  },
+};
