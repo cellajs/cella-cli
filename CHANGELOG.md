@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.24.0](https://github.com/cellajs/cella-cli/compare/cli-0.23.2...cli-0.24.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* the CLI's own names, output and docs say reject and response, and the replaced-word rule is back in the style run ([#251](https://github.com/cellajs/cella-cli/issues/251))
+
+### 🎉 New features
+
+* the CLI's own names, output and docs say reject and response, and the replaced-word rule is back in the style run ([#251](https://github.com/cellajs/cella-cli/issues/251)) ([b4aaa70](https://github.com/cellajs/cella-cli/commit/b4aaa70aea2bc7b4209584227214e551ec8a54d0))
+
+
+### 🐞 Bug fixes
+
+* **upgrade:** a rename table can no longer write under .git, rename a package name, drop a duplicate key or merge against a killed run's graft ([#250](https://github.com/cellajs/cella-cli/issues/250)) ([8e4dc4b](https://github.com/cellajs/cella-cli/commit/8e4dc4b6a6972de6c6b0beb52e9214ea2c7468b7))
+
 ## [0.23.2](https://github.com/cellajs/cella-cli/compare/cli-0.23.1...cli-0.23.2) (2026-12-23)
 
 
