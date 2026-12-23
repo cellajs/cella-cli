@@ -66,6 +66,18 @@ export async function git(args: string[], cwd: string, options: GitCommandOption
   }
 }
 
+/** Runs git with `input` on its stdin, hooks off, and resolves to its stdout as bytes, untrimmed. */
+export async function gitWithInput(args: string[], cwd: string, input: string | Buffer, env: Record<string, string> = {}): Promise<Buffer> {
+  const running = execFileAsync('git', [...noHooks, ...args], {
+    cwd,
+    env: { ...process.env, GIT_LITERAL_PATHSPECS: '1', ...env },
+    maxBuffer,
+    encoding: 'buffer',
+  });
+  running.child.stdin?.end(input);
+  return (await running).stdout;
+}
+
 /** The object `ref` resolves to (`rev-parse -q --verify`), or null when it does not resolve. */
 export async function revParse(cwd: string, ref: string): Promise<string | null> {
   return (await git(['rev-parse', '-q', '--verify', ref], cwd, { ignoreErrors: true })) || null;

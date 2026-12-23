@@ -45,6 +45,7 @@ describe('parseAlignment', () => {
       grep: ['principalId', 'principals table'],
       roots: ['backend/src', 'frontend/src'],
       codemod: 'rename.ts',
+      renames: false,
     });
   });
 
@@ -60,6 +61,7 @@ describe('parseAlignment', () => {
       grep: [],
       roots: [],
       codemod: null,
+      renames: false,
     });
     const unknownCatch = readme.replace('caughtBy: nothing', 'caughtBy: review');
     expect(parseAlignment('20260101T0000-x', unknownCatch, ['README.md']).caughtBy).toBeNull();

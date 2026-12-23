@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { applyRangeFixes } from '../audit/range-fixes';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { createSpinner, plural, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
+import { createSpinner, plural, printProgressStep, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
 import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress } from '../utils/git';
 import { upgradeAlignmentsStep } from './align';
 import { applyDirectMerge, settleMerge } from './apply';
@@ -30,6 +30,7 @@ import {
   upgradeFinishedMerge,
 } from './upgrade-branch';
 import { recordUpgrade } from './upgrade-point';
+import { commitRenamedApp, prepareRenamedRun, readUpgradeStart, renamesDetail } from './upgrade-renames';
 
 /** An upgrade's merge result, with what arrived that decides what runs and the review page the run wrote. */
 interface UpgradeRunResult extends MergeResult {
@@ -96,13 +97,21 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
 
   let result: MergeResult;
   try {
-    const { upstream, alignments } = await openUpgradeRange(config);
-    await requireUpstreamConfigFollowed(config, upstream);
+    const range = await openUpgradeRange(config);
+    const { alignments } = range;
+    // Word renames apply to both sides first: from here the run reads the renamed upgrade point and config
+    const renamed = await prepareRenamedRun(config, range.upstream);
+    const { config: runConfig, upstream } = renamed ?? { config, upstream: range.upstream };
+    await requireUpstreamConfigFollowed(runConfig, upstream);
 
-    const files = await classifyUpgrade(config, upstream);
+    const files = await classifyUpgrade(runConfig, upstream, renamed?.app);
+    if (renamed) {
+      await commitRenamedApp(repoRoot, renamed);
+      printProgressStep('renames', renamesDetail(renamed));
+    }
     const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files);
     const staged = await settleMerge(repoRoot, files, applied);
-    await runPackages(config, upstream, applied.remainingConflicts);
+    await runPackages(runConfig, upstream, applied.remainingConflicts);
 
     const open = [...new Set([...alignments.open, ...alignments.arrived])];
     if (staged) await recordUpgrade(repoRoot, upstream, open);
@@ -111,7 +120,7 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
       ...classifiedResult(files),
       conflicts: applied.remainingConflicts,
       autoMergedFiles: applied.autoMergedFiles,
-      ...(await readUpstreamReports(config, upstream, files)),
+      ...(await readUpstreamReports(runConfig, upstream, files)),
       alignments: { ...alignments, open },
     };
   } catch (error) {
@@ -133,13 +142,10 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
   }
 
   printUpgradeComplete(result);
-  const runChanges = await listRunChanges(repoRoot, 'HEAD');
-  const reviewPage = await reportReviewPage(
-    repoRoot,
-    result,
-    'upgrade',
-    runChanges.map((change) => change.path),
-  );
+  // A commit of word renames under the merge came from upstream's tables: what it changed is listed with the merge
+  const start = await readUpgradeStart(repoRoot);
+  const runChanges = await listRunChanges(repoRoot, start);
+  const reviewPage = await reportReviewPage(repoRoot, result, 'upgrade', { from: start, paths: runChanges.map((change) => change.path) });
 
   return { ...result, runChanges, reviewPage };
 }
@@ -231,7 +237,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
   // A first run can end before its stop printed the list: the rerun then stops in its place
   const stops = run !== undefined || (conflicts.length === 0 && !(await reviewStopShown(repoRoot)));
   if (stops) {
-    const runChanges = run?.runChanges ?? (await listRunChanges(repoRoot, 'HEAD'));
+    const runChanges = run?.runChanges ?? (await listRunChanges(repoRoot, await readUpgradeStart(repoRoot)));
     printRunChanges('what arrived that decides what runs:', runChanges);
   }
 
@@ -249,11 +255,15 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
 
   if (stops) {
     printStep('review', `the merge is staged on '${branch}': nothing it brought has run yet`, warningMark);
+    const start = await readUpgradeStart(repoRoot);
     const steps: Array<NextStep | undefined> = [
       {
         label: 'diff',
-        line: 'git diff --cached',
-        details: [pc.dim('the whole merge: `pnpm check` runs the merged source, not only the files listed above')],
+        line: start === 'HEAD' ? 'git diff --cached' : `git diff --cached ${start}`,
+        details: [
+          pc.dim('the whole merge: `pnpm check` runs the merged source, not only the files listed above'),
+          ...(start === 'HEAD' ? [] : [pc.dim("the merge's word renames included: HEAD applies them to the app")]),
+        ],
       },
       await upgradeReviewStep(config, run),
       {

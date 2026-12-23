@@ -167,12 +167,32 @@ export interface Trees {
 }
 
 /**
- * Read the trees {@link classifyFiles} compares, with git plumbing on refs only, never the working tree.
- * `followHistory` also reads upstream's moves commit by commit, for a base that is upstream's own commit.
+ * Upstream's moves read from a base its word renames were applied to: each old path where the renames put it, and the
+ * moves the renames made themselves left out, since both sides already hold them.
  */
-async function readTrees(repoRoot: string, appRef: string, upstreamRef: string, baseRef: string, followHistory: boolean): Promise<Trees> {
+export function movesFromRenamedBase(moves: ReadonlyMap<string, string>, renamePath: (path: string) => string): Map<string, string> {
+  const kept = new Map<string, string>();
+  for (const [to, from] of moves) {
+    const renamed = renamePath(from);
+    if (renamed !== to) kept.set(to, renamed);
+  }
+  return kept;
+}
+
+/**
+ * Read the trees {@link classifyFiles} compares, with git plumbing on refs only, never the working tree.
+ * `followHistory` also reads upstream's moves commit by commit, for a base that is upstream's own commit or that
+ * commit with word renames applied (`renamePath`).
+ */
+async function readTrees(
+  repoRoot: string,
+  refs: { appRef: string; upstreamRef: string; baseRef: string },
+  followHistory: boolean,
+  renamePath?: (path: string) => string,
+): Promise<Trees> {
+  const { appRef, upstreamRef, baseRef } = refs;
   // Changes between base and each tip; rename detection runs at -M90%.
-  const [base, app, upstream, appChanges, upstreamChanges, upstreamHistoryMoves] = await Promise.all([
+  const [base, app, upstream, appChanges, upstreamChanges, historyMoves] = await Promise.all([
     getFileHashesAtRef(repoRoot, baseRef),
     getFileHashesAtRef(repoRoot, appRef),
     getFileHashesAtRef(repoRoot, upstreamRef),
@@ -180,6 +200,7 @@ async function readTrees(repoRoot: string, appRef: string, upstreamRef: string, 
     getFileChanges(repoRoot, baseRef, upstreamRef),
     followHistory ? listMovesInHistory(repoRoot, baseRef, upstreamRef) : undefined,
   ]);
+  const upstreamHistoryMoves = historyMoves && renamePath ? movesFromRenamedBase(historyMoves, renamePath) : historyMoves;
   return { base, app, upstream, appChanges, upstreamChanges, upstreamHistoryMoves };
 }
 
@@ -456,9 +477,10 @@ async function classifyRefs(
   baseRef: string,
   protection: Protection,
   followHistory: boolean,
+  renamePath?: (path: string) => string,
 ): Promise<ClassifiedRun> {
   const [trees, appMoved] = await Promise.all([
-    readTrees(repoRoot, appRef, upstreamRef, baseRef, followHistory),
+    readTrees(repoRoot, { appRef, upstreamRef, baseRef }, followHistory, renamePath),
     listMovedFrom(repoRoot, baseRef, appRef),
   ]);
   const files = classifyFiles(trees, protection);
@@ -526,15 +548,18 @@ function upgradeProtection(config: RuntimeConfig): Protection {
   };
 }
 
-/** Classify every file the upgrade compares: the app at HEAD against upstream at the run's ref, from the merge's base. */
-export function classifyUpgradeRun(config: RuntimeConfig, upstream: UpstreamContext): Promise<ClassifiedRun> {
+/**
+ * Classify every file the upgrade compares: the app at `appRef` against upstream at the run's ref, from the merge's base.
+ * `appRef` is HEAD, or the commit holding the app with an alignment's word renames applied.
+ */
+export function classifyUpgradeRun(config: RuntimeConfig, upstream: UpstreamContext, appRef = 'HEAD'): Promise<ClassifiedRun> {
   spinnerText('analyzing files...');
-  return classifyRefs(config.repoRoot, 'HEAD', upstream.ref, upstream.mergeRef, upgradeProtection(config), true);
+  return classifyRefs(config.repoRoot, appRef, upstream.ref, upstream.mergeRef, upgradeProtection(config), true, upstream.renamePath);
 }
 
 /** {@link classifyUpgradeRun} for the upgrade, which refuses a case collision. */
-export async function classifyUpgrade(config: RuntimeConfig, upstream: UpstreamContext): Promise<AnalyzedFile[]> {
-  return refuseCaseCollisions(await classifyUpgradeRun(config, upstream));
+export async function classifyUpgrade(config: RuntimeConfig, upstream: UpstreamContext, appRef = 'HEAD'): Promise<AnalyzedFile[]> {
+  return refuseCaseCollisions(await classifyUpgradeRun(config, upstream, appRef));
 }
 
 /** Counts by status; a changed managed file counts as `managed`. */

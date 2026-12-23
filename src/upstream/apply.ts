@@ -37,9 +37,9 @@ export async function applyDirectMerge(repoRoot: string, upstreamRef: string, me
 
   // The temporary graft makes the merge 3-way against the recorded upgrade point, not git's own
   // (squash-stale) merge-base; without it, upstream hunks earlier upgrades integrated re-apply or
-  // re-conflict on every run.
+  // re-conflict on every run. A renamed upgrade point is in neither history, so both sides get one.
   spinnerText('starting merge in the app...');
-  await withUpgradePointGraft(repoRoot, 'HEAD', mergeBaseRef, () => merge(repoRoot, upstreamRef));
+  await withUpgradePointGraft(repoRoot, ['HEAD', upstreamRef], mergeBaseRef, () => merge(repoRoot, upstreamRef));
 
   if (restored.length > 0) {
     spinnerText(`restoring ${restored.length} protected files...`);

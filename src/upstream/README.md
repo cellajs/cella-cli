@@ -80,6 +80,11 @@ The first run changes nothing and stops when upstream needs a newer `@cellajs/cl
 config in ways yours does not follow (see [Upstream changes that never merge](#upstream-changes-that-never-merge)), or
 when two paths differ only in letter case.
 
+When the upgrade brings an alignment with a rename table, the first run applies the table to your files, your own
+included, in a commit of its own under the staged merge. It merges against the upgrade point with the same table
+applied, so the renamed words conflict nowhere and your edits near them stay. The stop lists what that commit changed
+that decides what runs, and `git diff --cached HEAD^` shows it with the merge.
+
 Let the rerun commit: the upgrade commit has a single parent, and its PR holds the incremental diff alone. A manual
 `git commit` records a merge commit, whose PR lists upstream's whole history. An upgrade branch is safe to delete once
 its PR merges.
@@ -183,6 +188,13 @@ operation ids and locale keys the upgrade removed that app files still name.
 ignores or changed, and the app lines that hold a `grep` term. `align run <id>` runs the codemod with `tsx` from your app
 root, report-only unless arguments follow `--`. A file that was identical to upstream gets upstream's content back after
 the run: a codemod creates no drift.
+
+An alignment's `renames.json` is a rename table of words and whole tokens, renamed in file contents and paths by the
+CLI's own code, so nothing from upstream runs. The upgrade applies it to both sides of its merge (see
+[The three runs](#the-three-runs)), and `analyze` classifies the same way without changing a file. `align rename <id>`
+applies one table to the tracked files of the working tree, report-only unless `--write`: the template makes its sweep
+with it, and an app can apply a table on a branch of its own. No table touches lockfiles, changelogs, generated output,
+the alignments folder or the upgrade's own records.
 
 ## Adopt from forks
 

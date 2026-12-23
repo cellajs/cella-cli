@@ -104,6 +104,11 @@ export interface UpstreamContext {
   mergeBase: string;
   /** The base of the merge itself: the upgrade point, or git's own merge base under `--unpinned` */
   mergeRef: string;
+  /**
+   * Set when an alignment's word renames apply to both sides: `mergeBase` and `mergeRef` are then commits holding the
+   * renames, and this gives the path the renames moved a path of the merge's base to.
+   */
+  renamePath?: (path: string) => string;
   /** The commit `ref` names */
   commit: CommitRangeEntry;
   /** Upstream commits since the upgrade point */
@@ -132,6 +137,8 @@ export interface MergeResult {
   protectedConflicts?: string[];
   /** `<merge-base>..<upstream>` range of short SHAs: what upstream changed since the last upgrade, for the review page. */
   upstreamDiffRange?: string;
+  /** The app side a dry run classified when it is not HEAD: the commit holding the app with an alignment's word renames applied. */
+  appRef?: string;
   /** How upstream's own CLI config changed since the merge-base, where the app config does not follow. */
   upstreamOverrides?: UpstreamOverridesReport;
   /** Files flagged `upstreamOnly`, grouped by the `ignored` entry they fall under (config order). */

@@ -1,0 +1,151 @@
+// review:unreviewed
+
+import { describe, expect, it } from 'vitest';
+import { checkRenameTable, parseRenameTable, planRenames, renamePath, renameText } from './renames';
+
+const refusal = [
+  ['refusals', 'rejections'],
+  ['refusal', 'rejection'],
+  ['refused', 'rejected'],
+  ['refuses', 'rejects'],
+  ['refusing', 'rejecting'],
+  ['refuse', 'reject'],
+];
+
+const table = parseRenameTable(
+  JSON.stringify({
+    words: [...refusal, ['answer', 'response']],
+    tokens: { answerMs: 'responseMs', 'answer-invitation': 'respond-to-invitation' },
+    keep: ['ECONNREFUSED'],
+    skip: ['backend/drizzle/**'],
+    keysOnly: ['shared/locales/**/*.json'],
+  }),
+);
+
+describe('renameText', () => {
+  it.each([
+    ['an identifier with a camelCase hump after the word', 'const refusedIds = [];', 'const rejectedIds = [];'],
+    ['a word after a camelCase hump', 'class YjsRefusal extends Error {}', 'class YjsRejection extends Error {}'],
+    ['a word after an uppercase run', 'class YJSRefusal {}', 'class YJSRejection {}'],
+    ['a constant', 'export const REFUSED = 1;', 'export const REJECTED = 1;'],
+    ['a constant before a capitalized word', 'REFUSEDIds', 'REJECTEDIds'],
+    ['a snake_case key', "'lti_launch_refused'", "'lti_launch_rejected'"],
+    ['a dotted locale key', "t('error:export.refused.too_large')", "t('error:export.rejected.too_large')"],
+    ['a word beside a digit', 'refused2fa', 'rejected2fa'],
+    ['prose in each case, a plural first', 'Refusing it; two refusals, a refusal’s reason.', 'Rejecting it; two rejections, a rejection’s reason.'],
+    ['a word inside an identifier', 'isRefusedNow', 'isRejectedNow'],
+    ['a token before the word it holds', 'answer-invitation', 'respond-to-invitation'],
+    ['a token with its own case', 'answerMs', 'responseMs'],
+    ['a word where the token runs on', 'answer-invitations', 'response-invitations'],
+    ['a kept term', "code === 'ECONNREFUSED'", "code === 'ECONNREFUSED'"],
+    ['a word with no edge before it', 'unrefused', 'unrefused'],
+    ['a word with no edge after it', 'refusedly', 'refusedly'],
+    ['a match in mixed case', 'refUsed', 'refUsed'],
+  ])('renames %s', (_, text, renamed) => {
+    expect(renameText(table, 'backend/src/invite.ts', text)).toBe(renamed);
+    expect(renameText(table, 'backend/src/invite.ts', renamed)).toBe(renamed);
+  });
+
+  it.each([
+    ['a skip glob', 'backend/drizzle/0001_refused/migration.sql'],
+    ['a changelog', 'CHANGELOG.md'],
+    ['a lockfile', 'pnpm-lock.yaml'],
+    ['generated output', 'frontend/src/routeTree.gen.ts'],
+    ['the alignments folder', 'cella/alignments/20261223T1200-refusal/README.md'],
+    ['the pending alignments', 'cella/cella.alignments.json'],
+    ['a package folder', 'node_modules/refuse/index.js'],
+  ])('leaves %s alone', (_, path) => {
+    expect(renameText(table, path, 'refused')).toBe('refused');
+    expect(renamePath(table, path)).toBe(path);
+  });
+
+  it('leaves a binary text alone', () => {
+    expect(renameText(table, 'public/refused.bin', 'refused\0')).toBe('refused\0');
+  });
+
+  it('renames only the keys of a keysOnly JSON file, its formatting kept', () => {
+    const json = '{\n  "export": {\n    "refused": { "too_large":   "The export was refused" }\n  },\n  "refused_text" : "Refused"\n}\n';
+    expect(renameText(table, 'shared/locales/en/error.json', json)).toBe(
+      '{\n  "export": {\n    "rejected": { "too_large":   "The export was refused" }\n  },\n  "rejected_text" : "Refused"\n}\n',
+    );
+  });
+});
+
+describe('renamePath', () => {
+  it('renames folder and file names as words and tokens', () => {
+    expect(renamePath(table, 'frontend/src/refusals/refusal-dialog.tsx')).toBe('frontend/src/rejections/rejection-dialog.tsx');
+    expect(renamePath(table, 'frontend/src/routes/answer-invitation.tsx')).toBe('frontend/src/routes/respond-to-invitation.tsx');
+    expect(renamePath(table, 'frontend/src/rejection.tsx')).toBe('frontend/src/rejection.tsx');
+  });
+});
+
+describe('checkRenameTable', () => {
+  const errors = (value: unknown) => checkRenameTable(typeof value === 'string' ? value : JSON.stringify(value)).errors;
+
+  it.each([
+    [
+      'a target that holds a source form',
+      { words: refusal, tokens: { answerMs: 'refused-ms' } },
+      ["target 'refused-ms' holds a source form: a second run would rename it again"],
+    ],
+    [
+      'a target that is another source',
+      {
+        words: [
+          ['refusal', 'rejection'],
+          ['rejection', 'denial'],
+        ],
+      },
+      ["target 'rejection' holds a source form: a second run would rename it again"],
+    ],
+    [
+      'a source listed twice',
+      {
+        words: [
+          ['refuse', 'reject'],
+          ['refuse', 'deny'],
+        ],
+      },
+      ["words: 'refuse' is listed twice"],
+    ],
+    ['a source mapped to itself', { tokens: { answerMs: 'answerMs' } }, ["'answerMs' maps to itself"]],
+    ['a word that is not lowercase letters', { words: [['Refuse', 'reject']] }, ['words.0.0: a word is lowercase letters']],
+    ['an unknown key', { word: [] }, ['table: Unrecognized key: "word"']],
+    ['a source that is not JSON', '{ words: [] }', [expect.stringMatching(/^renames.json is not JSON: /)]],
+  ])('rejects %s', (_, value, expected) => {
+    expect(errors(value)).toEqual(expected);
+  });
+
+  it('passes an empty table and the table of these tests', () => {
+    expect(errors({})).toEqual([]);
+    expect(errors({ words: refusal, tokens: { answerMs: 'responseMs' }, keep: ['ECONNREFUSED'] })).toEqual([]);
+  });
+});
+
+describe('planRenames', () => {
+  it('moves and rewrites files in one plan, and applies a second table to the paths the first gave', () => {
+    const later = parseRenameTable(JSON.stringify({ words: [['rejection', 'denial']] }));
+    const plan = planRenames(
+      [table, later],
+      [
+        { path: 'src/refusal.ts', text: 'export const refusedIds = [];\n' },
+        { path: 'src/link-to-refusal', fixed: true },
+        { path: 'public/refusal.png' },
+      ],
+    );
+    expect(plan.texts).toEqual(new Map([['src/refusal.ts', 'export const rejectedIds = [];\n']]));
+    expect(plan.moves).toEqual([
+      ['src/refusal.ts', 'src/denial.ts'],
+      ['public/refusal.png', 'public/denial.png'],
+    ]);
+  });
+
+  it('stops when two paths would become one, in letter case or as a file and a folder', () => {
+    expect(() => planRenames([table], [{ path: 'src/refused.ts' }, { path: 'src/rejected.ts' }])).toThrow(/src\/refused\.ts and src\/rejected\.ts/);
+    expect(() => planRenames([table], [{ path: 'src/Refused.ts' }, { path: 'src/rejected.ts' }])).toThrow(/src\/Refused\.ts and src\/rejected\.ts/);
+    expect(() => planRenames([table], [{ path: 'src/refused' }, { path: 'src/rejected/index.ts' }])).toThrow(
+      /src\/refused and src\/rejected\/index\.ts/,
+    );
+    expect(planRenames([table], [{ path: 'src/Rejected.ts' }, { path: 'src/rejected.ts' }]).moves).toEqual([]);
+  });
+});

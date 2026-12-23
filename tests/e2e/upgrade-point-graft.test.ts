@@ -76,7 +76,7 @@ describe('withUpgradePointGraft', () => {
     const base = await getEffectiveMergeBase(repoRoot, 'HEAD', `${upstreamRemote}/main`);
     expect(base).toBe(upstreamBlockSha);
 
-    await withUpgradePointGraft(repoRoot, 'HEAD', base, () => merge(repoRoot, `${upstreamRemote}/main`));
+    await withUpgradePointGraft(repoRoot, ['HEAD'], base, () => merge(repoRoot, `${upstreamRemote}/main`));
 
     expect(await getConflictedFiles(repoRoot)).toEqual([]);
     // The block the app resolved away must NOT come back...
@@ -96,7 +96,7 @@ describe('withUpgradePointGraft', () => {
     commitAll(repoRoot, 'app: own util');
 
     const base = await getEffectiveMergeBase(repoRoot, 'HEAD', `${upstreamRemote}/main`);
-    await withUpgradePointGraft(repoRoot, 'HEAD', base, () => merge(repoRoot, `${upstreamRemote}/main`));
+    await withUpgradePointGraft(repoRoot, ['HEAD'], base, () => merge(repoRoot, `${upstreamRemote}/main`));
 
     expect(await getConflictedFiles(repoRoot)).toContain('shared/util.ts');
     expect(exec('git replace -l', repoRoot)).toBe('');
@@ -117,7 +117,7 @@ describe('withUpgradePointGraft', () => {
     const orphan = exec(`git commit-tree ${tree} -m "distinct graft parent"`, repoRoot);
     exec(`git replace -f --graft ${head} ${parent} ${orphan}`, repoRoot);
 
-    await withUpgradePointGraft(repoRoot, 'HEAD', upstreamBlockSha, async () => 'ok');
+    await withUpgradePointGraft(repoRoot, ['HEAD'], upstreamBlockSha, async () => 'ok');
 
     // The pre-existing replacement must survive untouched.
     expect(exec('git replace -l', repoRoot)).toBe(head);

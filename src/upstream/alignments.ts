@@ -10,11 +10,14 @@ import { printable } from '../utils/terminal-text';
 
 /**
  * Upstream folder holding one subfolder per breaking change: a README.md that opens with flat frontmatter, then the
- * title and a summary paragraph, plus at most one codemod (the one non-test `.ts` file). Upstream-only: the upgrade
- * never brings it into an app and removes a copy it finds. Alignments are read from upstream commits the upgrade
- * already fetched.
+ * title and a summary paragraph, plus at most one codemod (the one non-test `.ts` file) and at most one rename table
+ * (`renames.json`, data the upgrade applies itself). Upstream-only: the upgrade never brings it into an app and
+ * removes a copy it finds. Alignments are read from upstream commits the upgrade already fetched.
  */
 export const alignmentsDir = 'cella/alignments';
+
+/** The file an alignment folder holds its rename table in. */
+export const renamesFile = 'renames.json';
 
 /**
  * The app's record of alignments still to handle, as `{ "pending": [...], "marks": {...} }`: the upgrade adds the ones
@@ -75,6 +78,8 @@ export interface Alignment {
   roots: string[];
   /** File name of the codemod inside the alignment folder, or null for a manual one. */
   codemod: string | null;
+  /** The folder holds a rename table: the upgrade that brings it applies it to both sides before it merges. */
+  renames: boolean;
 }
 
 /** Where an alignment came from: the upstream commit that added its README. */
@@ -146,6 +151,7 @@ export function parseAlignment(id: string, source: string, fileNames: string[]):
     grep: splitList(meta.get('grep')),
     roots: splitList(meta.get('roots')),
     codemod: fileNames.find(isCodemodFile) ?? null,
+    renames: fileNames.includes(renamesFile),
   };
 }
 

@@ -114,8 +114,9 @@ branch, one stage per run, and never commits to the trunk:
 3. The third run pushes and opens a squash-merge PR.
 
 An [alignment](https://github.com/cellajs/cella/blob/main/cella/alignments/README.md) is used to suggest pattern changes into app-owned modules.
-`pnpm cella align` lists the ones the app has not handled, `align run <id>` runs a codemod, `align mark <id> --outcome
-<list>` records one as handled. `align report` prints the outcome table for the upgrade PR.
+`pnpm cella align` lists the ones the app has not handled, `align run <id>` runs a codemod, `align rename <id>` applies a
+rename table, `align mark <id> --outcome <list>` records one as handled. `align report` prints the outcome table for the
+upgrade PR.
 
 Tracking modes, merge rules, file statuses, the package.json merge and adopting from forks:
 [src/upstream](src/upstream/README.md).
@@ -149,19 +150,19 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 
 <!-- review-count -->
 <details>
-<summary>Reviewed so far: 0 files fully and 0 partly out of about 670 (0%), 0 changed since review</summary>
+<summary>Reviewed so far: 0 files fully and 0 partly out of about 680 (0%), 0 changed since review</summary>
 
 | Folder | Files | Reviewed | Partly | Share | Changed since |
 | :-- | --: | --: | --: | --: | --: |
 | src/infra | 400 | 0 | 0 | 0% | 0 |
-| src/upstream | 44 | 0 | 0 | 0% | 0 |
+| src/upstream | 48 | 0 | 0 | 0% | 0 |
 | src/style | 32 | 0 | 0 | 0% | 0 |
 | src/utils | 24 | 0 | 0 | 0% | 0 |
 | src/page-editor | 22 | 0 | 0 | 0% | 0 |
 | src/a11y | 20 | 0 | 0 | 0% | 0 |
 | src/audit | 19 | 0 | 0 | 0% | 0 |
 | src/bench | 19 | 0 | 0 | 0% | 0 |
-| tests | 16 | 0 | 0 | 0% | 0 |
+| tests | 17 | 0 | 0 | 0% | 0 |
 | src/pentest | 12 | 0 | 0 | 0% | 0 |
 | (root) | 11 | 0 | 0 | 0% | 0 |
 | src/exports | 9 | 0 | 0 | 0% | 0 |
@@ -175,7 +176,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | .github | 2 | 0 | 0 | 0% | 0 |
 | scripts | 1 | 0 | 0 | 0% | 0 |
 | src/testbed | 1 | 0 | 0 | 0% | 0 |
-| **total** | **670** | **0** | **0** | **0%** | **0** |
+| **total** | **680** | **0** | **0** | **0%** | **0** |
 
 </details>
 <!-- /review-count -->
