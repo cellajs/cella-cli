@@ -36,6 +36,10 @@ export const templateExceptions: StyleExceptions = {
       'backend/drizzle/',
       // The lockfile lists packages by their own names
       'pnpm-lock.yaml',
+      // The guidelines list each replaced word beside the word to write
+      'cella/AGENTS.md',
+      // Dated audit decisions, kept word for word
+      'cella/a11y-ledger.json',
     ],
     // The marketing site and the docs content are the template's own voice
     'product-name': ['frontend/src/modules/marketing/', 'frontend/src/content/'],
