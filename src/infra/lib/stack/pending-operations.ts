@@ -101,7 +101,7 @@ export interface PendingClearEffects {
 const operationKey = (operation: PendingOperation): string => `${operation.kind} ${operation.urn}`;
 
 /**
- * Drop the pending creates the operator reviewed: export the state, refuse when its pending operations differ from the reviewed ones or include
+ * Drop the pending creates the operator reviewed: export the state, stop when its pending operations differ from the reviewed ones or include
  * anything but creates, save the export as a rollback, import it without the creates, and confirm they are gone. The caller holds the stack lease.
  * `pulumi refresh --clear-pending-creates` would rewrite every resource from its live read, which the next apply then plans from; the export and
  * import change the records only.

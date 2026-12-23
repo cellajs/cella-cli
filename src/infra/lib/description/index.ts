@@ -44,7 +44,7 @@ const { description, replaced, written } = mergeDescription(
 /** The template's values that `description.app.yml` replaced, which `description` lists and a plan counts. They stay out of the hash. */
 export const replacedValues: readonly ReplacedValue[] = replaced;
 
-/** The key paths `description.app.yml` wrote: a refusal of one of them names that file. */
+/** The key paths `description.app.yml` wrote: a rejection of one of them names that file. */
 export const appWrittenPaths: readonly string[] = written;
 
 function resolveDescription(): FileRegistries {

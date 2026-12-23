@@ -7,8 +7,8 @@ import type { InfraContext } from '../shared';
 const maskedSecret = vi.fn();
 const input = vi.fn();
 
-// The terminal prompts and the Owner key's own action: the effects a person answers. Scaleway is the fake below, behind fetch.
-// The key prompt as the person answers it: the access key, then the secret key, as the two fakes resolve them.
+// The terminal prompts and the Owner key's own action: the effects that wait on a person. Scaleway is the fake below, behind fetch.
+// The key prompt as the person fills it in: the access key, then the secret key, as the two fakes resolve them.
 vi.mock('../prompts/key-pair', () => ({
   keyPairPrompt: async (opts: unknown) => {
     const accessKey = ((await input(opts)) as string).trim();
@@ -29,7 +29,7 @@ const stack = {
 const names = appPrincipalNames('cella');
 const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 
-/** Who bears each access key and when it ends, as IAM tells it; a number is the status IAM refuses the key with. */
+/** Who bears each access key and when it ends, as IAM tells it; a number is the status IAM rejects the key with. */
 const bearers = new Map<string, { application?: string; user?: string; expiresAt?: string } | number>();
 /** The users in the operators group; undefined when the app has no group. */
 let members: string[] | undefined;
@@ -38,26 +38,26 @@ const keyReads: Array<{ accessKey: string; secretKey: string }> = [];
 
 /** A fake Scaleway: the IAM reads that tell a key's bearer, its end and the operators group. */
 async function fakeScaleway(url: string, init?: { headers?: Record<string, string> }) {
-  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const { pathname, searchParams } = new URL(url);
   const keyRead = pathname.match(/\/api-keys\/([^/]+)$/);
   if (keyRead?.[1]) {
     keyReads.push({ accessKey: keyRead[1], secretKey: init?.headers?.['X-Auth-Token'] ?? '' });
     const bearer = bearers.get(keyRead[1]);
-    if (bearer === undefined) return answer(404, { message: 'not found' });
-    if (typeof bearer === 'number') return answer(bearer, { message: 'no' });
-    return answer(200, { access_key: keyRead[1], application_id: bearer.application, user_id: bearer.user, expires_at: bearer.expiresAt });
+    if (bearer === undefined) return respond(404, { message: 'not found' });
+    if (typeof bearer === 'number') return respond(bearer, { message: 'no' });
+    return respond(200, { access_key: keyRead[1], application_id: bearer.application, user_id: bearer.user, expires_at: bearer.expiresAt });
   }
   const application = pathname.match(/\/applications\/([^/]+)$/)?.[1];
-  if (application) return answer(200, { name: application, organization_id: 'org-1' });
+  if (application) return respond(200, { name: application, organization_id: 'org-1' });
   const user = pathname.match(/\/users\/([^/]+)$/)?.[1];
-  if (user) return answer(200, { email: `${user}@example.com`, type: 'member', organization_id: 'org-1' });
+  if (user) return respond(200, { email: `${user}@example.com`, type: 'member', organization_id: 'org-1' });
   if (pathname.endsWith('/groups')) {
     const name = searchParams.get('name');
-    return answer(200, { groups: members && name === names.operators ? [{ id: 'group-1', name, user_ids: members }] : [] });
+    return respond(200, { groups: members && name === names.operators ? [{ id: 'group-1', name, user_ids: members }] : [] });
   }
-  if (pathname.endsWith('/secrets')) return answer(200, { secrets: [], total_count: 0 });
-  return answer(404, { message: `no fake for ${pathname}` });
+  if (pathname.endsWith('/secrets')) return respond(200, { secrets: [], total_count: 0 });
+  return respond(404, { message: `no fake for ${pathname}` });
 }
 
 const errorsPrinted = () => vi.mocked(console.error).mock.calls.flat().join(' ');
@@ -115,7 +115,7 @@ describe('acquireOperatorKey', () => {
     expect(maskedSecret).toHaveBeenCalledTimes(1);
   });
 
-  it('must not take a durable key, of the application or of a member: one with days left, or no end, is refused and the console path named', async () => {
+  it('must not take a durable key, of the application or of a member: one with days left, or no end, is rejected and the console path named', async () => {
     for (const bearer of [
       { application: 'cella-operator', expiresAt: inHours(2 * 24) },
       { application: 'cella-operator' },
@@ -160,7 +160,7 @@ describe('acquireOperatorKey', () => {
     expect(rememberedOperatorKey()).toBeUndefined();
   });
 
-  it('must not keep a key Scaleway refused: the action ends, and the next one asks again', async () => {
+  it('must not keep a key Scaleway rejected: the action ends, and the next one asks again', async () => {
     bearers.set('SCWOPERATOR', 403);
 
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
@@ -171,7 +171,7 @@ describe('acquireOperatorKey', () => {
     expect(maskedSecret).toHaveBeenCalledTimes(2);
   });
 
-  it('must not forget a remembered key when Scaleway does not answer: only a refusal drops it', async () => {
+  it('must not forget a remembered key when Scaleway does not respond: only a rejection drops it', async () => {
     await acquireOperatorKey(stack);
     bearers.set('SCWOPERATOR', 503);
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
@@ -182,7 +182,7 @@ describe('acquireOperatorKey', () => {
     expect(rememberedOperatorKey()).toBeUndefined();
   });
 
-  it('ends the action on an empty answer, before any call to Scaleway', async () => {
+  it('ends the action on an empty input, before any call to Scaleway', async () => {
     input.mockResolvedValueOnce('  ');
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
     expect(maskedSecret).not.toHaveBeenCalled();
@@ -201,7 +201,7 @@ describe('acquireOperatorKey with the key an install minted', () => {
     vi.useRealTimers();
   });
 
-  it('reads it again while IAM refuses it: a new key and its policy take up to a minute to hold', async () => {
+  it('reads it again while IAM rejects it: a new key and its policy take up to a minute to hold', async () => {
     bearers.set('SCWMINTED', 403);
     const pending = acquireOperatorKey(stack);
     await vi.advanceTimersByTimeAsync(20_000);
@@ -212,7 +212,7 @@ describe('acquireOperatorKey with the key an install minted', () => {
     expect(input).not.toHaveBeenCalled();
   });
 
-  it('ends with the refusal of a pasted key once the minute is over', async () => {
+  it('ends with the rejection of a pasted key once the minute is over', async () => {
     bearers.set('SCWMINTED', 401);
     const ended = expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
     await vi.advanceTimersByTimeAsync(60_000);

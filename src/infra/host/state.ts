@@ -7,7 +7,7 @@ import { parseRunRecord, type RunRecord } from '../lib/deploy/run-record';
 import { ExitCodeError } from '../lib/utils/errors';
 import { machineDir } from '../lib/utils/paths';
 
-/** The exit status of a deploy that another deploy's lock refused: it did nothing, and the timer's next look starts its target again. */
+/** The exit status of a deploy that another deploy's lock rejected: it did nothing, and the timer's next look starts its target again. */
 export const hostBusyExit = 3;
 
 /** Where a host keeps its files: one folder per app and mode, which is also its Compose project directory. */

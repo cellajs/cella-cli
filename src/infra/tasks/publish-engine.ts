@@ -88,7 +88,7 @@ async function engineTags(auth: ScwAuth, region: string, namespaceId: string, na
   return tags.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
 }
 
-/** Delete one tag; one that shares its image with another tag stays, as the registry refuses that without force, which is never sent. */
+/** Delete one tag; one that shares its image with another tag stays, as the registry rejects that without force, which is never sent. */
 const deleteTag = (auth: ScwAuth, region: string, tagId: string) => scwSend(auth, 'DELETE', `${registryBase(region)}/tags/${tagId}`);
 
 /**
@@ -227,7 +227,7 @@ export async function discardEngine(opts: { appConfig: EngineConfig; secretKey: 
 
 /**
  * Delete the engine images an apply no longer returns to, once it recorded its own: every tag but the ones of the applied image and the
- * {@link keptEarlierEngines} newest others. Returns the tags deleted; one the registry refuses stays.
+ * {@link keptEarlierEngines} newest others. Returns the tags deleted; one the registry rejects stays.
  */
 export async function pruneEngines(opts: {
   appConfig: EngineConfig;

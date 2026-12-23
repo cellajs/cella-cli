@@ -61,7 +61,7 @@ function ghRows(stdout: string | undefined): Record<string, unknown>[] {
 
 /**
  * Tell GitHub, through the operator's own `gh`, the description an apply recorded: the release PR's check holds the release against this
- * variable, as GitHub holds no Scaleway key to read `applied.json` with. Never throws: without `gh`, or when GitHub refuses, it prints the
+ * variable, as GitHub holds no Scaleway key to read `applied.json` with. Never throws: without `gh`, or when GitHub rejects, it prints the
  * command that publishes the hash by hand.
  */
 export function publishAppliedDescription(environment: string, descriptionHash: string): void {

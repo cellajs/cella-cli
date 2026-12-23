@@ -39,7 +39,7 @@ export interface BrandTokens {
   fonts: Record<FontRole, { families: string[]; alias?: FontRole }>;
 }
 
-/** A brand folder the command refuses, with a line per problem that names its file and token or element. */
+/** A brand folder the command rejects, with a line per problem that names its file and token or element. */
 export class BrandError extends Error {
   constructor(readonly problems: string[]) {
     super(problems.join('\n'));
@@ -178,7 +178,7 @@ interface Resolved {
   alias?: string;
 }
 
-/** Every token of the tree by its dotted path, with a problem for each name or key the format refuses. */
+/** Every token of the tree by its dotted path, with a problem for each name or key the format rejects. */
 function collectTokens(node: Json, path: string[], inherited: string | undefined, tokens: Map<string, RawToken>, problems: string[]): void {
   const name = path.join('.') || 'the root';
   if (!isObject(node)) {

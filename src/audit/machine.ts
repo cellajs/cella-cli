@@ -105,7 +105,7 @@ function upgradeCommand(name: string, installer: Installer, target: string | und
   return name === 'pnpm' ? `pnpm self-update ${target}` : `update to ${target}`;
 }
 
-/** The line for one tool; `missed` is null when its feed did not answer. */
+/** The line for one tool; `missed` is null when its feed did not respond. */
 function toCheck(
   name: 'node' | 'pnpm' | 'gh',
   tool: InstalledTool,
@@ -113,7 +113,7 @@ function toCheck(
   target: string | undefined,
   noun: [singular: string, plural: string],
 ): LocalToolCheck {
-  if (!missed) return { name, version: tool.version, severity: null, note: 'not checked, no answer from the feed', fix: '' };
+  if (!missed) return { name, version: tool.version, severity: null, note: 'not checked, no response from the feed', fix: '' };
   if (missed.length === 0) return { name, version: tool.version, severity: null, note: '', fix: '' };
   const high = missed.filter((severity) => severity === 'critical' || severity === 'high').length;
   return {

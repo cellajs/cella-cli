@@ -25,7 +25,7 @@ export async function main(words: string[]): Promise<void> {
   process.env.APP_MODE = mode;
   process.env.SCW_DEFAULT_PROJECT_ID = project;
   process.env.SCW_DEFAULT_ORGANIZATION_ID = organization;
-  // The program sends a key with its IPAM read; keylessFetch answers that read itself, so this word goes nowhere.
+  // The program sends a key with its IPAM read; keylessFetch responds to that read itself, so this word goes nowhere.
   process.env.SCW_SECRET_KEY = 'keyless';
   // One digest for every render, so the main job compares on its script and env: the image an apply builds is no code of the change.
   process.env.INFRA_ENGINE_IMAGE = `rg.keyless/engine/infra-engine@sha256:${'0'.repeat(64)}`;

@@ -9,7 +9,7 @@ import { quitChoice } from '../menu';
 import { isPromptAbort } from '../prompts/abort';
 import { PromptBack } from '../prompts/back';
 import { afterFirstInstall, backToMenu, keptKeyNote, leaveChoice, leaveRow, type WayOut, whatNow } from '../prompts/what-now';
-import { forgetAnswers, inMenuSession, rememberedOperatorKey } from '../session';
+import { forgetInputs, inMenuSession, rememberedOperatorKey } from '../session';
 import { ActionEnded, type InfraContext, releaseHeldLocks } from '../shared';
 import { runStatus } from '../status';
 import { runIamUpdate } from './applications';
@@ -142,7 +142,7 @@ async function tryAction(id: OperatorActionId, context: InfraContext): Promise<T
 
 /**
  * Run one action to its end and resolve to the exit code of a single-action run. In a menu session (and a first install) an action that ends
- * by itself waits under its output for the way back, and a failure asks what now: retry with the answers kept, run the action that fixes
+ * by itself waits under its output for the way back, and a failure asks what now: retry with the inputs kept, run the action that fixes
  * it, or leave. Esc at a prompt returns to the menu at once, and Ctrl-C at one returns with the keys kept. A single-action run prints each fix as its command, gives the action's own code, and lets a Ctrl-C through
  * to the handler that ends the run.
  */
@@ -177,7 +177,7 @@ export async function runAction(id: OperatorActionId, context: InfraContext, opt
       return { code: ended.exitCode, next: ended.fix.find((fix) => fix === picked) };
     }
   } finally {
-    forgetAnswers();
+    forgetInputs();
   }
 }
 

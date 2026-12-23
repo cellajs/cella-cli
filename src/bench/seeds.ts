@@ -86,7 +86,7 @@ function validateBenchSeeds(seeds: BenchSeed[]): void {
     names.add(name);
     if (seed.kind === 'custom') continue;
 
-    // Called for its refusal: a seed no cleanup finds is refused at load, before any row is written
+    // Called for the error it throws: a seed no cleanup finds is rejected at load, before any row is written
     cleanupWhereOf(seed, '');
     const variant = seed.idVariant;
     if (!variant) continue;
@@ -101,7 +101,7 @@ function validateBenchSeeds(seeds: BenchSeed[]): void {
 
 /**
  * The seeds of every `*.bench.ts` file in `dir`, in seed order. Each file default-exports an array of seeds.
- * @throws for a file without such an array, and for seeds `validateBenchSeeds` refuses
+ * @throws for a file without such an array, and for seeds `validateBenchSeeds` rejects
  */
 export async function loadBenchSeeds(dir: string): Promise<BenchSeed[]> {
   const seeds: BenchSeed[] = [];

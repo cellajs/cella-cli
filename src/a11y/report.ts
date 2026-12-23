@@ -215,7 +215,7 @@ function publishReport(
   { open, byAgent, failing, unconfirmed }: Rows,
   { pdfPath, resultsDir, draft }: { pdfPath: string; resultsDir: string; draft: boolean },
 ): void {
-  // An open row has no answer, and an agent's answer is provisional
+  // An open row has no decision, and an agent's decision is provisional
   if (unconfirmed && !draft) {
     const ids = [...open, ...byAgent].map((r) => r.id).join(', ');
     throw new Error(
@@ -251,7 +251,7 @@ function publishReport(
 /**
  * Renders the ledger as a VPAT® 2.5Rev WCAG report (Markdown, HTML and a tagged PDF), plus the checklist for the manual
  * pass, in the results folder. While rows are open or decided by an agent only, the report is a draft and says so.
- * `publish` puts the PDF where the app serves it and prints what the accessibility statement needs; it refuses a draft
+ * `publish` puts the PDF where the app serves it and prints what the accessibility statement needs; it rejects a draft
  * unless `draft` is set, and the statement then calls the results provisional.
  * @throws when the app has no ledger yet, or `publish` meets a draft without `draft`
  */

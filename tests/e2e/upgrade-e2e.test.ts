@@ -662,7 +662,7 @@ describe('upgrade e2e', () => {
       expect(fileExists(env.repoRoot, 'tip.ts')).toBe(true);
     });
 
-    it('refuses a ref that does not resolve, or one upstream never published on its branch or in a release', async () => {
+    it('rejects a ref that does not resolve, or one upstream never published on its branch or in a release', async () => {
       execSync('git checkout -q -b feature', { cwd: env.upstreamPath });
       makeCommit(env.upstreamPath, { files: { 'wip.ts': 'export const w = 1;\n' }, message: 'feat: wip' });
       execSync('git checkout -q main', { cwd: env.upstreamPath });
@@ -679,7 +679,7 @@ describe('upgrade e2e', () => {
       expect(fileExists(env.repoRoot, 'wip.ts')).toBe(false);
     });
 
-    it('refuses an upstream ref behind the last upgrade point instead of staging a revert', async () => {
+    it('rejects an upstream ref behind the last upgrade point instead of staging a revert', async () => {
       makeCommit(env.upstreamPath, { files: { 'version.ts': 'v1\n' }, message: 'feat: v1' });
       tagUpstream(env.upstreamPath, 'v0.1.0');
       makeCommit(env.upstreamPath, { files: { 'version.ts': 'v2\n' }, message: 'feat: v2' });

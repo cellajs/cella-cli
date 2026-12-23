@@ -24,7 +24,7 @@ interface SimulatedPackage {
 
 const world = vi.hoisted(() => ({
   packages: {} as Record<string, SimulatedPackage>,
-  auditAnswers: true,
+  auditResponds: true,
   installStatus: 0,
   installs: [] as string[],
 }));
@@ -76,7 +76,7 @@ vi.mock('./pnpm', async (importOriginal) => ({
   fetchPublishTimes: async (name: string) =>
     Object.fromEntries((world.packages[name]?.published ?? []).map((version) => [version, '2024-01-01T00:00:00Z'])),
   runPnpmAudit: async (cwd: string) => {
-    if (!world.auditAnswers) return null;
+    if (!world.auditResponds) return null;
     const { ignoredGhsas } = readAuditSettings(readFileSync(join(cwd, 'pnpm-workspace.yaml'), 'utf8'));
     const advisories = Object.entries(lockedIn(cwd)).flatMap(([name, version]) => {
       const advisory = world.packages[name]?.advisory;
@@ -143,7 +143,7 @@ describe('runSecurityPass', () => {
     writeFileSync(join(repo, 'Dockerfile'), dockerfile);
     writeFileSync(join(repo, 'pnpm-workspace.yaml'), workspace);
     writeFileSync(join(repo, 'pnpm-lock.yaml'), lock);
-    Object.assign(world, { packages: structuredClone(packages), auditAnswers: true, installStatus: 0, installs: [] });
+    Object.assign(world, { packages: structuredClone(packages), auditResponds: true, installStatus: 0, installs: [] });
     prompts.confirm.mockReset();
     prompts.select.mockReset();
     vi.spyOn(console, 'info').mockImplementation(() => {});
@@ -207,8 +207,8 @@ describe('runSecurityPass', () => {
     expect(file('package.json')).toBe(manifest);
   });
 
-  it('leaves the workspace alone when the audit gives no answer', async () => {
-    world.auditAnswers = false;
+  it('leaves the workspace alone when the audit gives no result', async () => {
+    world.auditResponds = false;
 
     await runSecurityPass(repo, { apply: true, releaseAgeMinutes: 1440 });
 
@@ -216,7 +216,7 @@ describe('runSecurityPass', () => {
     expect(world.installs).toEqual([]);
   });
 
-  it('asks before a new breaking override, and leaves the advisory open on the default answer', async () => {
+  it('asks before a new breaking override, and leaves the advisory open on the default choice', async () => {
     writeFileSync(join(repo, 'pnpm-workspace.yaml'), workspace.replace('  needed@<2.0.0: ^2.0.0\n', ''));
     prompts.select.mockResolvedValue('open');
 

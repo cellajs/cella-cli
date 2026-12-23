@@ -44,13 +44,13 @@ function s3ErrorInfo(err: unknown): { name?: string; status?: number } {
   return { name: e?.name, status: e?.$metadata?.httpStatusCode };
 }
 
-/** True for an answer that the object, its version or its bucket does not exist. */
+/** True for a response that the object, its version or its bucket does not exist. */
 export function isNotFound(err: unknown): boolean {
   const { name, status } = s3ErrorInfo(err);
   return name === 'NoSuchKey' || name === 'NotFound' || status === 404;
 }
 
-/** True for the bucket refusing the key. */
+/** True for the bucket rejecting the key. */
 export function isAccessDenied(err: unknown): boolean {
   const { name, status } = s3ErrorInfo(err);
   return name === 'AccessDenied' || status === 403;

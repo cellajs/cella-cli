@@ -35,7 +35,7 @@ export async function readUpstreamCliRange(repoPath: string, ref: string): Promi
  */
 export function releaseAgeExcludeHint(range: string): string {
   const version = range.match(/\d+\S*/)?.[0] ?? range;
-  return `  pnpm delays fresh releases (minimumReleaseAge): if pnpm refuses that version, add '${cliPackage}@${version}' to minimumReleaseAgeExclude in pnpm-workspace.yaml.`;
+  return `  pnpm delays fresh releases (minimumReleaseAge): if pnpm rejects that version, add '${cliPackage}@${version}' to minimumReleaseAgeExclude in pnpm-workspace.yaml.`;
 }
 
 /**

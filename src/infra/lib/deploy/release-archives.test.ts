@@ -11,7 +11,7 @@ describe('imageRepositoryOf', () => {
     for (const [slug, service] of Object.entries(appServices)) expect(imageRepositoryOf(service.image), slug).toMatch(/^[a-z0-9-]+$/);
   });
 
-  it('refuses an image no archive of the release holds', () => {
+  it('rejects an image no archive of the release holds', () => {
     expect(() => imageRepositoryOf('docker.io/library/redis:7')).toThrow(/no archive of the release holds it/);
   });
 });

@@ -101,13 +101,13 @@ async function commitObjectExists(cwd: string, sha: string): Promise<boolean> {
  * don't update git's merge-base graph).
  *
  * The manifest committed at `headRef` records the upgrade point: it lands iff the upgrade commit lands
- * and travels with the repo. A recorded commit this clone lacks leaves git's own answer.
+ * and travels with the repo. A recorded commit this clone lacks leaves git's own result.
  */
 export async function getEffectiveMergeBase(cwd: string, headRef: string, upstreamRef: string): Promise<string> {
   const gitBase = await getMergeBase(cwd, headRef, upstreamRef);
   const recorded = await readUpgradePointAtRef(cwd, headRef);
   if (!recorded || !(await commitObjectExists(cwd, recorded))) return gitBase;
-  // Only prefer the recorded upgrade point when it is actually newer than git's own answer.
+  // Only prefer the recorded upgrade point when it is actually newer than git's own result.
   return (await isAncestor(cwd, gitBase, recorded)) ? recorded : gitBase;
 }
 

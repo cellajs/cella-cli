@@ -44,7 +44,7 @@ export function compare(key: string, english: string, translation: string, extra
   return missing.length + extra.length > 0 ? { key, missing, extra } : undefined;
 }
 
-/** The plural categories `language` uses, or English's when `Intl` refuses the locale folder's name. */
+/** The plural categories `language` uses, or English's when `Intl` rejects the locale folder's name. */
 export function categoriesOf(language: string, ordinal: boolean): string[] {
   try {
     return new Intl.PluralRules(language, { type: ordinal ? 'ordinal' : 'cardinal' }).resolvedOptions().pluralCategories;
@@ -115,7 +115,7 @@ export function isPluralOf(english: Record<string, string>, key: string): boolea
   return !!form && pluralGroups(english).has(groupKey(form.base, form.ordinal));
 }
 
-/** The English text a translated key answers to: its own, or for a plural form English lacks, the `_other` form. */
+/** The English text a translated key corresponds to: its own, or for a plural form English lacks, the `_other` form. */
 export function englishFor(english: Record<string, string>, key: string): string | undefined {
   if (key in english) return english[key];
   const form = pluralForm(key);

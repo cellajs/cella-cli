@@ -27,7 +27,7 @@ async function engineImage(): Promise<string | undefined> {
 
 const image = await engineImage();
 const declared = image ? declaredMainJob({ projectId, organizationId, image, everyMinutes: scheduleEveryMinutes(mode) }) : undefined;
-// Its key is referenced, never copied, and found with this run's own key, as the provider has no lookup that answers "not there": a stack
+// Its key is referenced, never copied, and found with this run's own key, as the provider has no lookup that returns "not there": a stack
 // whose deploy key has no copy yet gets the definition after its next rotation of keys, and a warning until then.
 const secrets = createSecretManagerClient({ secretKey: process.env.SCW_SECRET_KEY ?? '' }, { region, projectId });
 const references = declared

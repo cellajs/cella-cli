@@ -2,7 +2,7 @@
 
 import { createPrompt, isEnterKey, isTabKey, makeTheme, type Status, useKeypress, usePrefix, useState } from '@inquirer/core';
 
-/** The answer a y/n line gives: empty takes the default, and undefined is no answer. */
+/** The choice a y/n line gives: empty takes the default, and undefined is no choice. */
 function yesOrNo(line: string, fallback: boolean): boolean | undefined {
   const value = line.trim().toLowerCase();
   if (value === '') return fallback;
@@ -11,7 +11,7 @@ function yesOrNo(line: string, fallback: boolean): boolean | undefined {
   return undefined;
 }
 
-/** A prompt as Inquirer runs it: the context carries the abort signal and whether the prompt erases itself once answered. */
+/** A prompt as Inquirer runs it: the context carries the abort signal and whether the prompt erases itself once submitted. */
 type Prompt<Value, Config> = (config: Config, context?: { signal?: AbortSignal; clearPromptOnDone?: boolean }) => Promise<Value>;
 
 interface ConfirmPromptConfig {
@@ -19,7 +19,7 @@ interface ConfirmPromptConfig {
   default: boolean;
 }
 
-/** A yes/no question: Enter on an empty line takes the default, and no key answers the other one. */
+/** A yes/no question: Enter on an empty line takes the default, and no key alone picks the other one. */
 export const confirm: Prompt<boolean, ConfirmPromptConfig> = createPrompt<boolean, ConfirmPromptConfig>((config, done) => {
   const theme = makeTheme();
   const [status, setStatus] = useState<Status>('idle');
@@ -30,15 +30,15 @@ export const confirm: Prompt<boolean, ConfirmPromptConfig> = createPrompt<boolea
   useKeypress((key, rl) => {
     if (status !== 'idle') return;
     if (isEnterKey(key)) {
-      const answer = yesOrNo(value, config.default);
-      if (answer === undefined) {
+      const choice = yesOrNo(value, config.default);
+      if (choice === undefined) {
         rl.write(value);
-        setError('Answer y or n.');
+        setError('Type y or n.');
         return;
       }
-      setValue(answer ? 'Yes' : 'No');
+      setValue(choice ? 'Yes' : 'No');
       setStatus('done');
-      done(answer);
+      done(choice);
     } else {
       setValue(rl.line);
       setError(undefined);
@@ -67,13 +67,13 @@ export const input: Prompt<string, InputPromptConfig> = createPrompt<string, Inp
   useKeypress(async (key, rl) => {
     if (status !== 'idle') return;
     if (isEnterKey(key)) {
-      const answer = value || config.default || '';
+      const entry = value || config.default || '';
       setStatus('loading');
-      const valid = config.validate ? await config.validate(answer) : true;
+      const valid = config.validate ? await config.validate(entry) : true;
       if (valid === true) {
-        setValue(answer);
+        setValue(entry);
         setStatus('done');
-        done(answer);
+        done(entry);
         return;
       }
       rl.write(value);

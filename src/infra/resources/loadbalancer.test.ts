@@ -107,7 +107,7 @@ describe('load balancer', () => {
     expect(named('https-frontend').inputs.backendId).toBe(id('frontend-lb-backend'));
   });
 
-  it("lists each role's two reserved addresses in its pools for good, and moves traffic by the agent's answer", () => {
+  it("lists each role's two reserved addresses in its pools for good, and moves traffic by the agent's response", () => {
     const lb = named('main-lb');
     expect(lb.inputs.privateNetworks).toEqual([{ privateNetworkId: id('main-private-network') }]);
     for (const pool of h.byType('scaleway:loadbalancers/backend:Backend')) {

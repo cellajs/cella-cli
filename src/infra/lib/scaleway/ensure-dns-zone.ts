@@ -60,7 +60,7 @@ function apexOf(zones: DnsZone[], domain: string): DnsZone | undefined {
 
 /**
  * The project's zones for `domain` and their apex, refreshed and listed again when the apex is not active. Scaleway can leave a zone
- * pending after its domain passed the ownership check, and a refresh of the zone makes it active. A refused refresh leaves the zone as listed.
+ * pending after its domain passed the ownership check, and a refresh of the zone makes it active. A rejected refresh leaves the zone as listed.
  * @returns `refreshed` true once Scaleway took a refresh.
  */
 async function readApex(auth: ScwAuth, projectId: string, domain: string): Promise<{ zones: DnsZone[]; apex?: DnsZone; refreshed: boolean }> {
@@ -73,7 +73,7 @@ async function readApex(auth: ScwAuth, projectId: string, domain: string): Promi
       recreate_sub_dns_zone: false,
     });
   } catch (error) {
-    console.info(`  ${tildeMark} ${pc.dim(`Scaleway refused a refresh of the zone: ${errorMessage(error).slice(0, 200)}`)}`);
+    console.info(`  ${tildeMark} ${pc.dim(`Scaleway rejected a refresh of the zone: ${errorMessage(error).slice(0, 200)}`)}`);
     return { zones, apex, refreshed: false };
   }
   const refreshedZones = await listZones(auth, projectId, domain);

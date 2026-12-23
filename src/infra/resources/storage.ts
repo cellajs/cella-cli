@@ -22,7 +22,7 @@ const uploadCorsRules = browserOrigin
 
 /**
  * The people's S3 access on the bucket policies: the operator application and each member of the operators group, who apply the stack, in
- * one statement, as Scaleway refuses a bucket policy of over ten. Bucket policies are deny-by-default, so without it even a key with every
+ * one statement, as Scaleway rejects a bucket policy of over ten. Bucket policies are deny-by-default, so without it even a key with every
  * IAM right 403s on ListObjects/GetBucketCors during `pulumi up --refresh`. Resolved from IAM at apply time so local and CI ups produce the
  * same policy: a member joins the policies at the next apply, and an application that does not exist drops the statement.
  */
@@ -299,7 +299,7 @@ const bootDiagBucket = new scaleway.object.Bucket(
         noncurrentVersionExpiration: { noncurrentDays: 1 },
         prefix: dumpsPrefix,
       },
-      // Every deploy and operator action writes the lease, and Scaleway refuses a write to an object of too many versions.
+      // Every deploy and operator action writes the lease, and Scaleway rejects a write to an object of too many versions.
       { id: 'expire-lease-versions', enabled: true, noncurrentVersionExpiration: { noncurrentDays: 1 }, prefix: lockKey(mode) },
     ],
   },

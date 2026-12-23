@@ -46,7 +46,7 @@ export function classifyDuplicateSecretError(output: string): { name?: string } 
 }
 
 /**
- * Delete URNs whose live object is gone, so pruning them from state is safe: the provider returned not-found, or Secret Manager refused to act
+ * Delete URNs whose live object is gone, so pruning them from state is safe: the provider returned not-found, or Secret Manager would not act
  * on a secret deleted outside the state (a copy the secret move removed before the `up`). Update and read failures are excluded: those
  * resources still exist.
  */
@@ -64,7 +64,7 @@ export function parseOrphanedDeletes(output: string): string[] {
   return [...urns];
 }
 
-/** `pulumi state delete --yes` each URN. A refusal (a dependent still references the entry) is reported and the entry left in place. */
+/** `pulumi state delete --yes` each URN. A rejection (a dependent still references the entry) is reported and the entry left in place. */
 export function pruneOrphanedDeletes(urns: string[], stack: string, env: NodeJS.ProcessEnv): boolean {
   let ok = true;
   for (const urn of urns) {
@@ -73,7 +73,7 @@ export function pruneOrphanedDeletes(urns: string[], stack: string, env: NodeJS.
       console.info(`  pruned ${urn}`);
     } else {
       ok = false;
-      console.warn(`${warningMark} state delete refused for ${urn}: ${(res.stderr ?? '').trim().slice(0, 300)}`);
+      console.warn(`${warningMark} state delete rejected for ${urn}: ${(res.stderr ?? '').trim().slice(0, 300)}`);
     }
   }
   return ok;

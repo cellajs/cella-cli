@@ -26,7 +26,7 @@ const baseName = (slug: ServiceName) => createdBaseNames[slug] ?? slug;
 const shortestCheck = { healthCheckDelay: '1s', healthCheckTimeout: '1s', healthCheckMaxRetries: 2, healthCheckTransientDelay: '0.5s' };
 
 /**
- * A pool's health check. It asks the machine's agent, which answers 200 only while the service serves the release the machine was made for
+ * A pool's health check. It asks the machine's agent, which returns 200 only while the service serves the release the machine was made for
  * and is not draining. A deploy moves traffic by health and never edits a pool.
  */
 function healthCheck(service: ServiceDefinition) {
@@ -42,7 +42,7 @@ if (!defaultService) {
 
 // The default-route service owns the app host; the engine never names a service literal.
 const appHost = serviceHost(defaultService.slug);
-// Backstops for the refusals `deriveInfra` makes before any resource: one record and one certificate serve every route.
+// Backstops for the rejections `deriveInfra` makes before any resource: one record and one certificate serve every route.
 const hostIssue = apexHostIssue(appHost, dnsZone) ?? routedHostIssue(appConfig);
 if (hostIssue) throw new Error(`loadbalancer: ${hostIssue}`);
 // Zone-apex resources belong to exactly one stack per zone, the one serving `www.<zone>`: a second stack's apex A record would round-robin production traffic to it.
@@ -65,10 +65,10 @@ function hostCertificates(lb: scaleway.loadbalancers.LoadBalancer): { certIds: p
     data: lbPublicIp,
     ttl: 300,
   });
-  // Hold the cert request until the record answers on public resolvers, so ACME validation never races propagation.
+  // Hold the cert request until the record resolves on public resolvers, so ACME validation never races propagation.
   const appDnsGate = new DnsPropagationGate(`${appBase}-dns-gate`, { fqdn: appHost, expectedIp: lbPublicIp }, { dependsOn: [appDns] });
 
-  // The apex points at the LB so the apex-to-www redirect ACL below can answer.
+  // The apex points at the LB so the apex-to-www redirect ACL below can respond.
   let apexDns: scaleway.domain.Record | undefined;
   let apexDnsGate: DnsPropagationGate | undefined;
   if (managesApex) {

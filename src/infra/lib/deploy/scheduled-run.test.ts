@@ -78,7 +78,7 @@ describe("a scheduled run's lease and record", () => {
       },
       writeRecord: async (record) => {
         calls.push(`write ${record.run} ${record.outcome}`);
-        if (opts.writeFails) throw new Error('bucket refused');
+        if (opts.writeFails) throw new Error('bucket rejected');
       },
     };
     return { fx, calls };
@@ -86,7 +86,7 @@ describe("a scheduled run's lease and record", () => {
 
   // The deploy takes over the lease its scheduled run took under the deploy's run (tasks/deploy-state.ts, adopt), and the status reads a running record by it.
   it.each([
-    // A lease taken by every run of a schedule of one a minute is 2,880 versions a day, and Scaleway refuses a write to an object of too many.
+    // A lease taken by every run of a schedule of one a minute is 2,880 versions a day, and Scaleway rejects a write to an object of too many.
     { case: 'a run with nothing to deploy takes no lease and writes nothing', opts: { records: [record(sha, 'deployed', 0)] }, calls: ['read'] },
     {
       case: 'a held lease ends a run with a target at once and releases nothing',
@@ -111,7 +111,7 @@ describe("a scheduled run's lease and record", () => {
   ])('$case', async ({ opts, calls: expected }) => {
     const { fx, calls } = fake(opts);
     const verdict = scheduledVerdict('production', fx, started);
-    if (opts.writeFails) await expect(verdict).rejects.toThrow('bucket refused');
+    if (opts.writeFails) await expect(verdict).rejects.toThrow('bucket rejected');
     else await verdict;
     expect(calls).toEqual(expected);
   });

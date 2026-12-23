@@ -39,7 +39,7 @@ describe('parseCliArgs', () => {
     [['deploy-now', '--sha', 'abc1234'], "option '--sha' belongs to infra logs, not to infra deploy-now"],
     // The menu prints no report.
     [['--json'], "option '--json' belongs to infra status, not to infra"],
-  ])('refuses %j', (argv, refusal) => {
-    expect(parseCliArgs(argv).refusal).toBe(refusal);
+  ])('rejects %j', (argv, rejection) => {
+    expect(parseCliArgs(argv).rejection).toBe(rejection);
   });
 });

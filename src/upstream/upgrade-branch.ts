@@ -141,7 +141,7 @@ export async function resolveTrunkRef(repoRoot: string, trunk: string): Promise<
 
 /**
  * Leave the upgrade branch for the trunk, after shipping it. When another worktree has the trunk
- * checked out, git refuses to switch to it: detach at the pushed tip. This worktree then keeps the
+ * checked out, git will not switch to it: detach at the pushed tip. This worktree then keeps the
  * upgrade it shipped and holds no branch, and the upgrade branch can be deleted once its PR lands.
  * Returns where it left HEAD.
  */
@@ -188,7 +188,7 @@ export async function discardUnusedUpgradeBranch(repoRoot: string, branch: Upgra
 /**
  * Whether the merge in progress is one an upgrade run took past its merge step: the manifest records MERGE_HEAD as the
  * upstream commit. A run stopped by ctrl-c or a throw before the manifest leaves a merge without it. A run stopped
- * after it can end before its stop printed anything, which {@link reviewStopShown} answers.
+ * after it can end before its stop printed anything, which {@link reviewStopShown} tells.
  */
 export async function upgradeFinishedMerge(repoRoot: string): Promise<boolean> {
   // MERGE_HEAD of a release tag names the tag object
@@ -225,8 +225,8 @@ export async function holdsCommittedUpgrade(repoRoot: string): Promise<boolean> 
   return committed !== atCut;
 }
 
-/** Refuse to ship an upgrade branch that holds no committed upgrade, such as one a person named like it. */
-export function refuseBranchWithoutUpgrade(branch: string): number {
+/** Reject shipping an upgrade branch that holds no committed upgrade, such as one a person named like it. */
+export function rejectBranchWithoutUpgrade(branch: string): number {
   console.info();
   console.info(pc.yellow(`'${branch}' holds no committed upgrade: \`cella upgrade\` ships only a branch it merged an upgrade on.`));
   console.info(pc.dim(`to upgrade, switch to '${defaultBranch}' and rerun. to keep this branch, rename it out of '${upgradeBranchPrefix}/'.`));

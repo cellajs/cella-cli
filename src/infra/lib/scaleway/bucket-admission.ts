@@ -23,8 +23,8 @@ function policedBuckets(appConfig: EngineConfig): string[] {
 }
 
 /**
- * True when the bucket policies shut a key's bearer out, named as `user_id:<id>` or `application_id:<id>`: the key is refused a policy, or
- * reads one that does not name it (its IAM rights let it read a policy that still refuses it every object). A bucket without a policy shuts
+ * True when the bucket policies shut a key's bearer out, named as `user_id:<id>` or `application_id:<id>`: the key is denied a policy, or
+ * reads one that does not name it (its IAM rights let it read a policy that still denies it every object). A bucket without a policy shuts
  * nobody out. A member of the operators group is shut out until the first apply since they joined, which runs on a key the policies admit:
  * nothing in the engine can let a member in by their own key.
  */

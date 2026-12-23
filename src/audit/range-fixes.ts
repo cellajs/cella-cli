@@ -11,7 +11,7 @@ interface RangeFixes {
   reported: string[];
 }
 
-/** The packages `pnpm audit` reports, sorted; null when it gave no answer. */
+/** The packages `pnpm audit` reports, sorted; null when it gave no result. */
 async function reportedPackages(repoRoot: string): Promise<string[] | null> {
   const audit = await runPnpmAudit(repoRoot);
   return audit && [...new Set(Object.values(audit.advisories).map((advisory) => advisory.module_name))].sort();
@@ -19,14 +19,14 @@ async function reportedPackages(repoRoot: string): Promise<string[] | null> {
 
 /**
  * Move each package an advisory names to the newest version that the ranges asking for it and `minimumReleaseAge`
- * allow; only the lockfile and node_modules change. Returns null when pnpm gave no answer or refused the update.
+ * allow; only the lockfile and node_modules change. Returns null when pnpm gave no result or rejected the update.
  * `pnpm audit --fix=update` is no substitute: it excludes a fix younger than the release age from that age.
  */
 export async function applyRangeFixes(repoRoot: string): Promise<RangeFixes | null> {
   const before = await reportedPackages(repoRoot);
   if (!before) return null;
 
-  // pnpm refuses the whole update when it leaves a patched version
+  // pnpm rejects the whole update when it leaves a patched version
   const patched = Object.keys(asRecord(workspaceSetting(repoRoot, 'patchedDependencies'))).map(overrideModule);
   const names = before.filter((name) => !patched.includes(name));
   if (names.length === 0) return { fixed: [], reported: before };

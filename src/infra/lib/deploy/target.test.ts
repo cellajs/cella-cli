@@ -25,7 +25,7 @@ describe('the environments file', () => {
     expect(lines.get('production')).toEqual({ environment: 'production', rule: { kind: 'pin', ref: '0.9.8' }, retry: 2 });
   });
 
-  it('must not guess: a line it cannot read refuses the whole file', () => {
+  it('must not guess: a line it cannot read rejects the whole file', () => {
     expect(() => parseEnvironmentsFile('staging main')).toThrow(/no target/);
     expect(() => parseEnvironmentsFile('staging releases retry two')).toThrow(/whole number/);
     expect(() => parseEnvironmentsFile('staging releases\nstaging branch:main')).toThrow(/has a line already/);

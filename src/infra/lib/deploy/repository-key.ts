@@ -29,28 +29,28 @@ export async function readRepositoryKey(secrets: KeySecrets): Promise<string | u
   return (await secrets.accessLatestValue(container.id)).trim() || undefined;
 }
 
-/** git's words when a host refused a read for its key: none was sent, or the one sent no longer opens the repository. */
-const refusedForKeyWords =
+/** git's words when a host rejected a read for its key: none was sent, or the one sent no longer opens the repository. */
+const rejectedForKeyWords =
   /could not read Username|Authentication failed|Invalid username or (?:password|token)|Repository not found|returned error: 40[134]/i;
 
-/** Whether git's error output says the host refused the read for its key, not for the network or the host. */
-export function refusedForKey(said: string): boolean {
-  return refusedForKeyWords.test(said);
+/** Whether git's error output says the host rejected the read for its key, not for the network or the host. */
+export function rejectedForKey(said: string): boolean {
+  return rejectedForKeyWords.test(said);
 }
 
-/** A read of the repository its host refused for the key: the message names the cause and the command that stores a key. */
-export class RepositoryReadRefused extends Error {}
+/** A read of the repository its host rejected for the key: the message names the cause and the command that stores a key. */
+export class RepositoryReadRejected extends Error {}
 
 /**
- * The error a failed read of the repository throws: a {@link RepositoryReadRefused} when the host refused it for its key, whose first line
+ * The error a failed read of the repository throws: a {@link RepositoryReadRejected} when the host rejected it for its key, whose first line
  * is short enough that a run's truncated error keeps it and whose second is git's; else the error as it came.
  */
 export function repositoryReadError(environment: string, readKey: string | undefined, error: unknown): Error {
   const said = errorMessage(error);
-  if (!refusedForKey(said)) return error instanceof Error ? error : new Error(said);
+  if (!rejectedForKey(said)) return error instanceof Error ? error : new Error(said);
   const store = `pnpm cella infra repository-key --mode ${environment}`;
   const cause = readKey
-    ? `the repository refused ${environment}'s read key, which may have expired: ${store}`
+    ? `the repository rejected ${environment}'s read key, which may have expired: ${store}`
     : `the repository is private and ${environment} holds no read key: ${store}`;
-  return new RepositoryReadRefused(`${cause}\n${said}`);
+  return new RepositoryReadRejected(`${cause}\n${said}`);
 }

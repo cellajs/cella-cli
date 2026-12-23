@@ -61,7 +61,7 @@ export async function shieldInterrupt<T>(run: () => T): Promise<T> {
 export function endOnPromptAbort(): void {
   if (!process.stdin.isTTY) {
     console.info(
-      `\n${crossMark} A prompt needed an answer and this run has no terminal to ask on.\n` +
+      `\n${crossMark} A prompt needed input and this run has no terminal to ask on.\n` +
         `  ${pc.dim('Run `pnpm cella infra` in a terminal: it changes infrastructure only with a person at the prompt.')}`,
     );
     process.exit(1);

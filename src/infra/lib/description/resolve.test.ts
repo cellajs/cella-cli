@@ -101,8 +101,8 @@ const resolveWith = async (edit: (file: File, appConfig: AppConfig) => void = ()
   return { ...files, ...(await resolveApp(files, appConfig, mode, importExport)) };
 };
 
-describe('the description refuses', () => {
-  const cases: [refusal: string, keyPath: string, edit: (file: File, appConfig: AppConfig) => void][] = [
+describe('the description rejects', () => {
+  const cases: [rejection: string, keyPath: string, edit: (file: File, appConfig: AppConfig) => void][] = [
     ['an unknown key', 'services.api.colour', (f) => Object.assign(f.services.api, { colour: 'red' })],
     ['a service without a port', 'services.bg-jobs.port', (f) => Object.assign(f.services['bg-jobs'], { port: undefined })],
     ['a port appConfig gives another', 'services.api.port', (_f, c) => Object.assign(c.services.api, { port: 4100 })],
@@ -348,7 +348,7 @@ describe('the description refuses', () => {
     ],
   ];
 
-  it.each(cases)('%s at %s', async (_refusal, keyPath, edit) => {
+  it.each(cases)('%s at %s', async (_rejection, keyPath, edit) => {
     await expect(resolveWith(edit)).rejects.toThrow(`: ${keyPath}: `);
   });
 

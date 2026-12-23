@@ -141,7 +141,7 @@ let pulumiLagShown = false;
 /**
  * True when an action may run as far as Pulumi is concerned: one that runs no Pulumi always, one that does once the CLI is installed. A
  * laptop whose CLI trails the SDK is told once: the main job runs the SDK's version, and a newer engine may write a state an older CLI
- * refuses.
+ * rejects.
  */
 function pulumiReady(action: OperatorActionId): boolean {
   if (!actionNeeds(action, 'pulumi')) return true;
@@ -233,7 +233,7 @@ export async function runInfraCli(args: CliArgs): Promise<void> {
   const environment = await resolveMode(args.mode);
   let context = await loadContext(environment, (message) => console.info(pc.dim(message)));
 
-  // Refuse an app host the load balancer cannot serve before any prompt or provisioning step.
+  // Reject an app host the load balancer cannot serve before any prompt or provisioning step.
   {
     const { frontendApexIssue, routedHostIssue } = await import('../lib/naming');
     const issue = frontendApexIssue(context.appConfig) ?? routedHostIssue(context.appConfig);

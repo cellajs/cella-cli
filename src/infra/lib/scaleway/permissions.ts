@@ -18,7 +18,7 @@ export const deployProjectPermissionSets = [
   'InstancesIpWrite',
   'InstancesIpDelete',
   // A v1 private NIC at a reserved address needs both families and the private network's write set: a measured create without any one
-  // of them was refused 403, and the v2 path answers 404.
+  // of them was rejected with 403, and the v2 path returns 404.
   'InstancesPrivateNetworkInterfaceCreate',
   'InstancesPrivateNetworkInterfaceWrite',
   'InstancesPrivateNetworkInterfaceDelete',
@@ -30,7 +30,7 @@ export const deployProjectPermissionSets = [
   'InstancesVolumeDelete',
   'BlockStorageFullAccess',
   // Attaching a private NIC at a reserved address is an IPAM write the Instance API makes with the caller's rights: under the read set the
-  // create answers a bare 500 (production, 2026-11-04), and IPAM has no narrower write set.
+  // create returns a bare 500 (production, 2026-11-04), and IPAM has no narrower write set.
   'IPAMFullAccess',
   'LoadBalancersReadOnly',
   'PrivateNetworksFullAccess',
@@ -41,7 +41,7 @@ export const deployProjectPermissionSets = [
 ] as const;
 
 /**
- * Secret metadata (names, folders, version counts, no value), on the whole project: Scaleway refuses a list call under any condition, and the
+ * Secret metadata (names, folders, version counts, no value), on the whole project: Scaleway rejects a list call under any condition, and the
  * deploy finds its containers by listing them. The names are the registry's, which the repository holds. Values are read with the value set alone.
  */
 export const deploySecretMetadataSets = ['SecretManagerReadOnly'] as const;

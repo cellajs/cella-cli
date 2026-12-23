@@ -63,7 +63,7 @@ describe('mainMenuItems', () => {
 });
 
 describe('disabledReason', () => {
-  it('refuses seed data on production and allows a reset there', () => {
+  it('rejects seed data on production and allows a reset there', () => {
     const production: MenuState = { ...bootstrapped, environment: 'production' };
     expect(disabledReason('db-seed', production)).toBe('seed data never goes to production');
     expect(disabledReason('db-reset', production)).toBeUndefined();

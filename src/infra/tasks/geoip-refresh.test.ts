@@ -86,7 +86,7 @@ describe('sequenceGeoipRefresh', () => {
 });
 
 describe('verifyMmdbArchive', () => {
-  it('accepts a gzipped MMDB and refuses plain bytes', () => {
+  it('accepts a gzipped MMDB and rejects plain bytes', () => {
     expect(verifyMmdbArchive(new Uint8Array(mmdb))).toMatchObject({ ok: true });
     expect(verifyMmdbArchive(new Uint8Array([1, 2, 3]))).toMatchObject({ ok: false, reason: expect.stringMatching(/gzip/) });
   });

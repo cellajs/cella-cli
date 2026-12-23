@@ -62,7 +62,7 @@ export async function writeFinalDump(opts: FinalDumpOptions): Promise<string | u
     const response = await fetch(url);
     const length = Number(response.headers.get('content-length'));
     if (!response.ok || !response.body || !(length > 0)) {
-      throw new Error(`the backup's download link answered ${response.status}${response.ok ? ' without a length' : ''}`);
+      throw new Error(`the backup's download link returned ${response.status}${response.ok ? ' without a length' : ''}`);
     }
     const key = `${dumpsPrefix}${opts.environment}/${stamp}${extname(new URL(url).pathname) || '.dump'}`;
     const { PutObjectCommand } = await import('@aws-sdk/client-s3');

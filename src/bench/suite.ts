@@ -28,7 +28,7 @@ export interface AppChecks {
 interface Bench<State> {
   /** Base URL that relative request paths join; one run at a time holds it. */
   target: string;
-  /** Waits for the stack to answer; throws what is missing. */
+  /** Waits for the stack to respond; throws what is missing. */
   preflight: () => Promise<void>;
   /** Writes the data the scenarios read, unless `--skip-seed`. */
   seed: () => Promise<void>;

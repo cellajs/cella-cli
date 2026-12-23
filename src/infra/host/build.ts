@@ -99,7 +99,7 @@ export async function buildRelease(build: HostBuild): Promise<void> {
   await writeArchiveFiles(readUstar(archive), build.paths.frontend);
 }
 
-/** Remove this app's local images of other releases; one a container still uses is refused and stays. */
+/** Remove this app's local images of other releases; one a container still uses is rejected and stays. */
 export async function removeOldImages(namespace: string, sha: string): Promise<void> {
   const listed = await mustExec(execCommand, 'docker', [
     ...['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}'],

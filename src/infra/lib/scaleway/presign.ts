@@ -9,7 +9,7 @@ export interface Presigner {
 }
 
 /**
- * A presigner for a Scaleway bucket. The client asks no checksum it cannot know: a PUT link signed with the checksum of an empty body refuses
+ * A presigner for a Scaleway bucket. The client asks no checksum it cannot know: a PUT link signed with the checksum of an empty body rejects
  * every upload. Signing is local, so a link costs no call.
  */
 export async function bucketPresigner(opts: { region: string; bucket: string; accessKey: string; secretKey: string }): Promise<Presigner> {

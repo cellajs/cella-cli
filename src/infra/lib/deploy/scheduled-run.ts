@@ -73,7 +73,7 @@ interface ScheduledDeploy {
 
 /**
  * A scheduled run's verdict. It looks first without the environment's lease, and a run with nothing to deploy ends there and writes
- * nothing: the bucket keeps every version of the lease, and Scaleway refuses a write to an object of too many. A run with a target to
+ * nothing: the bucket keeps every version of the lease, and Scaleway rejects a write to an object of too many. A run with a target to
  * deploy takes the lease under the deploy's run and looks again, the look that decides: one run decides at a time, so two never deploy
  * one target. A lease another holds ends it at once, as that holder is a deploy or an operator action. A target to deploy keeps the
  * lease and has its record opened, `running`: a deploy that dies before its own write still leaves the target a record. Any other end

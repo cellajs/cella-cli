@@ -199,7 +199,7 @@ describe('an edit while someone else changed the file', () => {
     expect(saved(response.target, response.mine, current)).toBe(source.replace(first, 'Mine.'));
   });
 
-  it('undoes a save and keeps what changed elsewhere since, but refuses when the same text changed', () => {
+  it('undoes a save and keeps what changed elsewhere since, but rejects when the same text changed', () => {
     const next = saved(targetOf('Last paragraph.'), [paragraph('New.')]);
     expect(undoEdit(next.replace('# Title', '# Their title'), source, next)).toBe(source.replace('# Title', '# Their title'));
     expect(() => undoEdit(next.replace('New.', 'Newer.'), source, next)).toThrow('changed after your save');

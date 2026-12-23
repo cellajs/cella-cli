@@ -261,7 +261,7 @@ export async function runSecurityPass(
     edits?: WorkspaceEdits;
     /**
      * What pnpm audit reports on the workspace as installed, which opens the section: null when it
-     * gave no answer, left out when the caller printed it already.
+     * gave no result, left out when the caller printed it already.
      */
     installed?: Advisory[] | null;
   },
@@ -304,17 +304,17 @@ export async function runSecurityPass(
 
     spinnerText('checking for vulnerabilities...');
     const audit = await runPnpmAudit(staging);
-    if (!audit) return fail('pnpm audit gave no answer, so nothing can be decided');
+    if (!audit) return fail('pnpm audit gave no result, so nothing can be decided');
     const advisories = advisoriesFromAudit(audit);
 
     spinnerText(`checking ${plural(advisories.length, 'advisory', 'advisories')} against the registry...`);
     const versionedExcludes = previous.releaseAgeExcludes.flatMap((entry) => parseVersionedExclude(entry)?.name ?? []);
     const names = [...new Set([...advisories.map((advisory) => advisory.module), ...versionedExcludes])];
     const times = await Promise.all(names.map((name) => fetchPublishTimes(name, repoRoot)));
-    const published: Record<string, PublishTimes> = Object.fromEntries(names.map((name, i) => [name, times[i]]).filter(([, answer]) => answer));
-    // A fix is only judged absent when the registry answered: silence must not turn into an ignore.
-    const unanswered = advisories.map((advisory) => advisory.module).filter((name) => !published[name]);
-    if (unanswered.length > 0) return fail(`the registry did not answer for ${[...new Set(unanswered)].join(', ')}`);
+    const published: Record<string, PublishTimes> = Object.fromEntries(names.map((name, i) => [name, times[i]]).filter(([, listed]) => listed));
+    // A fix is only judged absent when the registry responded: silence must not turn into an ignore.
+    const withoutResponse = advisories.map((advisory) => advisory.module).filter((name) => !published[name]);
+    if (withoutResponse.length > 0) return fail(`the registry did not respond for ${[...new Set(withoutResponse)].join(', ')}`);
 
     const releaseAgeHours = Math.round(releaseAgeMinutes / 60);
     const planInput = { advisories, published, previous, releaseAgeMinutes, now: Date.now() };
@@ -420,7 +420,7 @@ function printPlan(plan: {
   const ignored = items.filter((item) => item.standing === 'ignored');
 
   const plannedKeys = new Set(items.flatMap((item) => (item.standing === 'ignored' ? [] : Object.keys(item.overrides))));
-  // What happens to the overrides of a package that awaits a decision follows from the answer.
+  // What happens to the overrides of a package that awaits a decision follows from that decision.
   const pending = new Set(undecided.map((item) => item.module));
   const droppedOverrides = plan.auditKeys
     .filter((key) => !plannedKeys.has(key) && !pending.has(overrideModule(key)))
@@ -439,7 +439,7 @@ function printPlan(plan: {
       .filter(Boolean)
       .join(' · ');
     const vulnerable = new Set(plan.installed?.map((advisory) => advisory.module)).size;
-    console.info(plan.installed ? installedVerdict(vulnerable, note) : `${warningMark} installed: pnpm audit gave no answer`);
+    console.info(plan.installed ? installedVerdict(vulnerable, note) : `${warningMark} installed: pnpm audit gave no result`);
     console.info();
   }
   if (items.length === 0 && droppedOverrides.length === 0 && droppedIgnores.length === 0) {

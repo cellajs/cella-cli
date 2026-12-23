@@ -40,7 +40,7 @@ export async function adoptKept(opts: {
     return undefined;
   });
   if (!live) return;
-  // @pulumi/pulumi declares no exports, and Node refuses to import a folder
+  // @pulumi/pulumi declares no exports, and Node will not import a folder
   const { LocalWorkspace } = await import('@pulumi/pulumi/automation/index.js');
   const stack = await LocalWorkspace.createOrSelectStack({ stackName: opts.stackName, workDir: infraDir }, { envVars: opts.childEnv });
   const plan = importPlan(opts.kept, { buckets: live[0], secrets: live[1] }, await stack.exportStack(), region);

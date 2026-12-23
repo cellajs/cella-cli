@@ -7,7 +7,7 @@ import type { Browser, Page } from 'playwright';
 import { z } from 'zod';
 import { importFromWorkspace } from './app';
 import { launchBrowser } from './browser';
-import { mintSession, type Session, signOut } from './drive';
+import { issueSession, type Session, signOut } from './drive';
 import { onShutdown } from './signals';
 
 /** Brings the signed-in user into the state the pages expect, before the first page. */
@@ -95,7 +95,7 @@ export async function signIn(
 ): Promise<SignedInRun> {
   const address = email ?? env?.ADMIN_EMAIL ?? process.env.ADMIN_EMAIL;
   if (!address) throw new Error('no user to sign in as: pass --email, or set ADMIN_EMAIL in .env');
-  const user = mintSession(address, { repoRoot, env, hours: 4 });
+  const user = issueSession(address, { repoRoot, env, hours: 4 });
   let browser: Browser | undefined;
   const close = async () => {
     forget();

@@ -35,7 +35,7 @@ describe('publicEndpoints', () => {
 });
 
 /**
- * A fake RDB client whose `getInstance` answers the next read, the last one repeating, and that records each call. The helpers sleep between
+ * A fake RDB client whose `getInstance` returns the next read, the last one repeating, and that records each call. The helpers sleep between
  * reads on fake timers, which `settle` runs to the end.
  */
 function fakeClient(reads: RdbInstance[], aclRules: string[] = []) {
@@ -101,7 +101,7 @@ describe('closePublicEndpoints', () => {
 
 describe('openPublicEndpoint', () => {
   // db-open after a db-close: the instance has no endpoint, whatever the stack state still records.
-  it('makes the endpoint on an instance without one and answers it once it is dialable', async () => {
+  it('makes the endpoint on an instance without one and returns it once it is dialable', async () => {
     const { client, steps } = fakeClient(
       [
         instance('ready', [privateEndpoint]),
@@ -131,7 +131,7 @@ describe('parseAclInput: one entry', () => {
     expect(parseAclInput(' 198.51.100.0/24 ')).toEqual({ ok: true, cidrs: ['198.51.100.0/24'] });
   });
 
-  it('refuses all-internet ranges', () => {
+  it('rejects all-internet ranges', () => {
     expect(parseAclInput('0.0.0.0/0').ok).toBe(false);
     expect(parseAclInput('203.0.113.7/0').ok).toBe(false);
     expect(parseAclInput('0.0.0.0/32').ok).toBe(false);
@@ -143,7 +143,7 @@ describe('parseAclInput: one entry', () => {
     }
   });
 
-  it('refuses IPv6 entries, naming the reason: the Scaleway database ACL takes IPv4 only', () => {
+  it('rejects IPv6 entries, naming the reason: the Scaleway database ACL takes IPv4 only', () => {
     for (const entry of ['2001:db8::1', '2001:db8:1234::/48', '2001:db8::/32', '::/0', 'fe80::1%eth0', '2001:db8::/129']) {
       expect(parseAclInput(entry), entry).toMatchObject({ ok: false, reason: expect.stringContaining('IPv4 only') });
     }

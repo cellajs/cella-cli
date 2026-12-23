@@ -86,7 +86,7 @@ export const serviceSchema = z.strictObject({
   includeStandardEnv: z.boolean().optional(),
   /** Mounts `.env` and `.env.runtime`; defaults to true, false for the SPA proxy. */
   includeEnvFile: z.boolean().optional(),
-  /** The proxy's header values: required on the `engine:proxy` service, refused on any other. */
+  /** The proxy's header values: required on the `engine:proxy` service, rejected on any other. */
   headers: referenceSchema.optional(),
 });
 

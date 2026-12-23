@@ -83,7 +83,7 @@ export function asksPerson(): boolean {
   return hasPerson() && !autoAcceptDefaults();
 }
 
-/** `confirm` that resolves to its default under `--defaults`; an `id` keeps the answer for a step back or a retry. */
+/** `confirm` that resolves to its default under `--defaults`; an `id` keeps the choice for a step back or a retry. */
 export async function confirmOrDefault(opts: { message: string; default: boolean; id?: string }): Promise<boolean> {
   if (autoAcceptDefaults()) {
     console.info(pc.dim(`  [defaults] ${opts.message} -> ${opts.default ? 'yes' : 'no'}`));
@@ -178,8 +178,8 @@ export async function acquireStackLockOrEnd(opts: {
   secretKey: string;
   stack: string;
   operation: string;
-  /** What a refusal says has become of the action, for one that changed something before it took the lease; "Nothing was changed." by default. */
-  refusal?: string;
+  /** What a rejection says has become of the action, for one that changed something before it took the lease; "Nothing was changed." by default. */
+  rejection?: string;
 }): Promise<StackLockHandle> {
   const s3 = await makeControlClient(opts.appConfig.s3.region, opts.accessKey, opts.secretKey);
   const bucket = deriveInfra(opts.appConfig).naming.bootDiagBucket;
@@ -189,7 +189,7 @@ export async function acquireStackLockOrEnd(opts: {
     console.warn(`${warningMark} The lease's old versions could not be deleted (${errorMessage(error)}).`);
     return 0;
   });
-  if (pruned >= 1000) console.info(pc.dim(`  Deleted ${pruned} old versions of the lease, which Scaleway refuses writes over.`));
+  if (pruned >= 1000) console.info(pc.dim(`  Deleted ${pruned} old versions of the lease, which Scaleway rejects writes over.`));
   let lastWaitLine = 0;
   const result = await acquireLease({
     s3,
@@ -212,7 +212,7 @@ export async function acquireStackLockOrEnd(opts: {
   if (!result.acquired) {
     const { owner, operation, acquiredAt } = result.held;
     console.error(
-      `${crossMark} ${pc.cyan(owner)} still holds the lease of ${opts.stack} (${operation}, since ${utcTime(acquiredAt)}). ${opts.refusal ?? 'Nothing was changed.'}`,
+      `${crossMark} ${pc.cyan(owner)} still holds the lease of ${opts.stack} (${operation}, since ${utcTime(acquiredAt)}). ${opts.rejection ?? 'Nothing was changed.'}`,
     );
     console.error(pc.dim(`  A run that died lets go within minutes. ${pointTo('unlock')} clears one that did not, or remove s3://${bucket}/${key}.`));
     endAction(1, { fix: 'unlock', retry: 'Wait 5 more minutes' });

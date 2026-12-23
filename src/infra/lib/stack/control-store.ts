@@ -94,7 +94,7 @@ export async function readObjectEtag(s3: S3Like, bucket: string, key: string): P
   }
 }
 
-/** HEAD an object for the time Object Storage stored it; null when the object does not exist or the answer names no time. */
+/** HEAD an object for the time Object Storage stored it; null when the object does not exist or the response names no time. */
 export async function readObjectModified(s3: S3Like, bucket: string, key: string): Promise<Date | null> {
   const { HeadObjectCommand } = await s3sdk();
   try {
@@ -364,10 +364,10 @@ export async function forceUnlock(s3: S3Like, bucket: string, key: string): Prom
 
 /**
  * Delete the lock's history: every version and delete marker but the newest, which says whether a lease stands. The bucket keeps each
- * write of the lock as a version, and Scaleway refuses a write to an object of too many. The deploy key deletes no version, so an
+ * write of the lock as a version, and Scaleway rejects a write to an object of too many. The deploy key deletes no version, so an
  * operator action calls this before it takes the lease.
  * @returns how many versions and delete markers it deleted
- * @throws when the bucket refuses a list or a delete
+ * @throws when the bucket rejects a list or a delete
  */
 export async function pruneLockVersions(s3: S3Like, bucket: string, key: string): Promise<number> {
   const { ListObjectVersionsCommand, DeleteObjectCommand } = await s3sdk();

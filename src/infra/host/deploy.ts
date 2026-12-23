@@ -89,7 +89,7 @@ function requiredValue(values: ReadonlyMap<string, string>, name: string): strin
 }
 
 /** @throws when the checkout holds a changed or an untracked file, which the images would carry and the commit does not */
-async function refuseUncommitted(): Promise<void> {
+async function rejectUncommitted(): Promise<void> {
   const changed = (await mustExec(execCommand, 'git', ['status', '--porcelain'], { cwd: repoRoot })).stdout.trimEnd();
   if (changed) throw new Error(`the checkout has changes its commit does not, which the images would carry:\n${changed}`);
 }
@@ -216,7 +216,7 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
     run('docker', [...project, ...envFiles(role).flatMap((file) => ['--env-file', file]), ...args], opts);
 
   console.info(`[host deploy] run ${recorder.record().run}: ${sha} to ${mode} (retry ${retry})`);
-  await step('Commit', refuseUncommitted);
+  await step('Commit', rejectUncommitted);
   await withHostLock(paths, async () => {
     locked = true;
     writeRunRecord(paths, recorder.record());
@@ -235,7 +235,7 @@ export async function hostDeploy({ mode, retry }: { mode: Environment; retry: nu
       const build = { mode, sha, slug: naming.slug, namespace: naming.registryNamespace, env, paths, frontend: frontend !== undefined };
       await step('Build', () => buildRelease(build));
       if (frontend) {
-        // The bucket's answer alone, such as `Forbidden`, names neither the bucket nor the key.
+        // The bucket's response alone, such as `Forbidden`, names neither the bucket nor the key.
         await step('Upload', () =>
           uploadFrontendAssets({ distDir: paths.frontend, sha, ...frontend }).catch((error: unknown) => {
             const key = uploadsKeySecrets.map(({ envVar }) => envVar).join(' and ');

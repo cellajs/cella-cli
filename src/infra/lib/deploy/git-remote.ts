@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { devNull, tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { errorMessage } from '../utils/errors';
-import { refusedForKey, repositoryUrl } from './repository-key';
+import { rejectedForKey, repositoryUrl } from './repository-key';
 import { parseLsRemote, type RemoteRef } from './target';
 
 const execFileAsync = promisify(execFile);
@@ -38,25 +38,25 @@ export async function git(key: string | undefined, args: string[], opts: { timeo
     return stdout;
   } catch (error) {
     const failed = error as { killed?: boolean; signal?: string | null; stderr?: string };
-    if (failed.killed || failed.signal) throw new Error(`git ${args.join(' ')} gave no answer within ${opts.timeoutMs} ms`);
+    if (failed.killed || failed.signal) throw new Error(`git ${args.join(' ')} gave no response within ${opts.timeoutMs} ms`);
     throw new Error(`git ${args.join(' ')} failed: ${(failed.stderr ?? '').trim()}`);
   }
 }
 
 /**
  * The repository's refs matching `patterns`, with `git ls-remote` and the read key when there is one: how a target is found. `timeoutMs`
- * ends a remote that does not answer.
+ * ends a remote that does not respond.
  */
 export function listRemoteRefs(repository: string, key: string | undefined, opts: { timeoutMs?: number } = {}) {
   return async (patterns: string[]): Promise<RemoteRef[]> => parseLsRemote(await git(key, ['ls-remote', repository, ...patterns], opts));
 }
 
 /**
- * Whether the repository answers to a read key, or to none, as a run on Scaleway reads it: git without this machine's settings, credential
+ * Whether the repository responds to a read key, or to none, as a run on Scaleway reads it: git without this machine's settings, credential
  * helpers, askpass programs or prompts, which would read a private repository with the operator's own login.
  * @returns undefined when the read failed for another reason than its key, such as no network
  */
-export async function answersTo(repository: string, key: string | undefined): Promise<boolean | undefined> {
+export async function respondsTo(repository: string, key: string | undefined): Promise<boolean | undefined> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && !name.endsWith('ASKPASS')));
   try {
     await execFileAsync('git', ['ls-remote', repository, 'HEAD'], {
@@ -67,7 +67,7 @@ export async function answersTo(repository: string, key: string | undefined): Pr
     return true;
   } catch (error) {
     // The message of a failed execFile ends with git's error output.
-    return refusedForKey(errorMessage(error)) ? false : undefined;
+    return rejectedForKey(errorMessage(error)) ? false : undefined;
   }
 }
 
@@ -122,19 +122,19 @@ export async function packageJsonAt(opts: RepositoryRead & { sha: string }): Pro
  */
 export async function defaultBranchContains(opts: RepositoryRead & { sha: string }): Promise<boolean> {
   const head = await fetchDefaultHead(opts, ['--filter=tree:0']);
-  // Read whole: the 16 MB `git` keeps of an answer hold about 400,000 commit ids.
+  // Read whole: the 16 MB `git` keeps of a response hold about 400,000 commit ids.
   return (await git(opts.key, ['-C', opts.dir, 'rev-list', head])).split('\n').includes(opts.sha);
 }
 
-/** How long a read that only names commits waits for the repository, and how long one answer serves the screens of a run. */
+/** How long a read that only names commits waits for the repository, and how long one response serves the screens of a run. */
 const commitRefsTimeoutMs = 4_000;
 const commitRefsFreshMs = 30_000;
 
 let commitRefsRead: { at: number; refs: Promise<RemoteRef[] | undefined> } | undefined;
 
 /**
- * The repository's release tags and branch heads, which name a commit on screen; undefined when the repository is not set, does not answer
- * in time or refuses the read key, as a screen then names commits by their id. One read serves every screen of the next half minute.
+ * The repository's release tags and branch heads, which name a commit on screen; undefined when the repository is not set, does not respond
+ * in time or rejects the read key, as a screen then names commits by their id. One read serves every screen of the next half minute.
  */
 export function commitRefs(): Promise<RemoteRef[] | undefined> {
   const now = Date.now();

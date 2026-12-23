@@ -23,7 +23,7 @@ import { redeployAfterRotation } from './start-deploy';
 
 /**
  * The last rotation of the values infra makes, read with `key`: `Oct 6 by you`, null before the first, undefined when the record cannot be
- * read. The date is a courtesy: a key the control bucket refuses leaves it out.
+ * read. The date is a courtesy: a key the control bucket rejects leaves it out.
  */
 export async function lastSecretsRotation(context: InfraContext, key: KeyPair): Promise<string | null | undefined> {
   try {
@@ -83,7 +83,7 @@ export async function runRotateSecrets(context: InfraContext): Promise<boolean> 
   for (const line of rotationPlan()) console.info(line);
   console.info(`  ${pc.dim('Then'.padEnd(10))}  this action deploys the live release again, which replaces every machine\n`);
   console.warn(
-    `${warningMark} Until that deploy ends, the running machines hold the old values, and the database refuses the new connections they open with the old passwords.`,
+    `${warningMark} Until that deploy ends, the running machines hold the old values, and the database rejects the new connections they open with the old passwords.`,
   );
   if (!(await confirmOrDefault({ message: `Rotate the secrets of ${context.environment}?`, default: false }))) return false;
 

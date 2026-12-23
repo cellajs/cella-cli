@@ -50,7 +50,7 @@ function parseRule(word: string): TargetRule {
 
 /**
  * Read the environments file: `<environment> <target> [retry <n>]` per line, `#` to the end of a line is a comment. A file that names an
- * environment twice, or writes a target or a counter it cannot read, is refused whole: a deploy must never guess.
+ * environment twice, or writes a target or a counter it cannot read, is rejected whole: a deploy must never guess.
  */
 export function parseEnvironmentsFile(text: string): Map<string, EnvironmentLine> {
   const lines = new Map<string, EnvironmentLine>();
@@ -133,7 +133,7 @@ function releaseTags(refs: readonly RemoteRef[]): string[] {
 
 /** The release tags the refs name with the commit each points to, newest version first. */
 export function sortedReleases(refs: readonly RemoteRef[]): Array<{ tag: string; sha: string }> {
-  // Loose: a tag such as 2024.01.05, which the release pattern takes, has leading zeros that a strict compare refuses.
+  // Loose: a tag such as 2024.01.05, which the release pattern takes, has leading zeros that a strict compare rejects.
   return releaseTags(refs)
     .sort((a, b) => semver.rcompare(a, b, true))
     .flatMap((tag) => {
@@ -164,7 +164,7 @@ export function commitName(refs: readonly RemoteRef[] | undefined, sha: string):
  * @param opts.packageJson reads the commit's root `package.json`, '' without one; asked only for a commit the default branch contains
  * @returns undefined when it deploys
  */
-export async function releaseRefusal(opts: {
+export async function releaseRejection(opts: {
   environment: string;
   sha: string;
   refs: readonly RemoteRef[];

@@ -36,20 +36,20 @@ function engineDollars(v: string, { key, parent }: Place): boolean {
 /** Keys whose list renders inline: a service's `profiles` and its health check's `test`. */
 const flowKeys = new Set(['profiles', 'test']);
 
-function refuseDollar(text: string): never {
-  throw new Error(`compose synth: refused ${JSON.stringify(text)}, which holds a $ the engine did not write: Compose would interpolate it`);
+function rejectDollar(text: string): never {
+  throw new Error(`compose synth: rejected ${JSON.stringify(text)}, which holds a $ the engine did not write: Compose would interpolate it`);
 }
 
 /**
- * Refuses a `$` the engine did not write anywhere under a mapping, keys included.
+ * Rejects a `$` the engine did not write anywhere under a mapping, keys included.
  * @param parent the key of the mapping, which `engineDollars` reads; undefined for a service block
  */
-function refuseDollars(mapping: object, parent: string | undefined): void {
+function rejectDollars(mapping: object, parent: string | undefined): void {
   for (const [key, value] of Object.entries(mapping)) {
-    if (key.includes('$')) refuseDollar(key);
+    if (key.includes('$')) rejectDollar(key);
     for (const item of Array.isArray(value) ? value : [value]) {
-      if (typeof item === 'object' && item !== null) refuseDollars(item, key);
-      else if (typeof item === 'string' && item.includes('$') && !engineDollars(item, { key, parent })) refuseDollar(item);
+      if (typeof item === 'object' && item !== null) rejectDollars(item, key);
+      else if (typeof item === 'string' && item.includes('$') && !engineDollars(item, { key, parent })) rejectDollar(item);
     }
   }
 }
@@ -89,8 +89,8 @@ function inKeyOrder(svc: ComposeService): Record<string, unknown> {
  * @param printedBy the command that prints the file, which its header names
  */
 export function renderCompose(file: ComposeFile, printedBy = 'cella infra compose'): string {
-  for (const name of [...Object.keys(file.services), ...(file.volumes ?? [])]) if (name.includes('$')) refuseDollar(name);
-  for (const block of Object.values(file.services)) refuseDollars(block, undefined);
+  for (const name of [...Object.keys(file.services), ...(file.volumes ?? [])]) if (name.includes('$')) rejectDollar(name);
+  for (const block of Object.values(file.services)) rejectDollars(block, undefined);
   const services = Object.fromEntries(Object.entries(file.services).map(([name, svc]) => [name, inKeyOrder(svc)]));
   const volumes = file.volumes?.length ? { volumes: Object.fromEntries(file.volumes.map((name) => [name, {}])) } : {};
   // YAML 1.1 quotes what a 1.1 reader takes as another type, as `no`; the core octal tag quotes what a 1.2 reader does, as `0o17`

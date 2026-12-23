@@ -10,10 +10,10 @@ export interface Manifest {
   drain: boolean;
 }
 
-/** The metadata service, which serves user data only to a request from a source port below 1024: a higher port is answered 400. */
+/** The metadata service, which serves user data only to a request from a source port below 1024: a higher port gets a 400. */
 export const metadataHost = '169.254.42.42';
 
-/** Parse the manifest; a malformed one is refused, and the agent keeps the state it had. */
+/** Parse the manifest; a malformed one is rejected, and the agent keeps the state it had. */
 function parseManifest(text: string): Manifest {
   const raw = JSON.parse(text) as unknown;
   if (!isRecord(raw) || typeof raw.role !== 'string' || typeof raw.release !== 'string' || typeof raw.drain !== 'boolean') {
@@ -28,7 +28,7 @@ const privilegedPort = () => 600 + Math.floor(Math.random() * 400);
 /** Ceiling on one read of the manifest. */
 const manifestTimeoutMs = 1500;
 
-/** Read the manifest from the metadata service, as root from a privileged source port, the one way it answers user data. */
+/** Read the manifest from the metadata service, as root from a privileged source port, the one way it returns user data. */
 export function readManifest(): Promise<Manifest> {
   return new Promise((resolve, reject) => {
     const req = request(
@@ -40,7 +40,7 @@ export function readManifest(): Promise<Manifest> {
           body += chunk;
         });
         res.on('end', () => {
-          if (res.statusCode !== 200) reject(new Error(`the manifest answered ${res.statusCode}`));
+          if (res.statusCode !== 200) reject(new Error(`the manifest returned ${res.statusCode}`));
           else {
             try {
               resolve(parseManifest(body));
@@ -51,7 +51,7 @@ export function readManifest(): Promise<Manifest> {
         });
       },
     );
-    req.on('timeout', () => req.destroy(new Error('the manifest did not answer in time')));
+    req.on('timeout', () => req.destroy(new Error('the manifest did not respond in time')));
     req.on('error', reject);
     req.end();
   });

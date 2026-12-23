@@ -2,11 +2,11 @@
 
 import { afterEach, beforeEach, vi } from 'vitest';
 
-/** One request the fake answered, its JSON body parsed. */
+/** One request the fake responded to, its JSON body parsed. */
 export type FetchArgs = { url: string; method: string; body: unknown };
 
 /**
- * Routed `fetch` fake for Scaleway API tests: the first route whose method matches and whose `match` is a substring of the URL answers,
+ * Routed `fetch` fake for Scaleway API tests: the first route whose method matches and whose `match` is a substring of the URL responds,
  * an unmatched call returns 599 so the failing request names itself. `calls` records every request for assertions on bodies and order.
  */
 export function makeFetch(routes: Array<{ method: string; match: string; body?: unknown; status?: number }>) {

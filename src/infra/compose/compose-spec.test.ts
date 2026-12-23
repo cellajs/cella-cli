@@ -16,7 +16,7 @@ describe('the rendered Compose file', () => {
     const validate = new Ajv2020({ strict: false, allErrors: true, validateFormats: false }).compile(schema);
     const file = parse(renderCompose(machineComposeFile)) as Record<string, unknown>;
     expect(validate(file) ? [] : validate.errors).toEqual([]);
-    // Positive control: the schema refuses a condition Compose does not know.
+    // Positive control: the schema rejects a condition Compose does not know.
     const broken = structuredClone(file) as { services: Record<string, { depends_on?: Record<string, { condition: string }> }> };
     const withRelease = Object.values(broken.services).find((service) => service.depends_on);
     for (const dependency of Object.values(withRelease?.depends_on ?? {})) dependency.condition = 'service_exited';

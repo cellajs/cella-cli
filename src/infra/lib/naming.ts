@@ -8,13 +8,13 @@ import { stateBucket } from './stack/control-store';
 export const hasDomain = (appConfig: Pick<EngineConfig, 'domain'>): boolean => appConfig.domain !== '';
 
 /**
- * The refusal of an app host at the zone apex: the load balancer serves the app on a record under the zone, so the CLI, `deriveInfra`
- * and the program refuse an apex host before any apply.
+ * The rejection of an app host at the zone apex: the load balancer serves the app on a record under the zone, so the CLI, `deriveInfra`
+ * and the program reject an apex host before any apply.
  */
 export function apexHostIssue(host: string, zone: string): string | undefined {
   if (host !== zone) return undefined;
   return (
-    `The app cannot be served at the zone apex ('${zone}'): every deploy path refuses it before any apply. ` +
+    `The app cannot be served at the zone apex ('${zone}'): every deploy path rejects it before any apply. ` +
     `Set origin (shared/config) to a subdomain; with 'https://www.${zone}' the apex 301-redirects to it, preserving path and query.`
   );
 }
@@ -32,7 +32,7 @@ export function frontendApexIssue(appConfig: EngineConfig): string | undefined {
 }
 
 /**
- * The refusal of an enabled routed service whose URL is on another host than the default route's: the load balancer serves every route
+ * The rejection of an enabled routed service whose URL is on another host than the default route's: the load balancer serves every route
  * on the app host under its path prefix, with one record and one certificate. Undefined without a domain.
  */
 export function routedHostIssue(appConfig: EngineConfig): string | undefined {

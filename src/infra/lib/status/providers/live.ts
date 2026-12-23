@@ -16,7 +16,7 @@ const short = (sha: string): string => sha.slice(0, 7);
 export interface LiveServiceFact {
   slug: string;
   healthUrl: string;
-  /** undefined when the probe was not run. `status: 0` means unreachable; `html` an answer by the frontend's page, not the service. */
+  /** undefined when the probe was not run. `status: 0` means unreachable; `html` a response by the frontend's page, not the service. */
   probe?: { status: number; version?: string; html?: true };
   /** The commit the live record says serves it, when known. */
   expectedSha?: string;
@@ -64,7 +64,7 @@ export const liveProvider: StatusProvider<LiveServiceFact[]> = {
       if (!svc.probe) return service.unknown(`not probed (${svc.healthUrl})`);
       if (svc.probe.html) {
         return service.missing(
-          `answered by the frontend's page at ${svc.healthUrl}: the service runs no container or its route is gone`,
+          `served by the frontend's page at ${svc.healthUrl}: the service runs no container or its route is gone`,
           diagAction(session.mode),
         );
       }

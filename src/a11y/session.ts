@@ -55,7 +55,7 @@ export function auditContext(
   return newContext(session.browser, {
     viewport: defaultViewport,
     colorScheme: mode,
-    // Emulates `prefers-contrast`, which tailwind.css answers on its own, so public pages are covered like signed-in ones
+    // Emulates `prefers-contrast`, which tailwind.css responds to on its own, so public pages are covered like signed-in ones
     contrast: 'more',
     reducedMotion: 'reduce',
     serviceWorkers: 'block',

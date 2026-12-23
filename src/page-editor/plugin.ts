@@ -150,7 +150,7 @@ export function pageEditor<TSyntaxPlugins>({ repoRoot, routeOf, createProcessor,
     },
     configureServer(server) {
       isServing = true;
-      const answer = (route: string, handle: (body: unknown) => object) => {
+      const handleRoute = (route: string, handle: (body: unknown) => object) => {
         server.middlewares.use(`/__page-editor/${route}`, async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
           if (req.method !== 'POST') return next();
           let status = 200;
@@ -170,9 +170,9 @@ export function pageEditor<TSyntaxPlugins>({ repoRoot, routeOf, createProcessor,
           res.end(JSON.stringify(result));
         });
       };
-      answer('open', openBlock);
-      answer('save', saveBlocks);
-      answer('undo', undoSave);
+      handleRoute('open', openBlock);
+      handleRoute('save', saveBlocks);
+      handleRoute('undo', undoSave);
     },
   };
 

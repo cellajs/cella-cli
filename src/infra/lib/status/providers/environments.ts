@@ -27,7 +27,7 @@ export const environmentsProvider: StatusProvider<EnvironmentsFacts> = {
     try {
       lines = [...parseEnvironmentsFile(facts.text).keys()];
     } catch (error) {
-      return [environments.error(`a scheduled run refuses the whole file: ${errorMessage(error)}`)];
+      return [environments.error(`a scheduled run rejects the whole file: ${errorMessage(error)}`)];
     }
     const findings = [
       ...facts.stacks

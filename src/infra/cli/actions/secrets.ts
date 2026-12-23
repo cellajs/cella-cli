@@ -116,7 +116,7 @@ async function handleSet(ctx: MenuContext, secret: RuntimeSecretDefinition, cont
   await write(ctx, secret, container, value);
 }
 
-/** Ask each value in turn and set the ones answered: an empty answer leaves its value as it is, and Esc ends the walk with the values set so far. */
+/** Ask each value in turn and set the ones given: an empty input leaves its value as it is, and Esc ends the walk with the values set so far. */
 async function handleSetAll(ctx: MenuContext, definitions: readonly RuntimeSecretDefinition[], containers: ReadonlyMap<string, RuntimeContainer>) {
   for (const [index, secret] of definitions.entries()) {
     const container = containers.get(secret.secretName);

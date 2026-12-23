@@ -153,7 +153,7 @@ const decisionSchema = z.object({
 /** A reviewer's decision on one criterion. `open` records a finding and leaves the row undecided. */
 type Decision = z.infer<typeof decisionSchema>;
 
-/** Reads one decision from a decisions file or the command line; refuses one that lacks a field or carries one of the wrong type. */
+/** Reads one decision from a decisions file or the command line; rejects one that lacks a field or carries one of the wrong type. */
 export function parseDecision(raw: unknown): Decision {
   const parsed = decisionSchema.safeParse(raw);
   if (parsed.success) return parsed.data;
@@ -161,7 +161,7 @@ export function parseDecision(raw: unknown): Decision {
   throw new Error(`${id}: ${z.prettifyError(parsed.error)}`);
 }
 
-/** Records reviewers' decisions in the ledger. Refuses what the evidence cannot carry; nothing is written unless all are valid. */
+/** Records reviewers' decisions in the ledger. Rejects what the evidence cannot carry; nothing is written unless all are valid. */
 export function recordDecisions(repoRoot: string, decisions: Decision[]) {
   const ledger = readLedger(repoRoot);
   if (!ledger) throw new Error(`no ledger for ${rootPackage(repoRoot).name} yet: run \`pnpm cella a11y\` first`);

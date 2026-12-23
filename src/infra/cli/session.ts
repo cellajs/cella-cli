@@ -9,15 +9,15 @@ import type { KeyPair } from '../lib/scaleway/operator-keys';
 const session: {
   ownerKey?: KeyPair;
   operatorKey?: KeyPair;
-  /** The operator key was minted by this run's install: IAM may refuse it until its policy holds. */
+  /** The operator key was minted by this run's install: IAM may reject it until its policy holds. */
   operatorKeyMinted?: boolean;
   /** The run shows the menu: an action that fails or is stopped returns to it. */
   menu?: boolean;
   /** The environment this run works on, once it is resolved. */
   environment?: string;
-  /** The answers the running action gave, by prompt id: a step back or a retry offers each as its default. */
-  answers: Map<string, string | boolean>;
-} = { answers: new Map() };
+  /** The inputs the running action took, by prompt id: a step back or a retry offers each as its default. */
+  inputs: Map<string, string | boolean>;
+} = { inputs: new Map() };
 
 /** Keep the environment this run works on: a command a message names then carries it. */
 export function rememberEnvironment(environment: string): void {
@@ -60,7 +60,7 @@ export function rememberedOperatorKey(): KeyPair | undefined {
   return session.operatorKey;
 }
 
-/** Drop the operator key, so the next action asks again: one that Scaleway refused must not be offered again. */
+/** Drop the operator key, so the next action asks again: one that Scaleway rejected must not be offered again. */
 export function forgetOperatorKey(): void {
   session.operatorKey = undefined;
   session.operatorKeyMinted = undefined;
@@ -76,19 +76,19 @@ export function inMenuSession(): boolean {
   return session.menu === true;
 }
 
-/** Keep the answer to the prompt `id` until the running action ends. */
-export function rememberAnswer(id: string, value: string | boolean): void {
-  session.answers.set(id, value);
+/** Keep the input to the prompt `id` until the running action ends. */
+export function rememberInput(id: string, value: string | boolean): void {
+  session.inputs.set(id, value);
 }
 
-/** The answer given to the prompt `id` earlier in the running action, for its default. */
-export function recalledAnswer(id: string): string | boolean | undefined {
-  return session.answers.get(id);
+/** The input given to the prompt `id` earlier in the running action, for its default. */
+export function recalledInput(id: string): string | boolean | undefined {
+  return session.inputs.get(id);
 }
 
-/** Drop the running action's answers once it ends: the next action asks with the prompts' own defaults. */
-export function forgetAnswers(): void {
-  session.answers.clear();
+/** Drop the running action's inputs once it ends: the next action asks with the prompts' own defaults. */
+export function forgetInputs(): void {
+  session.inputs.clear();
 }
 
 /**
@@ -102,6 +102,6 @@ export function forgetSession(): string[] {
   session.operatorKeyMinted = undefined;
   session.menu = undefined;
   session.environment = undefined;
-  session.answers.clear();
+  session.inputs.clear();
   return held;
 }

@@ -110,7 +110,7 @@ describe('boot', () => {
       const line = [command, ...args].join(' ');
       if (line === 'ip -4 addr show') return ok('inet 10.0.0.12/24 scope global ens2');
       if (isUp(line)) {
-        const stderr = `dependency failed to start: container backend-release exited (1): dial ${dsn} refused (auth ${dbPassword})`;
+        const stderr = `dependency failed to start: container backend-release exited (1): dial ${dsn}: connection refused (auth ${dbPassword})`;
         opts?.onLine?.(stderr, 'stderr');
         return { code: 1, stdout: '', stderr };
       }

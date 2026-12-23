@@ -119,7 +119,7 @@ interface EnvImportLine {
 
 /**
  * Each key of an imported `.env` file once, in file order with its last value, matched to the runtime secret whose env var it names. A key
- * no secret reads, one infra makes, and a value a set refuses are skipped. A value is trimmed, as a set trims it. A value that replaces
+ * no secret reads, one infra makes, and a value a set rejects are skipped. A value is trimmed, as a set trims it. A value that replaces
  * one of `containers` says so, with the date the replaced one was set.
  */
 export function planEnvImport(

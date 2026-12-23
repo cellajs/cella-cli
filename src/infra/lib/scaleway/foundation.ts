@@ -20,7 +20,7 @@ export interface Foundation {
 
 const withoutCidr = (address: string): string => address.split('/')[0] ?? address;
 
-/** The one entry of a listing whose name is `name`, or a refusal saying an apply makes it. */
+/** The one entry of a listing whose name is `name`, or a rejection saying an apply makes it. */
 function only<T extends { name: string }>(items: readonly T[], name: string, what: string): T {
   const found = items.filter((item) => item.name === name);
   if (found.length !== 1) throw new Error(`${what} '${name}': ${found.length === 0 ? 'none' : `${found.length}`} found; an apply makes it`);

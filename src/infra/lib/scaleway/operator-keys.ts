@@ -149,7 +149,7 @@ function hoursUntilExpiry(desc: Pick<KeyDescription, 'expiresAt'>, now = Date.no
 /** A key with more life than this is durable: it works from every address until it ends, so no prompt of the CLI takes it. */
 const durableKeyHours = 24;
 
-/** How long a durable key would go on working, for the refusal or the finding that names it; undefined for a key that ends within a day. */
+/** How long a durable key would go on working, for the rejection or the finding that names it; undefined for a key that ends within a day. */
 export function durableKeyLife(desc: Pick<KeyDescription, 'expiresAt'>, now = Date.now()): string | undefined {
   const hours = hoursUntilExpiry(desc, now);
   if (hours === undefined) return 'until it is revoked';
@@ -159,7 +159,7 @@ export function durableKeyLife(desc: Pick<KeyDescription, 'expiresAt'>, now = Da
 /** The life a key needs to be taken: the console makes one-hour keys, and a key that ends halfway leaves pending operations and a held lease. */
 const keyMinMinutes = 10;
 
-/** Minutes left of a key that ends too soon to start an action on, for the refusal that names them; undefined for a key with life enough. */
+/** Minutes left of a key that ends too soon to start an action on, for the rejection that names them; undefined for a key with life enough. */
 export function endingKeyMinutes(desc: Pick<KeyDescription, 'expiresAt'>): number | undefined {
   const hours = hoursUntilExpiry(desc);
   return hours !== undefined && hours * 60 < keyMinMinutes ? Math.max(0, Math.floor(hours * 60)) : undefined;

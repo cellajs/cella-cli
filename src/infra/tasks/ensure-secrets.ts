@@ -5,7 +5,7 @@ import { engineMadeRuntimeSecrets, type RuntimeSecretDefinition, runtimeSecrets 
 import type { PutSecretValueInput, SecretManagerClient } from '../lib/scaleway/scaleway-secret-manager';
 import { runtimeFolder } from '../lib/scaleway/secret-paths';
 
-/** The Secret Manager calls the task needs. An app's test fake of the write answers what it likes: the task reads nothing of the answer. */
+/** The Secret Manager calls the task needs. An app's test fake of the write returns what it likes: the task reads nothing of the result. */
 export type EnsureSecretsClient = Pick<SecretManagerClient, 'getSecretByName' | 'accessLatestValue'> & {
   putSecretValue(input: PutSecretValueInput): Promise<unknown>;
 };

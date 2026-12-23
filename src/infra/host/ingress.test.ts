@@ -60,7 +60,7 @@ describe('ingressCaddyfile', () => {
       /share the prefix \/api/,
     ],
     ['are both the default', [{ upstream: 'a:1' }, { upstream: 'b:2' }], /two routes are the default/],
-  ])('refuses two routes that %s', (_, routes, refusal) => {
-    expect(() => ingressCaddyfile(['example.com'], routes)).toThrow(refusal);
+  ])('rejects two routes that %s', (_, routes, rejection) => {
+    expect(() => ingressCaddyfile(['example.com'], routes)).toThrow(rejection);
   });
 });

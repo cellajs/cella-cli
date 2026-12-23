@@ -23,7 +23,7 @@ describe('withHostLock', () => {
   });
   afterEach(() => rmSync(dirname(paths.dir), { recursive: true, force: true }));
 
-  it("refuses while a live deploy holds the lock, and leaves that deploy's lock", async () => {
+  it("rejects while a live deploy holds the lock, and leaves that deploy's lock", async () => {
     const second = vi.fn(async () => 'done');
     await withHostLock(paths, async () => {
       await expect(withHostLock(paths, second)).rejects.toThrow(String(process.pid));

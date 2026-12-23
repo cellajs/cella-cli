@@ -283,7 +283,7 @@ describe('liveExcludes', () => {
       now: now,
     });
 
-    // moment has aged, braces@3.0.4 was never published; `silent` got no registry answer and stays.
+    // moment has aged, braces@3.0.4 was never published; `silent` got no registry response and stays.
     expect(kept).toEqual(['@cellajs/cli', 'pkg@2.1.1', 'silent@1.0.0']);
   });
 });

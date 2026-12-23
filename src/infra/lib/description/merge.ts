@@ -41,20 +41,20 @@ const isMap = (value: unknown): value is Record<string, unknown> => typeof value
 
 const isPlain = (value: unknown): boolean => typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 
-function refuse(path: readonly PropertyKey[], message: string): never {
+function rejectAt(path: readonly PropertyKey[], message: string): never {
   throw new Error(`${descriptionFiles.app}: ${path.length > 0 ? keyPath(path) : '(root)'}: ${message}`);
 }
 
-/** Refuses what the merge has no rule for, anywhere in the app's file: a prototype key, a null and a list member that is no plain value. */
+/** Rejects what the merge has no rule for, anywhere in the app's file: a prototype key, a null and a list member that is no plain value. */
 function validateAppFile(value: unknown, path: PropertyKey[]): void {
-  if (value === null) refuse(path, `is null: this file adds and replaces values, and a removal edits ${descriptionFiles.template}`);
+  if (value === null) rejectAt(path, `is null: this file adds and replaces values, and a removal edits ${descriptionFiles.template}`);
   if (Array.isArray(value)) {
     value.forEach((member, index) => {
-      if (!isPlain(member)) refuse([...path, index], 'takes a string, a number or a boolean: a list merges by its plain values');
+      if (!isPlain(member)) rejectAt([...path, index], 'takes a string, a number or a boolean: a list merges by its plain values');
     });
   } else if (isMap(value)) {
     for (const [key, child] of Object.entries(value)) {
-      if (prototypeKeys.has(key)) refuse([...path, key], 'is a key a JavaScript object reads from its prototype');
+      if (prototypeKeys.has(key)) rejectAt([...path, key], 'is a key a JavaScript object reads from its prototype');
       validateAppFile(child, [...path, key]);
     }
   }
@@ -72,7 +72,7 @@ function mergeValue(template: unknown, app: unknown, path: PropertyKey[], merged
       }
       // An entry that parses alone is a second declaration, which a merge would fold into one entry of two
       if (path.length === 1 && entrySchemas.get(String(path[0]))?.safeParse(value).success) {
-        refuse(
+        rejectAt(
           at,
           `is declared whole here and in ${descriptionFiles.template}: keep one declaration, or state here only the fields this file changes`,
         );
@@ -104,16 +104,16 @@ function mergeValue(template: unknown, app: unknown, path: PropertyKey[], merged
 export function mergeDescription(template: unknown, app: unknown): MergedDescription {
   const merged: MergedDescription = { description: template, replaced: [], written: [] };
   if (app === undefined || app === null || !isMap(template)) return merged;
-  if (!isMap(app)) refuse([], "takes a map of the description's keys");
+  if (!isMap(app)) rejectAt([], "takes a map of the description's keys");
   validateAppFile(app, []);
   merged.description = mergeValue(template, app, [], merged);
   return merged;
 }
 
 /**
- * Names the app's file in each line of a refusal of the merged description whose key path that file wrote or holds, and both files where
- * the path holds lines of both. Without the app's file the refusal stays as it is.
- * @param error a refusal whose lines read `cella/infra/description.yml: <path>: <message>`
+ * Names the app's file in each line of a rejection of the merged description whose key path that file wrote or holds, and both files where
+ * the path holds lines of both. Without the app's file the rejection stays as it is.
+ * @param error a rejection whose lines read `cella/infra/description.yml: <path>: <message>`
  * @returns the same error, its message rewritten
  */
 export function attributed(error: unknown, written: readonly string[]): unknown {

@@ -52,7 +52,7 @@ describe('acquireLock / releaseLock', () => {
     expect(current()).toBeDefined();
   });
 
-  it('refuses when a live lock is held by someone else', async () => {
+  it('rejects when a live lock is held by someone else', async () => {
     const held: LockInfo = { owner: 'operator:b', operation: 'deploy', acquiredAt: '', expiresAt: new Date(2_000_000).toISOString() };
     const { s3 } = makeLockS3(held);
     const res = await acquireLock(s3, 'b', 'k', opts);
@@ -147,7 +147,7 @@ describe('rotations', () => {
 });
 
 describe('readObjectEtag', () => {
-  it('must not let an unreadable checkpoint pass for an unchanged one: one HEAD of the given object, no body, and a refused read throws', async () => {
+  it('must not let an unreadable checkpoint pass for an unchanged one: one HEAD of the given object, no body, and a rejected read throws', async () => {
     const sent: Array<{ command: string; input: unknown }> = [];
     const head = (error?: Error) => ({
       send: async (command: unknown) => {

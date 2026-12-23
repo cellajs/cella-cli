@@ -27,7 +27,7 @@ export async function ensureBucket(s3: S3Client, bucketName: string): Promise<En
     .send(new HeadBucketCommand({ Bucket: bucketName }))
     .then(() => true)
     .catch((err: { $metadata?: { httpStatusCode?: number } }) => {
-      // 403 is ambiguous on Scaleway (foreign-owned, missing perms, stale reservation), so CreateBucket gives the definite answer.
+      // 403 is ambiguous on Scaleway (foreign-owned, missing perms, stale reservation), so CreateBucket gives the definite verdict.
       if (isAccessDenied(err)) {
         headWasAmbiguous403 = true;
         return false;

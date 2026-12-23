@@ -124,7 +124,7 @@ export async function runReleases(context: InfraContext): Promise<void> {
   ]);
   if (!refs) {
     console.error(
-      `${crossMark} The repository did not answer, so no release can be listed: check the repository in package.json, and the read key of a private one.`,
+      `${crossMark} The repository did not respond, so no release can be listed: check the repository in package.json, and the read key of a private one.`,
     );
     return endAction(1);
   }
@@ -156,7 +156,7 @@ export async function runReleases(context: InfraContext): Promise<void> {
 
   let operator: OperatorKey | undefined;
   const stored = await readManifest(diag, picked.sha).catch(async (error: unknown) => {
-    // A bucket policy that refuses the observer the manifest leaves it to the operator key.
+    // A bucket policy that denies the observer the manifest leaves it to the operator key.
     if (!isAccessDenied(error)) throw error;
     operator = await acquireOperatorKey(context);
     return readManifest(await bootDiagOn(context, operator), picked.sha);

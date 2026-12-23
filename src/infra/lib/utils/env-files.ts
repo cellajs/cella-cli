@@ -79,17 +79,17 @@ export function dropPromptOnlyEnv(): string[] {
  * Names a mode env file may not set: the prompt-only names, and the provider's own `SCW_ACCESS_KEY` / `SCW_SECRET_KEY`, which keep meaning
  * the key the process was started with (a CI job, a shell export).
  */
-const fileRefusedNames = [...promptOnlyNames, 'SCW_ACCESS_KEY', 'SCW_SECRET_KEY'] as const;
+const fileRejectedNames = [...promptOnlyNames, 'SCW_ACCESS_KEY', 'SCW_SECRET_KEY'] as const;
 
 /** The values a parsed mode env file exports, and the warning it earns for a name it may not set. */
 export function modeEnvValues(parsed: Record<string, string>, mode: string): { values: Record<string, string>; warnings: string[] } {
   const values = { ...parsed };
   const warnings: string[] = [];
-  const refused = fileRefusedNames.filter((name) => name in values);
-  for (const name of refused) delete values[name];
-  if (refused.length > 0) {
+  const rejected = fileRejectedNames.filter((name) => name in values);
+  for (const name of rejected) delete values[name];
+  if (rejected.length > 0) {
     warnings.push(
-      `cella/infra/.env.${mode}: ${refused.join(', ')} ${refused.length === 1 ? 'is' : 'are'} not read. The CLI asks for a privileged key at the prompt: remove ${refused.length === 1 ? 'the line' : 'these lines'}.`,
+      `cella/infra/.env.${mode}: ${rejected.join(', ')} ${rejected.length === 1 ? 'is' : 'are'} not read. The CLI asks for a privileged key at the prompt: remove ${rejected.length === 1 ? 'the line' : 'these lines'}.`,
     );
   }
   return { values, warnings };
@@ -124,7 +124,7 @@ function modeEnvPath(mode: string): string {
 
 /**
  * Write (or update) values in a dotenv-style file, keeping every other line and comment as it is, creating the file mode 0600.
- * Values are written unquoted on one line each; a newline in a value is refused, as `envFileFault` would.
+ * Values are written unquoted on one line each; a newline in a value is rejected, as `envFileFault` would.
  * `remove` drops the named keys (superseded names); the ones actually found are returned.
  */
 export function writeEnvValues(path: string, values: Record<string, string>, opts: { remove?: readonly string[] } = {}): string[] {

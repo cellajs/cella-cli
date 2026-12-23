@@ -96,7 +96,7 @@ main().then(
     // Inquirer rejects a question a person left with ctrl-c, and one it could not ask without a terminal, with the same error
     if (error instanceof Error && error.name === 'ExitPromptError') {
       if (process.stdin.isTTY) console.info(pc.dim('Cancelled.'));
-      else console.error(`${pc.red('✗')} A question needed an answer and this run has no terminal to ask on.`);
+      else console.error(`${pc.red('✗')} A question needed input and this run has no terminal to ask on.`);
       process.exitCode = process.stdin.isTTY ? 0 : 1;
       return;
     }

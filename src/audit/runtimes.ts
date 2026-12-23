@@ -208,7 +208,7 @@ function imageUpdate(pin: ImagePin, feed: ImageTags | null, now: number, cutoff:
 
 /**
  * The pins that can move: a newer version in the same major (a newer minor tag for an image), never
- * younger than the release age. `unchecked` names each runtime whose feed did not answer.
+ * younger than the release age. `unchecked` names each runtime whose feed did not respond.
  */
 export function planRuntimeUpdates(
   pins: RuntimePins,

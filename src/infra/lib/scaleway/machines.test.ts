@@ -18,7 +18,7 @@ describe('createMachine', () => {
 
   // A deploy of 2026-12-14 lost a role to one such 500: its new machine was deleted while the other roles switched.
   it('sends the group of the private NIC again after a 500, and powers the machine on', async () => {
-    const groupAnswers = [500, 200];
+    const groupStatuses = [500, 200];
     const sent: string[] = [];
     const fetch = vi.fn(async (url: string, init: RequestInit) => {
       const call = `${init.method} ${url.replace('https://api.scaleway.com/instance/', '')}`;
@@ -26,7 +26,7 @@ describe('createMachine', () => {
       if (call === 'POST v1/zones/nl-ams-1/servers') return json({ server: { id: 'srv', name: 'app-ingest-a', state: 'stopped' } });
       if (call === 'POST v1/zones/nl-ams-1/servers/srv/private_nics') return json({ private_nic: { id: 'nic' } });
       if (call === 'GET v1/zones/nl-ams-1/servers/srv/private_nics/nic') return json({ private_nic: { state: 'available' } });
-      if (call === 'PATCH v2alpha1/zones/nl-ams-1/private-network-interfaces/nic') return json({ message: 'Internal error' }, groupAnswers.shift());
+      if (call === 'PATCH v2alpha1/zones/nl-ams-1/private-network-interfaces/nic') return json({ message: 'Internal error' }, groupStatuses.shift());
       if (call === 'POST v1/zones/nl-ams-1/servers/srv/action') return json({});
       throw new Error(`a call the test does not expect: ${call}`);
     });

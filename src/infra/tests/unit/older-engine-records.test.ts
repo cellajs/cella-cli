@@ -10,7 +10,7 @@ import { peekLock, readRotations, type S3Like } from '../../lib/stack/control-st
 
 const fixtures = resolve(__dirname, '../fixtures');
 
-/** A bucket that answers every read with one stored body. */
+/** A bucket that responds to every read with one stored body. */
 const bucketOf = (body: string): S3Like => ({ send: async () => ({ Body: { transformToString: async () => body }, ETag: '"e"' }) });
 
 // An environment's bucket holds records an earlier engine wrote, and the main job runs the applied engine, which may be older than the CLI

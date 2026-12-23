@@ -45,13 +45,13 @@ describe('the rendered Compose file', () => {
   const block: ComposeService = { image: 'r/x:latest', pull_policy: 'never', profiles: ['x'], restart: 'no' };
 
   // Compose interpolates every $ of the file: only the engine's own placeholders may hold one
-  const interpolated: [refusal: string, services: Record<string, ComposeService>][] = [
+  const interpolated: [rejection: string, services: Record<string, ComposeService>][] = [
     ['a $ in an environment value', { x: { ...block, environment: { V: 'pa$$word' } } }],
     ["an environment value naming another variable's placeholder", { x: { ...block, environment: { V: '${OTHER}' } } }],
     ['a placeholder outside an image, command or mounts', { x: { ...block, profiles: ['${PROFILE}'] } }],
   ];
 
-  it.each(interpolated)('refuses %s', (_refusal, services) => {
+  it.each(interpolated)('rejects %s', (_rejection, services) => {
     expect(() => renderCompose({ services })).toThrow(/holds a \$ the engine did not write/);
   });
 });

@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { describeKey, durableKeyLife, endingKeyMinutes, type KeyDescription, type KeyPair } from '../../lib/scaleway/operator-keys';
 import { type AppPrincipalNames, appPrincipalNames } from '../../lib/scaleway/principals';
 import { findGroup } from '../../lib/scaleway/scaleway-iam';
-import { scwErrorStatus, scwUnanswered } from '../../lib/scaleway/scw-fetch';
+import { scwErrorStatus, scwGaveNoVerdict } from '../../lib/scaleway/scw-fetch';
 import { crossMark, pc, withSpinner } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { keyPairPrompt } from '../prompts/key-pair';
@@ -14,28 +14,28 @@ import { endAction, type InfraContext, pointTo } from '../shared';
 
 type StackRef = Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>;
 
-/** Where a person makes the key a session takes, for every refusal that sends them there. */
+/** Where a person makes the key a session takes, for every rejection that sends them there. */
 export function operatorKeyHowto(names: AppPrincipalNames): string {
   return `Make one in the console: IAM → API keys → Generate, with '${names.operator}' as its bearer, expiring in an hour; or your own key as a member of '${names.operators}', with the same expiration.`;
 }
 
 /**
- * Why Scaleway refused the key pasted at the prompt, in words the operator can act on. A 401 is a key Scaleway does not know; a 403 is a
+ * Why Scaleway rejected the key pasted at the prompt, in words the operator can act on. A 401 is a key Scaleway does not know; a 403 is a
  * key that reads no IAM, so it is neither the operator application's nor an operators group member's.
  */
-function refusalLines(opts: { status: number | undefined; detail: string; names: AppPrincipalNames }): string[] {
+function rejectionLines(opts: { status: number | undefined; detail: string; names: AppPrincipalNames }): string[] {
   const { names } = opts;
   if (opts.status === 401) return ['Scaleway does not know that secret key.', operatorKeyHowto(names)];
   if (opts.status === 404) return ['Scaleway knows no such access key.', operatorKeyHowto(names)];
   if (opts.status !== 403) return [`Scaleway did not take the key: ${opts.detail}`];
   return [
-    `Scaleway refused the key (403): it reads no IAM, so it is no key of '${names.operator}' and none of a member of '${names.operators}'.`,
+    `Scaleway rejected the key (403): it reads no IAM, so it is no key of '${names.operator}' and none of a member of '${names.operators}'.`,
     `Made it a few minutes ago? Its access can take a few minutes to hold. The organization Owner makes both: ${pointTo('operators')}.`,
   ];
 }
 
 /** What a described key may unlock: the session in its organization, or nothing, with the reason. */
-type BearerVerdict = { organizationId: string } | { refusal: string };
+type BearerVerdict = { organizationId: string } | { rejection: string };
 
 /**
  * Whether a described key unlocks the session: it is the operator application's or a user's who is in the operators group, it ends
@@ -44,44 +44,44 @@ type BearerVerdict = { organizationId: string } | { refusal: string };
  */
 async function bearerVerdict(desc: KeyDescription, pair: KeyPair, names: AppPrincipalNames): Promise<BearerVerdict> {
   const { organizationId } = desc;
-  if (!organizationId) return { refusal: `${pair.accessKey} names no organization.` };
+  if (!organizationId) return { rejection: `${pair.accessKey} names no organization.` };
   if (desc.bearer === 'application') {
     if (desc.name !== names.operator) {
-      return { refusal: `${pair.accessKey} is a key of '${desc.name}', not of '${names.operator}'. ${operatorKeyHowto(names)}` };
+      return { rejection: `${pair.accessKey} is a key of '${desc.name}', not of '${names.operator}'. ${operatorKeyHowto(names)}` };
     }
   } else {
-    // A read Scaleway did not answer is no verdict on the key: it goes to the caller, which keeps the key.
+    // A read Scaleway did not respond to is no verdict on the key: it goes to the caller, which keeps the key.
     const group = await findGroup(pair, organizationId, names.operators).catch((error: unknown) => {
-      if (scwUnanswered(error)) throw error;
+      if (scwGaveNoVerdict(error)) throw error;
       return undefined;
     });
     if (!group) {
       return {
-        refusal: `The app has no operators group ('${names.operators}') that ${desc.name} could be in, or the key cannot read it. The organization Owner makes it: ${pointTo('operators')}.`,
+        rejection: `The app has no operators group ('${names.operators}') that ${desc.name} could be in, or the key cannot read it. The organization Owner makes it: ${pointTo('operators')}.`,
       };
     }
     if (!(group.user_ids ?? []).includes(desc.bearerId)) {
       return {
-        refusal: `${desc.name} is no member of '${names.operators}': the organization Owner adds members in the console (IAM → Groups → ${names.operators}), or paste a key of '${names.operator}'.`,
+        rejection: `${desc.name} is no member of '${names.operators}': the organization Owner adds members in the console (IAM → Groups → ${names.operators}), or paste a key of '${names.operator}'.`,
       };
     }
   }
   const life = durableKeyLife(desc);
   if (life) {
     return {
-      refusal: `${pair.accessKey} would work ${life}, and a key that leaks must die within the day, so the session refuses it. ${operatorKeyHowto(names)}`,
+      rejection: `${pair.accessKey} would work ${life}, and a key that leaks must die within the day, so the session rejects it. ${operatorKeyHowto(names)}`,
     };
   }
   const minutes = endingKeyMinutes(desc);
   if (minutes !== undefined) {
     return {
-      refusal: `${pair.accessKey} ends in ${minutes} min, and an action must not lose its key halfway, so the session refuses it. ${operatorKeyHowto(names)}`,
+      rejection: `${pair.accessKey} ends in ${minutes} min, and an action must not lose its key halfway, so the session rejects it. ${operatorKeyHowto(names)}`,
     };
   }
   return { organizationId };
 }
 
-/** Reads of a key the install minted after the first, and the pause before each: IAM refuses a new key until its policy holds, about a minute. */
+/** Reads of a key the install minted after the first, and the pause before each: IAM rejects a new key until its policy holds, about a minute. */
 const mintedKeyRetries = 6;
 const mintedKeyPauseMs = 10_000;
 
@@ -101,34 +101,34 @@ function describeMintedKey(pair: KeyPair): Promise<KeyDescription> {
 }
 
 /** What Scaleway said of a key: the organization it unlocks, or why not, and whether that was a verdict on the key. */
-type Judgement = { organizationId: string } | { lines: string[]; refused: boolean; status?: number };
+type Judgement = { organizationId: string } | { lines: string[]; rejected: boolean; status?: number };
 
 /** Ask Scaleway who bears the key and whether that bearer unlocks the session. */
 async function judgeKey(pair: KeyPair, names: AppPrincipalNames): Promise<Judgement> {
   try {
     const desc = operatorKeyMintedThisRun() ? await describeMintedKey(pair) : await describeKey(pair);
     const verdict = await bearerVerdict(desc, pair, names);
-    return 'refusal' in verdict ? { lines: [verdict.refusal], refused: true } : verdict;
+    return 'rejection' in verdict ? { lines: [verdict.rejection], rejected: true } : verdict;
   } catch (error) {
-    if (scwUnanswered(error)) {
-      return { lines: [`Could not reach Scaleway: ${errorMessage(error)}`, 'Scaleway did not refuse the key: it never answered.'], refused: false };
+    if (scwGaveNoVerdict(error)) {
+      return { lines: [`Could not reach Scaleway: ${errorMessage(error)}`, 'Scaleway did not reject the key: it never responded.'], rejected: false };
     }
     const status = scwErrorStatus(error);
-    return { lines: refusalLines({ status, detail: errorMessage(error), names }), refused: true, status };
+    return { lines: rejectionLines({ status, detail: errorMessage(error), names }), rejected: true, status };
   }
 }
 
-/** How long the wait row of a refused key waits before the key is read again: about as long as a new policy takes to hold. */
+/** How long the wait row of a rejected key waits before the key is read again: about as long as a new policy takes to hold. */
 const settleWaitMs = 30_000;
 
 type KeyWayOut = 'wait' | 'another' | 'retry' | typeof leaveChoice;
 
 /**
- * Ask what to do with a key Scaleway did not take. A refused key is dropped. A 403 may be a policy that has not held yet: waiting comes
- * first. A key Scaleway never answered on is read again.
+ * Ask what to do with a key Scaleway did not take. A rejected key is dropped. A 403 may be a policy that has not held yet: waiting comes
+ * first. A key Scaleway gave no verdict on is read again.
  */
-function keyWaysOut(judged: { refused: boolean; status?: number }): Promise<KeyWayOut> {
-  const rows: Array<WayOut<KeyWayOut>> = judged.refused
+function keyWaysOut(judged: { rejected: boolean; status?: number }): Promise<KeyWayOut> {
+  const rows: Array<WayOut<KeyWayOut>> = judged.rejected
     ? [
         ...(judged.status === 403
           ? [
@@ -142,9 +142,9 @@ function keyWaysOut(judged: { refused: boolean; status?: number }): Promise<KeyW
         { value: 'another', label: 'Use another operator key', description: 'Paste another key; the action goes on from here.' },
       ]
     : [{ value: 'retry', label: 'Retry', description: 'Check the same key again, once your connection or Scaleway is back.' }];
-  const note = judged.refused
+  const note = judged.rejected
     ? judged.status === 403
-      ? 'Scaleway refused this key: it is forgotten unless you wait and retry.'
+      ? 'Scaleway rejected this key: it is forgotten unless you wait and retry.'
       : undefined
     : keptKeyNote();
   return whatNow([...rows, leaveRow()], note);
@@ -162,8 +162,8 @@ export interface OperatorKey extends KeyPair {
  * admit no Owner; an app without operators gets them from `operators` or its install, with an Owner API key.
  *
  * Both halves are typed once per run. The key is proven by asking IAM who bears it, with the key itself: that names the application or
- * the user and its organization, and needs no right beyond the IAM read the operators hold. A key Scaleway refuses is dropped and another
- * is asked for in place; one it never answered on is kept and read again.
+ * the user and its organization, and needs no right beyond the IAM read the operators hold. A key Scaleway rejects is dropped and another
+ * is asked for in place; one it gave no verdict on is kept and read again.
  */
 export async function acquireOperatorKey(stack: StackRef): Promise<OperatorKey> {
   const names = appPrincipalNames(stack.appConfig.appSlug);
@@ -175,7 +175,7 @@ export async function acquireOperatorKey(stack: StackRef): Promise<OperatorKey> 
       rememberOperatorKey(pair);
       return { accessKey: pair.accessKey, secretKey: pair.secretKey, organizationId: judged.organizationId };
     }
-    if (judged.refused) forgetOperatorKey();
+    if (judged.rejected) forgetOperatorKey();
     const [first, ...rest] = judged.lines;
     console.error(`${crossMark} ${first}`);
     for (const line of rest) console.error(`  ${pc.dim(line)}`);

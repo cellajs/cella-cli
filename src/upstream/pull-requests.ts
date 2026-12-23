@@ -102,7 +102,7 @@ function listOpenUpgradePrs(cwd: string, prefix: string): GhPullRequest[] {
 
 /**
  * Open a PR through the GitHub REST API. `gh pr create` goes through GraphQL, which a Claude
- * cloud session's GitHub proxy refuses. `repoSlug` is `owner/repo`; without it `gh` resolves
+ * cloud session's GitHub proxy rejects. `repoSlug` is `owner/repo`; without it `gh` resolves
  * `{owner}/{repo}` from the current repository. When the create fails, `url` is the open PR for
  * the same head branch, if there is one (a PR that already exists gets a 422).
  */
@@ -387,9 +387,9 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
  * Merge the open upgrade PR(s) so the trunk carries the recorded upgrade point before a new cycle cuts
  * from it. The newest PR is a content superset of any older ones (each cycle upgrades again from the
  * same stale trunk), so the newest is squash-merged and the rest are closed. A merge GitHub
- * refuses (conflicts, failing required checks) stops the run.
+ * rejects (conflicts, failing required checks) stops the run.
  */
-async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[]): Promise<'continue' | 'refused'> {
+async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[]): Promise<'continue' | 'rejected'> {
   const { repoRoot } = config;
   const trunk = defaultBranch;
   const [newest, ...superseded] = open;
@@ -402,7 +402,7 @@ async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[])
     console.info(pc.yellow(`could not merge #${newest.number}: resolve it first, then re-run \`pnpm cella upgrade\`:`));
     if (merged.error) console.info(pc.dim(merged.error.replace(/^/gm, '  ')));
     console.info(pc.dim(`  ${newest.url}`));
-    return 'refused';
+    return 'rejected';
   }
   console.info(`${checkMark} merged #${newest.number}`);
   // Drop the stale local branch that tracked the merged PR (the remote one went with --delete-branch).
@@ -422,7 +422,7 @@ async function mergeOpenUpgradePrs(config: RuntimeConfig, open: GhPullRequest[])
  * upgrade point lives in the manifest on the upgrade branch, so a cycle cut from a trunk without it
  * re-includes that PR's whole delta. A silent `continue` without `gh`, an open PR or a TTY.
  */
-export async function guardAgainstOpenUpgradePr(config: RuntimeConfig): Promise<'continue' | 'cancel' | 'refused'> {
+export async function guardAgainstOpenUpgradePr(config: RuntimeConfig): Promise<'continue' | 'cancel' | 'rejected'> {
   const { repoRoot } = config;
 
   if (!ghAvailable() || !process.stdout.isTTY) return 'continue';

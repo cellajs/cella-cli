@@ -82,7 +82,7 @@ export async function acquireLease(opts: LeaseOptions): Promise<LeaseResult> {
       return info;
     },
     get lost() {
-      // Past its own end another run may hold the lease, whatever the last renewal answered: a machine that slept, or renewals that threw.
+      // Past its own end another run may hold the lease, whatever the last renewal returned: a machine that slept, or renewals that threw.
       return lost || Date.now() >= Date.parse(info.expiresAt);
     },
     async release() {

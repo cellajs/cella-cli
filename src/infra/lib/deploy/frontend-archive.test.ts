@@ -41,14 +41,14 @@ describe('the frontend archive', () => {
     ]);
   });
 
-  it("must not let the app's build reach outside its output: a link or a path that climbs out is refused", () => {
+  it("must not let the app's build reach outside its output: a link or a path that climbs out is rejected", () => {
     const dir = mkdtempSync(join(tmpdir(), 'dist-'));
     writeFileSync(join(dir, 'index.html'), '<html>');
     symlinkSync('/etc/passwd', join(dir, 'leak.js'));
-    expect(() => readUstar(archiveOf(dir))).toThrow(/refused/);
-    expect(() => readUstar(entry('../escape.js', '0', 'x'))).toThrow(/refused/);
-    expect(() => readUstar(entry('/etc/cron.d/x', '0', 'x'))).toThrow(/refused/);
-    expect(() => readUstar(entry('assets', '1'))).toThrow(/refused/);
+    expect(() => readUstar(archiveOf(dir))).toThrow(/rejected/);
+    expect(() => readUstar(entry('../escape.js', '0', 'x'))).toThrow(/rejected/);
+    expect(() => readUstar(entry('/etc/cron.d/x', '0', 'x'))).toThrow(/rejected/);
+    expect(() => readUstar(entry('assets', '1'))).toThrow(/rejected/);
   });
 
   it('must not let a negative size move the read back over its own header, which would loop without end', () => {

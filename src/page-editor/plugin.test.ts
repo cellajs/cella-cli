@@ -12,7 +12,7 @@ describe('requireOwnPage', () => {
     ['a script on the network that sends the headers of the page', ownPage, '192.168.1.20', 'on the machine that runs'],
     ['a tunnel that passes the headers of the page on', { ...ownPage, host: 'abc.trycloudflare.com' }, '127.0.0.1', 'not through a tunnel'],
     ['a proxy on this machine', { ...ownPage, 'x-forwarded-for': '203.0.113.9' }, '127.0.0.1', 'not through a tunnel'],
-  ])('refuses %s', (_name, headers, remoteAddress, message) => {
+  ])('rejects %s', (_name, headers, remoteAddress, message) => {
     expect(() => requireOwnPage({ headers, socket: { remoteAddress } })).toThrow(message);
   });
 

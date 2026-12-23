@@ -27,7 +27,7 @@ interface Case {
 
 const cases: Case[] = [
   {
-    name: 'refuses a file variant of a pinned file',
+    name: 'rejects a file variant of a pinned file',
     base: { 'cella/cella.config.ts': 'app' },
     app: { 'cella/cella.config.ts': 'app' },
     upstream: { 'cella/cella.config.ts': 'app', 'cella/Cella.config.ts': 'variant' },
@@ -35,7 +35,7 @@ const cases: Case[] = [
     expected: [['cella/Cella.config.ts', 'cella/cella.config.ts']],
   },
   {
-    name: 'refuses a folder variant of a pinned folder',
+    name: 'rejects a folder variant of a pinned folder',
     base: { 'pinned/keep.ts': 'a' },
     app: { 'pinned/keep.ts': 'a' },
     upstream: { 'pinned/keep.ts': 'a', 'Pinned/new.ts': 'variant' },
@@ -44,7 +44,7 @@ const cases: Case[] = [
   },
   {
     // Resolves to `keep` with no app copy: the upgrade would delete `own/Key.ts`, the app's `own/key.ts` on a case-insensitive disk
-    name: 'refuses a variant under an ignored entry',
+    name: 'rejects a variant under an ignored entry',
     base: { 'README.md': 'a' },
     app: { 'README.md': 'a', 'own/key.ts': 'app' },
     upstream: { 'README.md': 'a', 'own/Key.ts': 'variant' },

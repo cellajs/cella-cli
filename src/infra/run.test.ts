@@ -29,7 +29,7 @@ describe('runTask', () => {
   });
 
   // The release check fails without throwing when an apply is owed: through `cella infra` it ended 0, and CI passed a release that owed one
-  it('ends with the exit code a task answered without throwing', async () => {
+  it('ends with the exit code a task returned without throwing', async () => {
     const owes = async () => 1;
     expect(await runTask(owes, [])).toBe(1);
   });

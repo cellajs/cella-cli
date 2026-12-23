@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { defaultBranchContains, git } from '../lib/deploy/git-remote';
 import { type RunRecord, RunRecorder, runId } from '../lib/deploy/run-record';
 import { findTarget } from '../lib/deploy/scheduled-run';
-import { deploysReleasesOnly, environmentsFile, parseLsRemote, releaseRefusal, type Target } from '../lib/deploy/target';
+import { deploysReleasesOnly, environmentsFile, parseLsRemote, releaseRejection, type Target } from '../lib/deploy/target';
 import { engineConfig } from '../lib/description/app';
 import { deriveInfra } from '../lib/naming';
 import type { Environment } from '../lib/stack/environment';
@@ -58,15 +58,15 @@ function recordFailed(paths: HostPaths, mode: string, target: Target, why: strin
  * timer runs from stays as it is, and nothing that lies in it reaches a release.
  *
  * The record of a run is the deploy's own, opened once it holds the host. What comes before leaves none, and the next look tries again:
- * a remote that does not answer, an install that fails, a deploy that finds the host held. Two ends are the look's to record, as a look
- * would meet them again every time: a target the release rule refuses, and a deploy that ends before its record.
+ * a remote that does not respond, an install that fails, a deploy that finds the host held. Two ends are the look's to record, as a look
+ * would meet them again every time: a target the release rule rejects, and a deploy that ends before its record.
  * @returns 0 when it starts nothing, else the exit status of the install or the deploy
  * @throws when git cannot read the remote or the environments file
  */
 export async function hostTick({ mode }: { mode: Environment }): Promise<number> {
   const paths = hostPaths(deriveInfra(engineConfig).naming.slug);
   const listRemote = async (patterns: string[]) => parseLsRemote(await inCheckout('ls-remote', 'origin', ...patterns));
-  // The remote's own answer names the default branch: the checkout's `origin/HEAD` is a local ref no fetch moves.
+  // The remote's own response names the default branch: the checkout's `origin/HEAD` is a local ref no fetch moves.
   const head = (await listRemote(['HEAD'])).find((ref) => ref.ref === 'HEAD')?.sha;
   if (!head) throw new Error('origin names no default branch');
   await inCheckout('fetch', '-q', 'origin', head);
@@ -85,15 +85,15 @@ export async function hostTick({ mode }: { mode: Environment }): Promise<number>
   await inCheckout('fetch', '-q', 'origin', target.sha);
   if (deploysReleasesOnly(mode)) {
     const refs = await listRemote(['refs/tags/*']);
-    const refusal = await releaseRefusal({
+    const rejection = await releaseRejection({
       environment: mode,
       sha: target.sha,
       refs,
       onDefaultBranch: () => onDefaultBranch(target.sha),
       packageJson: () => fileText(target.sha, 'package.json'),
     });
-    if (refusal) {
-      recordFailed(paths, mode, target, refusal);
+    if (rejection) {
+      recordFailed(paths, mode, target, rejection);
       return 1;
     }
   }

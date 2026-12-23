@@ -59,9 +59,9 @@ describe('runAction', () => {
   });
 
   it('reports a failure the action did not expect in one line, names the file that keeps its stack, and resolves to 1', async () => {
-    vi.spyOn(actionRunners, 'unlock').mockRejectedValue(new Error('AccessDenied: the state bucket refused this key'));
+    vi.spyOn(actionRunners, 'unlock').mockRejectedValue(new Error('AccessDenied: the state bucket rejected this key'));
     await expect(runAction('unlock', context)).resolves.toEqual({ code: 1 });
-    expect(lines[0]).toContain('"unlock" failed: AccessDenied: the state bucket refused this key');
+    expect(lines[0]).toContain('"unlock" failed: AccessDenied: the state bucket rejected this key');
     expect(lines[1]).toContain('/app/cella/infra/.debug/unlock.stack.txt');
     expect(lines).toHaveLength(2);
     expect(writeFileSync).toHaveBeenCalledWith('/app/cella/infra/.debug/unlock.stack.txt', expect.stringContaining('AccessDenied'));

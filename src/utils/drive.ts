@@ -7,7 +7,7 @@ import { importFromWorkspace } from './app';
 
 type Playwright = typeof import('playwright');
 
-/** A signed-in user of the app: where it answers and the cookie that signs a browser or a request in. */
+/** A signed-in user of the app: where it responds and the cookie that signs a browser or a request in. */
 export interface Session {
   email: string;
   frontendUrl: string;
@@ -23,7 +23,7 @@ export interface Session {
   header: string;
 }
 
-interface MintOptions {
+interface IssueSessionOptions {
   /** The app's root; default the current directory. */
   repoRoot?: string;
   /** The environment the mint script runs in: a testbed's names its database. Default this process's. */
@@ -38,20 +38,20 @@ export function loadPlaywright(repoRoot = process.cwd()): Promise<Playwright> {
 }
 
 /**
- * Signs `email` in through the backend's `session:mint` script, which refuses outside development and test. The script
+ * Signs `email` in through the backend's `session:issue` script, which will not run outside development and test. The script
  * prints `<cookie name>=<signed value>` and a curl line with the API URL, both from the config of the environment it runs
  * in, so a testbed's shifted ports and a linked worktree's are written down nowhere.
  * @throws when the script prints no session, as for an email with no user
  */
-export function mintSession(email: string, { repoRoot = process.cwd(), env, hours = 2 }: MintOptions = {}): Session {
-  const minted = spawnSync('pnpm', ['--silent', '--filter', 'backend', 'session:mint', email, String(hours)], {
+export function issueSession(email: string, { repoRoot = process.cwd(), env, hours = 2 }: IssueSessionOptions = {}): Session {
+  const issued = spawnSync('pnpm', ['--silent', '--filter', 'backend', 'session:issue', email, String(hours)], {
     cwd: repoRoot,
     env,
     encoding: 'utf8',
   });
-  const cookie = /^((?:__Host-)?([\w-]+)-session-v\d+)=(\S+)$/m.exec(minted.stdout);
-  const api = /^curl (\S+)\/me /m.exec(minted.stdout);
-  if (!cookie || !api) throw new Error(`could not mint a session for ${email}:\n${minted.stdout}\n${minted.stderr}`);
+  const cookie = /^((?:__Host-)?([\w-]+)-session-v\d+)=(\S+)$/m.exec(issued.stdout);
+  const api = /^curl (\S+)\/me /m.exec(issued.stdout);
+  if (!cookie || !api) throw new Error(`could not issue a session for ${email}:\n${issued.stdout}\n${issued.stderr}`);
   const frontendUrl = new URL(api[1]).origin;
   return {
     email,
@@ -65,7 +65,7 @@ export function mintSession(email: string, { repoRoot = process.cwd(), env, hour
 }
 
 /**
- * Signs a minted session out, so a finished run leaves no live session in the user's sessions list. A JSON content type
+ * Signs an issued session out, so a finished run leaves no live session in the user's sessions list. A JSON content type
  * passes the CSRF check without an Origin header; a stack that is already down leaves the session to expire.
  */
 export async function signOut(session: Session | null | undefined): Promise<void> {

@@ -30,7 +30,7 @@ describe('writeFinalDump', () => {
       s3: new S3Client({ region: 'nl-ams' }),
       log: () => {},
     });
-    await expect(dump).rejects.toThrow(/answered 403/);
+    await expect(dump).rejects.toThrow(/returned 403/);
     expect(deleteBackup).toHaveBeenCalledWith('backup-1');
   });
 });

@@ -95,13 +95,13 @@ export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResu
       return verdict(res.ok && served.length > 0 && absent.length === 0, detail);
     });
 
-  // A chunk the bucket lost answers the SPA fallback or a 404, while index.html still names it.
+  // A chunk the bucket lost returns the SPA fallback or a 404, while index.html still names it.
   if (defaultRouteUrl)
     await check('entry scripts load', async () => {
       const entries = extractEntryAssets((await readIndex()).body);
       if (!entries.length) return verdict(false, 'no hashed entry asset found in served index.html');
-      const answers = await Promise.all(entries.map(async (entry) => ({ entry, res: await get(new URL(entry, `${defaultRouteUrl}/`).href) })));
-      const lost = answers.filter(({ res }) => !res.ok || isHtmlDocument(res.body));
+      const responses = await Promise.all(entries.map(async (entry) => ({ entry, res: await get(new URL(entry, `${defaultRouteUrl}/`).href) })));
+      const lost = responses.filter(({ res }) => !res.ok || isHtmlDocument(res.body));
       return verdict(lost.length === 0, lost.map(({ entry, res }) => `${entry}: status=${res.status}`).join(', '));
     });
 
@@ -165,7 +165,7 @@ export async function runSmoke(step: SmokeStep, get: HttpGet): Promise<SmokeResu
       async () => {
         lastIssues = undefined;
         try {
-          // The aggregate answers 503 with the same JSON body when a component is unhealthy, so the body is read regardless of status.
+          // The aggregate returns 503 with the same JSON body when a component is unhealthy, so the body is read regardless of status.
           const res = await get(`${primaryUrl}${healthContract.path}?depth=full`);
           const issues = unhealthyComponents(res.body);
           if (issues.length === 0 && res.ok) return true;

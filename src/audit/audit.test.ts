@@ -82,7 +82,7 @@ describe('audit', () => {
       const info = vi.spyOn(console, 'info').mockImplementation(() => {});
       expect(await runAudit(bin, false)).toBe(1);
       const printed = info.mock.calls.flat().join('\n');
-      expect(printed).toContain('pnpm outdated gave no answer');
+      expect(printed).toContain('pnpm outdated gave no result');
       expect(printed).not.toContain('up to date');
       expect(securityPass).not.toHaveBeenCalled();
     });

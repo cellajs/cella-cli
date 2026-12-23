@@ -145,7 +145,7 @@ for archive in /var/lib/release/images/*.tar; do
 done
 FRONTEND_DIGEST=''
 if [ -n "$FRONTEND" ]; then
-  # Plain files and folders only, in the format the deploy reads; it refuses any other entry.
+  # Plain files and folders only, in the format the deploy reads; it rejects any other entry.
   tar --format=ustar -C /frontend/frontend/dist -cf /var/lib/release/frontend.tar .
   put frontend /var/lib/release/frontend.tar
   FRONTEND_DIGEST=",\"frontend\":$(digest /var/lib/release/frontend.tar)"

@@ -13,7 +13,7 @@ import { leaseLive, lockKey, makeControlClient, peekLock, stateBucket } from '..
 import type { StackContext } from '../stack/stack-context';
 import type { ProbeSession, ScalewayFacts } from './types';
 
-/** An S3-style NoSuchBucket, distinct from a refused read (bucket exists). */
+/** An S3-style NoSuchBucket, distinct from a rejected read (bucket exists). */
 function isNoSuchBucket(err: unknown): boolean {
   const e = err as { name?: string };
   return e?.name === 'NoSuchBucket';

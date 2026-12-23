@@ -28,22 +28,22 @@ describe('the app root', () => {
     ['two up from the cella/infra folder', description, 'cella/infra', '.'],
     // A pull request that adds one would move the root of every task that runs in cella/infra
     [
-      'refuses a description nested in cella/infra/cella/infra/',
+      'rejects a description nested in cella/infra/cella/infra/',
       { ...description, 'cella/infra/cella/infra/description.yml': '' },
       'cella/infra',
       /cella\/infra\/cella\/infra\/description\.yml: /,
     ],
-    ['refuses a root without a description', { 'package.json': '{}' }, '.', /has no cella\/infra\/description\.yml/],
+    ['rejects a root without a description', { 'package.json': '{}' }, '.', /has no cella\/infra\/description\.yml/],
     // An editor's vitest and `pnpm --filter ./cella exec` start in the cella package
     [
-      'refuses the cella folder, naming the root one up',
+      'rejects the cella folder, naming the root one up',
       description,
       'cella',
       /cella is the app's cella folder: run from the app's root, one folder up/,
     ],
     // A worktree inside an app reads no description, env or stack file of the checkout around it
     [
-      'refuses a worktree without a description of its own',
+      'rejects a worktree without a description of its own',
       { ...description, '.claude/worktrees/x/package.json': '{}' },
       '.claude/worktrees/x',
       /has no cella\/infra/,

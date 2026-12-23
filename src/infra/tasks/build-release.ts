@@ -145,7 +145,7 @@ export async function buildRelease(
         } catch (error) {
           const next = run.zones[index + 1];
           if (!next || !isOutOfStock(error)) throw error;
-          // Scaleway makes the machine, then refuses to power it on.
+          // Scaleway makes the machine, then will not power it on.
           await fx.removeBuilders();
           log(`  ~ ${zone} has no ${builderType} in stock: trying ${next}`);
         }
@@ -172,7 +172,7 @@ export async function buildRelease(
   return { outcome, manifest, distDir };
 }
 
-/** Scaleway's refusal of a machine type a zone has none of: 412 with `"type": "out_of_stock"`. */
+/** Scaleway's rejection of a machine type a zone has none of: 412 with `"type": "out_of_stock"`. */
 function isOutOfStock(error: unknown): boolean {
   return scwErrorStatus(error) === 412 && errorMessage(error).includes('"out_of_stock"');
 }
@@ -205,7 +205,7 @@ async function waitForBuilder(fx: BuildEffects, log: (message: string) => void, 
     }
     if (result) {
       const tail = (await report('log')) ?? '';
-      // A private repository answers a fetch without its key as if the commit were not there.
+      // A private repository responds to a fetch without its key as if the commit were not there.
       const hint = lastStep === 'clone' ? `\nA private repository needs its read key: \`${actionCommand('repository-key')}\`.` : '';
       throw new Error(`the builder failed at '${lastStep ?? 'its start'}'. The end of its log:\n${tail}${hint}`);
     }
