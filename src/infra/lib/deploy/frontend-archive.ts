@@ -17,19 +17,19 @@ const text = (header: Buffer, start: number, length: number) =>
     .toString('utf8')
     .replace(/\0.*$/s, '');
 
-/** A path as the archive names it, refused unless it stays inside the output: relative, no `..` or empty segment, no backslash. */
+/** A path as the archive names it, rejected unless it stays inside the output: relative, no `..` or empty segment, no backslash. */
 function placeOf(name: string): string {
   const path = name.replace(/^(\.\/)+/, '').replace(/\/$/, '');
   const segments = path.split('/');
   if (path.startsWith('/') || path.includes('\\') || segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
-    throw new Error(`frontend archive: refused '${name}', which leaves the build's output`);
+    throw new Error(`frontend archive: rejected '${name}', which leaves the build's output`);
   }
   return path;
 }
 
 /**
  * The files of a ustar archive, as the builder writes the frontend's output (`tar --format=ustar`). The archive comes from the app's build,
- * so any entry but a plain file or a folder is refused: a link, a device or an extended header could point a later write outside the
+ * so any entry but a plain file or a folder is rejected: a link, a device or an extended header could point a later write outside the
  * folder the files are written to.
  * @throws on an entry that is neither a file nor a folder, or a path outside the output
  */
@@ -52,7 +52,7 @@ export function readUstar(archive: Buffer): ArchiveFile[] {
     } else if (type === '5') {
       if (name.replace(/^(\.\/)+/, '') !== '') placeOf(name);
     } else {
-      throw new Error(`frontend archive: refused '${name}', an entry of type '${type}': only files and folders`);
+      throw new Error(`frontend archive: rejected '${name}', an entry of type '${type}': only files and folders`);
     }
     offset = body + Math.ceil(size / block) * block;
   }

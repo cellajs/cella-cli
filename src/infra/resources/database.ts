@@ -15,7 +15,7 @@ import { dbInstanceResource } from './stores/postgres-managed';
  * database. The operator task ensure-database makes the roles, their passwords and privileges, and the connection strings through the
  * database API (tasks/ensure-database.ts). No password then passes through the state.
  * @returns the database's outputs, and the CA secret's value
- * @throws for an `infra:dbPublicAcl` the ACL rules refuse
+ * @throws for an `infra:dbPublicAcl` the ACL rules reject
  */
 export function provisionDatabase() {
   const infraConfig = new pulumi.Config('infra');
@@ -25,7 +25,7 @@ export function provisionDatabase() {
   // Checked here too, not only in the CLI prompt: a hand-set config reaches this resource directly.
   const aclText = infraConfig.get('dbPublicAcl');
   const acl = aclText === undefined ? undefined : parseAclInput(aclText);
-  if (acl && !acl.ok) throw new Error(`Security: infra:dbPublicAcl is refused: ${acl.reason}.`);
+  if (acl && !acl.ok) throw new Error(`Security: infra:dbPublicAcl is rejected: ${acl.reason}.`);
 
   // Scaleway exposes logical replication only as vendor settings; feedback and synchronized slots preserve CDC across managed HA failovers.
   const replicationSettings = { 'rdb.enable_logical_replication': 'true', hot_standby_feedback: 'on', sync_replication_slots: 'on' };

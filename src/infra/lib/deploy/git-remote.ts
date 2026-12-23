@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { devNull, tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { errorMessage } from '../utils/errors';
-import { refusedForKey, repositoryUrl } from './repository-key';
+import { rejectedForKey, repositoryUrl } from './repository-key';
 import { parseLsRemote, type RemoteRef } from './target';
 
 const execFileAsync = promisify(execFile);
@@ -67,7 +67,7 @@ export async function answersTo(repository: string, key: string | undefined): Pr
     return true;
   } catch (error) {
     // The message of a failed execFile ends with git's error output.
-    return refusedForKey(errorMessage(error)) ? false : undefined;
+    return rejectedForKey(errorMessage(error)) ? false : undefined;
   }
 }
 
@@ -134,7 +134,7 @@ let commitRefsRead: { at: number; refs: Promise<RemoteRef[] | undefined> } | und
 
 /**
  * The repository's release tags and branch heads, which name a commit on screen; undefined when the repository is not set, does not answer
- * in time or refuses the read key, as a screen then names commits by their id. One read serves every screen of the next half minute.
+ * in time or rejects the read key, as a screen then names commits by their id. One read serves every screen of the next half minute.
  */
 export function commitRefs(): Promise<RemoteRef[] | undefined> {
   const now = Date.now();

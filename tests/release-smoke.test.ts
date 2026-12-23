@@ -101,7 +101,7 @@ describe('release package', () => {
     expect(Number(run(process.execPath, ['--input-type=module', '-e', script]))).toBeGreaterThan(100_000);
   });
 
-  // Plain Node refuses some specifiers vitest and tsx resolve, such as a folder, and a dynamic import loads only when its step runs
+  // Plain Node rejects some specifiers vitest and tsx resolve, such as a folder, and a dynamic import loads only when its step runs
   it('loads every package the built files import by name', () => {
     const dist = join(packageDir, 'dist');
     const specifiers = new Set<string>();

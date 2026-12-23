@@ -9,7 +9,7 @@ import type { KeyPair } from '../lib/scaleway/operator-keys';
 const session: {
   ownerKey?: KeyPair;
   operatorKey?: KeyPair;
-  /** The operator key was minted by this run's install: IAM may refuse it until its policy holds. */
+  /** The operator key was minted by this run's install: IAM may reject it until its policy holds. */
   operatorKeyMinted?: boolean;
   /** The run shows the menu: an action that fails or is stopped returns to it. */
   menu?: boolean;
@@ -60,7 +60,7 @@ export function rememberedOperatorKey(): KeyPair | undefined {
   return session.operatorKey;
 }
 
-/** Drop the operator key, so the next action asks again: one that Scaleway refused must not be offered again. */
+/** Drop the operator key, so the next action asks again: one that Scaleway rejected must not be offered again. */
 export function forgetOperatorKey(): void {
   session.operatorKey = undefined;
   session.operatorKeyMinted = undefined;

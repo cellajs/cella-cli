@@ -134,7 +134,7 @@ function parseSvg(source: string): SvgElement {
 /** What a drawing's elements show: an element painted with `currentColor`, and an `id` attribute. */
 type Seen = { inked: boolean; hasIds: boolean };
 
-/** The element as the outputs write it, or undefined when it is dropped; a problem for each part the contract refuses. */
+/** The element as the outputs write it, or undefined when it is dropped; a problem for each part the contract rejects. */
 function checkElement(element: SvgElement, problems: string[], seen: Seen, root: true): SvgElement;
 function checkElement(element: SvgElement, problems: string[], seen: Seen, root?: false): SvgElement | undefined;
 function checkElement(element: SvgElement, problems: string[], seen: Seen, root = false): SvgElement | undefined {
@@ -142,7 +142,7 @@ function checkElement(element: SvgElement, problems: string[], seen: Seen, root 
   // An editor's own elements, such as Inkscape's named view, carry a namespace prefix
   if (!root && (dropped.has(name) || name.includes(':'))) return undefined;
   if (!root && !allowed.has(name)) {
-    problems.push(`<${name}> is refused: a drawing holds shapes, groups, gradients, clip paths and masks`);
+    problems.push(`<${name}> is rejected: a drawing holds shapes, groups, gradients, clip paths and masks`);
     return undefined;
   }
   if (element.text.trim()) problems.push(`<${name}> holds text`);
@@ -165,7 +165,7 @@ function checkElement(element: SvgElement, problems: string[], seen: Seen, root 
 
 /**
  * Reads a drawing of the brand folder: an SVG whose viewBox is square when `square` is set.
- * @throws BrandError naming each element or attribute the contract refuses: text, images, style elements, scripts,
+ * @throws BrandError naming each element or attribute the contract rejects: text, images, style elements, scripts,
  * `style` attributes and anything else that is no shape, group, gradient, clip path or mask
  */
 export function readDrawing(source: string, file: string, { square }: { square: boolean }): Drawing {

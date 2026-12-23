@@ -58,7 +58,7 @@ async function storeKey(context: InfraContext, secrets: SecretManagerClient, sto
 /**
  * Before a deploy starts, make sure it can read the repository: nothing to do for a repository anyone may read, one whose key is stored, or
  * one that could not be reached, which the deploy reports. A private one without a key gets it asked here.
- * @returns false when a deploy could not read the repository: no key given, one it refused, or no person to ask
+ * @returns false when a deploy could not read the repository: no key given, one it rejected, or no person to ask
  */
 export async function settleRepositoryKey(context: InfraContext, operator: OperatorKey): Promise<boolean> {
   const repository = repositoryUrl();

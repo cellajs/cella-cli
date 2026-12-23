@@ -35,7 +35,7 @@ function addEnvironmentsLine(environment: string, branch: string): void {
 /**
  * Name the files the operator commits to the default branch while the stack file is not pushed: the stack file, and the environments line
  * of an environment that deploys a branch. Every checkout and the scheduled runs read the environment from there. The CLI runs no git command
- * here, as a protected default branch refuses a push and a commit belongs to the operator's branch and checks.
+ * here, as a protected default branch rejects a push and a commit belongs to the operator's branch and checks.
  */
 export function printConnectStep(environment: string): void {
   const stackFile = `cella/infra/Pulumi.${environment}.yaml`;

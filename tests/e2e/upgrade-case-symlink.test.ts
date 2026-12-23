@@ -35,7 +35,7 @@ afterEach(() => {
   env.cleanup();
 });
 
-it('refuses an arriving symlink beside a folder that differs from it in case', async () => {
+it('rejects an arriving symlink beside a folder that differs from it in case', async () => {
   // Both paths in one tree: the disk cannot hold them side by side
   const blob = (content: string) =>
     execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: env.upstreamPath, input: content }).toString().trim();

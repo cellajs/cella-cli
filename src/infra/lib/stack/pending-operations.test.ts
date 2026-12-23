@@ -62,7 +62,7 @@ describe('pendingOperationsOf', () => {
     expect(pendingOperationsOf({ version: 3, checkpoint: { stack: 'organization/infra/production' } })).toEqual([]);
   });
 
-  it('refuses a document that is no checkpoint, so a misread never passes for a clean state', () => {
+  it('rejects a document that is no checkpoint, so a misread never passes for a clean state', () => {
     expect(() => pendingOperationsOf({ rollout: {} })).toThrow(/not a Pulumi checkpoint/);
   });
 });

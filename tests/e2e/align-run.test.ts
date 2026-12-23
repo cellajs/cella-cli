@@ -196,7 +196,7 @@ describe('align run e2e', () => {
     expect(lines.join('\n')).toContain('restored 2 files');
   });
 
-  it('refuses an alignment without a script, and an unknown alignment', async () => {
+  it('rejects an alignment without a script, and an unknown alignment', async () => {
     await expect(run(manual)).rejects.toThrow(`alignment '${manual}' ships no codemod script: its steps are manual`);
     await expect(run('20260101T0000-unknown')).rejects.toThrow(/no alignment/);
     expect(codemodRuns).toEqual([]);

@@ -29,7 +29,7 @@ const stack = {
 const names = appPrincipalNames('cella');
 const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 
-/** Who bears each access key and when it ends, as IAM tells it; a number is the status IAM refuses the key with. */
+/** Who bears each access key and when it ends, as IAM tells it; a number is the status IAM rejects the key with. */
 const bearers = new Map<string, { application?: string; user?: string; expiresAt?: string } | number>();
 /** The users in the operators group; undefined when the app has no group. */
 let members: string[] | undefined;
@@ -115,7 +115,7 @@ describe('acquireOperatorKey', () => {
     expect(maskedSecret).toHaveBeenCalledTimes(1);
   });
 
-  it('must not take a durable key, of the application or of a member: one with days left, or no end, is refused and the console path named', async () => {
+  it('must not take a durable key, of the application or of a member: one with days left, or no end, is rejected and the console path named', async () => {
     for (const bearer of [
       { application: 'cella-operator', expiresAt: inHours(2 * 24) },
       { application: 'cella-operator' },
@@ -160,7 +160,7 @@ describe('acquireOperatorKey', () => {
     expect(rememberedOperatorKey()).toBeUndefined();
   });
 
-  it('must not keep a key Scaleway refused: the action ends, and the next one asks again', async () => {
+  it('must not keep a key Scaleway rejected: the action ends, and the next one asks again', async () => {
     bearers.set('SCWOPERATOR', 403);
 
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
@@ -171,7 +171,7 @@ describe('acquireOperatorKey', () => {
     expect(maskedSecret).toHaveBeenCalledTimes(2);
   });
 
-  it('must not forget a remembered key when Scaleway does not answer: only a refusal drops it', async () => {
+  it('must not forget a remembered key when Scaleway does not answer: only a rejection drops it', async () => {
     await acquireOperatorKey(stack);
     bearers.set('SCWOPERATOR', 503);
     await expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
@@ -201,7 +201,7 @@ describe('acquireOperatorKey with the key an install minted', () => {
     vi.useRealTimers();
   });
 
-  it('reads it again while IAM refuses it: a new key and its policy take up to a minute to hold', async () => {
+  it('reads it again while IAM rejects it: a new key and its policy take up to a minute to hold', async () => {
     bearers.set('SCWMINTED', 403);
     const pending = acquireOperatorKey(stack);
     await vi.advanceTimersByTimeAsync(20_000);
@@ -212,7 +212,7 @@ describe('acquireOperatorKey with the key an install minted', () => {
     expect(input).not.toHaveBeenCalled();
   });
 
-  it('ends with the refusal of a pasted key once the minute is over', async () => {
+  it('ends with the rejection of a pasted key once the minute is over', async () => {
     bearers.set('SCWMINTED', 401);
     const ended = expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
     await vi.advanceTimersByTimeAsync(60_000);

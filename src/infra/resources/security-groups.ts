@@ -16,7 +16,7 @@ function group(
 ) {
   return new scaleway.instance.SecurityGroup(logicalName, {
     name: displayName,
-    // A private NIC refuses a stateless group.
+    // A private NIC rejects a stateless group.
     stateful: true,
     inboundDefaultPolicy: 'drop',
     outboundDefaultPolicy: 'accept',

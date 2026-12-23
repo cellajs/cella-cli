@@ -7,7 +7,7 @@ What an operator does with it, how a release flows, the status checks and the vo
 
 ## How an app runs it
 
-- **The app's part** is its `cella/infra/` folder, a plain folder with no package of its own: the [description](#the-description), the Pulumi project, the stack files and the environment records. The app root is the working directory, or two folders up when that is `cella/infra`, where Pulumi runs the program. A root without `cella/infra/description.yml` is refused. Pulumi, the Scaleway provider and the S3 SDK are peers, which the app's `cella/package.json` pins with the engine: the app's `cella` folder is a workspace package, and Pulumi in `cella/infra` resolves them there.
+- **The app's part** is its `cella/infra/` folder, a plain folder with no package of its own: the [description](#the-description), the Pulumi project, the stack files and the environment records. The app root is the working directory, or two folders up when that is `cella/infra`, where Pulumi runs the program. A root without `cella/infra/description.yml` is rejected. Pulumi, the Scaleway provider and the S3 SDK are peers, which the app's `cella/package.json` pins with the engine: the app's `cella` folder is a workspace package, and Pulumi in `cella/infra` resolves them there.
 - **Commands**: `pnpm cella infra` opens the infra CLI. A first word that names a task, such as `main-job` or `description-hash`, runs that task. CI starts one with `pnpm cella infra <task>`; the engine image, the builder and the engine itself start one by the bin of the engine the `cella` package installs, `cella/node_modules/.bin/cella infra <task>`, from the app root. Two tasks are for a person to read. `pnpm cella infra compose` prints the Compose file a deploy renders. `pnpm cella infra description --mode <production|staging>` prints the app as the engine of that environment sees it, indented: the text the applied description's hash is taken of, which `description-hash --json` prints on one line.
 - **Exports**: `@cellajs/cli/infra/program` is the Pulumi program an app's `program.mjs` hands over to. `@cellajs/cli/infra/contract` holds what an app's own tests check its files against, the tasks a person runs among it. `dist/infra-description.schema.json` is the description's JSON Schema, which the file's first line names, and `dist/infra-description-app.schema.json` the one of the app's own file.
 - **Build files**: the package ships the engine image's Dockerfile and the agent's and the frontend proxy's build folders under `dist/infra-assets`, the agent bundled. The builder stages them before it bakes.
@@ -20,17 +20,17 @@ An app keeps its own deployment lines in `cella/infra/description.app.yml`: a se
 
 The engine merges the app's file into `description.yml` before the file stage. Two maps merge key by key, the template's keys first. Two lists join: the template's members, then each of the app's it lacks. Any other value of the app's replaces the template's. A per-mode value is replaced whole: the app's file states every mode. The stages check the merged description, and the applied description's hash is taken of it.
 
-The load refuses a `null`, a prototype key or a list member that is no plain value in the app's file, and any other `description*.y*ml` in the folder. An entry of `services`, `runtimeSecrets`, `managedKeys` or `buckets` that `description.yml` declares takes only the fields it changes in the app's file: a complete entry there is refused as a second declaration. A refusal of a line the app's file wrote names that file.
+The load rejects a `null`, a prototype key or a list member that is no plain value in the app's file, and any other `description*.y*ml` in the folder. An entry of `services`, `runtimeSecrets`, `managedKeys` or `buckets` that `description.yml` declares takes only the fields it changes in the app's file: a complete entry there is rejected as a second declaration. A rejection of a line the app's file wrote names that file.
 
 `pnpm cella infra description` lists each replaced value with both values on stderr. A plan counts them on one line before it starts. The list stays out of the hash.
 
 The engine reads the description in two stages. One process serves one mode, and the app's `appConfig` is built once, when a module of its `shared` first loads. The file stage serves the CLI's menus and the engine modules that read the services and secrets before the mode is known: it imports nothing of the app.
 
-The app stage loads once the mode is set, imports `appConfig` and refuses a port the file states otherwise. A routed service's path is stated in `appConfig` alone: the app stage reads it from the service's URL.
+The app stage loads once the mode is set, imports `appConfig` and rejects a port the file states otherwise. A routed service's path is stated in `appConfig` alone: the app stage reads it from the service's URL.
 
-A **reference** names an export of an app file as `'<path from the app root>#<export>'`, the path under `shared/` or `cella/infra/`: the engine image holds those two folders alone. A derived secret's `with` names the function that turns its source's value into its own, and the proxy service's `headers` names its CSP, embed CSP and Permissions-Policy. The app stage refuses a missing file or export and a value of the wrong kind.
+A **reference** names an export of an app file as `'<path from the app root>#<export>'`, the path under `shared/` or `cella/infra/`: the engine image holds those two folders alone. A derived secret's `with` names the function that turns its source's value into its own, and the proxy service's `headers` names its CSP, embed CSP and Permissions-Policy. The app stage rejects a missing file or export and a value of the wrong kind.
 
-A service's `dockerfile` is `engine:proxy`, the engine's frontend proxy, or a path inside the app with no leading `/` and no `..` segment. An `env` value is literal or holds `@{<service>.<property>}` for a value the engine fills. It takes no `$`, which Compose would interpolate, and no `#` after whitespace, where a machine's env file ends it. The load refuses a slug, an env key or a managed key's suffix the engine uses itself, naming what uses it.
+A service's `dockerfile` is `engine:proxy`, the engine's frontend proxy, or a path inside the app with no leading `/` and no `..` segment. An `env` value is literal or holds `@{<service>.<property>}` for a value the engine fills. It takes no `$`, which Compose would interpolate, and no `#` after whitespace, where a machine's env file ends it. The load rejects a slug, an env key or a managed key's suffix the engine uses itself, naming what uses it.
 
 A generated secret states its `secretName`, the container that keeps its value: another name would make a new container with a new value. The applied description holds what each derivation answers for a fixed probe input: a change to the function, or to what it calls, owes an apply. A derivation is a pure function of any string. One that throws on the probe stops every task, and one that answers otherwise on each call owes an apply every time.
 
@@ -38,13 +38,13 @@ A generated secret states its `secretName`, the container that keeps its value: 
 
 A store's `logins` declares the app's own logins on its database, each under its SQL role name: a `level`, the `variable` its connection string fills and the `services` that read it. The connection string is a runtime secret whose stored name is the variable in kebab-case. The apply makes each login after the engine's three roles and keeps its password in the engine folder, as for `runtime_role`. A rotation gives it a fresh one.
 
-The `level` is the provider's: `readonly`, `readwrite`, or `all`, which also creates schemas and tables. A managed database refuses a grant of `CONNECT`, so a login connects through its level. The apply sets it once, when the login holds no privilege on the database, and it covers the tables that exist then.
+The `level` is the provider's: `readonly`, `readwrite`, or `all`, which also creates schemas and tables. A managed database rejects a grant of `CONNECT`, so a login connects through its level. The apply sets it once, when the login holds no privilege on the database, and it covers the tables that exist then.
 
 Those table rights hold from the apply until the app's next release takes them back. The app's own migrations revoke what the login must not hold, such as the table rights and `TEMPORARY`, and grant it its own, as the template's do for `runtime_role`. The engine does no more.
 
 On a host, the deploy makes each login with `CONNECT` on the database, and `CREATE` at level `all`. Its password is the values file's `HOST_DB_LOGIN_<NAME>_PASSWORD`.
 
-The load refuses a name an engine role or PostgreSQL keeps, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is refused: the login's connection string is its value.
+The load rejects a name an engine role or PostgreSQL keeps, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is rejected: the login's connection string is its value.
 
 ### App buckets
 
@@ -60,7 +60,7 @@ Each entry of `access` is an application of its own: its `rights` (`read`, `writ
 
 The apply adopts a bucket that already lives in the project under its declared name. Its `up` then replaces that bucket's policy, so a key made by hand loses its access. It sets versioning only when `versioned` is true, and enabling it cannot be undone. A name another account holds stops the `up`, which names the bucket.
 
-The load refuses an id or access name that makes no valid bucket, application or policy name, an id of the engine's own buckets, a tenth access, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is refused: the engine fills it. A managed key's suffix that starts with `bucket-` is refused too.
+The load rejects an id or access name that makes no valid bucket, application or policy name, an id of the engine's own buckets, a tenth access, a service the description lacks, and a variable another secret holds. A variable `runtimeSecrets` also declares is rejected: the engine fills it. A managed key's suffix that starts with `bucket-` is rejected too.
 
 ### In an editor
 

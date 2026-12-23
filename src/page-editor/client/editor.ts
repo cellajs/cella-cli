@@ -95,7 +95,7 @@ async function undo(version: string) {
 const offerId = 'unsaved-';
 let offers = 0;
 
-/** Keeps text that has no place on the page any more from getting lost: a copy the browser refuses is offered again. */
+/** Keeps text that has no place on the page any more from getting lost: a copy the browser rejects is offered again. */
 function offerCopy(text: string, reason: string) {
   const copy = async () => {
     try {

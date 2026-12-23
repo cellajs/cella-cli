@@ -30,7 +30,7 @@ function submitEmpty(page: Page) {
   });
 }
 
-/** Personal-data inputs without an autocomplete token (1.3.5), and inputs that refuse pasted text (3.3.8). */
+/** Personal-data inputs without an autocomplete token (1.3.5), and inputs that reject pasted text (3.3.8). */
 function inputPurpose(page: Page) {
   return page.evaluate(() => {
     const purpose: string[] = [];

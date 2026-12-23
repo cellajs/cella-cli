@@ -89,7 +89,7 @@ describe('logs', () => {
     expect(detail).toContain('line 2');
   });
 
-  it('flags a run started with a repository of its own (D-b): the start call can set any value, and the job cannot refuse it', async () => {
+  it('flags a run started with a repository of its own (D-b): the start call can set any value, and the job cannot reject it', async () => {
     const definition = { command: 'bash\n-c\nscript', env: { MODE: 'production', REPO: 'https://github.com/example/app.git', RELEASES_ONLY: '1' } };
     const run = (id: string, values: Record<string, string>, created_at: string) => ({
       id,

@@ -230,7 +230,7 @@ describe('collectBranchStats', () => {
     expect(stats.uncommitted).toBe(1);
   });
 
-  it('refuses a ref that does not exist', async () => {
+  it('rejects a ref that does not exist', async () => {
     await expect(collectBranchStats(dir, 'origin/nope')).rejects.toThrow("unknown ref 'origin/nope'");
   });
 

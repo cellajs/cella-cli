@@ -66,7 +66,7 @@ export async function resolveUpstreamRef(config: RuntimeConfig): Promise<Upstrea
 
 /**
  * Resolve a `--ref` to the upstream commit this run upgrades to: an upstream branch name, a release
- * tag or a sha (see `resolveUpstreamCommit`). Refuses a ref that does not resolve, or one upstream
+ * tag or a sha (see `resolveUpstreamCommit`). Rejects a ref that does not resolve, or one upstream
  * never published on its branch or in a release (an app commit, an upstream feature branch). A
  * release tag upgrades as that release; anything else as its commit sha, recorded like branch tracking.
  */

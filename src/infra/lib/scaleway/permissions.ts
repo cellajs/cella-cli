@@ -41,7 +41,7 @@ export const deployProjectPermissionSets = [
 ] as const;
 
 /**
- * Secret metadata (names, folders, version counts, no value), on the whole project: Scaleway refuses a list call under any condition, and the
+ * Secret metadata (names, folders, version counts, no value), on the whole project: Scaleway rejects a list call under any condition, and the
  * deploy finds its containers by listing them. The names are the registry's, which the repository holds. Values are read with the value set alone.
  */
 export const deploySecretMetadataSets = ['SecretManagerReadOnly'] as const;

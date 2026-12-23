@@ -35,7 +35,7 @@ async function download(url: string, path: string): Promise<string> {
 
 /**
  * Load the release's images from their archives into the Docker daemon. An image the daemon holds already, as after a reboot, is not fetched
- * again. An archive whose sha256 differs from the one the deploy put in the plan is refused and deleted before Docker reads it: whoever could
+ * again. An archive whose sha256 differs from the one the deploy put in the plan is rejected and deleted before Docker reads it: whoever could
  * replace an archive in the bucket cannot choose what this machine runs.
  * @throws on a link that fails every attempt, a digest that differs, or a load that fails
  */
@@ -58,7 +58,7 @@ export async function loadArchives(opts: {
     try {
       const sha256 = await retry(() => download(archive.url, path), { attempts: opts.attempts, delayMs: opts.retryDelayMs });
       if (sha256 !== archive.sha256)
-        throw new Error(`the archive ${archive.name} differs from its digest (${sha256}, not ${archive.sha256}): refused`);
+        throw new Error(`the archive ${archive.name} differs from its digest (${sha256}, not ${archive.sha256}): rejected`);
       await mustExec(opts.exec, 'docker', ['load', '--quiet', '--input', path], { timeoutMs: loadTimeoutSeconds * 1000 });
       opts.log(`${archive.name}: loaded ${archive.image}`);
     } finally {

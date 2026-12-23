@@ -172,7 +172,7 @@ export async function buildRelease(
   return { outcome, manifest, distDir };
 }
 
-/** Scaleway's refusal of a machine type a zone has none of: 412 with `"type": "out_of_stock"`. */
+/** Scaleway's rejection of a machine type a zone has none of: 412 with `"type": "out_of_stock"`. */
 function isOutOfStock(error: unknown): boolean {
   return scwErrorStatus(error) === 412 && errorMessage(error).includes('"out_of_stock"');
 }

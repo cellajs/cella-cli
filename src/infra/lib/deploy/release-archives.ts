@@ -30,7 +30,7 @@ const archiveDigestSchema = z.object({
 });
 
 /**
- * One archive as the builder wrote it: its sha256, which a machine refuses an archive without, and its md5 and size, which Object Storage
+ * One archive as the builder wrote it: its sha256, which a machine rejects an archive without, and its md5 and size, which Object Storage
  * reports for a single PUT (the ETag and Content-Length), so the deploy checks an archive from its metadata alone.
  */
 export type ArchiveDigest = z.infer<typeof archiveDigestSchema>;
@@ -53,7 +53,7 @@ export type ReleaseManifest = z.infer<typeof releaseManifestSchema> & {
 };
 
 /**
- * Parse a release's manifest, refusing one of another release or with an entry that is not a digest: the builder writes it from its own
+ * Parse a release's manifest, rejecting one of another release or with an entry that is not a digest: the builder writes it from its own
  * output, so its form is checked before a digest of it reaches a machine.
  */
 export function parseReleaseManifest(text: string, sha: string): ReleaseManifest {
@@ -64,7 +64,7 @@ export function parseReleaseManifest(text: string, sha: string): ReleaseManifest
 
 /**
  * The repository a service's compose image reference names, which is the name of its archive: `${REGISTRY}/backend:${JOBS_TAG:-latest}` is
- * `backend`. A machine loads only archives of the release, so an image from elsewhere is refused.
+ * `backend`. A machine loads only archives of the release, so an image from elsewhere is rejected.
  */
 export function imageRepositoryOf(imageRef: string): string {
   const repository = imageRef.match(/^\$\{REGISTRY\}\/([^/:$]+):\$\{[A-Z0-9_]+_TAG(?::-[^}]*)?\}$/)?.[1];

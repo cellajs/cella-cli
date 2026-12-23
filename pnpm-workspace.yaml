@@ -14,7 +14,7 @@ peerDependencyRules:
   allowedVersions:
     # Pulumi loads TypeScript only for a TypeScript program; an app's infra runs program.mjs with `typescript: false`.
     '@pulumi/pulumi>typescript': '7'
-# Refuses a version with less publish evidence (a trusted publisher, provenance) than an earlier version of its package
+# Rejects a version with less publish evidence (a trusted publisher, provenance) than an earlier version of its package
 # has, as a publish with a stolen token would show. A listed maintainer published this one by hand.
 trustPolicy: no-downgrade
 trustPolicyExclude:

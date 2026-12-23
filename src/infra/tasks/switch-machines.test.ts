@@ -44,7 +44,7 @@ function fake(opts: { machines?: Record<string, RoleMachine[]>; serves?: 'servin
     },
     drain: async (_role, machine) => {
       ops.push(`drain ${machine}`);
-      if (opts.drainFails) throw new Error('user data refused');
+      if (opts.drainFails) throw new Error('user data rejected');
     },
     out: async (role, slot) => {
       ops.push(`out? ${role.role} ${slot}`);
@@ -88,7 +88,7 @@ describe('a switch', () => {
 
   it('keeps the new machine after the switch: a drain of the old one that fails leaves the new one recorded', async () => {
     const { fx, ops, recorded } = fake({ drainFails: true });
-    await expect(switchRole({ role: roleOf('backend'), live: live(), target }, fx)).rejects.toThrow(/user data refused/);
+    await expect(switchRole({ role: roleOf('backend'), live: live(), target }, fx)).rejects.toThrow(/user data rejected/);
     expect(recorded.map(([, entry]) => entry?.machine)).toEqual(['new-backend-b-1']);
     expect(ops).not.toContain('remove new-backend-b-1');
   });

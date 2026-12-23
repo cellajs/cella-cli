@@ -4,7 +4,7 @@
 # checkout (the root manifests, shared/, cella/package.json and cella/infra/; tasks/publish-engine.ts stages them as the context), for
 # linux/amd64, and pushes it to the environment's registry namespace; the job's definition names it by digest. NODE_IMAGE is the `node`
 # bookworm image at the root `engines.node` by digest (git for the release check); ENGINE_MODE the environment; DESCRIPTION_HASH the hash
-# of the description the apply computed. The build computes the hash again inside the image and refuses another one, then writes the
+# of the description the apply computed. The build computes the hash again inside the image and rejects another one, then writes the
 # stamp every run reads.
 ARG NODE_IMAGE
 FROM ${NODE_IMAGE}
@@ -15,7 +15,7 @@ COPY package.json ./
 RUN npm install -g --no-fund --no-audit "$(node -p "require('./package.json').packageManager.split('+')[0]")"
 
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
-# pnpm refuses the install when a file `patchedDependencies` names is missing, even for a package the filter skips. The glob lets an app
+# pnpm rejects the install when a file `patchedDependencies` names is missing, even for a package the filter skips. The glob lets an app
 # without patches build too.
 COPY patche[s] patches/
 COPY shared/package.json shared/

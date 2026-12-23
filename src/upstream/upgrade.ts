@@ -24,7 +24,7 @@ import {
   holdsCommittedUpgrade,
   isUpgradeBranch,
   recordReviewStop,
-  refuseBranchWithoutUpgrade,
+  rejectBranchWithoutUpgrade,
   reviewStopShown,
   undoUnfinishedMerge,
   upgradeFinishedMerge,
@@ -53,7 +53,7 @@ export async function runUpgradeCommand(config: RuntimeConfig): Promise<number> 
   const currentBranch = await getCurrentBranch(repoRoot);
   if (isUpgradeBranch(currentBranch)) {
     if (!(await mergeInProgress(repoRoot))) {
-      return (await holdsCommittedUpgrade(repoRoot)) ? shipUpgradeBranch(config, currentBranch) : refuseBranchWithoutUpgrade(currentBranch);
+      return (await holdsCommittedUpgrade(repoRoot)) ? shipUpgradeBranch(config, currentBranch) : rejectBranchWithoutUpgrade(currentBranch);
     }
     return (await upgradeFinishedMerge(repoRoot)) ? commitUpgradeMerge(config, currentBranch) : undoUnfinishedMerge(config, currentBranch);
   }
@@ -62,7 +62,7 @@ export async function runUpgradeCommand(config: RuntimeConfig): Promise<number> 
     throw new Error('working directory has uncommitted changes. please commit or stash before upgrading.');
   }
   const guard = await guardAgainstOpenUpgradePr(config);
-  if (guard !== 'continue') return guard === 'refused' ? 1 : 0;
+  if (guard !== 'continue') return guard === 'rejected' ? 1 : 0;
 
   const branch = await cutUpgradeBranch(config);
   // A stop shown for a merge that was aborted since says nothing about the merge this run makes

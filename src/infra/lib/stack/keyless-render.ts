@@ -81,7 +81,7 @@ export async function settleRender(resources: readonly unknown[]): Promise<void>
 
 /**
  * The fetch of a keyless render. The program's direct reads get fixed answers: the load balancer's private address from IPAM, and the
- * engine folder's secrets the main job's definition references, as present. Any other call is refused, so a render never reaches the network.
+ * engine folder's secrets the main job's definition references, as present. Any other call is rejected, so a render never reaches the network.
  */
 export const keylessFetch: typeof fetch = async (input) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);

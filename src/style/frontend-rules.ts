@@ -158,8 +158,8 @@ function checkClassConstant(sourceFile: ts.SourceFile, report: Report): void {
 }
 
 /**
- * A form react-hook-form validates shows why a field is refused under that field. Without `noValidate` the browser
- * refuses an email or web address first, in a bubble of its own and in the browser's language.
+ * A form react-hook-form validates shows why a field is rejected under that field. Without `noValidate` the browser
+ * rejects an email or web address first, in a bubble of its own and in the browser's language.
  */
 function checkFormNoValidate(node: ts.Node, report: Report, sourceFile: ts.SourceFile): void {
   if ((!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) || node.tagName.getText(sourceFile) !== 'form') return;

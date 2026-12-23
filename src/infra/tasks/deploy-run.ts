@@ -145,7 +145,7 @@ export async function runDeploy(opts: DeployOptions, run: RunConfig, env: Deploy
     });
 
     if (!unchanged) {
-      // Nothing of the release is needed to refuse a run outside the engine image, or a runtime value that is owed: both stop the run
+      // Nothing of the release is needed to reject a run outside the engine image, or a runtime value that is owed: both stop the run
       // before a builder is made, and the apply or storing the value starts it again.
       const stamp = await step('Check the engine', () => requireEngineStamp(readEngineStamp(), opts.mode));
       // Each role's env file, composed in memory: a value that is owed, not one line or holds `'` stops the run here.

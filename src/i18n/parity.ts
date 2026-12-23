@@ -44,7 +44,7 @@ export function compare(key: string, english: string, translation: string, extra
   return missing.length + extra.length > 0 ? { key, missing, extra } : undefined;
 }
 
-/** The plural categories `language` uses, or English's when `Intl` refuses the locale folder's name. */
+/** The plural categories `language` uses, or English's when `Intl` rejects the locale folder's name. */
 export function categoriesOf(language: string, ordinal: boolean): string[] {
   try {
     return new Intl.PluralRules(language, { type: ordinal ? 'ordinal' : 'cardinal' }).resolvedOptions().pluralCategories;

@@ -5,7 +5,7 @@ import { errorMessage } from './errors';
 
 /**
  * Parse a record the engine stored, in a bucket or a file, against its schema: another engine version or a hand may have written it.
- * @param remedy what the operator does about a record that does not parse, said after every refusal
+ * @param remedy what the operator does about a record that does not parse, said after every rejection
  * @throws `<what>: not valid JSON (<the parser's message>)`, or `<what>: <path>: <issue>` for each issue, followed by `; <remedy>`
  */
 export function parseStored<T extends z.ZodType>(schema: T, text: string, what: string, remedy?: string): z.output<T> {

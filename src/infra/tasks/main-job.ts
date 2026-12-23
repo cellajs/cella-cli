@@ -2,10 +2,10 @@
 
 import { type EngineStamp, readEngineStamp } from '../lib/deploy/applied-engine';
 import { mainJobExit } from '../lib/deploy/main-job';
-import { RepositoryReadRefused } from '../lib/deploy/repository-key';
+import { RepositoryReadRejected } from '../lib/deploy/repository-key';
 import { RunRecorder, runId } from '../lib/deploy/run-record';
 import { type ScheduledEffects, scheduledVerdict } from '../lib/deploy/scheduled-run';
-import { deploysReleasesOnly, fullCommitPattern, type RemoteRef, releaseRefusal } from '../lib/deploy/target';
+import { deploysReleasesOnly, fullCommitPattern, type RemoteRef, releaseRejection } from '../lib/deploy/target';
 import { leaseOwnerOfRun } from '../lib/stack/control-store';
 import { printFailureHint } from '../lib/utils/cli-output';
 import { ExitCodeError, errorMessage } from '../lib/utils/errors';
@@ -22,7 +22,7 @@ function deployKey(env: NodeJS.ProcessEnv): DeployKey | undefined {
   try {
     parsed = JSON.parse(env.DEPLOY_KEY_JSON);
   } catch {
-    // JSON.parse quotes the text it refuses, which is the key.
+    // JSON.parse quotes the text it rejects, which is the key.
     return undefined;
   }
   if (!isRecord(parsed)) return undefined;
@@ -35,7 +35,7 @@ function deployKey(env: NodeJS.ProcessEnv): DeployKey | undefined {
  * target, `TARGET_SHA` under the retry counter `RETRY`. A run the schedule started sets neither: it finds the target as the
  * environments file at the head of the default branch names it, and deploys it, under the lease, only when no run record has that target
  * and counter (lib/deploy/scheduled-run.ts); otherwise it ends deployed with the line that says why. Where the environment deploys
- * releases only, the release check (`releaseRefusal`, lib/deploy/target.ts) passes before the deploy starts, as no code of the target has
+ * releases only, the release check (`releaseRejection`, lib/deploy/target.ts) passes before the deploy starts, as no code of the target has
  * run yet; the rule is read from the image, never from a value a start call can set. The deploy runs in this process, on `env`, which is
  * the process's own.
  * Resolves to the run's exit code (lib/deploy/main-job.ts): deployed, the target serving already included; blocked, when a
@@ -79,12 +79,12 @@ export async function mainJob(env: NodeJS.ProcessEnv): Promise<number> {
     const { sha, retry } = verdict.deploy;
     const scheduled = effects;
     // The record this run opened ends with the reason: the schedule starts no target twice, and `logs` says why.
-    const refused = async (why: string) => {
+    const rejected = async (why: string) => {
       const recorder = new RunRecorder({ run: verdict.run, environment: mode, target: sha, retry, now: started });
       recorder.finish('failed', why);
       await scheduled.writeRecord(recorder.record());
     };
-    return await deployTarget(env, { scope, repository, sha, retry, run, started, refs: verdict.refs, refused });
+    return await deployTarget(env, { scope, repository, sha, retry, run, started, refs: verdict.refs, rejected });
   } catch (error) {
     console.error(`[main-job] ${mode}: starts nothing, as ${errorMessage(error)}`);
     return mainJobExit.failed;
@@ -104,17 +104,17 @@ interface DeployTargetOptions {
   started: Date;
   refs?: RemoteRef[];
   /** Ends the record a scheduled run opened, with the reason its target does not deploy. */
-  refused?: (why: string) => Promise<void>;
+  rejected?: (why: string) => Promise<void>;
 }
 
 /**
  * The release check of a target, on the refs its scheduled run found it with or else the repository's.
  * @throws when the repository cannot be read.
  */
-async function targetRefusal(opts: DeployTargetOptions): Promise<string | undefined> {
+async function targetRejection(opts: DeployTargetOptions): Promise<string | undefined> {
   const { scope, repository, sha } = opts;
   const refs = opts.refs ?? (await repository.releaseRefs());
-  return releaseRefusal({
+  return releaseRejection({
     environment: scope.mode,
     sha,
     refs,
@@ -136,12 +136,12 @@ async function deployTarget(env: NodeJS.ProcessEnv, opts: DeployTargetOptions): 
   }
   console.info(`[main-job] ${mode}: ${sha} (retry ${retry})`);
   if (deploysReleasesOnly(mode)) {
-    const refusal = await targetRefusal(opts).catch((error: unknown) =>
-      error instanceof RepositoryReadRefused ? error.message : `the release check could not read the repository: ${errorMessage(error)}`,
+    const rejection = await targetRejection(opts).catch((error: unknown) =>
+      error instanceof RepositoryReadRejected ? error.message : `the release check could not read the repository: ${errorMessage(error)}`,
     );
-    if (refusal) {
-      console.error(`[main-job] ${refusal}`);
-      await opts.refused?.(refusal);
+    if (rejection) {
+      console.error(`[main-job] ${rejection}`);
+      await opts.rejected?.(rejection);
       return mainJobExit.failed;
     }
   }

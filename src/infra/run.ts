@@ -29,7 +29,7 @@ export const tasks: Record<string, Task> = {
 /** Why the CLI cannot start on `args`, then where the help lists what it takes; undefined when it can. */
 function usageError(args: CliArgs): string | undefined {
   const listed = (line: string, lists: 'actions' | 'options') => `${crossMark} ${line}\n  ${pc.dim(`pnpm cella infra help lists the ${lists}`)}`;
-  if (args.refusal) return listed(args.refusal, 'options');
+  if (args.rejection) return listed(args.rejection, 'options');
   if (args.unknownAction) return listed(`'${args.unknownAction}' is no action of the infra CLI.`, 'actions');
   if (args.mode !== undefined && !isEnvironment(args.mode)) return `${crossMark} --mode must be 'production' or 'staging' (got '${args.mode}').`;
   if (!args.action && !process.stdin.isTTY) return listed('The menu needs a terminal. Name an action to run one without it.', 'actions');
@@ -38,9 +38,9 @@ function usageError(args: CliArgs): string | undefined {
 
 /**
  * Runs a task, or the infra CLI with every other first word: the CLI ends the process itself, after a prompt aborted at its
- * top level too. The help and a command line the CLI refuses are answered before the CLI's import loads the app's config. With `back`,
+ * top level too. The help and a command line the CLI rejects are answered before the CLI's import loads the app's config. With `back`,
  * the package menu opened the CLI, and its menu's `← Back` returns here.
- * @returns a task's exit code, 0 after the help or a step back, 2 for a command line the CLI refuses
+ * @returns a task's exit code, 0 after the help or a step back, 2 for a command line the CLI rejects
  */
 export async function runInfra(words: string[], { back = false } = {}): Promise<number> {
   const [first = '', ...rest] = words;
@@ -56,9 +56,9 @@ export async function runInfra(words: string[], { back = false } = {}): Promise<
     process.stdout.write(infraHelp());
     return 0;
   }
-  const refusal = usageError(args);
-  if (refusal) {
-    console.error(refusal);
+  const rejection = usageError(args);
+  if (rejection) {
+    console.error(rejection);
     return 2;
   }
   const { runInfraCli } = await import('./cli/infra-cli');

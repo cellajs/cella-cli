@@ -8,14 +8,14 @@ export interface CliArgs {
   action?: OperatorActionId;
   /** A first word that names no action; the CLI lists the ones that exist. */
   unknownAction?: string;
-  /** `--mode <production|staging>`; the CLI refuses any other value as a usage error before it resolves the mode. */
+  /** `--mode <production|staging>`; the CLI rejects any other value as a usage error before it resolves the mode. */
   mode?: string;
   /** `--once`: leave after the first action chosen in the menu. */
   once: boolean;
   /** `help`, `--help` or `-h`: print the commands and leave. */
   help: boolean;
-  /** Why the engine refuses this command line: an unknown flag, a flag without its value, or a second word. */
-  refusal?: string;
+  /** Why the engine rejects this command line: an unknown flag, a flag without its value, or a second word. */
+  rejection?: string;
   /** The package menu opened the CLI: the menu ends on `← Back`, which hands the run back to it. No word sets it. */
   back?: boolean;
 }
@@ -67,11 +67,11 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   const [word, extra] = words;
   const command = word === undefined ? 'infra' : `infra ${word}`;
   const misplaced = flags.find((flag) => flagOwner[flag] !== undefined && flagOwner[flag] !== word && (word !== undefined || flag === '--json'));
-  if (unknown) args.refusal = `unknown option '${unknown}' for ${command}`;
-  else if (valueless) args.refusal = `option '${valueless}' needs a value`;
-  else if (twice) args.refusal = `option '${twice}' is given twice`;
-  else if (extra !== undefined) args.refusal = `unexpected word '${extra}' after ${command}`;
-  else if (misplaced) args.refusal = `option '${misplaced}' belongs to infra ${flagOwner[misplaced]}, not to ${command}`;
+  if (unknown) args.rejection = `unknown option '${unknown}' for ${command}`;
+  else if (valueless) args.rejection = `option '${valueless}' needs a value`;
+  else if (twice) args.rejection = `option '${twice}' is given twice`;
+  else if (extra !== undefined) args.rejection = `unexpected word '${extra}' after ${command}`;
+  else if (misplaced) args.rejection = `option '${misplaced}' belongs to infra ${flagOwner[misplaced]}, not to ${command}`;
   if (word === 'help') args.help = true;
   else if (word !== undefined && isOperatorActionId(word)) args.action = word;
   else if (word !== undefined) args.unknownAction = word;

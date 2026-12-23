@@ -36,7 +36,7 @@ describe('placeServices (placement is independent of enablement)', () => {
     expect(placed.coHosted.map((s) => s.slug)).toEqual(['cdc', 'yjs', 'mcp', 'oauth']);
   });
 
-  it('singleVM refuses a list without a host', () => {
+  it('singleVM rejects a list without a host', () => {
     const withoutHost = services.filter((s) => !s.primaryRollout);
     expect(() => placeServices(withoutHost, true)).toThrow('singleVM needs an enabled service with primaryRollout');
   });

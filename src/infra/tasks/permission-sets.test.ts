@@ -46,7 +46,7 @@ describe('deploy key rights', () => {
     expect(rules.flatMap(setsOf).filter((set) => set.startsWith('ContainerRegistry'))).toEqual([]);
   });
 
-  it('reads secret metadata unconditioned: Scaleway refuses a list call under any condition', () => {
+  it('reads secret metadata unconditioned: Scaleway rejects a list call under any condition', () => {
     const metadata = rules.filter((rule) => rule.permission_set_names.includes('SecretManagerReadOnly'));
     expect(metadata).toHaveLength(1);
     expect(metadata[0]?.condition).toBeUndefined();
@@ -60,7 +60,7 @@ describe('deploy key rights', () => {
     const all = rules.flatMap(setsOf);
     expect(all.filter((set) => set.startsWith('LoadBalancers'))).toEqual(['LoadBalancersReadOnly']);
     expect(all.filter((set) => set.startsWith('IPAM'))).toEqual(['IPAMFullAccess']);
-    // Measured with the deploy key: a private NIC at a reserved address is refused (403) without the private network's write set or either NIC family.
+    // Measured with the deploy key: a private NIC at a reserved address is rejected (403) without the private network's write set or either NIC family.
     expect(all).toEqual(expect.arrayContaining(['PrivateNetworksFullAccess', 'InstancesPrivateNicCreate', 'InstancesPrivateNetworkInterfaceCreate']));
   });
 

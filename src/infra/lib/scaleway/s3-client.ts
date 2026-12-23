@@ -50,7 +50,7 @@ export function isNotFound(err: unknown): boolean {
   return name === 'NoSuchKey' || name === 'NotFound' || status === 404;
 }
 
-/** True for the bucket refusing the key. */
+/** True for the bucket rejecting the key. */
 export function isAccessDenied(err: unknown): boolean {
   const { name, status } = s3ErrorInfo(err);
   return name === 'AccessDenied' || status === 403;

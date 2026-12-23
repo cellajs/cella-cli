@@ -39,7 +39,7 @@ The file is the only stored copy. A save compares the block as it was opened, as
 Changes to different lines both stay. When both changed the same text, nothing is written and the page shows the two
 versions to pick from.
 
-Every save is read back first. It is refused when Markdown would not hold the text as typed, or when anything else in
+Every save is read back first. It is rejected when Markdown would not hold the text as typed, or when anything else in
 the file would change. A save shows where it went, with an Undo, and names the links that pointed at a heading whose
 text changed.
 
@@ -55,6 +55,6 @@ editor writes neither.
 ## Who can write
 
 The editor's endpoints answer only the app's own page, open at a `localhost` address on the machine that runs the dev
-server. A request from another site is refused, and so is one from another machine when the dev server listens on the
+server. A request from another site is rejected, and so is one from another machine when the dev server listens on the
 network, and one that came through a tunnel or a proxy. A path outside the repository, or a file no page shows, is
-refused too. An app's own dev endpoint that writes source files can take the same check, `requireOwnPage`.
+rejected too. An app's own dev endpoint that writes source files can take the same check, `requireOwnPage`.

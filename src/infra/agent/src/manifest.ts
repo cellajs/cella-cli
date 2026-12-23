@@ -13,7 +13,7 @@ export interface Manifest {
 /** The metadata service, which serves user data only to a request from a source port below 1024: a higher port is answered 400. */
 export const metadataHost = '169.254.42.42';
 
-/** Parse the manifest; a malformed one is refused, and the agent keeps the state it had. */
+/** Parse the manifest; a malformed one is rejected, and the agent keeps the state it had. */
 function parseManifest(text: string): Manifest {
   const raw = JSON.parse(text) as unknown;
   if (!isRecord(raw) || typeof raw.role !== 'string' || typeof raw.release !== 'string' || typeof raw.drain !== 'boolean') {

@@ -82,7 +82,7 @@ export async function openPublicEndpoint(
 
 /**
  * Delete every public endpoint of the instance, then re-read it until it is `ready` with none left; throws when it never gets there. Each delete
- * waits for a `ready` instance first, as Scaleway refuses an endpoint change while the instance is still configuring.
+ * waits for a `ready` instance first, as Scaleway rejects an endpoint change while the instance is still configuring.
  */
 export async function closePublicEndpoints(
   client: Pick<RdbClient, 'getInstance' | 'deleteEndpoint'>,
@@ -141,17 +141,17 @@ function checkEntry(entry: string): EntryCheck {
   return { ok: true, cidr, size };
 }
 
-/** Validated ACL: the canonical CIDR list, or the first refusal. */
+/** Validated ACL: the canonical CIDR list, or the first rejection. */
 type AclParse = { ok: true; cidrs: string[] } | { ok: false; reason: string };
 
 /**
- * Parse a comma-separated operator ACL into de-duplicated canonical IPv4 CIDRs, or return the first refusal. Each
+ * Parse a comma-separated operator ACL into de-duplicated canonical IPv4 CIDRs, or return the first rejection. Each
  * entry becomes the network it names: a bare address gains `/32`, host bits are cleared, and an IPv4-mapped IPv6
- * entry becomes the IPv4 range it names. Refused: IPv6 and malformed input, any range opening the database to the
+ * entry becomes the IPv4 range it names. Rejected: IPv6 and malformed input, any range opening the database to the
  * whole internet (a `/0` or the unspecified network), a prefix wider than `/24`, and entries that
  * together open more than half of IPv4. Sizes add up as written, so nested ranges count twice; they are redundant anyway. Free of prompts and I/O: the CLI checks the operator's input with it, and the
  * postgres store checks the stack config again before it creates the ACL. Scaleway's database ACL takes IPv4 CIDRs only,
- * and the provider refuses IPv6 at apply time.
+ * and the provider rejects IPv6 at apply time.
  */
 export function parseAclInput(raw: string): AclParse {
   const entries = raw

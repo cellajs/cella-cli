@@ -79,7 +79,7 @@ describe('the values file', () => {
     ['a name with two values', 'COOKIE_SECRET=s3cr3t-one\nCOOKIE_SECRET=s3cr3t-two\n', ':2'],
     ['a line that is no NAME=value', 'COOKIE_SECRET=s3cr3t-one\nexport TOKEN: hunter2\n', ':2'],
     ['a value in quotes', 'COOKIE_SECRET="s3cr3t-one"\n', ':1'],
-  ])('refuses %s, naming the line without its text', (_, text, line) => {
+  ])('rejects %s, naming the line without its text', (_, text, line) => {
     writeFileSync(path, text);
     expect(() => readValues(path)).toThrow(line);
     expect(() => readValues(path)).not.toThrow(/s3cr3t|hunter2/);

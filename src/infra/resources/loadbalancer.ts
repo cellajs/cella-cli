@@ -42,7 +42,7 @@ if (!defaultService) {
 
 // The default-route service owns the app host; the engine never names a service literal.
 const appHost = serviceHost(defaultService.slug);
-// Backstops for the refusals `deriveInfra` makes before any resource: one record and one certificate serve every route.
+// Backstops for the rejections `deriveInfra` makes before any resource: one record and one certificate serve every route.
 const hostIssue = apexHostIssue(appHost, dnsZone) ?? routedHostIssue(appConfig);
 if (hostIssue) throw new Error(`loadbalancer: ${hostIssue}`);
 // Zone-apex resources belong to exactly one stack per zone, the one serving `www.<zone>`: a second stack's apex A record would round-robin production traffic to it.

@@ -413,8 +413,8 @@ interface ClassifiedRun {
   collisions: [string, string][];
 }
 
-/** The files of a run that writes them, refused when their merge would leave a case collision. */
-function refuseCaseCollisions({ files, collisions }: ClassifiedRun): AnalyzedFile[] {
+/** The files of a run that writes them, rejected when their merge would leave a case collision. */
+function rejectCaseCollisions({ files, collisions }: ClassifiedRun): AnalyzedFile[] {
   if (collisions.length > 0) throw new Error(caseCollisionText(collisions));
   return files;
 }
@@ -488,7 +488,7 @@ async function classifyRefs(
   return { files, collisions: caseCollisions(trees, files, appMoved) };
 }
 
-/** {@link classifyRefs} for adopt, which refuses a case collision. */
+/** {@link classifyRefs} for adopt, which rejects a case collision. */
 export async function analyzeRefs(
   repoRoot: string,
   appRef: string,
@@ -496,7 +496,7 @@ export async function analyzeRefs(
   baseRef: string,
   protection: Protection,
 ): Promise<AnalyzedFile[]> {
-  return refuseCaseCollisions(await classifyRefs(repoRoot, appRef, upstreamRef, baseRef, protection, false));
+  return rejectCaseCollisions(await classifyRefs(repoRoot, appRef, upstreamRef, baseRef, protection, false));
 }
 
 /**
@@ -557,9 +557,9 @@ export function classifyUpgradeRun(config: RuntimeConfig, upstream: UpstreamCont
   return classifyRefs(config.repoRoot, appRef, upstream.ref, upstream.mergeRef, upgradeProtection(config), true, upstream.renamePath);
 }
 
-/** {@link classifyUpgradeRun} for the upgrade, which refuses a case collision. */
+/** {@link classifyUpgradeRun} for the upgrade, which rejects a case collision. */
 export async function classifyUpgrade(config: RuntimeConfig, upstream: UpstreamContext, appRef = 'HEAD'): Promise<AnalyzedFile[]> {
-  return refuseCaseCollisions(await classifyUpgradeRun(config, upstream, appRef));
+  return rejectCaseCollisions(await classifyUpgradeRun(config, upstream, appRef));
 }
 
 /** Counts by status; a changed managed file counts as `managed`. */

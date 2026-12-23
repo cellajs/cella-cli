@@ -306,7 +306,7 @@ describe('the run record', () => {
 
   it('must not fail a deploy whose record cannot be written', async () => {
     arrange();
-    vi.mocked(writeRunRecord).mockRejectedValue(new Error('bucket refused'));
+    vi.mocked(writeRunRecord).mockRejectedValue(new Error('bucket rejected'));
     await expect(runDeploy(baseOpts, run, deployEnv)).resolves.toBeUndefined();
   });
 });

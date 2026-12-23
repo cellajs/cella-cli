@@ -60,7 +60,7 @@ const mmdbMetadataMarker = Buffer.from('\xab\xcd\xefMaxMind.com', 'latin1');
 
 /**
  * A downloaded archive is trusted only when it gunzips and the payload ends in the MMDB metadata section; anything
- * else (an HTML error page, a truncated stream) is refused before a single byte reaches the bucket.
+ * else (an HTML error page, a truncated stream) is rejected before a single byte reaches the bucket.
  */
 export const verifyMmdbArchive = (archive: Uint8Array): { ok: true } | { ok: false; reason: string } => {
   let payload: Buffer;

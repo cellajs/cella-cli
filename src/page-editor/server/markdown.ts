@@ -341,7 +341,7 @@ function spliceBlocks(base: string, start: number, end: number, blocks: DocBlock
 const describe = (entries: SourceEntry[], source: string) =>
   entries.map(({ start, end, block }) => (block ? JSON.stringify(cleanBlocks([block])) : source.slice(start, end)));
 
-const refusal = 'Markdown cannot hold this text at this spot. Nothing is written.';
+const rejection = 'Markdown cannot hold this text at this spot. Nothing is written.';
 
 /** The lists right above and below a range, when removing it makes them one list. */
 function listsAround(entries: SourceEntry[], start: number, end: number) {
@@ -371,7 +371,7 @@ export function writeBlocks(parse: ParsePage, file: string, base: string, start:
   const expected = describe(entries.filter(kept), base);
   expected.splice(at, 0, ...cleaned.map((block) => JSON.stringify([block])));
   const written = describe(readEntries(parse(file, next), next), next);
-  if (written.length !== expected.length || written.some((entry, index) => entry !== expected[index])) throw new Error(refusal);
+  if (written.length !== expected.length || written.some((entry, index) => entry !== expected[index])) throw new Error(rejection);
   return next;
 }
 
@@ -380,7 +380,7 @@ export function requireOnlyText(parse: ParsePage, file: string, current: string,
   const otherParts = (source: string) =>
     readEntries(parse(file, source), source).flatMap(({ start, end, block }) => (block ? [] : [source.slice(start, end)]));
   const known = new Set(otherParts(current));
-  if (otherParts(next).some((part) => !known.has(part))) throw new Error(refusal);
+  if (otherParts(next).some((part) => !known.has(part))) throw new Error(rejection);
 }
 
 /** Start of the `data-doc-block` value of every block of a file with this text. */

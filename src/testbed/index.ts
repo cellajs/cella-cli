@@ -389,7 +389,7 @@ async function stopTestbed(testbed: Testbed): Promise<number> {
   return 0;
 }
 
-/** The lock of a running testbed this checkout may use; refuses one another checkout holds. */
+/** The lock of a running testbed this checkout may use; rejects one another checkout holds. */
 function ownLock(testbed: Testbed): Lock | undefined {
   const lock = readLock(testbed);
   if (lock && lock.repoRoot !== testbed.repoRoot) {

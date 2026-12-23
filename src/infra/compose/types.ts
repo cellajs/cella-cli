@@ -31,7 +31,7 @@ export interface ComposeService {
   /** Names the service answers to on the project's network beside its own. */
   networks?: { default: { aliases: readonly string[] } };
   stop_grace_period?: string;
-  /** `.env` first; the agent fetches `.env.runtime` at its boot, so Compose loads the file before it exists without a refusal. */
+  /** `.env` first; the agent fetches `.env.runtime` at its boot, so Compose loads the file before it exists without a rejection. */
   env_file?: readonly (string | { path: string; required: false })[];
   environment?: Readonly<Record<string, string>>;
   healthcheck?: HealthCheck;

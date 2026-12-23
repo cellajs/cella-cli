@@ -27,8 +27,8 @@ export interface OwnerKey extends KeyPair {
 /**
  * An Owner API key for every action that writes IAM: an Owner moment of an install or a rotation, the operator key, the IAM update. It is
  * typed at the prompt, never read from the environment.
- * The bearer is validated first: an organization Owner, or a principal holding IAMManager; an application the engine created is refused by name.
- * The key is used as it is: an Owner moment runs no Pulumi and no child process. A durable key (`durableKeyLife`) is refused, as it would
+ * The bearer is validated first: an organization Owner, or a principal holding IAMManager; an application the engine created is rejected by name.
+ * The key is used as it is: an Owner moment runs no Pulumi and no child process. A durable key (`durableKeyLife`) is rejected, as it would
  * write IAM from every address between Owner moments, and so is one about to end (`endingKeyMinutes`). Every failure names the fix and
  * exits before the stack is touched.
  * A key typed at the prompt is kept in memory for this run of the CLI, so a menu session asks once; every action validates it again.
@@ -75,7 +75,7 @@ export async function acquireOwnerKey(
   if (life) {
     forgetOwnerKey();
     console.error(
-      `${warningMark} This key would write IAM from every address ${life}, so an Owner moment refuses it. Make one that expires within hours (console → your user → API keys → Generate API key, with an expiration), and revoke it after.`,
+      `${warningMark} This key would write IAM from every address ${life}, so an Owner moment rejects it. Make one that expires within hours (console → your user → API keys → Generate API key, with an expiration), and revoke it after.`,
     );
     endAction(1);
   }
@@ -93,10 +93,10 @@ export async function acquireOwnerKey(
   return { ...pair, organizationId, bearer: desc };
 }
 
-/** End the action on a check Scaleway gave no answer to: the key was not refused, so a key the run holds stays for the retry. */
+/** End the action on a check Scaleway gave no answer to: the key was not rejected, so a key the run holds stays for the retry. */
 function endUnanswered(error: unknown): never {
   console.error(`${warningMark} Could not reach Scaleway to check the Owner key (${errorMessage(error)}).`);
-  if (rememberedOwnerKey()) console.error(pc.dim('  Scaleway did not refuse it: the key is kept for this run.'));
+  if (rememberedOwnerKey()) console.error(pc.dim('  Scaleway did not reject it: the key is kept for this run.'));
   return endAction(1);
 }
 

@@ -226,7 +226,7 @@ export async function holdsCommittedUpgrade(repoRoot: string): Promise<boolean> 
 }
 
 /** Reject shipping an upgrade branch that holds no committed upgrade, such as one a person named like it. */
-export function refuseBranchWithoutUpgrade(branch: string): number {
+export function rejectBranchWithoutUpgrade(branch: string): number {
   console.info();
   console.info(pc.yellow(`'${branch}' holds no committed upgrade: \`cella upgrade\` ships only a branch it merged an upgrade on.`));
   console.info(pc.dim(`to upgrade, switch to '${defaultBranch}' and rerun. to keep this branch, rename it out of '${upgradeBranchPrefix}/'.`));

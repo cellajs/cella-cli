@@ -41,7 +41,7 @@ export interface Command<Options = unknown, Job extends string | undefined = str
   /** The page `cella help <name>` prints in place of commander's, for a command that hands over. */
   help?: () => string;
   /**
-   * The jobs its first operand names, the default first. The entry refuses any other and hands the default to `parse`
+   * The jobs its first operand names, the default first. The entry rejects any other and hands the default to `parse`
    * when none is named; the menu asks for one that runs without words. Empty: the command has one job.
    */
   jobs: [name: Exclude<Job, undefined>, description: string][];
@@ -50,7 +50,7 @@ export interface Command<Options = unknown, Job extends string | undefined = str
    * Variadic ones also collect the words after `--`, which `parse` gets apart as the passthrough.
    */
   operands?: CommandOption;
-  /** Its options; one that names a job is refused with any other job and says so in `--help`. */
+  /** Its options; one that names a job is rejected with any other job and says so in `--help`. */
   options?: [flags: string, description: string, job?: Exclude<Job, undefined>][];
   /** What the words after `--` are for, in `--help`, for a command without operands. */
   passthrough?: CommandOption;

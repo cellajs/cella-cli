@@ -45,7 +45,7 @@ function rejectAt(path: readonly PropertyKey[], message: string): never {
   throw new Error(`${descriptionFiles.app}: ${path.length > 0 ? keyPath(path) : '(root)'}: ${message}`);
 }
 
-/** Refuses what the merge has no rule for, anywhere in the app's file: a prototype key, a null and a list member that is no plain value. */
+/** Rejects what the merge has no rule for, anywhere in the app's file: a prototype key, a null and a list member that is no plain value. */
 function validateAppFile(value: unknown, path: PropertyKey[]): void {
   if (value === null) rejectAt(path, `is null: this file adds and replaces values, and a removal edits ${descriptionFiles.template}`);
   if (Array.isArray(value)) {
@@ -111,9 +111,9 @@ export function mergeDescription(template: unknown, app: unknown): MergedDescrip
 }
 
 /**
- * Names the app's file in each line of a refusal of the merged description whose key path that file wrote or holds, and both files where
- * the path holds lines of both. Without the app's file the refusal stays as it is.
- * @param error a refusal whose lines read `cella/infra/description.yml: <path>: <message>`
+ * Names the app's file in each line of a rejection of the merged description whose key path that file wrote or holds, and both files where
+ * the path holds lines of both. Without the app's file the rejection stays as it is.
+ * @param error a rejection whose lines read `cella/infra/description.yml: <path>: <message>`
  * @returns the same error, its message rewritten
  */
 export function attributed(error: unknown, written: readonly string[]): unknown {

@@ -69,9 +69,9 @@ describe('the merge', () => {
   });
 });
 
-describe('the merge refuses', () => {
+describe('the merge rejects', () => {
   const twice = 'is declared whole here and in cella/infra/description.yml: keep one declaration, or state here only the fields this file changes';
-  const cases: [refusal: string, app: unknown, message: string][] = [
+  const cases: [rejection: string, app: unknown, message: string][] = [
     ['a file that is no map', ['reports'], '(root): '],
     // yaml defines a __proto__ key as the object's own entry
     ['a key a JavaScript object reads from its prototype', parse('services:\n  __proto__: { port: 4010 }\n'), 'services.__proto__: '],
@@ -85,7 +85,7 @@ describe('the merge refuses', () => {
     ['a secret the template declares, declared whole', { runtimeSecrets: { ADMIN_EMAIL: reportsToken } }, `runtimeSecrets.ADMIN_EMAIL: ${twice}`],
   ];
 
-  it.each(cases)('%s', (_refusal, app, message) => {
+  it.each(cases)('%s', (_rejection, app, message) => {
     expect(() => mergeDescription(template(), app)).toThrow(`cella/infra/description.app.yml: ${message}`);
   });
 });
@@ -110,7 +110,7 @@ it("resolves a split description as the one file holding the app's lines at thei
   expect(view(mergeDescription(template(), app).description)).toBe(view(single));
 });
 
-describe('a refusal of the merged description names', () => {
+describe('a rejection of the merged description names', () => {
   const both = 'cella/infra/description.yml and cella/infra/description.app.yml';
   const cases: [file: string, app: unknown, line: string, edit?: (file: ReturnType<typeof template>) => void][] = [
     [
@@ -141,7 +141,7 @@ describe('a refusal of the merged description names', () => {
     const file = template();
     edit?.(file);
     const { description, written } = mergeDescription(file, app);
-    let message = 'no refusal';
+    let message = 'no rejection';
     try {
       resolveFile(description, importExport);
     } catch (error) {

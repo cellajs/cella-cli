@@ -114,7 +114,7 @@ describe('writeEnvValues', () => {
     expect(readFileSync(path, 'utf8')).toBe('INFRA_MODE=production\nSCW_OBSERVER_ACCESS_KEY=SCWO\nSCW_OBSERVER_SECRET_KEY=s\n');
   });
 
-  it('refuses a value that spans lines', () => {
+  it('rejects a value that spans lines', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'envw-')), '.env.staging');
     expect(() => writeEnvValues(path, { X: 'a\nb' })).toThrow(/cannot span lines/);
   });

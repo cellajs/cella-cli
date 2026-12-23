@@ -23,7 +23,7 @@ const exported = {
 };
 
 describe('withoutUrns', () => {
-  it('drops the resources and every mention of them, and keeps the rest as exported: an import refuses a dependency the state lacks', () => {
+  it('drops the resources and every mention of them, and keeps the rest as exported: an import rejects a dependency the state lacks', () => {
     const next = withoutUrns(exported, [uploadsPolicy, bootDiagPolicy]) as typeof exported;
     expect(next.version).toBe(3);
     expect(next.deployment.manifest).toEqual({ time: 't' });
@@ -33,7 +33,7 @@ describe('withoutUrns', () => {
     expect(definition.propertyDependencies).toEqual({ env: [statePolicy] });
   });
 
-  it('refuses a document that is no stack export', () => {
+  it('rejects a document that is no stack export', () => {
     expect(() => withoutUrns({}, [])).toThrow('not a pulumi stack export');
   });
 });

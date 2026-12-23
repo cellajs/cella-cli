@@ -111,7 +111,7 @@ describe('parseCommandLine', () => {
     expect(() => parse('testbed', 'stop', '--fresh')).toThrow(/--fresh goes with `testbed start`/);
   });
 
-  it('takes shot ids as operands, and refuses an a11y flag given to another job', () => {
+  it('takes shot ids as operands, and rejects an a11y flag given to another job', () => {
     expect(parse('shoot', 'settings', 'org-page', '--out', '/tmp/shots')).toEqual({
       ids: ['settings', 'org-page'],
       out: '/tmp/shots',

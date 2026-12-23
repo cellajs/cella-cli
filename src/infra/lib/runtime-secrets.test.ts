@@ -91,7 +91,7 @@ describe('derived runtime secrets', () => {
 
 // An app's tests ask which secrets a service receives: a mistyped slug must fail there, not pass a leak check on an empty list
 describe('runtimeSecretsForConsumer', () => {
-  it('refuses a slug the description names no service by', () => {
+  it('rejects a slug the description names no service by', () => {
     expect(() => runtimeSecretsForConsumer('backnd')).toThrow(/names no service 'backnd'/);
   });
 });

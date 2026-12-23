@@ -77,7 +77,7 @@ describe('readTokens', () => {
       { $type: 'gradient', $value: [{ color: '{lockup.gap}', position: 0 }] },
       /gradient\.glow: a color is asked for, and \{lockup\.gap\} is a number/,
     ],
-  ])('refuses %s, by the token', (_, path, value, problem) => {
+  ])('rejects %s, by the token', (_, path, value, problem) => {
     expect(problemsOf(() => readTokens(edited(path, value), 'brand/tokens.app.json'))).toContainEqual(expect.stringMatching(problem));
   });
 });
@@ -90,10 +90,10 @@ describe('readDrawing', () => {
   });
 
   it.each<[what: string, source: string, problem: RegExp]>([
-    ['text', svg('<text x="0" y="8">cella</text>'), /<text> is refused/],
-    ['an image', svg('<image href="logo.png" width="10" height="10"/>'), /<image> is refused/],
-    ['a style element', svg('<style>path { fill: red }</style>'), /<style> is refused/],
-    ['a script', svg('<script>alert(1)</script>'), /<script> is refused/],
+    ['text', svg('<text x="0" y="8">cella</text>'), /<text> is rejected/],
+    ['an image', svg('<image href="logo.png" width="10" height="10"/>'), /<image> is rejected/],
+    ['a style element', svg('<style>path { fill: red }</style>'), /<style> is rejected/],
+    ['a script', svg('<script>alert(1)</script>'), /<script> is rejected/],
     ['a style attribute', svg('<path style="fill: red" d="M0 0h10v10z"/>'), /<path> has a style attribute/],
     ['an event handler', svg('<g onclick="alert(1)"/>'), /<g> has the event handler onclick/],
     ['a link out of the drawing', svg('<linearGradient href="https://example.com/a.svg#b"/>'), /<linearGradient> links https/],
@@ -101,7 +101,7 @@ describe('readDrawing', () => {
     ['a drawing without a viewBox', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h10v10z"/></svg>', /no viewBox of four numbers/],
     ['an element that is never closed', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g>', /<g> is never closed/],
     ['an attribute given twice', svg('<path d="M0 0" d="M1 1"/>'), /<path> has d twice/],
-  ])('refuses %s, naming it', (_, source, problem) => {
+  ])('rejects %s, naming it', (_, source, problem) => {
     expect(problemsOf(() => readDrawing(source, 'brand/mark.app.svg', { square: true }))).toContainEqual(expect.stringMatching(problem));
   });
 });

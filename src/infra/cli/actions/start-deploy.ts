@@ -99,20 +99,20 @@ export async function environmentTarget(context: InfraContext): Promise<Target |
  * Record a rotation of keys or values beside the live record, under the lease, with the operator key. A key rotation is stamped with the
  * time Object Storage stored the lease, which is taken after the Owner moment deleted the old keys: what a lost key wrote is older, whatever
  * this machine's clock says.
- * @param refusal what a refusal of the lease says has become of the action, which made its change before it records it
+ * @param rejection what a rejection of the lease says has become of the action, which made its change before it records it
  * @throws for a key rotation whose lease answers no stored time, as when an Unlock removed it: nothing is recorded
  */
 export async function recordRotationUnderLease(
   context: InfraContext,
   operator: OperatorKey,
   kind: 'keys' | 'values',
-  refusal: string,
+  rejection: string,
 ): Promise<Rotations> {
   const { appConfig } = context;
   const stack = stackNameFor(context);
   const state = stateKeyOf(operator, context.projectId);
   const operation = kind === 'keys' ? 'rotate-keys' : 'record-values';
-  const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation, refusal });
+  const lock = await acquireStackLockOrEnd({ appConfig, ...state, stack, operation, rejection });
   try {
     const { control, bucket } = await bootDiagOn(context, operator);
     const now = kind === 'keys' ? await readObjectModified(control, bucket, lockKey(stack)) : new Date();

@@ -118,7 +118,7 @@ const agentEnvContent = (p: MachineUserDataParams): string =>
   `AGENT_IMAGE=${p.agentImage.image}\nAGENT_ARCHIVE_SHA256=${p.agentImage.sha256}\nAGENT_ARCHIVE_URL=${p.agentImage.url}`;
 
 /**
- * Load the agent from its archive when the daemon lacks it, refusing an archive whose sha256 differs, then start it as the `infra-agent`
+ * Load the agent from its archive when the daemon lacks it, rejecting an archive whose sha256 differs, then start it as the `infra-agent`
  * Compose service, attached so its output reaches the boot log and the serial console. Compose runs from the agent's own image, which
  * carries the CLI the machine's image may lack. The unit runs it at every boot, so the rule that keeps app containers off the metadata
  * service, which hands a root process the user data (the links, until the deploy strips them, and the manifest), is set here, before any
@@ -133,7 +133,7 @@ if ! docker image inspect "$AGENT_IMAGE" >/dev/null 2>&1; then
   curl -fsS --max-time 240 --retry 5 --retry-all-errors -o /opt/app/images/agent.tar "$AGENT_ARCHIVE_URL" || { echo "the agent archive could not be fetched"; exit 1; }
   if ! echo "$AGENT_ARCHIVE_SHA256  /opt/app/images/agent.tar" | sha256sum -c --status; then
     rm -f /opt/app/images/agent.tar
-    echo "the agent archive differs from its digest: refused"
+    echo "the agent archive differs from its digest: rejected"
     exit 1
   fi
   docker load --quiet --input /opt/app/images/agent.tar || exit 1

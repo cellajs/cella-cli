@@ -49,7 +49,7 @@ pnpm cella upgrade --ref 4f7d87c
 ```
 
 A run never upgrades to a point behind the last upgrade: release tracking says `nothing to upgrade` until a newer
-release exists, and a `--ref` behind it is refused.
+release exists, and a `--ref` behind it is rejected.
 
 ## The three runs
 

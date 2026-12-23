@@ -64,7 +64,7 @@ export function parseOrphanedDeletes(output: string): string[] {
   return [...urns];
 }
 
-/** `pulumi state delete --yes` each URN. A refusal (a dependent still references the entry) is reported and the entry left in place. */
+/** `pulumi state delete --yes` each URN. A rejection (a dependent still references the entry) is reported and the entry left in place. */
 export function pruneOrphanedDeletes(urns: string[], stack: string, env: NodeJS.ProcessEnv): boolean {
   let ok = true;
   for (const urn of urns) {
@@ -73,7 +73,7 @@ export function pruneOrphanedDeletes(urns: string[], stack: string, env: NodeJS.
       console.info(`  pruned ${urn}`);
     } else {
       ok = false;
-      console.warn(`${warningMark} state delete refused for ${urn}: ${(res.stderr ?? '').trim().slice(0, 300)}`);
+      console.warn(`${warningMark} state delete rejected for ${urn}: ${(res.stderr ?? '').trim().slice(0, 300)}`);
     }
   }
   return ok;

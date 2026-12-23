@@ -177,7 +177,7 @@ function leavesRange(range: string, from: string | undefined, to: string | undef
 
 /**
  * The patch that holds an update back: the update moves the patched package itself, or its new version asks for
- * another version of it. pnpm refuses a patch that nothing uses, and a second copy of the package would run unpatched.
+ * another version of it. pnpm rejects a patch that nothing uses, and a second copy of the package would run unpatched.
  */
 function holdingPatch(patches: string[], name: string, pkg: OutdatedPackage, installed: DependencyRanges | undefined): string | null {
   const rangeOf = (manifest: DependencyRanges | undefined, dependency: string) =>

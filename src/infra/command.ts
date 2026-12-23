@@ -17,7 +17,7 @@ const description = join('cella', 'infra', 'description.yml');
 
 /**
  * Whether `dir` is an app root with infra, or its `cella/infra` folder, where Pulumi runs the program. The app's `cella` folder counts too:
- * the engine's start refuses it with the app's root.
+ * the engine's start rejects it with the app's root.
  */
 export function hasInfraFolder(dir: string): boolean {
   if (existsSync(join(dir, description)) || existsSync(join(dir, 'infra', 'description.yml'))) return true;
@@ -42,7 +42,7 @@ export const infraCommand: Command<InfraOptions> = {
     if (!hasInfraFolder(dir)) throw new Error(`this app has no infra: ${description} is missing`);
     // The engine finds the app root from the working directory: this folder, or two up when it is the cella/infra folder
     process.chdir(dir);
-    // Refuses a root without cella/infra/description.yml before any of the engine loads
+    // Rejects a root without cella/infra/description.yml before any of the engine loads
     await import('./lib/utils/paths');
     // The engine ends its own work on ctrl-c, a stack lease among it, and then the process
     handOverSignals();

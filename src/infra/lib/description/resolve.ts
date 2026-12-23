@@ -109,12 +109,12 @@ function parse<T extends z.ZodType>(schema: T, input: unknown, source: string): 
   throw new Error(lines.join('\n'));
 }
 
-/** Refuses a key a JavaScript object reads from its prototype, anywhere in the parsed file: zod drops such an entry from a record. */
-function refusePrototypeKeys(value: unknown, path: readonly string[] = []): void {
+/** Rejects a key a JavaScript object reads from its prototype, anywhere in the parsed file: zod drops such an entry from a record. */
+function rejectPrototypeKeys(value: unknown, path: readonly string[] = []): void {
   if (typeof value !== 'object' || value === null) return;
   for (const [key, child] of Object.entries(value)) {
     if (prototypeKeys.has(key)) rejectAt(keyPath([...path, key]), 'is a key a JavaScript object reads from its prototype');
-    refusePrototypeKeys(child, [...path, key]);
+    rejectPrototypeKeys(child, [...path, key]);
   }
 }
 
@@ -145,10 +145,10 @@ async function importReference(reference: string, path: string, importExport: Im
 }
 
 /**
- * Refuses an env key that is a runtime secret's variable, as Compose gives the `environment` line the win over the env file's value, or a
+ * Rejects an env key that is a runtime secret's variable, as Compose gives the `environment` line the win over the env file's value, or a
  * variable the engine sets.
  */
-function refuseEnvKeys(path: string, entries: Readonly<Record<string, string>>, secretVariables: ReadonlySet<string>): void {
+function rejectEnvKeys(path: string, entries: Readonly<Record<string, string>>, secretVariables: ReadonlySet<string>): void {
   for (const name of Object.keys(entries)) {
     if (secretVariables.has(name)) rejectAt(`${path}.${name}`, "is a runtime secret's variable, which the machine's env file holds");
     const setBy = engineVariableSetter(name);
@@ -182,11 +182,11 @@ function dockerfileOf(dockerfile: string | undefined, path: string): string | un
 }
 
 /**
- * Refuses a port two listeners share. An internal listener on a public one's port would let the public LB pool reach the server-to-server
+ * Rejects a port two listeners share. An internal listener on a public one's port would let the public LB pool reach the server-to-server
  * routes, and the single-process host publishes every service's ports beside its agent's.
  * @throws for an internal port or agent port another service holds, and an agent port outside the port range
  */
-export function refusePortCollisions(services: Readonly<Record<string, AppServiceConfig>>): void {
+export function rejectPortCollisions(services: Readonly<Record<string, AppServiceConfig>>): void {
   const owners = new Map<number, string>();
   for (const [slug, { port }] of Object.entries(services)) owners.set(port, slug);
   for (const [slug, { internalPort }] of Object.entries(services)) {
@@ -230,8 +230,8 @@ function resolveServices(
       referenceOf(headers, `${path}.headers`);
       proxyHeadersReference = headers;
     }
-    refuseEnvKeys(`${path}.env`, env, secretVariables);
-    refuseEnvKeys(`${path}.release.env`, entry.release?.env ?? {}, secretVariables);
+    rejectEnvKeys(`${path}.env`, env, secretVariables);
+    rejectEnvKeys(`${path}.release.env`, entry.release?.env ?? {}, secretVariables);
     services[slug] = {
       ...fields,
       image: `\${REGISTRY}/${entry.reusesImageOf ?? slug}:\${${imageTagVariable(slug)}:-latest}`,
@@ -239,7 +239,7 @@ function resolveServices(
       ...envOf(env, proxy),
     };
   }
-  refusePortCollisions(services);
+  rejectPortCollisions(services);
   return { services, proxyHeadersReference };
 }
 
@@ -249,7 +249,7 @@ function resolveSecrets(file: DescriptionFile, storedNames: Map<string, string>,
     const path = `runtimeSecrets.${variable}`;
     const { secretName = storedNameOf(variable), required, generation, rotatable, derivedFrom, group, description, secret } = entry;
     const { services: named = [], images = [] } = entry;
-    refuseUnknownServices(file, `${path}.services`, named);
+    rejectUnknownServices(file, `${path}.services`, named);
     images.forEach((image, index) => {
       if (!Object.hasOwn(file.services, image) || file.services[image].reusesImageOf !== undefined) {
         rejectAt(`${path}.images.${index}`, `names no image '${image}': an image takes the slug of the service that builds it`);
@@ -327,15 +327,15 @@ function resolveManagedKeys(file: DescriptionFile): Record<string, ManagedKeyCon
 /** The names a login of the app's may not take: an engine role's SQL name or password key, and the superuser of a host's database. */
 const engineLoginNames = new Set<string>([...databaseRoles, ...Object.values(postgresRoleNames), 'postgres']);
 
-/** Refuses a service list's entry the description declares no service for. */
-function refuseUnknownServices(file: DescriptionFile, path: string, services: readonly string[]): void {
+/** Rejects a service list's entry the description declares no service for. */
+function rejectUnknownServices(file: DescriptionFile, path: string, services: readonly string[]): void {
   services.forEach((slug, index) => {
     if (!Object.hasOwn(file.services, slug)) rejectAt(`${path}.${index}`, `names no service '${slug}'`);
   });
 }
 
 /**
- * Takes the variable and stored name of a value the engine fills. Refused when `runtimeSecrets` declares the variable too, another
+ * Takes the variable and stored name of a value the engine fills. Rejected when `runtimeSecrets` declares the variable too, another
  * secret holds it, or the stored name is no kebab-case name or another's.
  */
 function takeVariable(
@@ -370,7 +370,7 @@ function validateLogins(
   for (const [name, { variable, services }] of Object.entries(logins)) {
     const path = `database.logins.${name}`;
     if (engineLoginNames.has(name) || name.startsWith('pg_')) rejectAt(path, `'${name}' is a role the engine or PostgreSQL keeps`);
-    refuseUnknownServices(file, `${path}.services`, services);
+    rejectUnknownServices(file, `${path}.services`, services);
     takeVariable(file, `${path}.variable`, { variable, secretName: storedNameOf(variable) }, storedNames, secretVariables);
   }
 }
@@ -390,7 +390,7 @@ function resolveBuckets(file: DescriptionFile, storedNames: Map<string, string>,
     const at = `buckets.${id}`;
     if (engineBucketIds.has(id)) rejectAt(at, `'${id}' gives the name of one of the engine's buckets`);
     if (path) {
-      refuseUnknownServices(file, `${at}.path.services`, path.services);
+      rejectUnknownServices(file, `${at}.path.services`, path.services);
       takeVariable(file, `${at}.path.variable`, { variable: path.variable, secretName: storedNameOf(path.variable) }, storedNames, secretVariables);
     }
     for (const [name, entry] of Object.entries(access)) {
@@ -399,7 +399,7 @@ function resolveBuckets(file: DescriptionFile, storedNames: Map<string, string>,
       const other = applications.get(application);
       if (other) rejectAt(accessPath, `gives the application name of ${other}`);
       applications.set(application, accessPath);
-      refuseUnknownServices(file, `${accessPath}.services`, entry.services);
+      rejectUnknownServices(file, `${accessPath}.services`, entry.services);
       const secretNames = bucketKeySecretNames(id, name);
       for (const half of ['accessKey', 'secretKey'] as const) {
         const names = { variable: entry.variables[half], secretName: secretNames[half] };
@@ -417,7 +417,7 @@ function resolveBuckets(file: DescriptionFile, storedNames: Map<string, string>,
  * @throws on an unknown key, a wrong type or a broken rule, naming the key's path
  */
 export function resolveFile(file: unknown, importExport: ImportExport): FileRegistries {
-  refusePrototypeKeys(file);
+  rejectPrototypeKeys(file);
   const description = parse(descriptionSchema, file, fileName);
 
   // The runtime folder's containers and the env file's variables beside the description's own: the engine's and the database's
@@ -452,7 +452,7 @@ const maxBucketName = 63;
 /** IAM's longest application or policy name. */
 const maxIamName = 64;
 
-/** Refuses an app bucket whose name, or an access whose policy's name, the mode's slug makes too long, and a bucket named as an upload bucket. */
+/** Rejects an app bucket whose name, or an access whose policy's name, the mode's slug makes too long, and a bucket named as an upload bucket. */
 function validateBucketNames(buckets: FileRegistries['appBuckets'], config: EngineConfig): void {
   for (const [id, bucket] of Object.entries(buckets)) {
     const name = appBucketName(config.slug, id);
@@ -475,9 +475,9 @@ const shown = (value: unknown): string => (value === undefined ? 'none' : JSON.s
 const routedPath = /^\/[a-z0-9-]+$/;
 
 /**
- * Reads the path of each `lbRoute: path` service from its `appConfig` URL, and refuses a port or internal port the file states where the
+ * Reads the path of each `lbRoute: path` service from its `appConfig` URL, and rejects a port or internal port the file states where the
  * mode's `appConfig.services.<slug>` gives another. A routed service without a URL, with a path of more than one lowercase segment or with
- * the path of another service is refused. So is a service without `lbRoute: path` that an enabled `appConfig` URL serves under a path of
+ * the path of another service is rejected. So is a service without `lbRoute: path` that an enabled `appConfig` URL serves under a path of
  * the app's host: the load balancer would send that path to the proxy.
  * @returns the path of each `lbRoute: path` service, by its slug
  */

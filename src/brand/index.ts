@@ -59,7 +59,7 @@ async function runBrand(repoRoot: string): Promise<number> {
     if (!(error instanceof BrandError)) throw error;
     for (const problem of error.problems) console.info(`  ${pc.red('✗')} ${problem}`);
     console.info();
-    printStep('refused', 'nothing was written: fix the brand folder and run it again', pc.red('✗'));
+    printStep('rejected', 'nothing was written: fix the brand folder and run it again', pc.red('✗'));
     return 1;
   }
   await requireChromium(repoRoot);

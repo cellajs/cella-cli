@@ -86,7 +86,7 @@ async function request(auth: ScwAuth, method: string, url: string, body?: string
           error instanceof Error && 'retryAfterMs' in error && typeof error.retryAfterMs === 'number' ? error.retryAfterMs : retryDelayMs,
         retryable: (error) => {
           const status = scwErrorStatus(error);
-          // A create that timed out or met a 5xx may have been made: a POST is sent again only when it never left or was refused as one too many.
+          // A create that timed out or met a 5xx may have been made: a POST is sent again only when it never left or was rejected as one too many.
           if (method === 'POST') return status === undefined ? neverSent(error) : status === 429;
           return status === undefined || transientStatuses.has(status);
         },
@@ -107,7 +107,7 @@ export function scwErrorStatus(error: unknown): number | undefined {
 
 /**
  * True when Scaleway gave no verdict on a call: it never answered, its answer was no JSON, or it failed on its own side (5xx, 429). A key
- * such a call carried was not refused, so the CLI keeps it.
+ * such a call carried was not rejected, so the CLI keeps it.
  */
 export function scwUnanswered(error: unknown): boolean {
   const status = scwErrorStatus(error);

@@ -27,8 +27,8 @@ async function appConfigOf(mode: string) {
   return (await import('../lib/description/app')).engineConfig;
 }
 
-/** A repository read that failed, as the refusal that names the read key a private repository needs. */
-const refusedRead =
+/** A repository read that failed, as the rejection that names the read key a private repository needs. */
+const rejectedRead =
   (mode: string, readKey: string | undefined) =>
   (error: unknown): never => {
     throw repositoryReadError(mode, readKey, error);
@@ -56,7 +56,7 @@ export function repositoryReads({ mode, key, projectId }: MainJobScope): Reposit
       readRepositoryKey(createSecretManagerClient(key, { region: deriveInfra(config).region, projectId })),
     );
     const readKey = await keyRead;
-    return read(readKey).catch(refusedRead(mode, readKey));
+    return read(readKey).catch(rejectedRead(mode, readKey));
   };
   const tempDir = (prefix: string) => mkdtemp(join(tmpdir(), prefix));
   return {

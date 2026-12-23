@@ -555,7 +555,7 @@ export async function getFileHashesAtRef(cwd: string, ref: string): Promise<Map<
 
 /**
  * Tracked delete (`git rm -f`), recording a deletion in the merge result. A path the index lacks is
- * skipped, which git otherwise refuses for the whole batch. With `cached`, the paths leave the index
+ * skipped, which git otherwise rejects for the whole batch. With `cached`, the paths leave the index
  * only and the working tree is untouched.
  */
 export async function gitRm(cwd: string, paths: string[], options: { cached?: boolean } = {}): Promise<void> {
@@ -579,7 +579,7 @@ export async function moveFromRef(cwd: string, ref: string, from: string, to: st
 }
 
 /**
- * Refuse a write or removal at `path` when a folder above it is a symlink: the change would reach a file the
+ * Reject a write or removal at `path` when a folder above it is a symlink: the change would reach a file the
  * repository does not name. A folder stored in another letter case or composition is the same folder and passes.
  * @throws naming the path and the symlinked folder
  */
