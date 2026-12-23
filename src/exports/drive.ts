@@ -1,3 +1,3 @@
 // review:unreviewed
 
-export { loadPlaywright, mintSession, type Session, signOut } from '../utils/drive';
+export { issueSession, loadPlaywright, type Session, signOut } from '../utils/drive';

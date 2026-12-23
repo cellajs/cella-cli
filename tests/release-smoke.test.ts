@@ -14,7 +14,7 @@ const subpathExports: Record<string, string[]> = {
   './config': ['defineConfig'],
   './bench': ['clearBenchSeeds', 'defineScenario', 'distributionOf', 'insertSeedRows', 'loadBenchSeeds', 'runBench', 'writeBenchSeeds'],
   './style': ['classTexts', 'classTokens', 'isClassSource', 'lineColumn', 'loadTailwindNode', 'parseSource', 'repoFiles', 'splitToken'],
-  './drive': ['loadPlaywright', 'mintSession', 'signOut'],
+  './drive': ['loadPlaywright', 'issueSession', 'signOut'],
   './a11y': ['auditContrast', 'defineA11yApp', 'defineA11yBase', 'openState', 'settle'],
   './screenshots': ['defineScreenshotsApp', 'defineScreenshotsBase'],
   './pentest': ['definePentestApp', 'definePentestBase'],
