@@ -22,7 +22,7 @@ import { stampRules } from './stamp-rules';
 import { tailwindClassRule, tailwindContext } from './tailwind-class-rules';
 import { rawColorRule, textColorRule } from './text-color-rules';
 import { tokenContrastRule } from './token-contrast-rules';
-import { productNameRule, replacedWordRule, sourceControlTermRule } from './vocabulary-rules';
+import { productNameRule, sourceControlTermRule } from './vocabulary-rules';
 import { wordingRules } from './wording-rules';
 
 export interface StyleOptions {
@@ -36,7 +36,6 @@ const styleRules: Rule[] = [
   alignmentRule,
   sourceControlTermRule,
   productNameRule,
-  replacedWordRule,
   ...wordingRules,
   ...docRules,
   detachedCommentRule,
