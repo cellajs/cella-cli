@@ -173,16 +173,21 @@ async function upgradeReviewStep(config: RuntimeConfig, run?: UpgradeRunResult):
   return page ? reviewStep(page) : undefined;
 }
 
-/** Next steps while an upgrade branch holds conflicts: resolve, let a rerun commit, review, align. */
+/** What the diff step says when HEAD is the commit of an upgrade's word renames, under the merge. */
+const renameCommitNote = 'HEAD is the rename commit: diff from HEAD^ to see the word renames with the merge';
+
+/** Next steps while an upgrade branch holds conflicts: resolve, read the rename commit with the merge, let a rerun commit, review, align. */
 async function conflictSteps(config: RuntimeConfig, conflicts: string[], run?: UpgradeRunResult): Promise<NextStep[]> {
   const listed = conflicts.slice(0, conflictsListed).map((file) => pc.dim(file));
   if (conflicts.length > conflictsListed) listed.push(pc.dim(`+ ${conflicts.length - conflictsListed} more`));
+  const renamed = (await readUpgradeStart(config.repoRoot)) === 'HEAD^';
   const steps: Array<NextStep | undefined> = [
     {
       label: 'resolve',
       line: `${plural(conflicts.length, 'conflict')} in your editor, then stage them`,
       details: listed,
     },
+    renamed ? { label: 'diff', line: 'git diff --cached HEAD^', details: [pc.dim(renameCommitNote)] } : undefined,
     {
       label: 'finish',
       line: 'pnpm cella upgrade',
@@ -262,7 +267,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
         line: start === 'HEAD' ? 'git diff --cached' : `git diff --cached ${start}`,
         details: [
           pc.dim('the whole merge: `pnpm check` runs the merged source, not only the files listed above'),
-          ...(start === 'HEAD' ? [] : [pc.dim("the merge's word renames included: HEAD applies them to the app")]),
+          ...(start === 'HEAD' ? [] : [pc.dim(renameCommitNote)]),
         ],
       },
       await upgradeReviewStep(config, run),

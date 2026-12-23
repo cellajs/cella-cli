@@ -54,6 +54,8 @@ describe('renameText', () => {
     ['the alignments folder', 'cella/alignments/20261223T1200-refusal/README.md'],
     ['the pending alignments', 'cella/cella.alignments.json'],
     ['a package folder', 'node_modules/refuse/index.js'],
+    ['the pnpm workspace config', 'pnpm-workspace.yaml'],
+    ['an npm config', 'frontend/.npmrc'],
   ])('leaves %s alone', (_, path) => {
     expect(renameText(table, path, 'refused')).toBe('refused');
     expect(renamePath(table, path)).toBe(path);
@@ -109,6 +111,16 @@ describe('checkRenameTable', () => {
       ["words: 'refuse' is listed twice"],
     ],
     ['a source mapped to itself', { tokens: { answerMs: 'answerMs' } }, ["'answerMs' maps to itself"]],
+    [
+      'a source mapped to itself in another letter case',
+      { tokens: { WidgetBox: 'widgetBox' } },
+      ["'WidgetBox' and 'widgetBox' differ only in letter case"],
+    ],
+    [
+      'a token whose source holds a word target',
+      { words: [['widget', 'gadget']], tokens: { gadgetAll: 'toolAll' } },
+      ["token 'gadgetAll' holds a word target: a second run would rename it"],
+    ],
     ['a word that is not lowercase letters', { words: [['Refuse', 'reject']] }, ['words.0.0: a word is lowercase letters']],
     ['an unknown key', { word: [] }, ['table: Unrecognized key: "word"']],
     ['a source that is not JSON', '{ words: [] }', [expect.stringMatching(/^renames.json is not JSON: /)]],
@@ -147,5 +159,41 @@ describe('planRenames', () => {
       /src\/refused and src\/rejected\/index\.ts/,
     );
     expect(planRenames([table], [{ path: 'src/Rejected.ts' }, { path: 'src/rejected.ts' }]).moves).toEqual([]);
+  });
+});
+
+describe('what a table leaves alone or stops on', () => {
+  const neutral = parseRenameTable(
+    JSON.stringify({
+      words: [
+        ['widget', 'gadget'],
+        ['gitx', 'git'],
+      ],
+      keep: ['connection widget'],
+      keysOnly: ['locales/*.json'],
+    }),
+  );
+
+  it.each([
+    ['a .git folder', '.gitx/hooks/post-checkout'],
+    ['a .git folder in another letter case', 'src/.GITX/config'],
+  ])('stops a move into %s', (_, path) => {
+    expect(() => planRenames([neutral], [{ path, text: '' }])).toThrow(/an empty, \., \.\. or \.git segment/);
+  });
+
+  it('renames the script values of a package.json and nothing else', () => {
+    const pkg = (script: string) =>
+      `{\n  "name": "widget-app",\n  "scripts": { "widget:check": "${script}" },\n  "dependencies": { "widget-lib": "^1.0.0" }\n}\n`;
+    expect(renameText(neutral, 'backend/package.json', pkg('node widget-check.js'))).toBe(pkg('node gadget-check.js'));
+  });
+
+  it('stops a keysOnly file whose renamed keys would give one object two equal keys', () => {
+    expect(() => renameText(neutral, 'locales/en.json', '{\n  "widget": "a",\n  "gadget": "b"\n}\n')).toThrow(
+      'locales/en.json: the word renames give one object two "gadget" keys',
+    );
+  });
+
+  it('masks a kept term in any letter case', () => {
+    expect(renameText(neutral, 'src/a.ts', 'Connection widget lost; one widget')).toBe('Connection widget lost; one gadget');
   });
 });

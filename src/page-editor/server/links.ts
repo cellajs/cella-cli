@@ -21,7 +21,10 @@ export function removedAnchors(parse: ParsePage, file: string, previous: string,
 export function linksToAnchor(repoRoot: string, file: string, anchor: string, route: string): string[] {
   let matches: string;
   try {
-    matches = execFileSync('git', ['grep', '--untracked', '-nF', '-e', `#${anchor})`, '--', '*.md', '*.mdx'], { cwd: repoRoot, encoding: 'utf8' });
+    matches = execFileSync('git', ['-c', 'color.grep=never', 'grep', '--untracked', '-nF', '-e', `#${anchor})`, '--', '*.md', '*.mdx'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
   } catch {
     // git grep exits with an error when nothing matches
     return [];

@@ -50,6 +50,9 @@ async function readRenameTables(repoRoot: string, from: string, to: string): Pro
   return found;
 }
 
+/** The mode of a submodule entry, which keeps its path. */
+const submoduleMode = '160000';
+
 /** One entry of a tree as `ls-tree -r` lists it. */
 interface TreeEntry {
   mode: string;
@@ -70,11 +73,20 @@ async function listTree(repoRoot: string, treeish: string): Promise<TreeEntry[]>
     });
 }
 
-/** The paths of the text files at `treeish` that hold any of `terms`, in any letter case. */
+/** Whether a git command ended with exit code 1, which `git grep` gives for no match. */
+const exitedWithOne = (error: unknown) => error instanceof Error && 'code' in error && error.code === 1;
+
+/**
+ * The paths of the text files at `treeish` that hold any of `terms`, in any letter case.
+ * @throws when `git grep` fails, not when it finds no match
+ */
 async function grepTree(repoRoot: string, treeish: string, terms: string[]): Promise<Set<string>> {
   if (terms.length === 0) return new Set();
   const args = ['grep', '-l', '-z', '-I', '-i', '-F', ...terms.flatMap((term) => ['-e', term]), treeish];
-  const out = await gitWithInput(args, repoRoot, '').catch(() => Buffer.alloc(0));
+  const out = await gitWithInput(args, repoRoot, '').catch((error: unknown) => {
+    if (exitedWithOne(error)) return Buffer.alloc(0);
+    throw error;
+  });
   const prefix = `${treeish}:`;
   return new Set(
     out
@@ -108,6 +120,7 @@ async function readBlobs(repoRoot: string, shas: string[]): Promise<Map<string, 
 
 /** Write each text as a blob, in one `hash-object` call; returns their ids in order. */
 async function writeBlobs(repoRoot: string, folder: string, texts: string[]): Promise<string[]> {
+  if (texts.length === 0) return [];
   const paths = texts.map((_, index) => join(folder, `blob-${index}`));
   await Promise.all(texts.map((text, index) => writeFile(paths[index], text)));
   const out = await gitWithInput(['hash-object', '-w', '--no-filters', '--stdin-paths'], repoRoot, `${paths.join('\n')}\n`);
@@ -123,8 +136,10 @@ interface RenamedTree {
 
 /**
  * Apply `tables` to the tree at `treeish`, as git objects alone: the working tree and the index stay as they are. A
- * symlink and a submodule keep their name; only text files that may hold a term are read.
- * @throws when the tables map two paths to one ({@link planRenames})
+ * symlink moves like a file and keeps its target; a submodule keeps its name; only text files that may hold a term are
+ * read.
+ * @throws when the tables map two paths to one or out of the repository ({@link planRenames}), or the renamed tree holds
+ * another number of entries
  */
 export async function renameTree(repoRoot: string, treeish: string, tables: RenameTable[]): Promise<RenamedTree> {
   const tree = await git(['rev-parse', `${treeish}^{tree}`], repoRoot);
@@ -139,7 +154,7 @@ export async function renameTree(repoRoot: string, treeish: string, tables: Rena
   const readPaths = new Set(read.map((entry) => entry.path));
   const inputs = entries.map((entry): RenameInput => {
     const bytes = readPaths.has(entry.path) ? blobs.get(entry.sha) : undefined;
-    return { path: entry.path, text: bytes && decodeText(bytes), fixed: !isFile(entry) };
+    return { path: entry.path, text: bytes && decodeText(bytes), fixed: entry.mode === submoduleMode };
   });
   const plan = planRenames(tables, inputs);
   if (plan.texts.size === 0 && plan.moves.length === 0) return { tree, changed: 0, moved: 0 };
@@ -163,7 +178,12 @@ export async function renameTree(repoRoot: string, treeish: string, tables: Rena
     const env = { GIT_INDEX_FILE: join(folder, 'index') };
     await git(['read-tree', tree], repoRoot, { env });
     await gitWithInput(['update-index', '-z', '--index-info'], repoRoot, `${lines.join('\0')}\0`, env);
-    return { tree: await git(['write-tree'], repoRoot, { env }), changed: plan.texts.size, moved: plan.moves.length };
+    const renamed = await git(['write-tree'], repoRoot, { env });
+    // update-index drops an entry whose path git does not take, after the line that removed its old path
+    const count = (await listTree(repoRoot, renamed)).length;
+    if (count !== entries.length)
+      throw new Error(`the word renames left ${count} of the ${entries.length} entries of ${treeish}: nothing was committed`);
+    return { tree: renamed, changed: plan.texts.size, moved: plan.moves.length };
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
