@@ -112,7 +112,10 @@ function localeKeys(source: string): string {
   return source.replace(/"(?:[^"\\]|\\.)*"(\s*:)?/g, (match, colon?: string) => (colon ? match : blankOut(match)));
 }
 
-/** A replaced word in a file's path and its whole text; in a JSON file under a `locales` folder, its keys alone. */
+/**
+ * A replaced word in a file's path and its whole text; in a JSON file under a `locales` folder, its keys alone.
+ * `run.ts` lists it from the release the template's rename sweep pins: until the words are renamed, every file fails it.
+ */
 export const replacedWordRule: Rule = {
   id: 'replaced-word',
   reads: () => true,

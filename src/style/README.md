@@ -18,7 +18,8 @@ read whole.
 The template's exceptions are the only ones: files a rule skips, such as the changelogs for the source-control term, and
 class names the template sets as hooks for an app's styles. An app has no exceptions of its own. A finding on its code is
 fixed there, or, when the rule misreads it, in the rule. The kept terms of `replaced-word` are the template's as well,
-one list per word family in `vocabulary-rules.ts`: an app keeps no term of its own.
+one list per word family in `vocabulary-rules.ts`: an app keeps no term of its own. `replaced-word` is not in the run
+yet: it joins in the release that the template's rename of those words pins.
 
 ## Rules
 
