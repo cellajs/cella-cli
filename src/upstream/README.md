@@ -193,8 +193,14 @@ An alignment's `renames.json` is a rename table of words and whole tokens, renam
 CLI's own code, so nothing from upstream runs. The upgrade applies it to both sides of its merge (see
 [The three runs](#the-three-runs)), and `analyze` classifies the same way without changing a file. `align rename <id>`
 applies one table to the tracked files of the working tree, report-only unless `--write`: the template makes its sweep
-with it, and an app can apply a table on a branch of its own. No table touches lockfiles, changelogs, generated output,
-the alignments folder or the upgrade's own records.
+with it, and an app can apply a table on a branch of its own. What a table leaves alone or stops on:
+
+- No table touches lockfiles, `pnpm-workspace.yaml`, `.npmrc`, changelogs, generated output, the alignments folder or
+  the upgrade's own records.
+- In a `package.json` a table renames script values alone, so no dependency or package name changes.
+- A table that would move a path under `.git` or give it an empty, `.` or `..` segment stops the run before anything
+  changes.
+- A `keysOnly` file whose renamed keys would give one object two equal keys stops the run, naming the file and the key.
 
 ## Adopt from forks
 

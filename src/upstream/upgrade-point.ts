@@ -1,8 +1,8 @@
 // review:unreviewed
 
 import { existsSync } from 'node:fs';
-import { readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import type { RuntimeConfig } from '../config/types';
 import { plural, printProgressStep } from '../utils/display';
 import { countCommitsBetween, getCommitInfo, getMergeBase, git, gitHubRepo, isAncestor, revParse } from '../utils/git';
@@ -253,6 +253,28 @@ export async function ensureUpgradePoint(cwd: string, headRef: string, upstreamR
   await git(['update-ref', lastUpgradeRef, upgradePoint], cwd);
 }
 
+/** The file every worktree shares that lists the grafts of a merge before they exist, as `<commit> <upgrade point>` lines. */
+async function graftRecordPath(cwd: string): Promise<string> {
+  return join(resolve(cwd, await git(['rev-parse', '--git-common-dir'], cwd)), 'cella-upgrade-grafts');
+}
+
+/**
+ * Remove the grafts a run recorded and a kill left in place, then the record. A replace ref goes only when its last
+ * parent is the upgrade point the record lists, so a graft a person made stays.
+ */
+export async function removeLeftoverGrafts(cwd: string): Promise<void> {
+  const record = await graftRecordPath(cwd);
+  const lines = (await readFile(record, 'utf8').catch(() => '')).split('\n').filter(Boolean);
+  for (const [sha, upgradePoint] of lines.map((line) => line.split(' '))) {
+    const replacement = await revParse(cwd, `refs/replace/${sha}`);
+    if (!replacement) continue;
+    const [header] = (await git(['cat-file', 'commit', replacement], cwd)).split('\n\n');
+    const parents = header.split('\n').filter((line) => line.startsWith('parent '));
+    if (parents.at(-1) === `parent ${upgradePoint}`) await git(['replace', '-d', sha], cwd, { ignoreErrors: true });
+  }
+  await rm(record, { force: true });
+}
+
 /**
  * Run `fn` with temporary local grafts that make `upgradePoint` an ancestor of each of `refs`, so
  * native git operations (merge-base resolution and the 3-way merge itself) see the recorded
@@ -265,7 +287,8 @@ export async function ensureUpgradePoint(cwd: string, headRef: string, upstreamR
  * extra parent of a ref's commit via `git replace --graft`; replace refs are local-only and each
  * is deleted right after `fn`, or when ctrl-c or a kill ends the CLI during it, so nothing ever
  * leaks into pushed history. The upstream side needs one only when the upgrade point is a commit
- * of the CLI's own, the upgrade point with word renames applied.
+ * of the CLI's own, the upgrade point with word renames applied. The grafts are recorded before
+ * they exist, and {@link removeLeftoverGrafts} removes those a SIGKILL left at the start of the next run.
  *
  * A ref gets no graft when it is unnecessary or unsafe:
  * - `upgradePoint` is already an ancestor of it (git's own merge-base is not stale), or
@@ -274,21 +297,24 @@ export async function ensureUpgradePoint(cwd: string, headRef: string, upstreamR
  */
 export async function withUpgradePointGraft<T>(cwd: string, refs: string[], upgradePoint: string, fn: () => Promise<T>): Promise<T> {
   if (!(await commitObjectExists(cwd, upgradePoint))) return fn();
-  const grafted: string[] = [];
+  await removeLeftoverGrafts(cwd);
+  const grafts: Array<{ sha: string; parents: string[] }> = [];
+  for (const ref of refs) {
+    const sha = await revParse(cwd, `${ref}^{commit}`);
+    // Native ancestry already covers the base, or a replacement exists that this run must not clobber
+    if (!sha || (await isAncestor(cwd, upgradePoint, sha)) || (await git(['replace', '-l', sha], cwd))) continue;
+    const parentsRaw = await git(['log', '-1', '--format=%P', sha], cwd);
+    grafts.push({ sha, parents: parentsRaw ? parentsRaw.split(/\s+/) : [] });
+  }
+  const record = await graftRecordPath(cwd);
   const removeGrafts = async () => {
-    for (const sha of grafted.splice(0)) await git(['replace', '-d', sha], cwd, { ignoreErrors: true });
+    for (const { sha } of grafts.splice(0)) await git(['replace', '-d', sha], cwd, { ignoreErrors: true });
+    await rm(record, { force: true });
   };
   const forget = onShutdown(removeGrafts);
   try {
-    for (const ref of refs) {
-      const sha = await revParse(cwd, `${ref}^{commit}`);
-      // Native ancestry already covers the base, or a replacement exists that this run must not clobber
-      if (!sha || (await isAncestor(cwd, upgradePoint, sha)) || (await git(['replace', '-l', sha], cwd))) continue;
-      const parentsRaw = await git(['log', '-1', '--format=%P', sha], cwd);
-      const parents = parentsRaw ? parentsRaw.split(/\s+/) : [];
-      await git(['replace', '-f', '--graft', sha, ...parents, upgradePoint], cwd);
-      grafted.push(sha);
-    }
+    if (grafts.length > 0) await writeFile(record, grafts.map(({ sha }) => `${sha} ${upgradePoint}\n`).join(''));
+    for (const { sha, parents } of grafts) await git(['replace', '-f', '--graft', sha, ...parents, upgradePoint], cwd);
     return await fn();
   } finally {
     forget();

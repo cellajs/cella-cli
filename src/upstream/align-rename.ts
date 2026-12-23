@@ -8,7 +8,7 @@ import pc from '../utils/colors';
 import { checkMark, plural } from '../utils/display';
 import { git, requireRealFolder, revParse } from '../utils/git';
 import { alignmentsDir, renamesFile } from './alignments';
-import { decodeText, parseRenameTable, planRenames, type RenameInput, type RenamePlan, type RenameTable } from './renames';
+import { decodeText, isRepositoryPath, parseRenameTable, planRenames, type RenameInput, type RenamePlan, type RenameTable } from './renames';
 import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
 
 /** How many changed or moved paths `align rename` lists before it cuts the list short. */
@@ -34,7 +34,7 @@ async function readTable(config: RuntimeConfig, id: string): Promise<{ table: Re
   throw new Error(`no ${relative} in the working tree, at the last upgrade or at ${config.upstreamRef}`);
 }
 
-/** The tracked files of the working tree as the tables read them: a symlink keeps its name, a binary its bytes. */
+/** The tracked files of the working tree as the tables read them: a symlink moves and keeps its target, a binary its bytes. */
 async function readWorkingTree(repoRoot: string): Promise<RenameInput[]> {
   const paths = [...new Set((await git(['ls-files', '-z'], repoRoot)).split('\0').filter(Boolean))];
   const inputs: RenameInput[] = [];
@@ -42,7 +42,7 @@ async function readWorkingTree(repoRoot: string): Promise<RenameInput[]> {
     const entry = await lstat(join(repoRoot, path)).catch(() => null);
     // A tracked file deleted in the working tree, or a submodule
     if (!entry || entry.isDirectory()) continue;
-    if (!entry.isFile()) inputs.push({ path, fixed: true });
+    if (!entry.isFile()) inputs.push({ path });
     else inputs.push({ path, text: decodeText(await readFile(join(repoRoot, path))) });
   }
   return inputs;
@@ -59,9 +59,12 @@ async function removeEmptyFolders(repoRoot: string, folder: string): Promise<voi
 
 /**
  * Write a plan to the working tree: each new text at its old path, then each move, old folders left empty removed.
- * @throws before any write, when a move would overwrite a file no move takes away or a path runs through a symlinked folder
+ * @throws before any write, when a path is one no repository file may have (under `.git`), a move would overwrite a file
+ * no move takes away or a path runs through a symlinked folder
  */
 async function writePlan(repoRoot: string, plan: RenamePlan): Promise<void> {
+  const outside = [...plan.texts.keys(), ...plan.moves.flat()].filter((path) => !isRepositoryPath(path));
+  if (outside.length > 0) throw new Error(`no rename writes ${outside.join(', ')}: a repository file never sits there`);
   const leaving = new Set(plan.moves.map(([from]) => from));
   for (const [, to] of plan.moves) {
     if (existsSync(join(repoRoot, to)) && !leaving.has(to))

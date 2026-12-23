@@ -9,7 +9,7 @@ import { compareUpstreamOverrides, hasBlockingOverrideChanges } from './config-g
 import { configFile } from './managed-files';
 import type { MergeResult, UpstreamContext, UpstreamOverridesReport } from './model';
 import { printCheckoutStep, printUpstreamStep } from './report';
-import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange } from './upgrade-point';
+import { ensureUpgradePoint, readAlignmentsInRange, readUpgradeRange, removeLeftoverGrafts } from './upgrade-point';
 import { fetchUpstream, resolveUpstream, resolveUpstreamRef } from './upstream-ref';
 
 const cliPackage = '@cellajs/cli';
@@ -129,13 +129,16 @@ export async function requireUpstreamConfigFollowed(config: RuntimeConfig, upstr
 }
 
 /**
- * The opening analyze and upgrade share: print the checkout, fetch and resolve upstream, read the range from the upgrade
- * point and print it, then pass the gates both run. A gate added here reaches both.
+ * The opening analyze and upgrade share: remove the grafts a killed run left, print the checkout, fetch and resolve
+ * upstream, read the range from the upgrade point and print it, then pass the gates both run. A gate added here reaches
+ * both.
  */
 export async function openUpgradeRange(
   config: RuntimeConfig,
 ): Promise<{ upstream: UpstreamContext; alignments: NonNullable<MergeResult['alignments']> }> {
   const { repoRoot } = config;
+  // A graft a killed run left would change the merge bases read below
+  await removeLeftoverGrafts(repoRoot);
   await printCheckoutStep(repoRoot);
   await fetchUpstream(config);
   const pick = await resolveUpstreamRef(config);

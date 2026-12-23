@@ -11,8 +11,11 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAlignRename } from '../../src/upstream/align-rename';
 import { runAnalyze } from '../../src/upstream/analyze';
+import { parseRenameTable } from '../../src/upstream/renames';
 import { runUpgrade, runUpgradeCommand } from '../../src/upstream/upgrade';
 import { upgradeFinishedMerge } from '../../src/upstream/upgrade-branch';
+import { withUpgradePointGraft } from '../../src/upstream/upgrade-point';
+import { renameTree } from '../../src/upstream/upgrade-renames';
 import { commitSquash, git, mergeInProgress } from '../../src/utils/git';
 import { buildRuntimeConfig, createTestEnv, exec, fetchUpstream, makeCommit, readRepoFile, type TestEnv, write } from '../helpers/test-env';
 
@@ -197,7 +200,7 @@ describe('word renames e2e', () => {
     expect(await mergeInProgress(env.repoRoot)).toBe(false);
   });
 
-  it('lists what the renames changed that decides what runs at the review stop, and commits the upgrade on top of them', async () => {
+  it('lists the script values the renames changed at the review stop, and commits the upgrade on top of them', async () => {
     makeCommit(env.repoRoot, {
       files: { 'package.json': '{"name": "test-upstream", "scripts": {"check:refusals": "node check-refusals.js"}}\n' },
       message: 'chore: app script',
@@ -210,12 +213,54 @@ describe('word renames e2e', () => {
     vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void printed.push(args.map(String).join(' ')));
 
     expect(await runUpgradeCommand(config)).toBe(0);
-    expect(printed.join('\n')).toMatch(/→ package\.json .*scripts\.check:rejections/);
+    expect(printed.join('\n')).toMatch(/→ package\.json .*scripts\.check:refusals/);
     expect(printed.join('\n')).toContain('git diff --cached HEAD^');
 
     expect(await runUpgradeCommand(config)).toBe(0);
     vi.restoreAllMocks();
     expect(exec('git log -2 --format=%s', env.repoRoot)).toMatch(/^chore: upgrade cella to \S+\nrefactor: apply the word renames of alignment /);
+  });
+
+  it('says at a conflict stop and at its rerun that HEAD is the rename commit', async () => {
+    makeCommit(env.repoRoot, {
+      files: {
+        'backend/src/invite.ts': invite({ extra: appEdit, constant: "export const REFUSED = 'refused';", unrelated: 'export const unrelated = 3;' }),
+      },
+      message: 'feat: app value',
+    });
+    await upstreamSweep(true);
+    exec('git branch --unset-upstream main', env.repoRoot);
+    const config = buildRuntimeConfig(env, { pinned: ['backend/src/refusal-reasons.ts'] });
+    const printed: string[] = [];
+    vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => void printed.push(args.map(String).join(' ')));
+
+    for (let run = 0; run < 2; run++) {
+      printed.length = 0;
+      expect(await runUpgradeCommand(config)).toBe(1);
+      expect(printed.join('\n')).toContain('git diff --cached HEAD^');
+      expect(printed.join('\n')).toContain('HEAD is the rename commit');
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('merges against the renamed upgrade point after a killed run left its graft, and keeps a graft made by hand', async () => {
+    const upstreamTip = await upstreamSweep(true);
+    fetchUpstream(env.repoRoot);
+    const upgradePoint = exec(`git rev-parse ${upstreamTip}~2`, env.repoRoot);
+    const lone = exec(`git commit-tree ${upgradePoint}^{tree} -m lone`, env.repoRoot);
+    exec(`git replace --graft ${lone} ${upgradePoint}`, env.repoRoot);
+    // The killed run grafted upstream's tip onto a base without the renames and never removed it
+    const unrenamed = exec(`git commit-tree ${upgradePoint}^{tree} -p ${upgradePoint} -m unrenamed`, env.repoRoot);
+    await new Promise<void>((grafted) => {
+      void withUpgradePointGraft(env.repoRoot, [upstreamTip], unrenamed, () => {
+        grafted();
+        return new Promise<never>(() => {});
+      });
+    });
+
+    const result = await runUpgrade(buildRuntimeConfig(env, { pinned: ['backend/src/refusal-reasons.ts'] }));
+    expect(result.conflicts).toEqual([]);
+    expect(await git(['replace', '-l'], env.repoRoot)).toBe(lone);
   });
 
   it('conflicts where the app edited near the renamed lines when the alignment holds no table', async () => {
@@ -226,5 +271,32 @@ describe('word renames e2e', () => {
     const result = await runUpgrade(buildRuntimeConfig(env, { pinned: ['backend/src/refusal-reasons.ts'] }));
     expect(result.conflicts).toContain('backend/src/invite.ts');
     expect(head(env.repoRoot, '%H')).toBe(appHead);
+  });
+});
+
+describe('renameTree', () => {
+  let env: TestEnv;
+  const table = parseRenameTable(JSON.stringify({ words: [['widget', 'gadget']] }));
+  const paths = (tree: string) => exec(`git ls-tree -r --name-only ${tree} docs src`, env.repoRoot).split('\n');
+
+  afterEach(() => {
+    env.cleanup();
+  });
+
+  it('moves a file and a symlink with their folder when no text holds a word', async () => {
+    env = createTestEnv({ files: { 'docs/widget/guide.md': '# Guide\n' } });
+    exec('ln -s guide.md docs/widget/latest.md && git add -A && git commit -qm link', env.repoRoot);
+
+    const renamed = await renameTree(env.repoRoot, 'HEAD', [table]);
+    expect(paths(renamed.tree)).toEqual(['docs/gadget/guide.md', 'docs/gadget/latest.md']);
+    expect(exec(`git cat-file -p ${renamed.tree}:docs/gadget/latest.md`, env.repoRoot)).toBe('guide.md');
+  });
+
+  it('renames texts when the git config turns color on', async () => {
+    env = createTestEnv({ files: { 'src/value.ts': 'export const widget = 1;\n' } });
+    exec('git config color.ui always', env.repoRoot);
+
+    const renamed = await renameTree(env.repoRoot, 'HEAD', [table]);
+    expect(exec(`git cat-file -p ${renamed.tree}:src/value.ts`, env.repoRoot)).toBe('export const gadget = 1;');
   });
 });

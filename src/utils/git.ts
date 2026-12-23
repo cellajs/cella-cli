@@ -38,8 +38,11 @@ interface GitCommandOptions {
 /** Arguments that turn git hooks off for one command: no hook a merge brought runs before the person reviews it. */
 export const noHooks = ['-c', 'core.hooksPath=/dev/null'];
 
+/** Arguments that turn color off for one command whatever the git config sets, since the CLI parses what git prints. */
+const noColor = ['ui', 'diff', 'grep', 'branch', 'showBranch', 'status'].flatMap((key) => ['-c', `color.${key}=never`]);
+
 /**
- * Executes a git command, with git hooks off, and returns trimmed stdout. Pathspecs are literal: a file name with glob
+ * Executes a git command, with git hooks and color off, and returns trimmed stdout. Pathspecs are literal: a file name with glob
  * characters (`[id].tsx`) names that file alone, and a caller that globs sets `GIT_LITERAL_PATHSPECS: '0'`.
  */
 export async function git(args: string[], cwd: string, options: GitCommandOptions = {}): Promise<string> {
@@ -51,7 +54,7 @@ export async function git(args: string[], cwd: string, options: GitCommandOption
   };
 
   try {
-    const { stdout } = await execFileAsync('git', [...(options.hooks ? [] : noHooks), ...args], {
+    const { stdout } = await execFileAsync('git', [...noColor, ...(options.hooks ? [] : noHooks), ...args], {
       cwd,
       env,
       maxBuffer,
@@ -66,9 +69,9 @@ export async function git(args: string[], cwd: string, options: GitCommandOption
   }
 }
 
-/** Runs git with `input` on its stdin, hooks off, and resolves to its stdout as bytes, untrimmed. */
+/** Runs git with `input` on its stdin, hooks and color off, and resolves to its stdout as bytes, untrimmed. */
 export async function gitWithInput(args: string[], cwd: string, input: string | Buffer, env: Record<string, string> = {}): Promise<Buffer> {
-  const running = execFileAsync('git', [...noHooks, ...args], {
+  const running = execFileAsync('git', [...noColor, ...noHooks, ...args], {
     cwd,
     env: { ...process.env, GIT_LITERAL_PATHSPECS: '1', ...env },
     maxBuffer,
