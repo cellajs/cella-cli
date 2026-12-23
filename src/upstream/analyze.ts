@@ -11,6 +11,7 @@ import { configFile } from './managed-files';
 import type { MergeResult } from './model';
 import { type NextStep, printMaskingPinWarning, printNextSteps, printSummary, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { reportReviewPage, reviewStep } from './review-page';
+import { prepareRenamedRun, renamesDetail } from './upgrade-renames';
 
 const scopeStatuses = {
   all: new Set(['ahead', 'drifted', 'diverged']),
@@ -54,15 +55,21 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): 
   const { repoRoot } = config;
   createSpinner('starting analysis...');
 
-  const { upstream, alignments } = await openUpgradeRange(config);
-  const { files, collisions } = await classifyUpgradeRun(config, upstream);
+  const range = await openUpgradeRange(config);
+  const { alignments } = range;
+  // The upgrade applies arriving word renames to both sides before it merges; here both stay commits no ref holds
+  const renamed = await prepareRenamedRun(config, range.upstream);
+  if (renamed) printStep('renames', renamesDetail(renamed));
+  const { config: runConfig, upstream } = renamed ?? { config, upstream: range.upstream };
+  const { files, collisions } = await classifyUpgradeRun(runConfig, upstream, renamed?.app);
   if (collisions.length > 0) printStep('case', pc.yellow(caseCollisionText(collisions)), warningMark);
   await enrichChangeInfo(repoRoot, files, upstream.mergeBase, 'HEAD', upstream.ref);
   const result: MergeResult = {
     ...classifiedResult(files),
     // The files git merges, each of which may conflict.
     conflicts: files.filter((file) => file.resolution === 'merge').map((file) => file.path),
-    ...(await readUpstreamReports(config, upstream, files)),
+    ...(await readUpstreamReports(runConfig, upstream, files)),
+    ...(renamed && renamed.app !== 'HEAD' ? { appRef: renamed.app } : {}),
     // The arrivals open only once the upgrade lands.
     alignments,
   };
@@ -104,8 +111,8 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): 
       upstreamSha: result.upstreamCommit?.hash,
     },
     all: output.all,
-    ignored: config.ignored,
-    pinned: config.pinned,
+    ignored: runConfig.ignored,
+    pinned: runConfig.pinned,
   });
   printUpstreamOverrideChanges(result);
   printMaskingPinWarning(result.files);

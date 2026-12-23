@@ -1,6 +1,7 @@
 // review:unreviewed
 
-import { alignmentId, alignmentsDir, bodyLines, caughtBy, isCodemodFile, splitList } from '../upstream/alignments';
+import { alignmentId, alignmentsDir, bodyLines, caughtBy, isCodemodFile, renamesFile, splitList } from '../upstream/alignments';
+import { checkRenameTable } from '../upstream/renames';
 import { isAppFile } from '../utils/repo-files';
 import type { BranchChanges } from './branch';
 import { type Finding, isUnder, type Rule } from './rule';
@@ -58,7 +59,7 @@ export function checkAlignmentReadme(source: string): ReadmeCheck {
 
 /**
  * The shape `pnpm cella align` reads in an alignment folder: its name and README on the folder's first file, the README's
- * shape and `roots` exactly beside a codemod on the README.
+ * shape and `roots` exactly beside a codemod on the README, and a rename table the upgrade can apply on `renames.json`.
  */
 export const alignmentRule: Rule = {
   id: 'alignment',
@@ -74,6 +75,7 @@ export const alignmentRule: Rule = {
       if (!alignmentId.test(folder)) finding(folderPath, 'alignment folders are named <YYYYMMDDThhmm>-<slug>');
       if (!names.includes('README.md')) finding(folderPath, 'alignment folder has no README.md');
     }
+    if (rest.join('/') === renamesFile) for (const error of checkRenameTable(source).errors) finding(file, error, 1);
     if (rest.join('/') !== 'README.md') return findings;
     const { roots, errors } = checkAlignmentReadme(source);
     for (const error of errors) finding(file, error, 1);

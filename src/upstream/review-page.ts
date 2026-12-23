@@ -37,6 +37,12 @@ interface ReviewPage {
   sections: number;
 }
 
+/** The files the merge changed that decide what runs, and the commit their diffs start from: the one the upgrade started on. */
+interface ArrivedFiles {
+  from: string;
+  paths: string[];
+}
+
 /** The files of one terminal list, and the `from..to` refs their diffs run over. */
 interface ReviewSection {
   title: string;
@@ -54,10 +60,15 @@ interface ReviewSection {
  * under protected but behind upstream, as its terminal does. Empty sections are left out, and so is
  * every section when the engine could not resolve the upgrade range.
  */
-export function reviewSections(result: MergeResult, command: 'analyze' | 'upgrade', arrived: string[] = []): ReviewSection[] {
+export function reviewSections(
+  result: MergeResult,
+  command: 'analyze' | 'upgrade',
+  arrived: ArrivedFiles = { from: 'HEAD', paths: [] },
+): ReviewSection[] {
   const [base, upstream] = result.upstreamDiffRange?.split('..') ?? [];
   if (!base || !upstream) return [];
   const sinceUpgradePoint = `${base}..${upstream}`;
+  const app = result.appRef ?? 'HEAD';
 
   const sections: ReviewSection[] =
     command === 'upgrade'
@@ -65,8 +76,8 @@ export function reviewSections(result: MergeResult, command: 'analyze' | 'upgrad
           {
             title: 'arrived and decides what runs',
             hint: 'What the merge changes in files that decide what an install, pnpm check, a git hook or CI runs. Nothing has run yet: read these before the rerun installs and checks.',
-            range: 'HEAD',
-            paths: arrived,
+            range: arrived.from,
+            paths: arrived.paths,
           },
           {
             title: 'protected files kept the app version',
@@ -102,7 +113,7 @@ export function reviewSections(result: MergeResult, command: 'analyze' | 'upgrad
       {
         title: 'protected in app, upstream lines absent',
         hint: "The app's version against upstream's, both as they are now: added lines are upstream content the app does not have, dropped by an earlier upgrade or removed on purpose.",
-        range: `HEAD..${upstream}`,
+        range: `${app}..${upstream}`,
         paths: filesWithStatus(result.files, 'ahead')
           .filter((file) => (file.upstreamLinesAbsent ?? 0) > 0)
           .map((file) => file.path),
@@ -110,7 +121,7 @@ export function reviewSections(result: MergeResult, command: 'analyze' | 'upgrad
       {
         title: 'drifted from upstream',
         hint: 'What the app changed in these files since the last upgrade. They are not pinned or ignored, so upstream changes still merge into them.',
-        range: `${base}..HEAD`,
+        range: `${base}..${app}`,
         paths: filesWithStatus(result.files, 'drifted').map((file) => file.path),
       },
     );
@@ -193,7 +204,7 @@ export async function reportReviewPage(
   repoRoot: string,
   result: MergeResult,
   command: 'analyze' | 'upgrade',
-  arrived?: string[],
+  arrived?: ArrivedFiles,
 ): Promise<ReviewPageReport | undefined> {
   const sections = reviewSections(result, command, arrived);
   let page: ReviewPage | undefined;

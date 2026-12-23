@@ -120,18 +120,20 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     ['list', 'the open alignments, with summary and links'],
     ['show', "one alignment's README and what git tells about it"],
     ['run', "run one alignment's codemod; files identical to upstream stay as they are"],
+    ['rename', "apply one alignment's word renames to the working tree, report-only without --write"],
     ['mark', 'record alignments as handled, with what handling them took'],
     ['report', 'the outcome table of this upgrade, as Markdown for its pull request'],
   ],
   operands: [
     '[ids...]',
-    "show and run: one alignment id; mark: the ids to record, or to give a new outcome. run hands the words after `--` to the codemod (default: inventory and the alignment's roots)",
+    "show, run and rename: one alignment id; mark: the ids to record, or to give a new outcome. run hands the words after `--` to the codemod (default: inventory and the alignment's roots)",
   ],
   options: [
     ['--all', 'every upstream alignment, handled or not', 'list'],
     ['--json', 'machine-readable output for tooling/agents', 'list'],
     ['--outcome <list>', `what handling them took, comma-separated: ${outcomes.join(', ')} (nothing stands alone)`, 'mark'],
     ['--missed <text>', 'what the app had to do that the README did not say', 'mark'],
+    ['--write', 'change the files; without it the renames are only counted', 'rename'],
   ],
   machineOutput: ['json', 'report'],
   parse: ({ job, operands, opts, passthrough }) => {
@@ -150,6 +152,7 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     }
     const [id, ...extra] = operands;
     if (!id || extra.length > 0) throw new Error(`${job} takes one alignment id: cella align ${job} <id>`);
+    if (job === 'rename') return { job, id, write: opts.write === true };
     return job === 'run' ? { job, id, codemodArgs: passthrough } : { job, id };
   },
   run: async (repoRoot, options) => (await import('./align')).runAlign(await upstreamContext(repoRoot), options),

@@ -7,6 +7,7 @@ import { checkMark, hyperlink, plural, writeStdout } from '../utils/display';
 import { ensureRemote, git, gitHubRepo, revParse } from '../utils/git';
 import { isAppFile, isGeneratedFile } from '../utils/repo-files';
 import { printable } from '../utils/terminal-text';
+import { runAlignRename } from './align-rename';
 import { runAlignment } from './align-run';
 import {
   type Alignment,
@@ -40,13 +41,14 @@ import { defaultUpstreamRemote } from './upstream-ref';
 const showListMax = 30;
 
 /**
- * What `align` does: list the alignments, show one, run its codemod with the words after `--`, mark some handled with
- * their outcome, or print the outcome table for the upgrade PR.
+ * What `align` does: list the alignments, show one, run its codemod with the words after `--`, apply its rename table to
+ * the working tree, mark some handled with their outcome, or print the outcome table for the upgrade PR.
  */
 export type AlignOptions =
   | { job: 'list'; all: boolean; json: boolean }
   | { job: 'show'; id: string }
   | { job: 'run'; id: string; codemodArgs: string[] }
+  | { job: 'rename'; id: string; write: boolean }
   | { job: 'mark'; ids: string[]; outcome: Outcome[]; missed?: string }
   | { job: 'report' };
 
@@ -117,6 +119,7 @@ const stepRowsMax = 5;
 function alignmentTags(alignment: Alignment): string {
   return [
     alignment.codemod ? 'codemod' : 'manual',
+    alignment.renames ? 'renames' : null,
     alignment.breaking ? 'breaking' : 'not breaking',
     alignment.caughtBy ? `caught by ${alignment.caughtBy}` : null,
     alignment.clientCacheBump ? 'cache bump' : null,
@@ -237,6 +240,7 @@ function printAlignment(index: number, alignment: DescribedAlignment): void {
   console.info(pc.dim(`   read:    pnpm cella align show ${alignment.id}`));
   if (alignment.url) console.info(pc.dim(`            ${alignment.url}`));
   if (alignment.codemod) console.info(pc.dim(`   codemod: pnpm cella align run ${alignment.id}`));
+  if (alignment.renames) console.info(pc.dim(`   renames: pnpm cella align rename ${alignment.id}`));
   console.info();
 }
 
@@ -368,6 +372,8 @@ async function listAlignments(config: RuntimeConfig, ref: string, pending: strin
  * alignment exits 1, since there is none to name.
  */
 export async function runAlign(config: RuntimeConfig, options: AlignOptions): Promise<number> {
+  // The template applies a table of its own working tree, where no upgrade is recorded
+  if (options.job === 'rename') return runAlignRename(config, options.id, options.write);
   const ref = await resolveAlignmentsRef(config);
   if (!ref) {
     console.info(pc.dim('no upgrade recorded yet: alignments start with the first `pnpm cella upgrade`.'));

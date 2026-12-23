@@ -1,0 +1,319 @@
+// review:unreviewed
+
+import { posix } from 'node:path';
+import { z } from 'zod';
+import { isGeneratedFile } from '../utils/repo-files';
+import { isUpstreamOnly, pendingFile, renamesFile } from './alignments';
+import { manifestFile } from './managed-files';
+
+/**
+ * A rename table: word forms and whole tokens upstream renamed across code, prose and paths. It is data: the CLI's own
+ * code applies it, so a table runs nothing from upstream. {@link renameText} says how each part matches.
+ */
+export interface RenameTable {
+  /** Word forms and their replacements, in lowercase letters. */
+  words: Array<[string, string]>;
+  /** Whole tokens and their replacements, case-sensitive. */
+  tokens: Record<string, string>;
+  /** Literal terms no rename touches. */
+  keep: string[];
+  /** Path globs whose files keep their content and their name. */
+  skip: string[];
+  /** Path globs of JSON files whose object keys alone are renamed. */
+  keysOnly: string[];
+}
+
+const word = z.string().regex(/^[a-z]+$/, 'a word is lowercase letters');
+const token = z
+  .string()
+  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9_.:-]*[A-Za-z0-9])?$/, 'a token is letters, digits, _ . : and -, opening and closing with a letter or digit');
+const terms = z.array(z.string().min(1)).default([]);
+
+const tableSchema = z.strictObject({
+  words: z.array(z.tuple([word, word])).default([]),
+  tokens: z.record(token, token).default({}),
+  keep: terms,
+  skip: terms,
+  keysOnly: terms,
+}) satisfies z.ZodType<RenameTable>;
+
+/** A word form or token, at the position the scan found it. */
+interface Rule {
+  source: string;
+  target: string;
+}
+
+/** A table's sources, longest first, with the pattern that finds where one may start. */
+interface Matcher {
+  rules: Rule[];
+  find: RegExp | null;
+}
+
+/** The two matchers of a table, built once per table. */
+const matchers = new WeakMap<RenameTable, { tokens: Matcher; words: Matcher }>();
+
+function buildMatcher(pairs: Array<[string, string]>, flags: string): Matcher {
+  const rules = pairs.map(([source, target]) => ({ source, target })).sort((a, b) => b.source.length - a.source.length);
+  return { rules, find: rules.length > 0 ? new RegExp(rules.map((rule) => RegExp.escape(rule.source)).join('|'), flags) : null };
+}
+
+function matchersOf(table: RenameTable): { tokens: Matcher; words: Matcher } {
+  let built = matchers.get(table);
+  if (!built) {
+    built = { tokens: buildMatcher(Object.entries(table.tokens), 'g'), words: buildMatcher(table.words, 'gi') };
+    matchers.set(table, built);
+  }
+  return built;
+}
+
+const isLetter = (char: string | undefined) => char !== undefined && /\p{L}/u.test(char);
+const isAlphanumeric = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+const isUpper = (char: string | undefined) => char !== undefined && char !== char.toLowerCase();
+const isLower = (char: string | undefined) => char !== undefined && char !== char.toUpperCase();
+
+/** Whether a word form may start at `start`: after a non-letter, at a camelCase hump, or after an uppercase run (`YJSRejection`). */
+function startsAtEdge(text: string, start: number): boolean {
+  const [before, first, second] = [text[start - 1], text[start], text[start + 1]];
+  if (!isLetter(before)) return true;
+  return (isLower(before) && isUpper(first)) || (isUpper(before) && isUpper(first) && isLower(second));
+}
+
+/** Whether a word form may end at `end`: before a non-letter, at a camelCase hump, or before a capitalized word (`REJECTEDIds`). */
+function endsAtEdge(text: string, end: number): boolean {
+  const [last, after, next] = [text[end - 1], text[end], text[end + 1]];
+  if (!isLetter(after)) return true;
+  return (isLower(last) && isUpper(after)) || (isUpper(last) && isUpper(after) && isLower(next));
+}
+
+/** `target` in the case of `match`: lowercase as written, `Capitalized` or `UPPER`; null for a mixed-case match. */
+function inCaseOf(match: string, target: string): string | null {
+  if (match === match.toLowerCase()) return target;
+  if (match === match.toUpperCase()) return target.toUpperCase();
+  const rest = match.slice(1);
+  if (rest === rest.toLowerCase()) return `${target[0].toUpperCase()}${target.slice(1)}`;
+  return null;
+}
+
+/** An edit to a text: the range it replaces and what goes there. */
+interface Edit {
+  start: number;
+  end: number;
+  value: string;
+}
+
+/**
+ * Scan `text` for the matcher's sources, longest first at each position, and record an edit where `accept` returns a
+ * replacement for a range no mask or earlier edit holds.
+ */
+function scan(text: string, matcher: Matcher, covered: Uint8Array, edits: Edit[], accept: (rule: Rule, start: number) => string | null): void {
+  const { find, rules } = matcher;
+  if (!find) return;
+  find.lastIndex = 0;
+  for (let found = find.exec(text); found; found = find.exec(text)) {
+    const start = found.index;
+    find.lastIndex = start + 1;
+    for (const rule of rules) {
+      const end = start + rule.source.length;
+      if (end > text.length || covered.subarray(start, end).some(Boolean)) continue;
+      const value = accept(rule, start);
+      if (value === null) continue;
+      covered.fill(1, start, end);
+      edits.push({ start, end, value });
+      find.lastIndex = end;
+      break;
+    }
+  }
+}
+
+/** Apply the keep masks, tokens and words of `table` to `text`, ignoring its path rules. */
+function renameTerms(table: RenameTable, text: string): string {
+  const { tokens, words } = matchersOf(table);
+  const covered = new Uint8Array(text.length);
+  for (const term of table.keep) {
+    for (let at = text.indexOf(term); at !== -1; at = text.indexOf(term, at + 1)) covered.fill(1, at, at + term.length);
+  }
+  const edits: Edit[] = [];
+  scan(text, tokens, covered, edits, ({ source, target }, start) => {
+    const end = start + source.length;
+    return text.startsWith(source, start) && !isAlphanumeric(text[start - 1]) && !isAlphanumeric(text[end]) ? target : null;
+  });
+  scan(text, words, covered, edits, ({ source, target }, start) => {
+    const end = start + source.length;
+    const match = text.slice(start, end);
+    if (!/^[A-Za-z]+$/.test(match) || match.toLowerCase() !== source) return null;
+    return startsAtEdge(text, start) && endsAtEdge(text, end) ? inCaseOf(match, target) : null;
+  });
+  if (edits.length === 0) return text;
+  edits.sort((a, b) => a.start - b.start);
+  let out = '';
+  let at = 0;
+  for (const edit of edits) {
+    out += text.slice(at, edit.start) + edit.value;
+    at = edit.end;
+  }
+  return out + text.slice(at);
+}
+
+/** Lockfiles, by name: their content is a resolver's record of package names. */
+const lockfile = /(^|\/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|[^/]+\.lockb?)$/;
+
+/** Changelogs record what releases said, in the words they used then. */
+const changelog = /(^|\/)changelog(\.[^/]*)?$/i;
+
+/**
+ * Whether no table renames a path, whatever it lists: git and package folders, lockfiles, changelogs, generated output,
+ * the alignments folder and the upgrade's own records, whose alignment ids must stay as they are.
+ */
+export function isRenameExempt(path: string): boolean {
+  const segments = path.split('/');
+  if (segments.includes('.git') || segments.includes('node_modules')) return true;
+  if (lockfile.test(path) || changelog.test(path) || isGeneratedFile(path) || isUpstreamOnly(path)) return true;
+  return path === pendingFile || path === manifestFile;
+}
+
+/** Whether `table` leaves the file at `path` alone: exempt, or under one of its `skip` globs. */
+function skips(table: RenameTable, path: string): boolean {
+  return isRenameExempt(path) || table.skip.some((glob) => posix.matchesGlob(path, glob));
+}
+
+/** Rename the object keys of a JSON text and keep everything else byte for byte: a key is a string followed by a colon. */
+function renameJsonKeys(table: RenameTable, text: string): string {
+  const string = /"(?:[^"\\\n]|\\.)*"/g;
+  let out = '';
+  let at = 0;
+  for (let found = string.exec(text); found; found = string.exec(text)) {
+    const end = found.index + found[0].length;
+    if (!/^\s*:/.test(text.slice(end, end + 64))) continue;
+    out += `${text.slice(at, found.index)}"${renameTerms(table, found[0].slice(1, -1))}"`;
+    at = end;
+  }
+  return out + text.slice(at);
+}
+
+/**
+ * The text of the file at `path` with `table` applied. `keep` terms are masked first; a token is replaced where the
+ * characters around it are not letters or digits, and wins over a word; a word form matches in any case at a subword
+ * edge (the edge of a word, `_`, `-`, `.`, a digit or a camelCase hump), longest form first, and its replacement keeps
+ * the case of the match (`rejected`, `Rejected`, `REJECTED`). A skipped path and a binary text (a NUL byte) stay as they
+ * are; a `keysOnly` JSON file has its object keys renamed and nothing else.
+ */
+export function renameText(table: RenameTable, path: string, text: string): string {
+  if (skips(table, path) || text.includes('\0')) return text;
+  return table.keysOnly.some((glob) => posix.matchesGlob(path, glob)) ? renameJsonKeys(table, text) : renameTerms(table, text);
+}
+
+/** Where `table` moves the file at `path`: its folder and file names renamed as words and tokens; a skipped path stays. */
+export function renamePath(table: RenameTable, path: string): string {
+  return skips(table, path) ? path : renameTerms(table, path);
+}
+
+/** A file the tables apply to: its text when it is text and may hold a term, and whether its name stays (a symlink). */
+export interface RenameInput {
+  path: string;
+  text?: string;
+  fixed?: boolean;
+}
+
+/** What applying tables to a set of files changes: new texts by the file's path before any move, and the moves. */
+export interface RenamePlan {
+  texts: Map<string, string>;
+  moves: Array<[from: string, to: string]>;
+}
+
+/** One key for names a case-insensitive disk stores as one. */
+const caseKey = (path: string) => path.normalize('NFC').toLowerCase();
+
+/**
+ * Apply `tables` in order to every file of `files`: a later table reads the path an earlier one gave.
+ * @throws listing the paths the tables map to one path, in letter case or as a file and a folder, where one of them moved
+ */
+export function planRenames(tables: RenameTable[], files: RenameInput[]): RenamePlan {
+  const plan: RenamePlan = { texts: new Map(), moves: [] };
+  const sourcesByKey = new Map<string, string[]>();
+  const targets = new Map<string, string>();
+  for (const file of files) {
+    let [path, text] = [file.path, file.text];
+    for (const table of tables) {
+      if (file.fixed) break;
+      if (text !== undefined) text = renameText(table, path, text);
+      path = renamePath(table, path);
+    }
+    if (text !== undefined && text !== file.text) plan.texts.set(file.path, text);
+    if (path !== file.path) plan.moves.push([file.path, path]);
+    sourcesByKey.set(caseKey(path), [...(sourcesByKey.get(caseKey(path)) ?? []), file.path]);
+    targets.set(file.path, path);
+  }
+
+  const moved = new Set(plan.moves.map(([from]) => from));
+  const clashes = [...sourcesByKey.values()].filter((sources) => sources.length > 1 && sources.some((source) => moved.has(source)));
+  const folders = new Map<string, string>();
+  for (const [source, target] of targets) {
+    for (let at = target.indexOf('/'); at !== -1; at = target.indexOf('/', at + 1)) folders.set(caseKey(target.slice(0, at)), source);
+  }
+  for (const [source, target] of targets) {
+    const inside = folders.get(caseKey(target));
+    if (inside !== undefined && (moved.has(source) || moved.has(inside))) clashes.push([source, inside]);
+  }
+  if (clashes.length > 0) {
+    const list = clashes.map((sources) => `${sources.join(' and ')} → ${targets.get(sources[0])}`).join('\n  ');
+    throw new Error(`the word renames map more than one path to one path: rename or remove one of each, then rerun.\n  ${list}`);
+  }
+  return plan;
+}
+
+/** A file's bytes as text, or undefined for a binary (a NUL byte) or one that is not UTF-8, which no rename reads. */
+export function decodeText(bytes: Uint8Array): string | undefined {
+  if (bytes.includes(0)) return undefined;
+  const text = Buffer.from(bytes).toString('utf8');
+  return Buffer.from(text, 'utf8').equals(bytes) ? text : undefined;
+}
+
+/** Each target with the forms a rename writes it in: a table is idempotent only when it leaves them all alone. */
+function targetForms(table: RenameTable): Map<string, string[]> {
+  const capitalized = (target: string) => `${target[0].toUpperCase()}${target.slice(1)}`;
+  const forms = new Map(table.words.map(([, target]) => [target, [target, capitalized(target), target.toUpperCase()]]));
+  for (const target of Object.values(table.tokens)) forms.set(target, [target]);
+  return forms;
+}
+
+/**
+ * Check a `renames.json` source: its shape, no source listed twice or mapped to itself, and no target that holds a
+ * source form, since applying a table twice must change nothing.
+ * @returns the table, or the problems found
+ */
+export function checkRenameTable(source: string): { table: RenameTable; errors: [] } | { table: null; errors: string[] } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(source);
+  } catch (error) {
+    return { table: null, errors: [`${renamesFile} is not JSON: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  const parsed = tableSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { table: null, errors: parsed.error.issues.map((issue) => `${issue.path.join('.') || 'table'}: ${issue.message}`) };
+  }
+  const table = parsed.data;
+  const errors: string[] = [];
+  const sources = table.words.map(([source]) => source);
+  for (const source of new Set(sources.filter((source, index) => sources.indexOf(source) !== index))) {
+    errors.push(`words: '${source}' is listed twice`);
+  }
+  for (const [source, target] of [...table.words, ...Object.entries(table.tokens)]) {
+    if (source === target) errors.push(`'${source}' maps to itself`);
+  }
+  for (const [target, forms] of targetForms(table)) {
+    if (forms.some((form) => renameTerms(table, form) !== form))
+      errors.push(`target '${target}' holds a source form: a second run would rename it again`);
+  }
+  return errors.length > 0 ? { table: null, errors } : { table, errors: [] };
+}
+
+/**
+ * Parse a `renames.json` source.
+ * @throws listing every problem {@link checkRenameTable} finds
+ */
+export function parseRenameTable(source: string): RenameTable {
+  const { table, errors } = checkRenameTable(source);
+  if (!table) throw new Error(errors.join('\n'));
+  return table;
+}

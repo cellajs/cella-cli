@@ -10,15 +10,9 @@ import { writeOwnedFile } from '../utils/repo-files';
 import { onShutdown } from '../utils/signals';
 import { printable } from '../utils/terminal-text';
 import { alignmentsDir, arrivedAlignmentIds, listAlignmentIds, pendingFile, readAlignmentsRecord, readPending, writePending } from './alignments';
+import { manifestFile } from './managed-files';
 import type { MergeResult, UpstreamContext } from './model';
 import type { UpstreamRef } from './upstream-ref';
-
-/**
- * Committed manifest path, relative to the app root. `upstream.commit` seeds the merge-base on a
- * clone without {@link lastUpgradeRef} (fresh clone, CI), and the rest shows in each upgrade PR which
- * upstream point the app moved to.
- */
-const manifestFile = 'cella/cella.manifest.json';
 
 /** The local ref holding the upstream commit of the last upgrade. */
 const lastUpgradeRef = 'refs/cella/last-upgrade';
@@ -260,7 +254,7 @@ export async function ensureUpgradePoint(cwd: string, headRef: string, upstreamR
 }
 
 /**
- * Run `fn` with a temporary local graft that makes `upgradePoint` an ancestor of `headRef`, so
+ * Run `fn` with temporary local grafts that make `upgradePoint` an ancestor of each of `refs`, so
  * native git operations (merge-base resolution and the 3-way merge itself) see the recorded
  * upgrade point, not a stale historical ancestor.
  *
@@ -268,39 +262,37 @@ export async function ensureUpgradePoint(cwd: string, headRef: string, upstreamR
  * advancing git's commit graph, so a plain `git merge` replays every upstream change since the
  * last true merge ancestor: hunks the app already integrated (or deliberately resolved away)
  * re-apply as clean auto-merges or re-conflict on every upgrade. The graft adds `upgradePoint` as an
- * extra parent of the `headRef` commit via `git replace --graft`; replace refs are local-only
- * and the ref is deleted right after `fn`, or when ctrl-c or a kill ends the CLI during it, so
- * nothing ever leaks into pushed history.
+ * extra parent of a ref's commit via `git replace --graft`; replace refs are local-only and each
+ * is deleted right after `fn`, or when ctrl-c or a kill ends the CLI during it, so nothing ever
+ * leaks into pushed history. The upstream side needs one only when the upgrade point is a commit
+ * of the CLI's own, the upgrade point with word renames applied.
  *
- * Runs `fn` without grafting when the graft is unnecessary or unsafe:
- * - `upgradePoint` is already an ancestor of `headRef` (git's own merge-base is not stale), or
- * - a replacement object already exists for the `headRef` commit (never clobber, e.g. the
- *   scaffold root graft from {@link ensureUpgradePoint} when the root commit is HEAD).
+ * A ref gets no graft when it is unnecessary or unsafe:
+ * - `upgradePoint` is already an ancestor of it (git's own merge-base is not stale), or
+ * - a replacement object already exists for its commit (never clobber, e.g. the scaffold root
+ *   graft from {@link ensureUpgradePoint} when the root commit is HEAD).
  */
-export async function withUpgradePointGraft<T>(cwd: string, headRef: string, upgradePoint: string, fn: () => Promise<T>): Promise<T> {
-  const headSha = await revParse(cwd, headRef);
-  if (!headSha || !(await commitObjectExists(cwd, upgradePoint))) return fn();
-
-  // Native ancestry already covers the base: nothing to graft.
-  if (await isAncestor(cwd, upgradePoint, headSha)) return fn();
-
-  // Never clobber an existing replacement object for this commit.
-  const existingReplacement = await git(['replace', '-l', headSha], cwd);
-  if (existingReplacement) return fn();
-
-  const parentsRaw = await git(['log', '-1', '--format=%P', headSha], cwd);
-  const parents = parentsRaw ? parentsRaw.split(/\s+/) : [];
-
-  await git(['replace', '-f', '--graft', headSha, ...parents, upgradePoint], cwd);
-  const removeGraft = async () => {
-    await git(['replace', '-d', headSha], cwd, { ignoreErrors: true });
+export async function withUpgradePointGraft<T>(cwd: string, refs: string[], upgradePoint: string, fn: () => Promise<T>): Promise<T> {
+  if (!(await commitObjectExists(cwd, upgradePoint))) return fn();
+  const grafted: string[] = [];
+  const removeGrafts = async () => {
+    for (const sha of grafted.splice(0)) await git(['replace', '-d', sha], cwd, { ignoreErrors: true });
   };
-  const forget = onShutdown(removeGraft);
+  const forget = onShutdown(removeGrafts);
   try {
+    for (const ref of refs) {
+      const sha = await revParse(cwd, `${ref}^{commit}`);
+      // Native ancestry already covers the base, or a replacement exists that this run must not clobber
+      if (!sha || (await isAncestor(cwd, upgradePoint, sha)) || (await git(['replace', '-l', sha], cwd))) continue;
+      const parentsRaw = await git(['log', '-1', '--format=%P', sha], cwd);
+      const parents = parentsRaw ? parentsRaw.split(/\s+/) : [];
+      await git(['replace', '-f', '--graft', sha, ...parents, upgradePoint], cwd);
+      grafted.push(sha);
+    }
     return await fn();
   } finally {
     forget();
-    await removeGraft();
+    await removeGrafts();
   }
 }
 

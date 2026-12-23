@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRepo, exec, trees, write } from '../../tests/helpers/test-env';
 import type { CellaCliConfig } from '../config/types';
 import { type FileChange, getMergeBase } from '../utils/git';
-import { analyzeRefs, caseCollisions, classifyFiles, classifyUpgradeRun, repairIncomingRenames } from './classify';
+import { analyzeRefs, caseCollisions, classifyFiles, classifyUpgradeRun, movesFromRenamedBase, repairIncomingRenames } from './classify';
 import type { AnalyzedFile } from './model';
 import { groupIgnoredUpstreamChanges, isHeldPin, isPinned, isUnderAnyFolder } from './protection';
 import { findProtectedBehindUpstream } from './report';
@@ -285,6 +285,23 @@ describe('an upgrade over moves upstream made in a commit of their own', () => {
     expect(verdict('src/tables.ts')).toBeUndefined();
     // Unpaired, upstream's stylesheet would arrive as the first copy of a path new in upstream
     expect(verdict('src/gradients.app.css')).toMatchObject({ resolution: 'keep', renamedFrom: 'src/gradients.css', existsInApp: false });
+  });
+});
+
+describe('movesFromRenamedBase', () => {
+  it('drops a move the word renames made on both sides and reads the old path of any other where the renames put it', () => {
+    const renamePath = (path: string) => path.replaceAll('refusal', 'rejection');
+    const moves = new Map([
+      ['src/rejection.ts', 'src/refusal.ts'],
+      ['src/new/rejection-notes.ts', 'src/old/refusal-notes.ts'],
+      ['src/new/index.ts', 'src/old/index.ts'],
+    ]);
+    expect(movesFromRenamedBase(moves, renamePath)).toEqual(
+      new Map([
+        ['src/new/rejection-notes.ts', 'src/old/rejection-notes.ts'],
+        ['src/new/index.ts', 'src/old/index.ts'],
+      ]),
+    );
   });
 });
 
