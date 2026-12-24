@@ -1,10 +1,12 @@
 // review:unreviewed
 
+import semver from 'semver';
+
 /**
  * The digests of the `node` images a key or a link meets: the engine image (the deploy key), the builder (its links), and the bases
  * of the images the builder bakes, which run beside the services' runtime secrets and the host Docker socket. Whoever controls a tag on
- * Docker Hub can move it; a digest names one image. An app's root `engines.node` picks the version, and a CLI release adds its digests
- * here, each the index digest `docker buildx imagetools inspect node:<version>-<variant>` prints.
+ * Docker Hub can move it; a digest identifies one image. A CLI release adds a Node's digests here, each the index digest
+ * `docker buildx imagetools inspect node:<version>-<variant>` prints, and an app's root `engines.node` range picks among them.
  */
 const nodeImageDigests: Record<string, Record<NodeImageVariant, string>> = {
   '26.12.1': {
@@ -32,6 +34,11 @@ const nodeImageDigests: Record<string, Record<NodeImageVariant, string>> = {
     bookworm: 'sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255',
     'bookworm-slim': 'sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f',
   },
+  '26.15.1': {
+    alpine: 'sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33',
+    bookworm: 'sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be',
+    'bookworm-slim': 'sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214',
+  },
 };
 
 /**
@@ -41,15 +48,26 @@ const nodeImageDigests: Record<string, Record<NodeImageVariant, string>> = {
 type NodeImageVariant = 'alpine' | 'bookworm' | 'bookworm-slim';
 
 /**
- * The `node` image at a Node version, pinned by digest.
- * @throws when the version has no digest here: a CLI release adds it
+ * The newest Node pinned here that a root `engines.node` allows: a Node patch reaches an app with the CLI release that pins it.
+ * @throws when the range allows no pinned Node
+ */
+export function pinnedNodeVersion(enginesNode: string): string {
+  const pinned = Object.keys(nodeImageDigests);
+  const version = semver.maxSatisfying(pinned, enginesNode);
+  if (!version) {
+    throw new Error(
+      `@cellajs/cli pins no Node that engines.node '${enginesNode}' allows (it pins ${pinned.join(', ')}): upgrade @cellajs/cli to a release that pins one`,
+    );
+  }
+  return version;
+}
+
+/**
+ * The `node` image at a pinned Node version, by digest.
+ * @throws when the version has no digest here: resolve it with `pinnedNodeVersion` first
  */
 export function pinnedNodeImage(nodeVersion: string, variant: NodeImageVariant): string {
   const digest = nodeImageDigests[nodeVersion]?.[variant];
-  if (!digest) {
-    throw new Error(
-      `@cellajs/cli pins no digest of node:${nodeVersion}-${variant}: set the root package.json's engines.node to a Node it pins (${Object.keys(nodeImageDigests).join(', ')}), or upgrade @cellajs/cli to a release that pins ${nodeVersion}`,
-    );
-  }
+  if (!digest) throw new Error(`@cellajs/cli pins no digest of node:${nodeVersion}-${variant}`);
   return `docker.io/library/node:${nodeVersion}-${variant}@${digest}`;
 }

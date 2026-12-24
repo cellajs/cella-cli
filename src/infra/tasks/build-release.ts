@@ -331,7 +331,7 @@ function builderCloudInit(
       SHA: sha,
       REPO: repository,
       REPO_KEY: repositoryKey ?? '',
-      // The agent image's base, at the root `engines.node`, by digest.
+      // The agent image's base, at the Node `rootToolchain` resolves, by digest.
       NODE_IMAGE: pinnedNodeImage(nodeVersion, 'bookworm-slim'),
       FRONTEND: withFrontend ? '1' : '',
       APP_MODE: mode,

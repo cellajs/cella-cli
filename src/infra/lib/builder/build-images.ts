@@ -20,7 +20,7 @@ interface ImageOptions {
   namespace: string;
   /** The release sha: every image's tag and its `RELEASE_SHA`. */
   releaseSha: string;
-  /** The root package.json `engines.node`: every image's `FROM` takes the `node` image at it by digest, as `NODE_IMAGE`. */
+  /** The Node `rootToolchain` resolves: every image's `FROM` takes the `node` image at it by digest, as `NODE_IMAGE`. */
   nodeVersion: string;
   /** Path of the build context relative to the bake process cwd (the repo root). */
   context?: string;

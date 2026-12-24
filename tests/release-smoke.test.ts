@@ -29,6 +29,7 @@ const subpathExports: Record<string, string[]> = {
     'isOperatorActionId',
     'menuRows',
     'operatorActions',
+    'pinnedNodeVersion',
     'runtimeSecretConsumers',
     'runtimeSecrets',
     'runtimeSecretsForConsumer',
