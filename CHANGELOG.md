@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.25.0](https://github.com/cellajs/cella-cli/compare/cli-0.24.0...cli-0.25.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **style:** the replaced-word rule also finds mint, counted signal, spread window and lost case, and the CLI's own lines say create or issue ([#253](https://github.com/cellajs/cella-cli/issues/253))
+
+### 🎉 New features
+
+* **style:** the replaced-word rule also finds mint, counted signal, spread window and lost case, and the CLI's own lines say create or issue ([#253](https://github.com/cellajs/cella-cli/issues/253)) ([08fb9b5](https://github.com/cellajs/cella-cli/commit/08fb9b5e67f41e8d2260a3719d23ba5bc228b55e))
+
 ## [0.24.0](https://github.com/cellajs/cella-cli/compare/cli-0.23.2...cli-0.24.0) (2026-12-23)
 
 
