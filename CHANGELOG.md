@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.2](https://github.com/cellajs/cella-cli/compare/cli-0.25.1...cli-0.25.2) (2026-12-24)
+
+
+### 🎉 New features
+
+* **infra:** an app's engines.node may be a range, and the deploy runs the newest Node the CLI pins within it ([#257](https://github.com/cellajs/cella-cli/issues/257)) ([414c050](https://github.com/cellajs/cella-cli/commit/414c050c2debf559e862d15e9a7d9bfc26142a6f))
+
 ## [0.25.1](https://github.com/cellajs/cella-cli/compare/cli-0.25.0...cli-0.25.1) (2026-12-24)
 
 
