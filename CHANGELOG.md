@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/cellajs/cella-cli/compare/cli-0.25.0...cli-0.25.1) (2026-12-24)
+
+
+### 🐞 Bug fixes
+
+* **upgrade:** the rename step lists the names a rename joined and the app's table files it changed ([#255](https://github.com/cellajs/cella-cli/issues/255)) ([b530bce](https://github.com/cellajs/cella-cli/commit/b530bce5a1f1ea474f6c9475d61d237b1b069cba))
+
 ## [0.25.0](https://github.com/cellajs/cella-cli/compare/cli-0.24.0...cli-0.25.0) (2026-12-24)
 
 
