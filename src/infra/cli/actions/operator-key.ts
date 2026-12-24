@@ -9,7 +9,7 @@ import { crossMark, pc, withSpinner } from '../../lib/utils/cli-output';
 import { errorMessage } from '../../lib/utils/errors';
 import { keyPairPrompt } from '../prompts/key-pair';
 import { keptKeyNote, leaveChoice, leaveRow, type WayOut, whatNow } from '../prompts/what-now';
-import { forgetOperatorKey, operatorKeyMintedThisRun, rememberedOperatorKey, rememberOperatorKey } from '../session';
+import { forgetOperatorKey, operatorKeyCreatedThisRun, rememberedOperatorKey, rememberOperatorKey } from '../session';
 import { endAction, type InfraContext, pointTo } from '../shared';
 
 type StackRef = Pick<InfraContext, 'appConfig' | 'environment' | 'projectId'>;
@@ -81,20 +81,20 @@ async function bearerVerdict(desc: KeyDescription, pair: KeyPair, names: AppPrin
   return { organizationId };
 }
 
-/** Reads of a key the install minted after the first, and the pause before each: IAM rejects a new key until its policy holds, about a minute. */
-const mintedKeyRetries = 6;
-const mintedKeyPauseMs = 10_000;
+/** Reads of a key the install created after the first, and the pause before each: IAM rejects a new key until its policy holds, about a minute. */
+const createdKeyRetries = 6;
+const createdKeyPauseMs = 10_000;
 
-/** Describe a key minted in this run, reading it again on a 401 or 403 while it is that new. */
-function describeMintedKey(pair: KeyPair): Promise<KeyDescription> {
+/** Describe a key created in this run, reading it again on a 401 or 403 while it is that new. */
+function describeCreatedKey(pair: KeyPair): Promise<KeyDescription> {
   return withSpinner('Waiting for the new key to hold', async () => {
     for (let retry = 0; ; retry++) {
       try {
         return await describeKey(pair);
       } catch (error) {
         const status = scwErrorStatus(error);
-        if (retry === mintedKeyRetries || (status !== 401 && status !== 403)) throw error;
-        await sleep(mintedKeyPauseMs);
+        if (retry === createdKeyRetries || (status !== 401 && status !== 403)) throw error;
+        await sleep(createdKeyPauseMs);
       }
     }
   });
@@ -106,7 +106,7 @@ type Judgement = { organizationId: string } | { lines: string[]; rejected: boole
 /** Ask Scaleway who bears the key and whether that bearer unlocks the session. */
 async function judgeKey(pair: KeyPair, names: AppPrincipalNames): Promise<Judgement> {
   try {
-    const desc = operatorKeyMintedThisRun() ? await describeMintedKey(pair) : await describeKey(pair);
+    const desc = operatorKeyCreatedThisRun() ? await describeCreatedKey(pair) : await describeKey(pair);
     const verdict = await bearerVerdict(desc, pair, names);
     return 'rejection' in verdict ? { lines: [verdict.rejection], rejected: true } : verdict;
   } catch (error) {
@@ -157,7 +157,7 @@ export interface OperatorKey extends KeyPair {
 
 /**
  * The key every privileged action runs on: a one-day key of the operator application, or of a member of the operators group, pasted once
- * per session or minted by an install's Owner moment, and kept in this process's memory. It holds no IAM write: nothing is minted from it.
+ * per session or created by an install's Owner moment, and kept in this process's memory. It holds no IAM write: it creates no key.
  * It ends by itself within the day, and nothing is left to revoke when the action ends. An Owner key never runs one, as the buckets
  * admit no Owner; an app without operators gets them from `operators` or its install, with an Owner API key.
  *

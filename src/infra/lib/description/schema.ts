@@ -181,7 +181,7 @@ export const bucketSchema = z.strictObject({
 
 export type AppBucketConfig = Omit<z.infer<typeof bucketSchema>, 'versioned'> & { versioned: boolean };
 
-/** An entry of `managedKeys`: a scoped Scaleway key the operator mints, and the runtime secrets its halves fill. */
+/** An entry of `managedKeys`: a scoped Scaleway key the operator creates, and the runtime secrets its halves fill. */
 export const managedKeySchema = z.strictObject({
   /** The IAM application's and policy's name end, `<slug>-<mode>-<suffix>`, and the prefix of the API key's description. */
   suffix: z.string(),
@@ -191,19 +191,19 @@ export const managedKeySchema = z.strictObject({
   appDescription: z.string(),
   /** The IAM policy's description in the Scaleway console. */
   policyDescription: z.string(),
-  /** The project-scoped permission sets the minted key's policy holds. */
+  /** The project-scoped permission sets the key's policy holds. */
   permissionSets: z.array(z.string()),
-  /** The opt-in prompt: a mint always waits on the operator. */
+  /** The opt-in prompt: creating the key always waits on the operator. */
   prompt: z.strictObject({ message: z.string(), default: z.boolean() }),
-  /** Each minted key half's runtime secret, named by its variable. */
+  /** Each key half's runtime secret, named by its variable. */
   assign: z.strictObject({ accessKey: variable.optional(), secretKey: variable.optional() }),
 });
 
 /** A managed key as the loader resolves it: `assign` names each half's runtime secret by its id. */
 export type ManagedKeyConfig = z.infer<typeof managedKeySchema>;
 
-/** A half of a minted key: a single-token key fills only `secretKey`. */
-export type MintedKeyField = keyof ManagedKeyConfig['assign'];
+/** A half of a managed key: a single-token key fills only `secretKey`. */
+export type ManagedKeyHalf = keyof ManagedKeyConfig['assign'];
 
 const generalSchema = z.strictObject({
   /** The machines' image: a name resolves to the newest matching Scaleway image when a deploy makes a machine, a UUID pins one. */

@@ -9,7 +9,7 @@ describe('carriesSecretValues', () => {
     expect(carriesSecretValues('https://api.scaleway.com/secret-manager/v1beta1/regions/fr-par/secrets/uuid/versions/latest/access')).toBe(true);
   });
 
-  it('flags IAM api-key endpoints (minting responses contain the secret key)', () => {
+  it('flags IAM api-key endpoints (creation responses contain the secret key)', () => {
     expect(carriesSecretValues('https://api.scaleway.com/iam/v1alpha1/api-keys')).toBe(true);
     expect(carriesSecretValues('https://api.scaleway.com/iam/v1alpha1/api-keys/SCWXXX')).toBe(true);
   });

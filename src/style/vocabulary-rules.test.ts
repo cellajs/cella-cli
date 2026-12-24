@@ -128,8 +128,18 @@ describe('replaced-word', () => {
   const answ = 'answ';
   const Refus = 'Refus';
   const Answ = 'Answ';
+  const min = 'min';
+  const Min = 'Min';
+  const counted = 'counted';
+  const spread = 'spread';
+  const lost = 'lost';
+  const capital = (word: string) => `${word[0].toUpperCase()}${word.slice(1)}`;
   const reject = 'write reject, rejected or rejection';
   const respond = 'write response, respond or return';
+  const issue = 'write issue, generate or create';
+  const durable = 'write durable signal';
+  const jitter = 'write jitter window';
+  const reset = 'write full reset';
   const found = (file: string, source: string) =>
     check([replacedWordRule], file, source).map(({ line, column, term, message }) => ({ line, column, term, message }));
 
@@ -154,8 +164,50 @@ describe('replaced-word', () => {
     [`const ${answ}erMs = 5;`, `${answ}er`, respond],
     [`type Range${Answ}er = {};`, `${Answ}er`, respond],
     [`${answ}erSchema`, `${answ}er`, respond],
+    [`${min}t`, `${min}t`, issue],
+    [`${min}ts`, `${min}ts`, issue],
+    [`${min}ted`, `${min}ted`, issue],
+    [`${min}ting`, `${min}ting`, issue],
+    [`const ${min}tedAt = now;`, `${min}ted`, issue],
+    [`function ${min}tToken() {}`, `${min}t`, issue],
+    [`await re${Min}t(key)`, `${Min}t`, issue],
+    [`${min.toUpperCase()}TED_KEY`, `${min.toUpperCase()}TED`, issue],
+    // A phrase: its words joined by a space, hyphen, underscore or camelCase hump, at the start of a word or identifier
+    [`a ${counted} signal`, `${counted} signal`, durable],
+    [`${counted}-signals`, `${counted}-signals`, durable],
+    [`type ${counted}Signal = {};`, `${counted}Signal`, durable],
+    [`is${capital(counted)}Signals()`, `${capital(counted)}Signals`, durable],
+    [`${counted.toUpperCase()}_SIGNAL`, `${counted.toUpperCase()}_SIGNAL`, durable],
+    [`${capital(spread)} window of a reconnect`, `${capital(spread)} window`, jitter],
+    [`const ${spread}WindowMs = 30_000;`, `${spread}Window`, jitter],
+    [`${spread}_windows`, `${spread}_windows`, jitter],
+    [`the ${lost} cases`, `${lost} cases`, reset],
+    [`handle${capital(lost)}Case()`, `${capital(lost)}Case`, reset],
+    [`${lost.toUpperCase()}-CASE`, `${lost.toUpperCase()}-CASE`, reset],
   ])('finds %s', (source, term, message) => {
     expect(found('backend/src/x.ts', source)).toEqual([{ line: 1, column: source.indexOf(term) + 1, term, message }]);
+  });
+
+  it('finds a phrase wrapped over two lines of a comment or prose, the term on one line', () => {
+    const script = ['/**', ` * Reloads the whole list in the ${lost}`, ' * case, when the client missed a sync counter.', ' */'].join('\n');
+    expect(found('backend/src/x.ts', script)).toEqual([{ line: 2, column: 34, term: `${lost} case`, message: reset }]);
+    expect(found('backend/src/x.ts', `// the ${spread}\n// window of a reconnect`).map(({ term }) => term)).toEqual([`${spread} window`]);
+    expect(found('docs/sync.md', `A ${counted}\nsignal stays in the stream.`).map(({ line, term }) => ({ line, term }))).toEqual([
+      { line: 1, term: `${counted} signal` },
+    ]);
+  });
+
+  // The reset phrase has no such accident to pin: no other word ends in `lost`
+  it.each([
+    'randomInt(62)',
+    'const minTypedFontPx = 12;',
+    `a dis${counted} signal`,
+    `dis${counted}Signal`,
+    `DIS${counted.toUpperCase()}_SIGNAL`,
+    `a wide${spread} window`,
+    `const wide${spread}Window = true;`,
+  ])('passes %s, which holds no replaced word', (source) => {
+    expect(found('backend/src/x.ts', source)).toEqual([]);
   });
 
   it('reads the whole text: code, strings and comments of a script, Markdown prose and code blocks', () => {

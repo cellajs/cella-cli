@@ -176,8 +176,8 @@ describe('secretsMenu', () => {
     expect(logged()).toContainEqual(expect.stringContaining('Deletion cancelled'));
   });
 
-  it('mints a managed key after confirmation, passing the Owner key through', async () => {
-    menuSelect.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('mint').mockResolvedValueOnce(escaped);
+  it('creates a managed key after confirmation, passing the Owner key through', async () => {
+    menuSelect.mockResolvedValueOnce('Scaleway AI').mockResolvedValueOnce('create').mockResolvedValueOnce(escaped);
     confirm.mockResolvedValueOnce(true);
     provisionManagedKey.mockResolvedValueOnce({ applicationId: 'app-ai', seeded: { 'scw-ai-api-key': 1 } });
 
@@ -186,7 +186,7 @@ describe('secretsMenu', () => {
     expect(provisionManagedKey).toHaveBeenCalledWith(
       expect.objectContaining({ auth: expect.objectContaining({ secretKey: 'caller-secret' }), projectId: 'proj-1', slug: appConfig.slug }),
     );
-    expect(logged()).toContainEqual(expect.stringContaining('Minted'));
+    expect(logged()).toContainEqual(expect.stringContaining('Created a new key'));
   });
 });
 

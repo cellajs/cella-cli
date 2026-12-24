@@ -31,7 +31,7 @@ jobs:
       release-created: ${{ steps.release.outputs.release_created }}
       tag-name: ${{ steps.release.outputs.tag_name }}
     steps:
-      # Mint a short-lived token from the org release GitHub App. The org blocks
+      # Issue a short-lived token from the org release GitHub App. The org blocks
       # the default GITHUB_TOKEN from creating pull requests, so release-please
       # needs an App token to open (and later merge-detect) the release PR.
       # Requires the App installed on this repo and the RELEASE_APP_ID /
@@ -54,8 +54,8 @@ jobs:
           config-file: .github/release-please-config.json
           manifest-file: .github/release-please-manifest.json
 
-  # Versions, builds, tests and packs the tarball that ships. All dependency code runs here, in a job that can mint no
-  # npm token.
+  # Versions, builds, tests and packs the tarball that ships. All dependency code runs here, in a job no npm token
+  # is issued to.
   pack:
     needs: release-please
     # always(): a manual run skips release-please, and a skipped need would skip this job too

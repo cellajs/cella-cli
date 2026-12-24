@@ -103,7 +103,7 @@ function endWithoutVerdict(error: unknown): never {
 let revokeReminderShown = false;
 
 /**
- * Reminder after an action whose Owner API key was typed at the prompt: the CLI cannot revoke a key it did not mint. Printed once per run of
+ * Reminder after an action whose Owner API key was typed at the prompt: the CLI cannot revoke a key it did not create. Printed once per run of
  * the CLI, as the key stays in memory for the actions that follow.
  */
 export function printRevokeReminder(): void {

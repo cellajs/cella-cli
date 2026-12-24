@@ -85,7 +85,7 @@ export interface SignedInRun {
 
 /**
  * Signs the tool user in, runs the `prepare` steps and resolves the placeholders as that user, then starts the browser.
- * `env` points the session mint at the database the app runs on, and its `ADMIN_EMAIL` is the default user.
+ * `env` points `issueSession` at the database the app runs on, and its `ADMIN_EMAIL` is the default user.
  * @throws when there is no user to sign in as, or a step throws; the user is signed out first
  */
 export async function signIn(

@@ -42,7 +42,7 @@ const baseOptions = {
 };
 
 describe('provisionManagedKey', () => {
-  it('mints a scoped key and writes both halves of an access/secret pair', async () => {
+  it('creates a scoped key and writes both halves of an access/secret pair', async () => {
     resetMocks();
     getSecretByName.mockImplementation(
       async (name: string) => ({ 'admin-email': { id: 'container-id' }, 'brevo-api-key': { id: 'container-secret' } })[name],
@@ -52,7 +52,7 @@ describe('provisionManagedKey', () => {
 
     const result = await provisionManagedKey({ ...baseOptions, definition: pairKey });
 
-    // Scoped to Object Storage, in the caller's project, minting a key.
+    // Scoped to Object Storage, in the caller's project, creating a key.
     expect(provisionScopedKey).toHaveBeenCalledTimes(1);
     const config = provisionScopedKey.mock.calls[0]![1];
     expect(config).toMatchObject({ suffix: 'pair' });
@@ -66,13 +66,13 @@ describe('provisionManagedKey', () => {
     expect(result.applicationId).toBe('app-pair');
   });
 
-  it('aborts without minting when a target container does not exist yet', async () => {
+  it('aborts without creating a key when a target container does not exist yet', async () => {
     resetMocks();
     getSecretByName.mockResolvedValue(undefined);
 
     await expect(provisionManagedKey({ ...baseOptions, definition: aiKey })).rejects.toThrow(/no container yet/);
 
-    // Never mint an IAM key we cannot store. That would orphan a live key.
+    // Never create an IAM key we cannot store. That would orphan a live key.
     expect(provisionScopedKey).not.toHaveBeenCalled();
     expect(putSecretValue).not.toHaveBeenCalled();
   });

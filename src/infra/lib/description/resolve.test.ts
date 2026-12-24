@@ -36,7 +36,7 @@ const baseFile = (): File => ({
       appDescription: 'AI principal',
       policyDescription: 'AI policy',
       permissionSets: [],
-      prompt: { message: 'Mint?', default: false },
+      prompt: { message: 'Create?', default: false },
       assign: { secretKey: 'MAIL_API_KEY' },
     },
   },

@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { managedKeysConfig } from './description';
-import type { ManagedKeyConfig, MintedKeyField } from './description/schema';
+import type { ManagedKeyConfig, ManagedKeyHalf } from './description/schema';
 import { type RuntimeSecretId, runtimeSecrets } from './runtime-secrets';
 
 /** A managed key's id: a key of the description's `managedKeys`. */
@@ -32,7 +32,7 @@ export const managedKeys: ManagedKeyDefinition[] = Object.entries(managedKeysCon
     if (key.permissionSets.length === 0) {
       throw new Error(`managedKeys: key '${key.id}' has no permissionSets: grant at least one or remove it.`);
     }
-    const assigned = Object.entries(key.assign) as [MintedKeyField, RuntimeSecretId][];
+    const assigned = Object.entries(key.assign) as [ManagedKeyHalf, RuntimeSecretId][];
     if (assigned.length === 0) {
       throw new Error(`managedKeys: key '${key.id}' assigns no runtime secret: set assign.accessKey and/or assign.secretKey.`);
     }
@@ -40,7 +40,7 @@ export const managedKeys: ManagedKeyDefinition[] = Object.entries(managedKeysCon
       if (!operatorSecretIds.has(secretId)) {
         throw new Error(
           `managedKeys: key '${key.id}' assigns ${field} → '${secretId}', which is not an operator-managed runtime secret. ` +
-            `Minted values are written out-of-band, so the target must be valueSource: 'operator' in the description's runtimeSecrets.`,
+            `A managed key's values are written out-of-band, so the target must be valueSource: 'operator' in the description's runtimeSecrets.`,
         );
       }
       if (seenSecretIds.has(secretId)) {

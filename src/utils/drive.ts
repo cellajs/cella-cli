@@ -26,7 +26,7 @@ export interface Session {
 interface IssueSessionOptions {
   /** The app's root; default the current directory. */
   repoRoot?: string;
-  /** The environment the mint script runs in: a testbed's names its database. Default this process's. */
+  /** The environment the `session:issue` script runs in: a testbed's names its database. Default this process's. */
   env?: NodeJS.ProcessEnv;
   /** Session lifetime; default 2. */
   hours?: number;

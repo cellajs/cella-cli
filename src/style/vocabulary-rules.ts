@@ -78,7 +78,10 @@ export const productNameRule: Rule = {
 
 /** A family of word forms the template replaced. */
 interface WordFamily {
-  /** Lowercase forms, each also matched capitalized and uppercase, inside a longer identifier or path too. */
+  /**
+   * Lowercase forms, each also matched capitalized and uppercase, inside a longer identifier or path too. A form of two words is a
+   * phrase that matches at a word start, its words joined by a space, hyphen, underscore, camelCase hump or a comment's line wrap.
+   */
   forms: string[];
   /** The advice printed after the matched form. */
   message: string;
@@ -86,7 +89,10 @@ interface WordFamily {
   kept: string[];
 }
 
-/** The replaced word families: a new family is one entry, a kept term one more string in its `kept` list. */
+/**
+ * The replaced word families: a new family is one entry, a kept term one more string in its `kept` list. `books`, the old word for sync
+ * counters, has no family: an app may own it as an entity's name, and an app keeps no term of its own.
+ */
 const wordFamilies: WordFamily[] = [
   {
     forms: ['refuse', 'refused', 'refuses', 'refusing', 'refusal', 'refusals'],
@@ -99,12 +105,30 @@ const wordFamilies: WordFamily[] = [
     // A FAQ pairs each question with its text under this key
     kept: ['faq.answer_'],
   },
+  { forms: ['mint', 'mints', 'minted', 'minting'], message: 'write issue, generate or create', kept: [] },
+  { forms: ['counted signal', 'counted signals'], message: 'write durable signal', kept: [] },
+  { forms: ['spread window', 'spread windows'], message: 'write jitter window', kept: [] },
+  { forms: ['lost case', 'lost cases'], message: 'write full reset', kept: [] },
 ];
+
+/** A line wrap inside a phrase, with the next line's comment mark. */
+const lineWrap = String.raw`[ \t]*\r?\n[ \t]*(?:(?:\/\/|#|\*|--)[ \t]*)?`;
+const capitalized = (word: string) => `${word[0].toUpperCase()}${word.slice(1)}`;
+
+/** A form's three casings; a phrase only at a word start, so `widespread window` and `DISCOUNTED_SIGNAL` pass. */
+function formPattern(form: string): string {
+  const [first, ...rest] = form.split(' ');
+  if (rest.length === 0) return [form, capitalized(form), form.toUpperCase()].join('|');
+  const joiner = `(?:[ _-]|${lineWrap})`;
+  const tail = rest.map((word) => `(?:${joiner}(?:${word}|${capitalized(word)})|${capitalized(word)})`).join('');
+  const upperTail = rest.map((word) => `${joiner}${word.toUpperCase()}`).join('');
+  return `(?:(?<![A-Za-z])${first}|${capitalized(first)})${tail}|(?<![A-Z])${first.toUpperCase()}${upperTail}`;
+}
 
 /** Every casing of each family's forms, longest first: `refusalSpan` holds `refusal`, never `refusalS`. */
 const familyPatterns = wordFamilies.map(({ forms, message, kept }) => {
-  const casings = forms.flatMap((form) => [form, `${form[0].toUpperCase()}${form.slice(1)}`, form.toUpperCase()]);
-  return { pattern: new RegExp(casings.sort((a, b) => b.length - a.length).join('|'), 'g'), message, kept };
+  const casings = forms.toSorted((a, b) => b.length - a.length).map(formPattern);
+  return { pattern: new RegExp(casings.join('|'), 'g'), message, kept };
 });
 
 /** A locale file's keys in place and its values blanked: a value is text for users. */
@@ -120,7 +144,8 @@ export const replacedWordRule: Rule = {
     const text = file.endsWith('.json') && file.split('/').includes('locales') ? localeKeys(source) : source;
     return familyPatterns.flatMap(({ pattern, message, kept }) => {
       const unkept = (value: string) => kept.reduce((masked, term) => masked.replace(new RegExp(RegExp.escape(term), 'gi'), blankOut), value);
-      const finding = (term: string): Finding => ({ file, rule: 'replaced-word', term, message });
+      // A phrase wrapped over two lines prints on one
+      const finding = (term: string): Finding => ({ file, rule: 'replaced-word', term: term.replace(new RegExp(lineWrap, 'g'), ' '), message });
       const scanned = text.search(pattern) === -1 ? '' : unkept(text);
       return [
         ...[...unkept(file).matchAll(pattern)].map((match) => finding(match[0])),
