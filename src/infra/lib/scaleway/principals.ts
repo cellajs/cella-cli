@@ -1,6 +1,6 @@
 // review:unreviewed
 
-/** Canonical names for the IAM principals of one environment. Names are per-mode so a key re-mint in one environment cannot purge the other's key. */
+/** Canonical names for the IAM principals of one environment. Names are per-mode so a rotation in one environment cannot purge the other's key. */
 export interface PrincipalNames {
   /** IAM group holding every application of this app×mode. */
   group: string;
@@ -24,7 +24,7 @@ export interface AppPrincipalNames {
 
 /**
  * The suffix of each engine principal's name, after the environment's `<slug>-<mode>` or the app's `<appSlug>`. A managed key takes none of
- * them: its mint would adopt the application of that name, rewrite its policy and delete its other keys.
+ * them: creating it would adopt the application of that name, rewrite its policy and delete its other keys.
  */
 export const principalSuffixes = {
   ciDeploy: 'ci-deploy',

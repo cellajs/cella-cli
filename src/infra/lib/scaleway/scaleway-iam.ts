@@ -138,10 +138,10 @@ async function writeApplicationPolicy(
 }
 
 /**
- * Mint an application's key, then delete the keys beside it. Minted first: Scaleway reveals each secret only at creation, and purge-then-mint
- * leaves the principal keyless when the mint fails.
+ * Create an application's key, then delete the keys beside it. Created first: Scaleway reveals each secret only at creation, and
+ * purge-then-create leaves the principal keyless when the creation fails.
  */
-async function mintApplicationKey(
+async function createApplicationKey(
   opts: ProvisionScopedKeyOptions,
   app: { id: string },
   suffix: string,
@@ -151,7 +151,7 @@ async function mintApplicationKey(
   const description = `${suffix}: rotated ${new Date().toISOString().slice(0, 10)}`;
   const apiKey = await createApiKey(auth, { applicationId: app.id, description, defaultProjectId: projectId });
   log(`  ${changeMark} Created API key: ${apiKey.access_key}`);
-  const minted = { accessKey: apiKey.access_key, secretKey: apiKey.secret_key };
+  const created = { accessKey: apiKey.access_key, secretKey: apiKey.secret_key };
   try {
     for (const key of await listApiKeys(auth, organizationId, app.id)) {
       if (key.access_key === apiKey.access_key) continue;
@@ -161,9 +161,9 @@ async function mintApplicationKey(
   } catch (error) {
     if (!isPermissionDenied(error)) throw error;
     log(`  ${tildeMark} Cannot list API keys (IAMManager without IAMReadOnly): skipping the orphan purge`);
-    return { ...minted, purgeSkipped: true };
+    return { ...created, purgeSkipped: true };
   }
-  return minted;
+  return created;
 }
 
 /**
@@ -176,7 +176,7 @@ export async function provisionScopedKey(opts: ProvisionScopedKeyOptions, config
     description: config.policyDescription,
     rules: config.buildRules({ projectId: opts.projectId, organizationId: opts.organizationId }),
   });
-  const key = await mintApplicationKey(opts, app, config.suffix);
+  const key = await createApplicationKey(opts, app, config.suffix);
   return { ...key, applicationId: app.id, organizationId: opts.organizationId };
 }
 

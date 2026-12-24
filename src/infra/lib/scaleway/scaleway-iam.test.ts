@@ -63,11 +63,11 @@ describe('provisionScopedKey', () => {
     expect(calls.some((c) => c.url.includes('/policies/pol-1') && c.method === 'DELETE')).toBe(true);
     const apiKeyDeletes = calls.filter((c) => c.method === 'DELETE' && c.url.includes('/api-keys/'));
     expect(apiKeyDeletes.map((c) => c.url)).toEqual([expect.stringContaining('/api-keys/OLD1'), expect.stringContaining('/api-keys/OLD2')]);
-    // The fresh key is minted before the old ones go: a failed mint leaves no keyless window.
-    const mintIndex = calls.findIndex((c) => c.method === 'POST' && c.url.endsWith('/api-keys'));
+    // The fresh key is created before the old ones go: a failed creation leaves no keyless window.
+    const createIndex = calls.findIndex((c) => c.method === 'POST' && c.url.endsWith('/api-keys'));
     const firstDeleteIndex = calls.findIndex((c) => c.method === 'DELETE' && c.url.includes('/api-keys/'));
-    expect(mintIndex).toBeGreaterThanOrEqual(0);
-    expect(firstDeleteIndex).toBeGreaterThan(mintIndex);
+    expect(createIndex).toBeGreaterThanOrEqual(0);
+    expect(firstDeleteIndex).toBeGreaterThan(createIndex);
   });
 
   it('reports a purge it could not run: a rotation must not count the older keys as deleted', async () => {

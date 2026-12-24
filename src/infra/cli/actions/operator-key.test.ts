@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe('acquireOperatorKey', () => {
-  it("runs an action on the operator application's one-day key: nothing is minted, and nothing is left to revoke", async () => {
+  it("runs an action on the operator application's one-day key: no key is created, and nothing is left to revoke", async () => {
     const key = await acquireOperatorKey(stack);
 
     expect(keyReads).toEqual([{ accessKey: 'SCWOPERATOR', secretKey: 'operator-secret' }]);
@@ -190,11 +190,11 @@ describe('acquireOperatorKey', () => {
   });
 });
 
-describe('acquireOperatorKey with the key an install minted', () => {
+describe('acquireOperatorKey with the key an install created', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    rememberOperatorKey({ accessKey: 'SCWMINTED', secretKey: 'minted-secret' }, { minted: true });
+    rememberOperatorKey({ accessKey: 'SCWCREATED', secretKey: 'created-secret' }, { created: true });
   });
 
   afterEach(() => {
@@ -202,18 +202,18 @@ describe('acquireOperatorKey with the key an install minted', () => {
   });
 
   it('reads it again while IAM rejects it: a new key and its policy take up to a minute to hold', async () => {
-    bearers.set('SCWMINTED', 403);
+    bearers.set('SCWCREATED', 403);
     const pending = acquireOperatorKey(stack);
     await vi.advanceTimersByTimeAsync(20_000);
-    bearers.set('SCWMINTED', { application: 'cella-operator', expiresAt: inHours(23) });
+    bearers.set('SCWCREATED', { application: 'cella-operator', expiresAt: inHours(23) });
     await vi.advanceTimersByTimeAsync(10_000);
 
-    await expect(pending).resolves.toMatchObject({ accessKey: 'SCWMINTED' });
+    await expect(pending).resolves.toMatchObject({ accessKey: 'SCWCREATED' });
     expect(input).not.toHaveBeenCalled();
   });
 
   it('ends with the rejection of a pasted key once the minute is over', async () => {
-    bearers.set('SCWMINTED', 401);
+    bearers.set('SCWCREATED', 401);
     const ended = expect(acquireOperatorKey(stack)).rejects.toMatchObject({ name: 'ActionEnded' });
     await vi.advanceTimersByTimeAsync(60_000);
 

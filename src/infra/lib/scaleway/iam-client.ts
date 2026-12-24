@@ -93,7 +93,7 @@ export async function listApiKeys(auth: ScwAuth, organizationId: string, applica
   return api_keys;
 }
 
-/** Mint a fresh api key on an application or a user, optionally expiring (RFC 3339). */
+/** Create a fresh api key on an application or a user, optionally expiring (RFC 3339). */
 export async function createApiKey(
   auth: ScwAuth,
   opts: { applicationId?: string; userId?: string; description: string; defaultProjectId: string; expiresAt?: string },

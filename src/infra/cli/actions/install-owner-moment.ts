@@ -23,7 +23,7 @@ import { ensureObserverForEnvironment } from './observer-key';
 import { ensureOperatorForEnvironment } from './operators';
 import { acquireOwnerKey } from './owner-key';
 
-/** Result of the CI-deploy-key phase; empty strings when nothing was minted. */
+/** Result of the CI-deploy-key phase; empty strings when nothing was created. */
 interface CiKeyResult {
   accessKey: string;
   secretKey: string;
@@ -39,8 +39,8 @@ export interface OwnerMomentResult {
   keysKept?: true;
 }
 
-/** Mint (or rotate) the deploy key, retrying on operator confirm. */
-async function mintCiKey(
+/** Create (or rotate) the deploy key, retrying on operator confirm. */
+async function createCiKey(
   auth: ScwAuth,
   opts: { projectId: string; organizationId: string; appConfig: InfraContext['appConfig']; mode: string },
 ): Promise<CiKeyResult> {
@@ -67,14 +67,14 @@ function printSummary(opts: { rotated: boolean; ciAccessKey: string; keptKeys: b
   else console.info(`\n${warningMark} ${pc.bold(pc.yellowBright('Done, but the deploy key was not created.'))} Run ${pointTo('rotate-keys')}.`);
 }
 
-/** How long the operator key an install mints lives: within the day the session accepts. */
+/** How long the operator key an install creates lives: within the day the session accepts. */
 const installKeyHours = 23;
 
 /**
- * Mint the one-day operator key the rest of the install runs on, with the Owner key: nobody makes one in the console. A failure is a
+ * Create the one-day operator key the rest of the install runs on, with the Owner key: nobody makes one in the console. A failure is a
  * warning: the operator part then asks for a key.
  */
-async function mintInstallOperatorKey(auth: ScwAuth, opts: { organizationId: string; projectId: string; appSlug: string }): Promise<void> {
+async function createInstallOperatorKey(auth: ScwAuth, opts: { organizationId: string; projectId: string; appSlug: string }): Promise<void> {
   const { operator } = appPrincipalNames(opts.appSlug);
   try {
     const applicationId = await resolveApplicationIdByName(auth, opts.organizationId, operator);
@@ -86,7 +86,7 @@ async function mintInstallOperatorKey(auth: ScwAuth, opts: { organizationId: str
       defaultProjectId: opts.projectId,
       expiresAt: new Date(now.getTime() + installKeyHours * 3_600_000).toISOString(),
     });
-    rememberOperatorKey({ accessKey: key.access_key, secretKey: key.secret_key }, { minted: true });
+    rememberOperatorKey({ accessKey: key.access_key, secretKey: key.secret_key }, { created: true });
     console.info(`  ${checkMark} Operator key made for this install; it ends in ${installKeyHours} hours.`);
   } catch (error) {
     console.warn(`${warningMark} Could not make the operator key (${errorMessage(error)}): the install asks for one next.`);
@@ -152,8 +152,8 @@ interface OwnerMomentSteps {
   confirm?: string;
   /** Make every key of the keyed applications anew, as a rotation does. */
   remakeKeys?: boolean;
-  /** Mint the one-day operator key the rest of an install runs on. */
-  mintOperatorKey?: boolean;
+  /** Create the one-day operator key the rest of an install runs on. */
+  createOperatorKey?: boolean;
 }
 
 /**
@@ -191,10 +191,10 @@ export async function runOwnerMoment(context: InfraContext, steps: OwnerMomentSt
   }
 
   console.info('\n→ Deploy key');
-  const ciKey = await mintCiKey(pair, { projectId, organizationId, appConfig, mode: environment });
+  const ciKey = await createCiKey(pair, { projectId, organizationId, appConfig, mode: environment });
   console.info('\n→ Operators');
   await ensureOperatorForEnvironment({ ...context, projectId }, ownerKey, projectId);
-  if (steps.mintOperatorKey) await mintInstallOperatorKey(pair, { organizationId, projectId, appSlug: appConfig.appSlug });
+  if (steps.createOperatorKey) await createInstallOperatorKey(pair, { organizationId, projectId, appSlug: appConfig.appSlug });
 
   // A new observer reaches the projects the operator does, so it follows the operator.
   console.info('\n→ Observer');

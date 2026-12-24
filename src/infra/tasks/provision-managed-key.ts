@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import type { MintedKeyField } from '../lib/description/schema';
+import type { ManagedKeyHalf } from '../lib/description/schema';
 import type { ManagedKeyDefinition } from '../lib/managed-keys';
 import { actionCommand } from '../lib/operator-actions';
 import { type RuntimeSecretDefinition, runtimeSecrets } from '../lib/runtime-secrets';
@@ -11,7 +11,7 @@ import { runtimeFolder } from '../lib/scaleway/secret-paths';
 import { checkMark } from '../lib/utils/cli-output';
 
 interface ProvisionManagedKeyOptions {
-  /** The managed key to mint (from `managedKeys`). */
+  /** The managed key to create (from `managedKeys`). */
   definition: ManagedKeyDefinition;
   /** IAM-capable caller key: needs IAMManager to create the app/policy + key. */
   auth: ScwAuth;
@@ -39,7 +39,7 @@ function runtimeSecretById(id: string): RuntimeSecretDefinition {
 }
 
 /**
- * Mints or rotates a scoped IAM key into Pulumi-owned runtime-secret containers.
+ * Creates or rotates a scoped IAM key into Pulumi-owned runtime-secret containers.
  * Every target is verified before key creation, avoiding orphan keys and out-of-band
  * containers. New versions disable prior values; the named IAM application is reused.
  */
@@ -47,13 +47,13 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
   const { definition } = opts;
   const client = createSecretManagerClient(opts.auth, { region: opts.region, projectId: opts.projectId });
 
-  const targets = (Object.entries(definition.assign) as [MintedKeyField, string][]).map(([field, secretId]) => ({
+  const targets = (Object.entries(definition.assign) as [ManagedKeyHalf, string][]).map(([field, secretId]) => ({
     field,
     secret: runtimeSecretById(secretId),
   }));
 
-  // Resolve + verify every target container up front. Minting an IAM key is a
-  // side effect we cannot cheaply undo, so bail before minting if a container is
+  // Resolve + verify every target container up front. Creating an IAM key is a
+  // side effect we cannot cheaply undo, so bail before creating it if a container is
   // missing so a live key is never leaked.
   const containersBySecretName = new Map<string, SecretManagerSecret>();
   for (const { secret } of targets) {
@@ -66,7 +66,7 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
     containersBySecretName.set(secret.secretName, container);
   }
 
-  const minted = await provisionScopedKey(
+  const created = await provisionScopedKey(
     { auth: opts.auth, organizationId: opts.organizationId, projectId: opts.projectId, slug: opts.slug, mode: opts.mode },
     {
       suffix: definition.suffix,
@@ -78,18 +78,18 @@ export async function provisionManagedKey(opts: ProvisionManagedKeyOptions): Pro
 
   const seeded: Record<string, number> = {};
   for (const { field, secret } of targets) {
-    const value = field === 'accessKey' ? minted.accessKey : minted.secretKey;
+    const value = field === 'accessKey' ? created.accessKey : created.secretKey;
     const container = containersBySecretName.get(secret.secretName);
     if (!container) continue;
     const { revision } = await client.putSecretValue({
       secretId: container.id,
       value,
-      description: `Minted by infra CLI (${definition.suffix})`,
+      description: `Created by infra CLI (${definition.suffix})`,
       disablePrevious: true,
     });
     seeded[secret.secretName] = revision;
     console.info(`  ${checkMark} Wrote ${secret.secretName} (${secret.envVar}) → revision ${revision}`);
   }
 
-  return { applicationId: minted.applicationId, seeded };
+  return { applicationId: created.applicationId, seeded };
 }

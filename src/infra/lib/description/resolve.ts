@@ -23,7 +23,7 @@ import {
   engineConfigSchema,
   type GeneralConfig,
   type ManagedKeyConfig,
-  type MintedKeyField,
+  type ManagedKeyHalf,
   type ProxyHeaders,
   proxyHeadersSchema,
   strictKebab,
@@ -310,9 +310,9 @@ function resolveManagedKeys(file: DescriptionFile): Record<string, ManagedKeyCon
   const engineSuffixes = new Set<string>(Object.values(principalSuffixes));
   for (const [id, entry] of Object.entries(file.managedKeys)) {
     if (engineSuffixes.has(entry.suffix) || entry.suffix.startsWith('bucket-')) {
-      rejectAt(`managedKeys.${id}.suffix`, `'${entry.suffix}' names an engine principal, whose application and keys a mint would take over`);
+      rejectAt(`managedKeys.${id}.suffix`, `'${entry.suffix}' names an engine principal, whose application and keys this key would take over`);
     }
-    const assign: Partial<Record<MintedKeyField, string>> = {};
+    const assign: Partial<Record<ManagedKeyHalf, string>> = {};
     for (const field of ['accessKey', 'secretKey'] as const) {
       const variable = entry.assign[field];
       if (variable === undefined) continue;

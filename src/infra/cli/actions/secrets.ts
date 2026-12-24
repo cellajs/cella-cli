@@ -29,7 +29,7 @@ export interface SecretsKeys {
   read: KeyPair;
   /** The operator key, which every write runs on: asked for at the first write. */
   write: () => Promise<KeyPair>;
-  /** The Owner API key that mints a managed key, which writes IAM, with its organization: asked for when a mint is confirmed. */
+  /** The Owner API key that creates a managed key, which writes IAM, with its organization: asked for when the creation is confirmed. */
   owner: () => Promise<{ secretKey: string; organizationId: string }>;
 }
 
@@ -132,14 +132,14 @@ async function handleSetAll(ctx: MenuContext, definitions: readonly RuntimeSecre
   }
 }
 
-/** Mint (or rotate) a managed key, a scoped Scaleway IAM key, with an Owner API key and write it into the runtime secrets it fills. */
-async function handleMint(ctx: MenuContext, key: ManagedKeyDefinition): Promise<void> {
+/** Create (or rotate) a managed key, a scoped Scaleway IAM key, with an Owner API key and write it into the runtime secrets it fills. */
+async function handleCreateKey(ctx: MenuContext, key: ManagedKeyDefinition): Promise<void> {
   const confirmed = await confirm({
-    message: `${warningMark} Mint a new key for ${key.label}? It takes your Owner key.`,
+    message: `${warningMark} Create a new key for ${key.label}? It takes your Owner key.`,
     default: false,
   });
   if (!confirmed) {
-    console.info(`${tildeMark} Mint cancelled.`);
+    console.info(`${tildeMark} Key creation cancelled.`);
     return;
   }
   try {
@@ -154,28 +154,28 @@ async function handleMint(ctx: MenuContext, key: ManagedKeyDefinition): Promise<
       mode: ctx.context.environment,
     });
     ctx.writes += 1;
-    console.info(`${checkMark} Minted ${key.label}`);
+    console.info(`${checkMark} Created a new key for ${key.label}`);
   } catch (error) {
-    // Esc or Ctrl-C at the Owner key prompt leaves the mint as at any other prompt.
+    // Esc or Ctrl-C at the Owner key prompt leaves the key creation as at any other prompt.
     if (endsAction(error)) throw error;
-    console.info(`${warningMark} Mint failed: ${errorMessage(error)}`);
+    console.info(`${warningMark} Key creation failed: ${errorMessage(error)}`);
   }
 }
 
-type ValueAction = 'set' | 'delete' | 'mint' | typeof backChoice;
+type ValueAction = 'set' | 'delete' | 'create' | typeof backChoice;
 
-/** The pick one value opens: set it, delete it, or mint the managed key written into it. */
+/** The pick one value opens: set it, delete it, or create the managed key written into it. */
 async function handleValue(ctx: MenuContext, secret: RuntimeSecretDefinition, container: SecretManagerSecret | undefined): Promise<void> {
-  const mintKey = managedKeys.find((key) => Object.values(key.assign).includes(secret.id));
+  const managedKey = managedKeys.find((key) => Object.values(key.assign).includes(secret.id));
   const actions: Array<MenuChoice<ValueAction>> = [
     { name: 'Set a new value', value: 'set', description: "Write a new version: the next deploy's machines get it." },
     { name: 'Delete', value: 'delete', description: 'Delete the secret with every version, after a confirmation.' },
-    ...(mintKey
+    ...(managedKey
       ? [
           {
-            name: 'Mint key',
-            value: 'mint' as const,
-            description: `Mint a scoped Scaleway key (${ctx.context.appConfig.slug}-${ctx.context.environment}-${mintKey.suffix}) and write it here: it takes an Owner API key.`,
+            name: 'Create key',
+            value: 'create' as const,
+            description: `Create a scoped Scaleway key (${ctx.context.appConfig.slug}-${ctx.context.environment}-${managedKey.suffix}) and write it here: it takes an Owner API key.`,
           },
         ]
       : []),
@@ -186,7 +186,7 @@ async function handleValue(ctx: MenuContext, secret: RuntimeSecretDefinition, co
   });
   if (action === 'set') return handleSet(ctx, secret, container);
   if (action === 'delete') return handleDelete(ctx, secret, container);
-  if (action === 'mint' && mintKey) return handleMint(ctx, mintKey);
+  if (action === 'create' && managedKey) return handleCreateKey(ctx, managedKey);
 }
 
 /** The pick a row of several values opens: each value with its own pick, and one entry that asks them all; it closes after a write. */
@@ -340,8 +340,8 @@ async function restartBlocked(context: InfraContext, operator: OperatorKey): Pro
 
 /**
  * After a write: the change is recorded as a rotation, then a blocked deploy is started again, or the live release is offered a deploy on
- * new machines. A mint wrote on the Owner key alone, and the record asks for the operator key. Without a change, a blocked deploy is looked
- * for only when the operator key is in hand.
+ * new machines. Creating a managed key wrote on the Owner key alone, and the record asks for the operator key. Without a change, a blocked
+ * deploy is looked for only when the operator key is in hand.
  */
 export async function offerDeploy(context: InfraContext, operator: OperatorKey | undefined, changed: boolean): Promise<void> {
   if (!changed) {
@@ -372,10 +372,10 @@ export async function offerDeploy(context: InfraContext, operator: OperatorKey |
 }
 
 /**
- * This environment's operator values as one table, read with the observer key: a picked row sets or deletes its values, or mints a managed
+ * This environment's operator values as one table, read with the observer key: a picked row sets or deletes its values, or creates a managed
  * key, and the row of the values infra makes rotates them. A deploy blocked on missing values is named above the table. A write takes the
- * operator key, asked for at the first one, or up front on a machine without an observer key. Minting a managed key writes IAM, which takes
- * an Owner API key, asked for when a mint is confirmed.
+ * operator key, asked for at the first one, or up front on a machine without an observer key. Creating a managed key writes IAM, which takes
+ * an Owner API key, asked for when the creation is confirmed.
  */
 export async function runSecrets(context: InfraContext): Promise<void> {
   let operator: OperatorKey | undefined;
@@ -399,7 +399,7 @@ export async function runSecrets(context: InfraContext): Promise<void> {
     read: reader,
     write: operatorKey,
     owner: async () => {
-      ownerKey ??= await acquireOwnerKey(context, 'Minting a managed key creates an application, a policy and a key.');
+      ownerKey ??= await acquireOwnerKey(context, 'Creating a managed key writes an IAM application, a policy and a key.');
       return ownerKey;
     },
   };

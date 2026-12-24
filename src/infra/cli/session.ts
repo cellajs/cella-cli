@@ -9,8 +9,8 @@ import type { KeyPair } from '../lib/scaleway/operator-keys';
 const session: {
   ownerKey?: KeyPair;
   operatorKey?: KeyPair;
-  /** The operator key was minted by this run's install: IAM may reject it until its policy holds. */
-  operatorKeyMinted?: boolean;
+  /** The operator key was created by this run's install: IAM may reject it until its policy holds. */
+  operatorKeyCreated?: boolean;
   /** The run shows the menu: an action that fails or is stopped returns to it. */
   menu?: boolean;
   /** The environment this run works on, once it is resolved. */
@@ -44,15 +44,15 @@ export function forgetOwnerKey(): void {
   session.ownerKey = undefined;
 }
 
-/** Keep the operator key once Scaleway took it, or once the install minted it: it serves every action of the session. */
-export function rememberOperatorKey(pair: KeyPair, opts: { minted?: boolean } = {}): void {
+/** Keep the operator key once Scaleway took it, or once the install created it: it serves every action of the session. */
+export function rememberOperatorKey(pair: KeyPair, opts: { created?: boolean } = {}): void {
   session.operatorKey = { accessKey: pair.accessKey, secretKey: pair.secretKey };
-  session.operatorKeyMinted = opts.minted === true;
+  session.operatorKeyCreated = opts.created === true;
 }
 
-/** True when the remembered operator key was minted in this run and Scaleway has not taken it yet. */
-export function operatorKeyMintedThisRun(): boolean {
-  return session.operatorKeyMinted === true;
+/** True when the remembered operator key was created in this run and Scaleway has not taken it yet. */
+export function operatorKeyCreatedThisRun(): boolean {
+  return session.operatorKeyCreated === true;
 }
 
 /** The operator key typed earlier in this run. */
@@ -63,7 +63,7 @@ export function rememberedOperatorKey(): KeyPair | undefined {
 /** Drop the operator key, so the next action asks again: one that Scaleway rejected must not be offered again. */
 export function forgetOperatorKey(): void {
   session.operatorKey = undefined;
-  session.operatorKeyMinted = undefined;
+  session.operatorKeyCreated = undefined;
 }
 
 /** Mark this run as a menu session: a failed or stopped action returns to the menu with the keys kept. */
@@ -99,7 +99,7 @@ export function forgetSession(): string[] {
   const held = [session.operatorKey && 'operator', session.ownerKey && 'Owner'].filter((name) => typeof name === 'string');
   session.ownerKey = undefined;
   session.operatorKey = undefined;
-  session.operatorKeyMinted = undefined;
+  session.operatorKeyCreated = undefined;
   session.menu = undefined;
   session.environment = undefined;
   session.inputs.clear();
