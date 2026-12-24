@@ -160,6 +160,35 @@ describe('planRenames', () => {
     );
     expect(planRenames([table], [{ path: 'src/Rejected.ts' }, { path: 'src/rejected.ts' }]).moves).toEqual([]);
   });
+
+  it('lists each name a rename joined to a name its script already held, once per file, and no prose', () => {
+    const plan = planRenames(
+      [table],
+      [
+        { path: 'src/queue.ts', text: 'const refuse = () => {};\nnew Promise((resolve, reject) => refuse());\n' },
+        { path: 'src/count.ts', text: 'function count() {\n  const refused = [];\n  const rejected = 0;\n}\n' },
+        { path: 'src/assign.js', text: 'refuse = reject;\n' },
+        { path: 'src/fresh.ts', text: 'const refused = [];\n' },
+        { path: 'docs/notes.md', text: 'A refused invite is rejected.\n' },
+      ],
+    );
+    expect(plan.joined).toEqual([
+      { path: 'src/queue.ts', from: 'refuse', to: 'reject' },
+      { path: 'src/count.ts', from: 'refused', to: 'rejected' },
+      { path: 'src/assign.js', from: 'refuse', to: 'reject' },
+    ]);
+  });
+
+  it('lists the table files a rename changed', () => {
+    const plan = planRenames(
+      [table],
+      [
+        { path: 'backend/src/invite-db.ts', text: "status: text('status', { enum: ['refused'] }),\n" },
+        { path: 'backend/src/user-db.ts', text: "email: text('email'),\n" },
+      ],
+    );
+    expect(plan.tableFiles).toEqual(['backend/src/invite-db.ts']);
+  });
 });
 
 describe('what a table leaves alone or stops on', () => {

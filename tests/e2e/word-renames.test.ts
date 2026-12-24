@@ -123,6 +123,13 @@ describe('word renames e2e', () => {
   }
 
   it('align rename counts without --write and renames words, keys and paths with it', async () => {
+    makeCommit(env.upstreamPath, {
+      files: {
+        'backend/src/queue.ts': 'const refuse = () => {};\nnew Promise((resolve, reject) => refuse());\n',
+        'backend/src/invite-db.ts': "export const statuses = ['refused'];\n",
+      },
+      message: 'feat: a queue and a table',
+    });
     write(env.upstreamPath, { [`${folder}/renames.json`]: `${JSON.stringify(table)}\n` });
     const upstream = { ...buildRuntimeConfig(env), repoRoot: env.upstreamPath };
     const before = status(env.upstreamPath);
@@ -132,7 +139,9 @@ describe('word renames e2e', () => {
     try {
       await runAlignRename(upstream, alignment, false);
       expect(status(env.upstreamPath)).toBe(before);
-      expect(printed).toContain('3 files changed, 1 file moved');
+      expect(printed).toContain('5 files changed, 1 file moved');
+      expect(printed.join('\n')).toMatch(/^1 file where a rename joined two names: .+\n.+backend\/src\/queue\.ts: refuse → reject/m);
+      expect(printed.join('\n')).toMatch(/^1 table file changed: .+\n.+backend\/src\/invite-db\.ts/m);
       await runAlignRename(upstream, alignment, true);
     } finally {
       spy.mockRestore();

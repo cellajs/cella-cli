@@ -2,6 +2,7 @@
 
 import { posix } from 'node:path';
 import { z } from 'zod';
+import { scriptExtensions } from '../style/comments';
 import { isGeneratedFile } from '../utils/repo-files';
 import { isUpstreamOnly, pendingFile, renamesFile } from './alignments';
 import { isPackageJson, manifestFile } from './managed-files';
@@ -273,10 +274,50 @@ export interface RenameInput {
   fixed?: boolean;
 }
 
-/** What applying tables to a set of files changes: new texts by the file's path before any move, and the moves. */
+/** A name a rename turned into a name its file already held, with the file's path after any move. */
+export interface JoinedName {
+  path: string;
+  from: string;
+  to: string;
+}
+
+/**
+ * What applying tables to a set of files changes: new texts by the file's path before any move, and the moves. The
+ * last two lists hold what a person reads by hand, by the path after any move.
+ */
 export interface RenamePlan {
   texts: Map<string, string>;
   moves: Array<[from: string, to: string]>;
+  /** Names a rename joined to a name of the same script or SQL file, each pair once per file */
+  joined: JoinedName[];
+  /** Changed files named `*-db.ts`, whose Drizzle tables hold names a database stores */
+  tableFiles: string[];
+}
+
+/** Extensions of the files the joined-name check reads: the scripts `cella style` parses, and SQL. */
+const codeExtensions = new Set([...scriptExtensions, '.sql']);
+
+const identifier = /[A-Za-z_$][A-Za-z0-9_$]*/g;
+
+/**
+ * Where a rename turned an identifier of `before` into one `before` already held, each pair once. A rename keeps every
+ * line break, so the identifiers of a changed line pair up by position; a line whose count differs (a token rename
+ * that adds a `-` or `.`) pairs none.
+ */
+function joinedNames(path: string, before: string, after: string): JoinedName[] {
+  const held = new Set(before.match(identifier));
+  const afterLines = after.split('\n');
+  const joined = new Map<string, JoinedName>();
+  for (const [at, line] of before.split('\n').entries()) {
+    if (line === afterLines[at]) continue;
+    const [olds, news] = [line.match(identifier) ?? [], afterLines[at].match(identifier) ?? []];
+    if (olds.length !== news.length) continue;
+    for (const [index, from] of olds.entries()) {
+      const to = news[index];
+      if (to !== from && held.has(to)) joined.set(`${from} ${to}`, { path, from, to });
+    }
+  }
+  return [...joined.values()];
 }
 
 /** One key for names a case-insensitive disk stores as one. */
@@ -293,7 +334,7 @@ export function isRepositoryPath(path: string): boolean {
  * to one path, in letter case or as a file and a folder, where one of them moved
  */
 export function planRenames(tables: RenameTable[], files: RenameInput[]): RenamePlan {
-  const plan: RenamePlan = { texts: new Map(), moves: [] };
+  const plan: RenamePlan = { texts: new Map(), moves: [], joined: [], tableFiles: [] };
   const sourcesByKey = new Map<string, string[]>();
   const targets = new Map<string, string>();
   for (const file of files) {
@@ -303,7 +344,11 @@ export function planRenames(tables: RenameTable[], files: RenameInput[]): Rename
       if (text !== undefined) text = renameText(table, path, text);
       path = renamePath(table, path);
     }
-    if (text !== undefined && text !== file.text) plan.texts.set(file.path, text);
+    if (text !== undefined && file.text !== undefined && text !== file.text) {
+      plan.texts.set(file.path, text);
+      if (codeExtensions.has(posix.extname(path))) plan.joined.push(...joinedNames(path, file.text, text));
+      if (path.endsWith('-db.ts')) plan.tableFiles.push(path);
+    }
     if (path !== file.path) plan.moves.push([file.path, path]);
     sourcesByKey.set(caseKey(path), [...(sourcesByKey.get(caseKey(path)) ?? []), file.path]);
     targets.set(file.path, path);
