@@ -12,10 +12,10 @@
 # launcher runs Compose from this image too. It runs on the host network and
 # probes the private network via `ip route`, so it needs iproute2. The package
 # build bundles the agent as entry.cjs beside this file, the build context
-# (dist/infra-assets/agent). NODE_VERSION is the app's root package.json
-# `engines.node`; without a default, so the `check=skip` line on top. The
-# release bake passes NODE_IMAGE, the `node` image at that version by digest
-# from lib/deploy/node-image.ts, which a Node bump refreshes.
+# (dist/infra-assets/agent). NODE_VERSION has no default, so the `check=skip`
+# line on top. The release bake passes NODE_IMAGE, the `node` image by digest
+# at the newest Node lib/deploy/node-image.ts pins that the app's root
+# package.json `engines.node` allows.
 ARG NODE_VERSION
 ARG NODE_IMAGE=node:${NODE_VERSION}-bookworm-slim
 FROM ${NODE_IMAGE}

@@ -5,6 +5,7 @@ import { supportedImageContract, supportedSchemaVersion } from '../../agent/src/
 import type { EngineConfig } from '../description/schema';
 import { repoRoot } from '../utils/paths';
 import { descriptionHash } from './applied-engine';
+import { pinnedNodeVersion } from './node-image';
 import { supplierContext } from './static-env';
 
 /** The fields of the engine config the engine reads, and no other field of the app's config: a change to one of them owes an apply. */
@@ -34,8 +35,8 @@ function engineFields(config: EngineConfig): EngineConfig {
 /**
  * The app as the engine of one environment sees it: the engine config's fields, every registry of `cella/infra/description.yml` the apply and the
  * deploy read (the runtime secrets and managed keys as the engine reads them, each derived secret with what its function returns for the engine's probe input),
- * each value the engine supplies to the proxy's env, the boot plan's contract version, and the Node, pnpm and repository the root
- * `package.json` names, which the builder and the engine run on. Run once `APP_MODE` names the environment: the app stage loads here.
+ * each value the engine supplies to the proxy's env, the boot plan's contract version, and the Node, pnpm and repository the builder and
+ * the engine run on: a CLI release that pins a newer Node in the root `engines.node` range owes an apply. Run once `APP_MODE` names the environment: the app stage loads here.
  */
 export async function appDescription(): Promise<Record<string, unknown>> {
   const [
@@ -57,7 +58,7 @@ export async function appDescription(): Promise<Record<string, unknown>> {
   const pkg = rootPackage(repoRoot);
   return {
     engine: engineFields(config),
-    toolchain: { node: pkg.engines?.node, packageManager: pkg.packageManager, repository: pkg.repository },
+    toolchain: { node: pkg.engines?.node && pinnedNodeVersion(pkg.engines.node), packageManager: pkg.packageManager, repository: pkg.repository },
     // The agent is the release's and its boot plan the engine's: the contract they share must match.
     bootPlan: { schemaVersion: supportedSchemaVersion, imageContract: supportedImageContract },
     services: appServices,

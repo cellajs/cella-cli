@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
+import { pinnedNodeVersion } from '../infra/lib/deploy/node-image';
 
 /** The app's local database helpers (`shared/src/local-database.ts`), as the develop commands call them. */
 interface LocalDatabases {
@@ -108,14 +109,15 @@ export function rootPackage(repoRoot: string): {
 }
 
 /**
- * The Node and pnpm the root package.json names, which the engine, the images, the builders and the frontend build run on.
- * @throws when `engines.node` or `packageManager` names none
+ * The Node and pnpm the engine, the images, the builders and the frontend build run on: the newest pinned Node the root package.json's
+ * `engines.node` allows, and the pnpm its `packageManager` specifies.
+ * @throws when `engines.node` or `packageManager` is missing, or the range allows no pinned Node
  */
 export function rootToolchain(repoRoot: string): { nodeVersion: string; pnpmVersion: string } {
   const pkg = rootPackage(repoRoot);
   const pnpmVersion = pkg.packageManager?.match(/^pnpm@(.+)$/)?.[1];
-  if (!pnpmVersion) throw new Error("the builders install the pnpm the root package.json's 'packageManager' names");
-  const nodeVersion = pkg.engines?.node;
-  if (!nodeVersion) throw new Error("the engine and the images run on the Node the root package.json's 'engines.node' names");
-  return { nodeVersion, pnpmVersion };
+  if (!pnpmVersion) throw new Error("the builders install the pnpm the root package.json's 'packageManager' specifies");
+  const enginesNode = pkg.engines?.node;
+  if (!enginesNode) throw new Error("the engine and the images run on a Node the root package.json's 'engines.node' allows");
+  return { nodeVersion: pinnedNodeVersion(enginesNode), pnpmVersion };
 }

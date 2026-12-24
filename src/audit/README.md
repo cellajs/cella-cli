@@ -29,7 +29,8 @@ release feeds:
 
 A pin moves within its major, to the newest version older than `minimumReleaseAge`. A Node bump waits until Docker Hub
 has the `node:<version><suffix>` images the Dockerfiles build from, and the audit prints what is left to do on your
-machine: switching its Node, and building each changed image.
+machine: switching its Node, and building each changed image. A range in `engines.node` is no pin, and the audit leaves
+it: the deploy engine runs the newest Node its CLI release pins within the range.
 
 ## This machine
 
