@@ -8,7 +8,17 @@ import { plural, printStep, warningMark } from '../utils/display';
 import { git, gitWithInput } from '../utils/git';
 import { alignmentsDir, arrivedAlignmentIds, renamesFile } from './alignments';
 import type { UpstreamContext } from './model';
-import { checkRenameTable, decodeText, isRenameExempt, planRenames, type RenameInput, type RenameTable, renamePath } from './renames';
+import {
+  checkRenameTable,
+  decodeText,
+  isRenameExempt,
+  type JoinedName,
+  planRenames,
+  type RenameInput,
+  type RenamePlan,
+  type RenameTable,
+  renamePath,
+} from './renames';
 
 /** The trailer of the commit that applies an upgrade's word renames to the app, listing the alignment ids. */
 const renamesTrailer = 'Cella-Renames';
@@ -32,6 +42,10 @@ export interface RenamedRun {
   /** App files whose text the renames change, and app files they move */
   changed: number;
   moved: number;
+  /** Names a rename joined to a name the app file already held, in files the app added (first) or changed */
+  joined: JoinedName[];
+  /** The app's changed table files the renamed upgrade point does not hold */
+  ownTableFiles: string[];
 }
 
 /**
@@ -127,8 +141,8 @@ async function writeBlobs(repoRoot: string, folder: string, texts: string[]): Pr
   return out.toString('utf8').split('\n').filter(Boolean);
 }
 
-/** A tree the tables were applied to, with how many files changed text and how many moved. */
-interface RenamedTree {
+/** A tree the tables were applied to, with how many files changed text and how many moved, and what to read by hand. */
+interface RenamedTree extends Pick<RenamePlan, 'joined' | 'tableFiles'> {
   tree: string;
   changed: number;
   moved: number;
@@ -157,7 +171,8 @@ export async function renameTree(repoRoot: string, treeish: string, tables: Rena
     return { path: entry.path, text: bytes && decodeText(bytes), fixed: entry.mode === submoduleMode };
   });
   const plan = planRenames(tables, inputs);
-  if (plan.texts.size === 0 && plan.moves.length === 0) return { tree, changed: 0, moved: 0 };
+  const { joined, tableFiles } = plan;
+  if (plan.texts.size === 0 && plan.moves.length === 0) return { tree, changed: 0, moved: 0, joined, tableFiles };
 
   const folder = await mkdtemp(join(tmpdir(), 'cella-renames-'));
   try {
@@ -183,7 +198,7 @@ export async function renameTree(repoRoot: string, treeish: string, tables: Rena
     const count = (await listTree(repoRoot, renamed)).length;
     if (count !== entries.length)
       throw new Error(`the word renames left ${count} of the ${entries.length} entries of ${treeish}: nothing was committed`);
-    return { tree: renamed, changed: plan.texts.size, moved: plan.moves.length };
+    return { tree: renamed, changed: plan.texts.size, moved: plan.moves.length, joined, tableFiles };
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -244,13 +259,63 @@ export async function prepareRenamedRun(config: RuntimeConfig, upstream: Upstrea
     ids,
     changed: app.changed,
     moved: app.moved,
+    ...(await appChecks(repoRoot, app, mergeBase)),
   };
 }
 
-/** The step line of a renamed run: what the renames change in the app, and which alignments list them. */
+/**
+ * The checks of the renamed app that concern the app: joined names in files it added or changed, the added ones first
+ * and each group by path, and the table files it added. Both trees hold the renamed paths, so a file whose blob equals
+ * the renamed upgrade point's is one the app never changed, where the template's own sweep made the same join.
+ */
+async function appChecks(repoRoot: string, app: RenamedTree, base: string): Promise<Pick<RenamedRun, 'joined' | 'ownTableFiles'>> {
+  if (app.joined.length === 0 && app.tableFiles.length === 0) return { joined: [], ownTableFiles: [] };
+  const [appBlobs, baseBlobs] = await Promise.all(
+    [app.tree, base].map(async (tree) => new Map((await listTree(repoRoot, tree)).map((entry) => [entry.path, entry.sha]))),
+  );
+  const joined = app.joined
+    .filter(({ path }) => appBlobs.get(path) !== baseBlobs.get(path))
+    .sort((a, b) => Number(baseBlobs.has(a.path)) - Number(baseBlobs.has(b.path)) || a.path.localeCompare(b.path));
+  return { joined, ownTableFiles: app.tableFiles.filter((path) => !baseBlobs.has(path)) };
+}
+
+/** How many pairs or paths a rename check lists before it cuts the list short. */
+const checkedMax = 20;
+
+/** A heading and the lines a person reads under it. */
+export interface RenameCheck {
+  heading: string;
+  lines: string[];
+}
+
+/**
+ * What a person reads by hand after the renames: the names a rename joined, and the table files it changed, whose
+ * stored names the database keeps. An upgrade lists what concerns the app ({@link appChecks}), `align rename` all.
+ */
+export function renameChecks(joined: JoinedName[], tableFiles: string[], appOwned: boolean): RenameCheck[] {
+  const checks: RenameCheck[] = [];
+  const add = (heading: string, items: string[]) => {
+    if (items.length === 0) return;
+    const cut = items.length > checkedMax ? [`and ${items.length - checkedMax} more`] : [];
+    checks.push({ heading, lines: [...items.slice(0, checkedMax), ...cut] });
+  };
+  const count = (amount: number, noun: string) => (appOwned ? `${amount} of the app's ${noun}s` : plural(amount, noun));
+  add(
+    `${count(new Set(joined.map(({ path }) => path)).size, 'file')} where a rename joined two names: read each, the two may now be one variable`,
+    joined.map(({ path, from, to }) => `${path}: ${from} → ${to}`),
+  );
+  add(
+    `${count(tableFiles.length, 'table file')} changed: a renamed column, value, index or check needs a migration hint and an UPDATE of stored rows, or the old name back`,
+    tableFiles,
+  );
+  return checks;
+}
+
+/** The step lines of a renamed run: what the renames change in the app, which alignments list them, and what to read. */
 export function renamesDetail(run: RenamedRun): string {
   const what = run.app === 'HEAD' ? 'nothing in the app' : `${plural(run.changed, 'app file')} changed, ${run.moved} moved`;
-  return `${what}: the word renames of ${run.ids.join(', ')} apply to both sides before the merge`;
+  const checks = renameChecks(run.joined, run.ownTableFiles, true).flatMap(({ heading, lines }) => [heading, ...lines.map((line) => `  ${line}`)]);
+  return [`${what}: the word renames of ${run.ids.join(', ')} apply to both sides before the merge`, ...checks].join('\n');
 }
 
 /** Move the upgrade branch to the renamed app commit, working tree and index along, so the merge runs on it. */

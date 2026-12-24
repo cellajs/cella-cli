@@ -10,6 +10,7 @@ import { git, requireRealFolder, revParse } from '../utils/git';
 import { alignmentsDir, renamesFile } from './alignments';
 import { decodeText, isRepositoryPath, parseRenameTable, planRenames, type RenameInput, type RenamePlan, type RenameTable } from './renames';
 import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
+import { renameChecks } from './upgrade-renames';
 
 /** How many changed or moved paths `align rename` lists before it cuts the list short. */
 const listedMax = 20;
@@ -100,6 +101,10 @@ export async function runAlignRename(config: RuntimeConfig, id: string, write: b
   console.info(write ? `${checkMark} ${counts}` : counts);
   printList([...plan.texts.keys()].filter((path) => !plan.moves.some(([source]) => source === path)));
   printList(plan.moves.map(([source, target]) => `${source} → ${target}`));
+  for (const { heading, lines } of renameChecks(plan.joined, plan.tableFiles, false)) {
+    console.info(heading);
+    for (const line of lines) console.info(pc.dim(`    ${line}`));
+  }
   if (!write && (plan.texts.size > 0 || plan.moves.length > 0)) console.info(pc.dim(`report only. to apply: pnpm cella align rename ${id} --write`));
   return 0;
 }
