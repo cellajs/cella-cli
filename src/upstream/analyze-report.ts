@@ -300,8 +300,7 @@ function protectedRow(items: ProtectedItem[], options: AnalyzeReportOptions): Ro
  */
 function printProtectedBehind(result: MergeResult, options: AnalyzeReportOptions): void {
   const findEntry = entryFinder(options);
-  // Both sides changed reads as a change even where the app deleted its copy; only upstream's own
-  // additions and deletions get a tag.
+  // Both sides changed reads as a change; only upstream's own additions and deletions get a tag.
   const items: ProtectedItem[] = findProtectedBehindUpstream(result).map((file) => ({
     file,
     kind: file.upstreamOnly ? changeKind(file) : 'changed',

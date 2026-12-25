@@ -1,6 +1,7 @@
 // review:unreviewed
 
 import process from 'node:process';
+import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { checkMark, hyperlink, plural, writeStdout } from '../utils/display';
@@ -33,8 +34,9 @@ import { isManagedFile } from './managed-files';
 import type { MergeResult } from './model';
 import { isUnderAnyFolder } from './protection';
 import type { NextStep } from './report';
+import { resolveTrunkRef } from './upgrade-branch';
 import { readGenerateLead, readUpgradeLeads, referenceModules } from './upgrade-leads';
-import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
+import { readStoredUpgradePoint, readUpgradePoint, readUpgradePointAtRef } from './upgrade-point';
 import { defaultUpstreamRemote } from './upstream-ref';
 
 /** How many paths or grep hits `align show` lists per block before it cuts the list short. */
@@ -76,6 +78,8 @@ interface AppView {
   owns: (path: string) => boolean;
   /** Tracked paths whose working tree copy differs from the upgrade point, or that the upgrade point lacks. */
   changed: Set<string>;
+  /** Paths the working tree lacks that upstream already held at the trunk's upgrade point: files the app left out earlier. */
+  leftOut: Set<string>;
 }
 
 /**
@@ -164,12 +168,33 @@ async function readAppView(config: RuntimeConfig, ref: string): Promise<AppView>
   const { pinned = [], ignored = [] } = config;
   // The pending list names each open alignment by id, which would match its own grep terms
   const counts = (path: string) => path !== pendingFile && !isManagedFile(path) && !isGeneratedFile(path) && !isUpstreamOnly(path);
-  const out = await git(['diff', '--name-only', '--no-renames', '-z', ref, '--'], config.repoRoot);
+  const [out, leftOut] = await Promise.all([
+    git(['diff', '--name-only', '--no-renames', '-z', ref, '--'], config.repoRoot),
+    readLeftOut(config.repoRoot, ref),
+  ]);
   return {
     githubUrl: gitHubRepo(config.upstreamUrl)?.url,
     owns: (path) => counts(path) && (isAppFile(path) || isUnderAnyFolder(path, [...pinned, ...ignored])),
     changed: new Set(out.split('\0').filter((path) => path && counts(path))),
+    leftOut,
   };
+}
+
+/**
+ * Paths upstream holds at `ref` that the working tree lacks, but those upstream added since the trunk's upgrade point.
+ * Empty when the trunk records no upgrade point or this clone lacks its commit.
+ */
+async function readLeftOut(repoRoot: string, ref: string): Promise<Set<string>> {
+  const from = await readUpgradePointAtRef(repoRoot, await resolveTrunkRef(repoRoot, defaultBranch));
+  if (!from) return new Set();
+  const paths = (out: string) => out.split('\0').filter(Boolean);
+  const [lacking, added] = await Promise.all([
+    git(['diff', '--name-only', '--no-renames', '--diff-filter=D', '-z', ref, '--'], repoRoot),
+    git(['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', from, ref, '--'], repoRoot).catch(() => null),
+  ]);
+  if (added === null) return new Set();
+  const addedSince = new Set(paths(added));
+  return new Set(paths(lacking).filter((path) => !addedSince.has(path)));
 }
 
 /**
@@ -203,7 +228,7 @@ async function describeAlignment(
     grepAlignmentTerms(repoRoot, alignment.grep, (path) => view.changed.has(path)),
   ]);
   const pr = source?.pr ?? null;
-  const ofApp = (source?.changedFiles ?? []).filter((path) => view.owns(path) || view.changed.has(path));
+  const ofApp = (source?.changedFiles ?? []).filter((path) => !view.leftOut.has(path) && (view.owns(path) || view.changed.has(path)));
   return {
     ...alignment,
     kind: alignment.codemod ? 'codemod' : 'manual',

@@ -462,6 +462,7 @@ const ignored = ['own', 'own/nested', 'untouched', 'sdk/gen', 'frontend/src/rout
  * - own/new.ts:          upstream added                   → upstreamOnly, new
  * - own/gone.ts:         upstream deleted, app untouched → upstreamOnly, deleted
  * - own/both.ts:         both changed                     → upstreamChanged (existing section)
+ * - own/template-only.ts: upstream changed, the app left it out → neither (shared/config/config.template.ts)
  * - own/app-only.ts:    app changed only                → neither
  * - own/package.json:    upstream changed                 → managed, never flagged
  * - own/nested/deep.ts:  upstream changed                 → upstreamOnly, grouped under own/nested
@@ -474,6 +475,7 @@ const base = {
   'own/changed.ts': 'a',
   'own/gone.ts': 'a',
   'own/both.ts': 'a',
+  'own/template-only.ts': 'a',
   'own/app-only.ts': 'a',
   'own/package.json': '{}',
   'own/nested/deep.ts': 'a',
@@ -489,6 +491,7 @@ const upstream = {
   'own/changed.ts': 'a newKey',
   'own/new.ts': 'added',
   'own/both.ts': 'a upstream',
+  'own/template-only.ts': 'a upstream',
   'own/package.json': '{ "version": "2" }',
   'own/nested/deep.ts': 'a upstream',
   'plain.ts': 'a upstream',
@@ -497,7 +500,8 @@ const upstream = {
   'backend/drizzle/0001_init.sql': 'init 2',
   'backend/drizzle/0002_add_column.sql': 'add column',
 };
-const app = { ...base, 'own/both.ts': 'a fork', 'own/app-only.ts': 'a fork' };
+const { 'own/template-only.ts': _templateOnly, ...appKept } = base;
+const app = { ...appKept, 'own/both.ts': 'a fork', 'own/app-only.ts': 'a fork' };
 
 describe('ignored paths only upstream changed', () => {
   const files = classifyFiles(trees(base, app, upstream), {
@@ -519,6 +523,12 @@ describe('ignored paths only upstream changed', () => {
     expect(both?.upstreamChanged).toBe(true);
     expect(both?.upstreamOnly).toBeUndefined();
     expect(findProtectedBehindUpstream({ files }).map((f) => f.path)).toEqual(['own/both.ts']);
+  });
+
+  // Every app got `shared/config · 1 file, 1 new` for config.template.ts, which only the template repo holds
+  it('never flags a file upstream changed that the app left out before the upgrade point', () => {
+    expect(byPath.get('own/template-only.ts')?.upstreamOnly).toBeUndefined();
+    expect(byPath.get('own/template-only.ts')?.upstreamChanged).toBeUndefined();
   });
 
   it('never flags app-only changes, managed files or unprotected files', () => {
@@ -570,7 +580,9 @@ describe('ignored paths only upstream changed', () => {
  * - plain.ts:      unprotected, upstream changed     → behind, never flagged
  * - stale.css:     pinned, app dropped 2 base lines, upstream untouched → ahead, 2 lines absent
  * - own/stale.ts:  ignored, same shape as stale.css  → ignored, never annotated
- * - own/shot.webp: ignored binary the app deleted, upstream changed → upstreamOnly, not flagged
+ * - own/shot.webp: ignored binary the app deleted, upstream changed → neither: the app left it out
+ * - gone.css:      pinned, the app deleted, upstream changed → deleted, neither
+ * - own/new.webp:  ignored binary upstream added   → upstreamOnly
  * - own/logo.png:  ignored binary both changed       → flagged as binary
  */
 function createScenarioRepo(): string {
@@ -586,6 +598,7 @@ function createScenarioRepo(): string {
     'own/stale.ts': 'a\nb\n',
     'own/shot.webp': 'RIFF\0base',
     'own/logo.png': 'PNG\0base',
+    'gone.css': 'a\n',
   });
   exec('git add -A && git commit -q -m base', dir);
 
@@ -597,6 +610,8 @@ function createScenarioRepo(): string {
     'plain.ts': 'a\nupstream\n',
     'own/shot.webp': 'RIFF\0upstream',
     'own/logo.png': 'PNG\0upstream',
+    'own/new.webp': 'RIFF\0new',
+    'gone.css': 'a\nupstream\n',
   });
   exec('git add -A && git commit -q -m upstream', dir);
 
@@ -610,6 +625,7 @@ function createScenarioRepo(): string {
     'own/logo.png': 'PNG\0fork',
   });
   fs.rmSync(`${dir}/own/shot.webp`);
+  fs.rmSync(`${dir}/gone.css`);
   exec('git add -A && git commit -q -m app', dir);
 
   return dir;
@@ -661,9 +677,13 @@ describe('analyzeRefs upstreamChanged', () => {
     expect(ignored?.upstreamChangedLines).toBe(1);
   });
 
-  it('reports an ignored file the app does not have as upstream-only, and marks a binary', () => {
-    expect(byPath.get('own/shot.webp')).toMatchObject({ upstreamOnly: true, upstreamBinary: true });
-    expect(byPath.get('own/shot.webp')?.upstreamChanged).toBeUndefined();
+  it('flags no protected file the app deleted, and marks a binary', () => {
+    for (const path of ['own/shot.webp', 'gone.css']) {
+      expect(byPath.get(path)?.upstreamOnly, path).toBeUndefined();
+      expect(byPath.get(path)?.upstreamChanged, path).toBeUndefined();
+    }
+    expect(byPath.get('gone.css')?.status).toBe('deleted');
+    expect(byPath.get('own/new.webp')).toMatchObject({ upstreamOnly: true, upstreamBinary: true });
     expect(byPath.get('own/logo.png')).toMatchObject({ upstreamChanged: true, upstreamBinary: true });
   });
 

@@ -289,19 +289,20 @@ function classifyPath(path: string, trees: Trees, protection: Protection, appMov
 
 /**
  * The flags of a protected path whose upstream change the upgrade drops. Both sides changed it (a
- * local edit or deletion, and upstream content that differs from base): the app wins whole-file, so
- * upstream's hunks are dropped (`upstreamChanged`). An ignored file only upstream changed, added or
- * deleted, or one upstream changed that the app does not have (an app's own screenshots it never
- * kept): nothing local is dropped, but ignored paths never upgrade, so the change would stay unseen
- * (`upstreamOnly`). A protected file only the app changed is plain `ahead`; the pinned counterpart of
- * `upstreamOnly` is the masking pin (`behind`).
+ * local edit, and upstream content that differs from base): the app wins whole-file, so upstream's
+ * hunks are dropped (`upstreamChanged`). An ignored file only upstream changed, added or deleted:
+ * nothing local is dropped, but ignored paths never upgrade, so the change would stay unseen
+ * (`upstreamOnly`). A protected file the app lacks while the base has it is one the app left out,
+ * which stays out unflagged. A protected file only the app changed is plain `ahead`; the pinned
+ * counterpart of `upstreamOnly` is the masking pin (`behind`).
  */
 function droppedUpstreamChange(path: string, trees: Trees, protection: Protection): Pick<Verdict, 'upstreamChanged' | 'upstreamOnly'> {
   const [baseHash, appHash, upstreamHash] = [trees.base.get(path), trees.app.get(path), trees.upstream.get(path)];
   if (upstreamHash === baseHash || upstreamHash === appHash) return {};
+  if (appHash === undefined && baseHash !== undefined) return {};
   const appChanged = appHash !== baseHash;
   const ignored = protection.isIgnored(path);
-  if (ignored && (!appChanged || appHash === undefined)) return isReportableIgnored(path) ? { upstreamOnly: true } : {};
+  if (ignored && !appChanged) return isReportableIgnored(path) ? { upstreamOnly: true } : {};
   return appChanged && (ignored || protection.isPinned(path)) ? { upstreamChanged: true } : {};
 }
 

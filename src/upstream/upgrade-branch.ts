@@ -61,7 +61,7 @@ interface UpgradeBranch {
 async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch: string): Promise<string> {
   // No local trunk branch to compare: cut from origin's, which `git switch` would have created it from.
   if (!(await branchExists(repoRoot, trunk))) {
-    await git(['fetch', 'origin'], repoRoot).catch(() => {});
+    await git(['fetch', '--prune', 'origin'], repoRoot).catch(() => {});
     console.info(pc.dim(`'${trunk}' has no local branch: cutting from 'origin/${trunk}'.`));
     return `origin/${trunk}`;
   }
@@ -74,7 +74,7 @@ async function resolveCycleStart(repoRoot: string, trunk: string, currentBranch:
 
   console.info(pc.dim(`comparing '${trunk}' with '${tracking}'...`));
   // Best-effort, so an offline run compares with what is already local.
-  await git(['fetch', tracking.split('/')[0]], repoRoot).catch(() => {});
+  await git(['fetch', '--prune', tracking.split('/')[0]], repoRoot).catch(() => {});
   const { ahead, behind } = await getTrackingStatus(repoRoot, trunk);
 
   if (ahead > 0 && behind > 0) {
@@ -120,11 +120,35 @@ export async function cutUpgradeBranch(config: RuntimeConfig): Promise<UpgradeBr
     startPoint = 'HEAD';
   }
 
+  const deleted = await deleteGoneUpgradeBranches(repoRoot).catch(() => 0);
+  if (deleted > 0) console.info(pc.dim(`deleted ${plural(deleted, 'local upgrade branch', 'local upgrade branches')} whose remote branch is gone.`));
+
   const name = buildUpgradeBranchName();
   console.info(pc.dim(`creating temporary upgrade branch '${name}' from '${startPoint}'...`));
   console.info();
   await createBranchFrom(repoRoot, name, startPoint);
   return { name, startBranch, startCommit };
+}
+
+/**
+ * Delete the local upgrade branches whose remote branch is gone, as the host deletes it once the PR merges. A branch
+ * checked out in any worktree, one without an upstream and one whose remote branch the last fetch still saw stay.
+ * A branch git does not delete is skipped. Returns how many went.
+ */
+async function deleteGoneUpgradeBranches(repoRoot: string): Promise<number> {
+  const out = await git(
+    ['for-each-ref', '--format=%(refname:short)%00%(upstream:track)%00%(worktreepath)', `refs/heads/${upgradeBranchPrefix}/`],
+    repoRoot,
+  );
+  const gone = out
+    .split('\n')
+    .map((line) => line.split('\0'))
+    .filter(([name, track, worktree]) => name && track === '[gone]' && !worktree)
+    .map(([name]) => name);
+  let deleted = 0;
+  // One at a time: deletions in parallel would race for the packed-refs lock. Only a deletion prints `Deleted branch`.
+  for (const name of gone) if (await git(['branch', '-D', name], repoRoot, { ignoreErrors: true })) deleted++;
+  return deleted;
 }
 
 /**
@@ -211,6 +235,22 @@ export async function reviewStopShown(repoRoot: string): Promise<boolean> {
     revParse(repoRoot, 'MERGE_HEAD^{commit}'),
   ]);
   return merged !== null && record.trim() === merged;
+}
+
+/** The file in the git dir that holds the upstream commit of the merge an upgrade run made, then the files that conflicted in it. */
+const mergeConflictsFile = 'cella-upgrade-conflicts';
+
+/** Record the files that conflicted in the merge in progress, which this run made, for the PR body the shipping run writes. */
+export async function recordMergeConflicts(repoRoot: string, conflicts: string[]): Promise<void> {
+  const merged = await revParse(repoRoot, 'MERGE_HEAD^{commit}');
+  if (merged) await writeFile(await gitPath(repoRoot, mergeConflictsFile), [merged, ...conflicts].map((line) => `${line}\n`).join(''));
+}
+
+/** The files that conflicted in the merge of `upstreamCommit`; undefined without a record of that merge, such as one an older CLI made. */
+export async function readMergeConflicts(repoRoot: string, upstreamCommit: string): Promise<string[] | undefined> {
+  const record = await readFile(await gitPath(repoRoot, mergeConflictsFile), 'utf8').catch(() => '');
+  const [merged, ...conflicts] = record.split('\n').filter(Boolean);
+  return merged === upstreamCommit ? conflicts : undefined;
 }
 
 /** Remove the record of the stop, once the merge is committed. */

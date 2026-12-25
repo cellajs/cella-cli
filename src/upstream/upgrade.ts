@@ -23,6 +23,7 @@ import {
   discardUpgradeBranch,
   holdsCommittedUpgrade,
   isUpgradeBranch,
+  recordMergeConflicts,
   recordReviewStop,
   rejectBranchWithoutUpgrade,
   reviewStopShown,
@@ -239,6 +240,7 @@ async function finalizeWorkspace(repoRoot: string): Promise<boolean> {
 async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: UpgradeRunResult): Promise<number> {
   const { repoRoot } = config;
   const conflicts = await getConflictedFiles(repoRoot);
+  if (run) await recordMergeConflicts(repoRoot, conflicts);
   // A first run can end before its stop printed the list: the rerun then stops in its place
   const stops = run !== undefined || (conflicts.length === 0 && !(await reviewStopShown(repoRoot)));
   if (stops) {

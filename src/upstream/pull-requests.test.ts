@@ -64,6 +64,21 @@ describe('buildUpgradePrBody', () => {
     expect(body).toContain('- …59 earlier commits not shown');
   });
 
+  it('lists the merge conflicts and the drifted file count, and leaves out what it has no record of', () => {
+    const input = { repoSlug: 'cellajs/cella', toSha: shaB, totalCount: 0, commits: [] };
+    const body = buildUpgradePrBody({
+      ...input,
+      conflicts: ['backend/src/index.ts', 'shared/config/config.default.ts'],
+      drifted: 3,
+    });
+    expect(body).toContain('**Conflicts** in 2 files:\n\n- `backend/src/index.ts`\n- `shared/config/config.default.ts`');
+    expect(body).toContain('**Drift**: 3 drifted files at the upgrade point (`pnpm cella analyze`).');
+    expect(buildUpgradePrBody({ ...input, conflicts: [] })).toContain('**Conflicts**: none.');
+    const unknown = buildUpgradePrBody(input);
+    expect(unknown).not.toContain('Conflicts');
+    expect(unknown).not.toContain('Drift');
+  });
+
   it('omits the commit section when the range is unknown', () => {
     const body = buildUpgradePrBody({
       repoSlug: 'cellajs/cella',
