@@ -134,9 +134,10 @@ export async function getBranchWorktree(cwd: string, branch: string): Promise<st
  *
  * Fetching from the repository itself (`git fetch . <ref>:<branch>`) moves the branch ref only,
  * and git rejects the move when that is not a fast-forward or a worktree has the branch checked out.
+ * `--no-prune` overrides a `fetch.prune` setting, under which this fetch deletes the branch and then fails.
  */
 export async function fastForwardBranch(cwd: string, branch: string, ref: string): Promise<void> {
-  await git(['fetch', '--quiet', '.', `${ref}:refs/heads/${branch}`], cwd);
+  await git(['fetch', '--quiet', '--no-prune', '.', `${ref}:refs/heads/${branch}`], cwd);
 }
 
 /** How the current branch compares to its upstream tracking branch. */

@@ -172,6 +172,8 @@ describe('upgrade from a linked worktree', () => {
       exec(`git worktree remove ${path.join(env.testDir, 'wt')}`, env.repoRoot);
       const pushed = pushTeammateCommit(env);
       exec('git switch -q work', env.repoRoot);
+      // Under this setting a fetch from the repository itself deletes the trunk it should move
+      exec('git config fetch.prune true', env.repoRoot);
       makeCommit(env.upstreamPath, { files: { 'upstream.ts': 'export const u = 1;\n' }, message: 'feat: upstream' });
 
       await upgradeAndCommit(env, env.repoRoot);

@@ -26,7 +26,6 @@ import { printable } from '../utils/terminal-text';
 import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
 import { classifiedResult, classifyUpgradeRun } from './classify';
-import type { AnalysisSummary } from './model';
 import { type NextStep, printNextSteps } from './report';
 import { listRunChanges, printRunChanges } from './run-changes';
 import { readMergeConflicts, resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
@@ -212,13 +211,13 @@ interface UpgradePrBodyInput {
   alignments?: { total: number; open: number; rows: OutcomeRow[] };
   /** Files that conflicted in the upgrade's merge; unset without a record of that merge. */
   conflicts?: string[];
-  /** The shipped branch's file counts by status against its upgrade point; unset when the analysis failed. */
-  drift?: Pick<AnalysisSummary, 'drifted' | 'diverged' | 'behind' | 'pinned'>;
+  /** How many unprotected template files the shipped branch changed against its upgrade point; unset when the analysis failed. */
+  drifted?: number;
 }
 
 /** Render the upgrade PR body: where the upgrade moved to, the upstream commits it brought in, its merge's conflicts, the alignments and the drift left. */
 export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
-  const { repoSlug, version, fromSha, toSha, commits, totalCount, alignments, conflicts, drift } = input;
+  const { repoSlug, version, fromSha, toSha, commits, totalCount, alignments, conflicts, drifted } = input;
   const githubUrl = repoSlug ? gitHubRepo(repoSlug)?.url : undefined;
   const short = (sha: string) => sha.slice(0, 7);
   const commitRef = (sha: string) => (githubUrl ? `[\`${short(sha)}\`](${githubUrl}/commit/${sha})` : `\`${short(sha)}\``);
@@ -251,10 +250,7 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
     if (rows.length > 0) lines.push('', ...outcomeTable(rows));
   }
 
-  if (drift) {
-    const { drifted, diverged, behind, pinned } = drift;
-    lines.push('', `**Drift** from the upgrade point: ${drifted} drifted, ${diverged} diverged, ${behind} behind, ${pinned} pinned.`);
-  }
+  if (drifted !== undefined) lines.push('', `**Drift**: ${plural(drifted, 'drifted file')} at the upgrade point (\`pnpm cella analyze\`).`);
 
   return `${lines.join('\n')}\n`;
 }
@@ -277,10 +273,10 @@ async function buildUpgradePrBodyForBranch(config: RuntimeConfig, trunk: string)
   const totalCount = fromSha ? await countCommitsBetween(repoRoot, fromSha, toSha).catch(() => 0) : 0;
   const commits = fromSha && totalCount > 0 ? await listCommitsBetween(repoRoot, fromSha, toSha, commitListMax) : [];
 
-  const [alignments, conflicts, drift] = await Promise.all([
+  const [alignments, conflicts, drifted] = await Promise.all([
     readPrBodyAlignments(repoRoot, toSha, manifest.upstream.repo).catch(() => undefined),
     readMergeConflicts(repoRoot, toSha).catch(() => undefined),
-    readDrift(config, toSha).catch(() => undefined),
+    countDrifted(config, toSha).catch(() => undefined),
   ]);
   return buildUpgradePrBody({
     repoSlug: manifest.upstream.repo,
@@ -291,15 +287,17 @@ async function buildUpgradePrBodyForBranch(config: RuntimeConfig, trunk: string)
     totalCount,
     alignments,
     conflicts,
-    drift,
+    drifted,
   });
 }
 
-/** The branch's file counts by status against the upgrade point `toSha`, classified as `analyze` classifies them. */
-async function readDrift(config: RuntimeConfig, toSha: string): Promise<UpgradePrBodyInput['drift']> {
+/**
+ * How many files the branch holds as `drifted` against the upgrade point `toSha`, classified as `analyze` classifies
+ * them. Upstream has not moved past that point, which leaves every status that needs an upstream change at zero.
+ */
+async function countDrifted(config: RuntimeConfig, toSha: string): Promise<number> {
   const { files } = await classifyUpgradeRun(config, await readUpgradeRange(config, { ref: toSha }));
-  const { drifted, diverged, behind, pinned } = classifiedResult(files).summary;
-  return { drifted, diverged, behind, pinned };
+  return classifiedResult(files).summary.drifted;
 }
 
 /** Alignments for the PR body: the total at the upgrade point, and the outcome table of the pending and marked ones. */

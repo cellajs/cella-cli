@@ -69,7 +69,7 @@ It runs a git three-way merge in stages, and each run advances it one stage:
    branch. This is where `analyze` triages drift and you add follow-up commits.
 3. **The third run** lists the changes CI will run with the repository's secrets, pushes to `origin`, opens a PR into
    the trunk with `gh` and switches you back to the trunk. The PR description lists the upstream commits, the files
-   that conflicted in the merge, the alignments and the drift counts against the new upgrade point.
+   that conflicted in the merge, the alignments and how many files are drifted at the new upgrade point.
 
 Your lockfile is your own, so a fix in the template's never reaches it. The second run therefore moves each package with
 an advisory to the newest version your ranges and `minimumReleaseAge` allow. What it cannot fix that way it lists for
