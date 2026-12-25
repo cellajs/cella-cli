@@ -151,6 +151,22 @@ describe('upgrade from a linked worktree', () => {
       expect(exec('git branch --list "cella/upgrade/*"', worktreePath)).toBe('');
     });
 
+    it('deletes only the local upgrade branches whose remote branch is gone and no worktree holds', async () => {
+      const worktreePath = setupAppWithWorktree(env);
+      const [gone, live, unpushed, held] = ['0101', '0102', '0103', '0104'].map((day) => `cella/upgrade/2026${day}-1200`);
+      for (const branch of [gone, live, unpushed, held]) exec(`git branch -q ${branch} main`, env.repoRoot);
+      for (const branch of [gone, live, held]) exec(`git push -q -u origin ${branch}`, env.repoRoot);
+      // The host deleted the merged branches: the remote-tracking refs still hold them until a fetch prunes
+      for (const branch of [gone, held]) exec(`git branch -q -D ${branch}`, path.join(env.testDir, 'origin.git'));
+      exec(`git worktree add -q ${path.join(env.testDir, 'held')} ${held}`, env.repoRoot);
+
+      await runUpgradeCommand(upgradeConfig(env, worktreePath));
+
+      expect(exec('git branch --list "cella/upgrade/*" --format="%(refname:short)"', env.repoRoot).split('\n')).toEqual([live, unpushed, held]);
+      const printed = vi.mocked(console.info).mock.calls.map((args) => args.join(' '));
+      expect(printed.some((line) => line.includes('deleted 1 local upgrade branch whose remote branch is gone'))).toBe(true);
+    });
+
     it('fast-forwards a trunk no worktree holds and cuts from it, in a single checkout', async () => {
       setupAppWithWorktree(env);
       exec(`git worktree remove ${path.join(env.testDir, 'wt')}`, env.repoRoot);

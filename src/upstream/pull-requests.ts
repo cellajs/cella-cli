@@ -25,10 +25,12 @@ import {
 import { printable } from '../utils/terminal-text';
 import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
+import { classifiedResult, classifyUpgradeRun } from './classify';
+import type { AnalysisSummary } from './model';
 import { type NextStep, printNextSteps } from './report';
 import { listRunChanges, printRunChanges } from './run-changes';
-import { resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
-import { readManifest, readManifestAtRef, readUpgradePointAtRef } from './upgrade-point';
+import { readMergeConflicts, resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
+import { readManifest, readManifestAtRef, readUpgradePointAtRef, readUpgradeRange } from './upgrade-point';
 
 /** An open pull request, as returned by `gh pr list --json`. */
 export interface GhPullRequest {
@@ -144,6 +146,8 @@ const upgradePrTitle = 'chore: upgrade cella';
 
 /** Most recent upstream commits listed in the upgrade PR body */
 const commitListMax = 50;
+/** Most conflicted files the PR body lists. */
+const conflictListMax = 30;
 
 /** The `version` field of the root `package.json` committed at a ref; null when absent or unparsable. */
 export async function readPackageVersionAtRef(cwd: string, ref: string): Promise<string | null> {
@@ -206,11 +210,15 @@ interface UpgradePrBodyInput {
   totalCount: number;
   /** Upstream alignments at the upgrade point: the total, how many the app has not handled yet, and the outcome table. */
   alignments?: { total: number; open: number; rows: OutcomeRow[] };
+  /** Files that conflicted in the upgrade's merge; unset without a record of that merge. */
+  conflicts?: string[];
+  /** The shipped branch's file counts by status against its upgrade point; unset when the analysis failed. */
+  drift?: Pick<AnalysisSummary, 'drifted' | 'diverged' | 'behind' | 'pinned'>;
 }
 
-/** Render the upgrade PR body: where the upgrade moved to, plus the upstream commits it brought in. */
+/** Render the upgrade PR body: where the upgrade moved to, the upstream commits it brought in, its merge's conflicts, the alignments and the drift left. */
 export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
-  const { repoSlug, version, fromSha, toSha, commits, totalCount, alignments } = input;
+  const { repoSlug, version, fromSha, toSha, commits, totalCount, alignments, conflicts, drift } = input;
   const githubUrl = repoSlug ? gitHubRepo(repoSlug)?.url : undefined;
   const short = (sha: string) => sha.slice(0, 7);
   const commitRef = (sha: string) => (githubUrl ? `[\`${short(sha)}\`](${githubUrl}/commit/${sha})` : `\`${short(sha)}\``);
@@ -229,11 +237,23 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
     }
   }
 
+  if (conflicts && conflicts.length === 0) lines.push('', '**Conflicts**: none.');
+  if (conflicts && conflicts.length > 0) {
+    lines.push('', `**Conflicts** in ${plural(conflicts.length, 'file')}:`, '');
+    for (const file of conflicts.slice(0, conflictListMax)) lines.push(`- ${codeSpan(file)}`);
+    if (conflicts.length > conflictListMax) lines.push(`- …${plural(conflicts.length - conflictListMax, 'more file')} not shown`);
+  }
+
   if (alignments && alignments.total > 0) {
     const { total, open, rows } = alignments;
     const handled = open === 0 ? `all ${total} handled` : `${Math.max(0, total - open)} of ${total} handled, ${open} open (\`pnpm cella align\`)`;
     lines.push('', `**Alignments**: ${handled}.`);
     if (rows.length > 0) lines.push('', ...outcomeTable(rows));
+  }
+
+  if (drift) {
+    const { drifted, diverged, behind, pinned } = drift;
+    lines.push('', `**Drift** from the upgrade point: ${drifted} drifted, ${diverged} diverged, ${behind} behind, ${pinned} pinned.`);
   }
 
   return `${lines.join('\n')}\n`;
@@ -245,7 +265,8 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
  * `refs/cella/last-upgrade` is no help here: the merge already moved it to the new point. Undefined
  * when the branch has no committed manifest (the caller falls back to `--fill`).
  */
-async function buildUpgradePrBodyForBranch(repoRoot: string, trunk: string): Promise<string | undefined> {
+async function buildUpgradePrBodyForBranch(config: RuntimeConfig, trunk: string): Promise<string | undefined> {
+  const { repoRoot } = config;
   const manifest = await readManifestAtRef(repoRoot, 'HEAD');
   if (!manifest) return undefined;
 
@@ -256,7 +277,11 @@ async function buildUpgradePrBodyForBranch(repoRoot: string, trunk: string): Pro
   const totalCount = fromSha ? await countCommitsBetween(repoRoot, fromSha, toSha).catch(() => 0) : 0;
   const commits = fromSha && totalCount > 0 ? await listCommitsBetween(repoRoot, fromSha, toSha, commitListMax) : [];
 
-  const alignments = await readPrBodyAlignments(repoRoot, toSha, manifest.upstream.repo).catch(() => undefined);
+  const [alignments, conflicts, drift] = await Promise.all([
+    readPrBodyAlignments(repoRoot, toSha, manifest.upstream.repo).catch(() => undefined),
+    readMergeConflicts(repoRoot, toSha).catch(() => undefined),
+    readDrift(config, toSha).catch(() => undefined),
+  ]);
   return buildUpgradePrBody({
     repoSlug: manifest.upstream.repo,
     version,
@@ -265,7 +290,16 @@ async function buildUpgradePrBodyForBranch(repoRoot: string, trunk: string): Pro
     commits,
     totalCount,
     alignments,
+    conflicts,
+    drift,
   });
+}
+
+/** The branch's file counts by status against the upgrade point `toSha`, classified as `analyze` classifies them. */
+async function readDrift(config: RuntimeConfig, toSha: string): Promise<UpgradePrBodyInput['drift']> {
+  const { files } = await classifyUpgradeRun(config, await readUpgradeRange(config, { ref: toSha }));
+  const { drifted, diverged, behind, pinned } = classifiedResult(files).summary;
+  return { drifted, diverged, behind, pinned };
 }
 
 /** Alignments for the PR body: the total at the upgrade point, and the outcome table of the pending and marked ones. */
@@ -342,7 +376,7 @@ export async function shipUpgradeBranch(config: RuntimeConfig, branch: string): 
 
   if (ghAvailable()) {
     console.info(pc.dim('opening a pull request...'));
-    const prBody = (await buildUpgradePrBodyForBranch(repoRoot, trunkRef)) ?? '';
+    const prBody = (await buildUpgradePrBodyForBranch(config, trunkRef)) ?? '';
     const repoSlug = gitHubRepo(await readRemoteUrl(repoRoot, 'origin'))?.slug ?? null;
     const pr = createPr(repoRoot, repoSlug, { base: trunk, head: branch, title: prTitle, body: prBody });
     prUrl = pr.url;

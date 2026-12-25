@@ -68,7 +68,8 @@ It runs a git three-way merge in stages, and each run advances it one stage:
 2. **The second run** runs `pnpm install`, takes security fixes, runs `pnpm check`, commits the merge and stops on the
    branch. This is where `analyze` triages drift and you add follow-up commits.
 3. **The third run** lists the changes CI will run with the repository's secrets, pushes to `origin`, opens a PR into
-   the trunk with `gh` and switches you back to the trunk.
+   the trunk with `gh` and switches you back to the trunk. The PR description lists the upstream commits, the files
+   that conflicted in the merge, the alignments and the drift counts against the new upgrade point.
 
 Your lockfile is your own, so a fix in the template's never reaches it. The second run therefore moves each package with
 an advisory to the newest version your ranges and `minimumReleaseAge` allow. What it cannot fix that way it lists for
@@ -87,7 +88,7 @@ that decides what runs, and `git diff --cached HEAD^` shows it with the merge.
 
 Let the rerun commit: the upgrade commit has a single parent, and its PR holds the incremental diff alone. A manual
 `git commit` records a merge commit, whose PR lists upstream's whole history. An upgrade branch is safe to delete once
-its PR merges.
+its PR merges: the first run of the next upgrade deletes each local one whose remote branch is gone.
 
 `upgrade` also runs from a linked worktree while another has the trunk checked out. Commits on HEAD that build on the
 trunk, such as a CLI bump, ride in the upgrade PR.
@@ -143,7 +144,8 @@ earlier drops back too: review the staged merge and keep what you want. `analyze
 
 Two more kinds of upstream change never reach the app on their own, and both commands report them:
 
-- **Ignored paths changed upstream**, which no conflict marks. New config keys under `shared/config` show up here.
+- **Ignored paths changed upstream**, which no conflict marks. New config keys under `shared/config` show up here. A
+  file upstream already had at your last upgrade that your app lacks, such as one only the template uses, stays out.
 - **Upstream's CLI config.** `cella/cella.config.ts` never merges. The report names each entry upstream added to,
   dropped from, renamed in or narrowed to entries beneath it in its `pinned` or `ignored`.
   `upgrade` stops before a new merge until you adopt the entries that fit your app and commit, or pass
@@ -182,7 +184,8 @@ prints that table again after later marks. What an alignment holds and what its 
 
 `align` also prints what the upgrade's own commits tell beyond its alignments: the one `generate` command for the open
 schema alignments with their hints joined, the commits that changed the template's reference modules, and the
-operation ids and locale keys the upgrade removed that app files still name.
+operation ids and locale keys the upgrade removed that app files still name. A locale key counts only as app code
+writes it, after its namespace prefix: `c:dialog`, never the word `dialog`.
 
 `align show <id>` adds the upstream commit and PR that brought the alignment, the files of that commit the app pins,
 ignores or changed, and the app lines that hold a `grep` term. `align run <id>` runs the codemod with `tsx` from your app

@@ -215,28 +215,38 @@ export async function grepAlignmentTerms(
   inFiles: (path: string) => boolean,
 ): Promise<Array<{ file: string; line: number }>> {
   const isWord = (term: string) => /^[a-z0-9]/i.test(term) && /[a-z0-9]$/i.test(term);
-  const grep = async (flags: string[], matching: string[]) =>
-    matching.length === 0
-      ? ''
-      : git(['grep', '-n', '-I', ...flags, '-F', '-z', ...matching.flatMap((term) => ['-e', term]), '--'], cwd, {
-          ignoreErrors: true,
-        });
-  const outputs = await Promise.all([
-    grep(['-w'], terms.filter(isWord)),
-    grep(
-      [],
-      terms.filter((t) => !isWord(t)),
+  const matches = await Promise.all([
+    grepWorkingTree(cwd, ['-F', '-w'], terms.filter(isWord), inFiles),
+    grepWorkingTree(
+      cwd,
+      ['-F'],
+      terms.filter((term) => !isWord(term)),
+      inFiles,
     ),
   ]);
-  const hits = new Map<string, { file: string; line: number }>();
-  // With -z each match is `<path>\0<line>\0<text>`, one match per output line
-  for (const [file, line] of outputs
-    .join('\n')
-    .split('\n')
-    .map((match) => match.split('\0'))) {
-    if (file && line && !file.startsWith(migrationsDir) && inFiles(file)) hits.set(`${file}\0${line}`, { file, line: Number(line) });
-  }
+  const hits = new Map(matches.flat().map(({ file, line }) => [`${file}\0${line}`, { file, line }]));
   return [...hits.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
+
+/**
+ * Lines in the working tree where git grep with `flags` finds any of `patterns`, with their text, limited to the files
+ * `inFiles` accepts outside the app's migrations. An empty list yields no lines.
+ */
+export async function grepWorkingTree(
+  cwd: string,
+  flags: string[],
+  patterns: string[],
+  inFiles: (path: string) => boolean,
+): Promise<Array<{ file: string; line: number; text: string }>> {
+  if (patterns.length === 0) return [];
+  const out = await git(['grep', '-n', '-I', ...flags, '-z', ...patterns.flatMap((pattern) => ['-e', pattern]), '--'], cwd, {
+    ignoreErrors: true,
+  });
+  // With -z each match is `<path>\0<line>\0<text>`, one match per output line
+  return out.split('\n').flatMap((match) => {
+    const [file, line, ...text] = match.split('\0');
+    return file && line && !file.startsWith(migrationsDir) && inFiles(file) ? [{ file, line: Number(line), text: text.join('\0') }] : [];
+  });
 }
 
 /** The app's pending alignment ids and marks. A missing file is an empty record. */

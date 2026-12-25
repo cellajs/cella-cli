@@ -1,9 +1,10 @@
 // review:unreviewed
 
+import { z } from 'zod';
 import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import { git } from '../utils/git';
-import { alignmentsDir, grepAlignmentTerms } from './alignments';
+import { alignmentsDir, grepAlignmentTerms, grepWorkingTree } from './alignments';
 import { resolveTrunkRef } from './upgrade-branch';
 import { readUpgradePointAtRef } from './upgrade-point';
 
@@ -13,6 +14,8 @@ export const referenceModules = ['backend', 'frontend'].flatMap((side) =>
 );
 const specFile = 'sdk/gen/openapi.json';
 const sourceLocalesDir = 'shared/locales/en';
+/** Runtime namespaces: each prefix app code writes before a key, with the locale files it merges. */
+const namespacesFile = 'shared/locales/namespaces.json';
 
 type Hit = { file: string; line: number };
 
@@ -39,17 +42,17 @@ export async function readUpgradeLeads(config: RuntimeConfig, ref: string, inFil
     .map((line) => ({ hash: line.split('\t')[0], subject: line.split('\t')[1] ?? '' }));
   const breaking = (commit: { subject: string }) => /^\w+(\([^)]*\))?!:/.test(commit.subject);
 
-  const removed = async (read: (at: string) => Promise<Set<string>>) => {
-    const [before, after] = await Promise.all([read(from), read(ref)]);
-    return [...before].filter((name) => !after.has(name));
-  };
-  const names = [...(await removed((at) => operationIds(repoRoot, at))), ...(await removed((at) => localeKeys(repoRoot, at)))];
-  const hits = await Promise.all(names.map(async (name) => ({ name, hits: await grepAlignmentTerms(repoRoot, [name], inFiles) })));
+  const [before, after] = await Promise.all([operationIds(repoRoot, from), operationIds(repoRoot, ref)]);
+  const removedIds = [...before].filter((id) => !after.has(id));
+  const [idHits, keyHits] = await Promise.all([
+    Promise.all(removedIds.map(async (name) => ({ name, hits: await grepAlignmentTerms(repoRoot, [name], inFiles) }))),
+    removedLocaleKeysStillNamed(repoRoot, from, ref, inFiles),
+  ]);
 
   return {
     from,
     referenceCommits: [...commits.filter((commit) => !breaking(commit)), ...commits.filter(breaking)],
-    removedStillNamed: hits.filter((entry) => entry.hits.length > 0),
+    removedStillNamed: [...idHits, ...keyHits].filter((entry) => entry.hits.length > 0),
   };
 }
 
@@ -60,12 +63,52 @@ async function operationIds(cwd: string, ref: string): Promise<Set<string>> {
   return new Set(operations.map((operation) => operation?.operationId).filter((id): id is string => typeof id === 'string'));
 }
 
-/** Keys of every source-language locale file, whatever namespace holds them: a key that moves is no removal. */
-async function localeKeys(cwd: string, ref: string): Promise<Set<string>> {
+/**
+ * Source-language locale keys the range removed, each with the app files that name it in its key form: a namespace
+ * prefix, a colon and the key, followed by no character a key continues with. A removed `dialog` of `common.json`
+ * matches `c:dialog`, never `c:dialog.title`, `c:dialogs` or the bare word.
+ */
+export async function removedLocaleKeysStillNamed(
+  cwd: string,
+  from: string,
+  ref: string,
+  inFiles: (path: string) => boolean,
+): Promise<Array<{ name: string; hits: Hit[] }>> {
+  const [before, after, prefixesByFile] = await Promise.all([localeKeys(cwd, from), localeKeys(cwd, ref), namespacePrefixes(cwd, ref)]);
+  const removed = [...before].filter(([key]) => !after.has(key));
+  return Promise.all(
+    removed.map(async ([key, files]) => {
+      const forms = [...new Set(files.flatMap((file) => prefixesByFile.get(file) ?? [file]))].map((prefix) => `${prefix}:${key}`);
+      const keyForm = new RegExp(`(?<!\\w)(?:${forms.map(RegExp.escape).join('|')})(?![\\w.])`);
+      const matches = await grepWorkingTree(cwd, ['-F'], forms, inFiles);
+      return { name: key, hits: matches.filter(({ text }) => keyForm.test(text)).map(({ file, line }) => ({ file, line })) };
+    }),
+  );
+}
+
+/** Keys of every source-language locale file, each with the base names of the files that hold it: a key that moves is no removal. */
+async function localeKeys(cwd: string, ref: string): Promise<Map<string, string[]>> {
   const listing = await git(['ls-tree', '--name-only', `${ref}:${sourceLocalesDir}`], cwd, { ignoreErrors: true });
   const files = listing.split('\n').filter((name) => name.endsWith('.json'));
   const texts = await Promise.all(files.map((name) => git(['show', `${ref}:${sourceLocalesDir}/${name}`], cwd, { ignoreErrors: true })));
-  return new Set(texts.flatMap((text) => (text ? Object.keys(JSON.parse(text)) : [])));
+  const filesByKey = new Map<string, string[]>();
+  files.forEach((name, index) => {
+    const text = texts[index];
+    for (const key of text ? Object.keys(JSON.parse(text)) : [])
+      filesByKey.set(key, [...(filesByKey.get(key) ?? []), name.slice(0, -'.json'.length)]);
+  });
+  return filesByKey;
+}
+
+/** The namespace prefixes `namespaces.json` at `ref` gives each locale file base name, such as `c` for `common`; empty when the file is missing or malformed. */
+async function namespacePrefixes(cwd: string, ref: string): Promise<Map<string, string[]>> {
+  const raw = await git(['show', `${ref}:${namespacesFile}`], cwd, { ignoreErrors: true });
+  const read = z.record(z.string(), z.array(z.string())).safeParse(raw ? JSON.parse(raw) : {});
+  const prefixesByFile = new Map<string, string[]>();
+  for (const [prefix, files] of Object.entries(read.success ? read.data : {})) {
+    for (const file of files) prefixesByFile.set(file, [...(prefixesByFile.get(file) ?? []), prefix]);
+  }
+  return prefixesByFile;
 }
 
 /**
