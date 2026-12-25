@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.3](https://github.com/cellajs/cella-cli/compare/cli-0.25.2...cli-0.25.3) (2026-12-25)
+
+
+### 🐞 Bug fixes
+
+* upgrade leads match a removed locale key in key form, a file the app left out stays out of the report, the upgrade PR lists conflicts and drifted files, stale upgrade branches are deleted, and the trunk fast-forward survives fetch.prune ([#259](https://github.com/cellajs/cella-cli/issues/259)) ([525fdb8](https://github.com/cellajs/cella-cli/commit/525fdb829fa0d43c72655b0a4e226887464ff0e4))
+
 ## [0.25.2](https://github.com/cellajs/cella-cli/compare/cli-0.25.1...cli-0.25.2) (2026-12-24)
 
 
