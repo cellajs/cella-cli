@@ -5,11 +5,20 @@ import pc from '../utils/colors';
 import { createSpinner, plural, printStep, warningMark, writeStdout } from '../utils/display';
 import { alignmentsStep } from './align';
 import { printAnalysisFileGroups } from './analyze-report';
-import { caseCollisionText, changedFromUpstream, classifiedResult, classifyUpgradeRun, enrichChangeInfo } from './classify';
+import { caseCollisionText, changedFromUpstream, classifiedResult, classifyUpgradeRun, enrichChangeInfo, leftProtection } from './classify';
 import { openUpgradeRange } from './gates';
 import { configFile } from './managed-files';
 import type { MergeResult } from './model';
-import { type NextStep, printMaskingPinWarning, printNextSteps, printSummary, printUpstreamOverrideChanges, readUpstreamReports } from './report';
+import {
+  type NextStep,
+  printLeftProtection,
+  printMaskingPinWarning,
+  printNextSteps,
+  printReviewLineOnly,
+  printSummary,
+  printUpstreamOverrideChanges,
+  readUpstreamReports,
+} from './report';
 import { reportReviewPage, reviewStep } from './review-page';
 import { prepareRenamedRun, renamesDetail } from './upgrade-renames';
 
@@ -25,15 +34,23 @@ type AnalyzeScope = keyof typeof scopeStatuses;
 /**
  * Scope filter. Protected files upstream also changed (`upstreamChanged`, status `pinned` or
  * `ignored`) ride along in `all` and `protected`: they are the pins most worth reviewing. So do
- * ignored files only upstream changed (`upstreamOnly`), and the CLI config when upstream's
- * `pinned` or `ignored` changed in ways the app config does not follow.
+ * ignored files only upstream changed (`upstreamOnly`), files upstream moved out of protection (`oldCopy`),
+ * and the CLI config when upstream's `pinned` or `ignored` changed in ways the app config does not follow.
+ * A file that differs in its review line alone rides nowhere.
  */
 function filterByScope(result: MergeResult, scope: AnalyzeScope): MergeResult['files'] {
   const statuses = scopeStatuses[scope];
-  if (scope === 'risk') return result.files.filter((f) => statuses.has(f.status));
+  const files = result.files.filter((f) => !f.reviewLineOnly);
+  if (scope === 'risk') return files.filter((f) => statuses.has(f.status));
   const overridesChanged = result.upstreamOverrides?.type === 'changes';
-  return result.files.filter(
-    (f) => statuses.has(f.status) || f.upstreamChanged === true || f.upstreamOnly === true || (overridesChanged && f.path === configFile),
+  const left = new Set(leftProtection(files).map((file) => file.to));
+  return files.filter(
+    (f) =>
+      statuses.has(f.status) ||
+      f.upstreamChanged === true ||
+      f.upstreamOnly === true ||
+      left.has(f.path) ||
+      (overridesChanged && f.path === configFile),
   );
 }
 
@@ -90,6 +107,8 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): 
       upstreamChangedLines: f.upstreamChangedLines ?? null,
       upstreamLinesAbsent: f.upstreamLinesAbsent ?? null,
       upstreamOnly: f.upstreamOnly ?? false,
+      renamedFrom: f.renamedFrom ?? null,
+      oldCopy: f.oldCopy ?? null,
       // Only on the CLI config: upstream override entries the app config does not follow
       upstreamOverrides: overrides && f.path === configFile ? { pinned: overrides.pinned, ignored: overrides.ignored } : null,
     }));
@@ -116,7 +135,9 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): 
   });
   printUpstreamOverrideChanges(result);
   printMaskingPinWarning(result.files);
+  printLeftProtection(result.files);
   printSummary(result.summary, 'analysis summary');
+  printReviewLineOnly(result.files);
 
   const steps: NextStep[] = [];
   const review = await reportReviewPage(repoRoot, result, 'analyze');

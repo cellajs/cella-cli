@@ -10,13 +10,13 @@ An upgrade compares each file's content in the app and upstream. A file no entry
 `ignored` keeps a path out of upgrades, existing and new files alike, even one your app does not have. `pinned` keeps
 your version whole but leaves it visible to `analyze`, for files you customize:
 
-| Scenario            | `ignored` |          `pinned`          |     Default      |
-| ------------------- | :-------: | :------------------------: | :--------------: |
-| Content identical   |  ✅ Keep  |          ✅ Keep           |     ✅ Keep      |
-| Content differs     |  ⏭️ Skip  |       ✅ Keep yours        | ⬇️ Take upstream |
-| New upstream file   |  ⏭️ Skip  | ✅ Keep (respect deletion) |   ➕ Add file    |
-| Deleted in upstream |  ✅ Keep  |          ✅ Keep           |    🗑️ Delete     |
-| Only in your app    |  ✅ Keep  |          ✅ Keep           |     ✅ Keep      |
+| Scenario            | `ignored` | Pinned and both changed (a deletion counts), moved upstream with its protection, or edited and moved into a protected path |     Default      |
+| ------------------- | :-------: | :------------------------------------------------------------------------------------------------------------------------: | :--------------: |
+| Content identical   |  ✅ Keep  |                                                          ✅ Keep                                                           |     ✅ Keep      |
+| Content differs     |  ⏭️ Skip  |                                                       ✅ Keep yours                                                        | ⬇️ Take upstream |
+| New upstream file   |  ⏭️ Skip  |                                                 ✅ Keep (respect deletion)                                                 |   ➕ Add file    |
+| Deleted in upstream |  ✅ Keep  |                                                          ✅ Keep                                                           |    🗑️ Delete     |
+| Only in your app    |  ✅ Keep  |                                                          ✅ Keep                                                           |     ✅ Keep      |
 
 Every run warns about an entry that does nothing, such as a pin identical to upstream, which only drops upstream's next
 change to it.
@@ -32,8 +32,19 @@ Three kinds of path are protected by what they are, with no entry:
 A pin by name holds your edits only. A stub you never changed follows upstream, its deletion included, where a
 `pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
 
-When upstream moves a protected file, your copy moves with it, also where upstream edited the file in other commits
-since your last upgrade: the upgrade reads upstream's moves commit by commit.
+After the merge every ignored path is as your last commit has it, also where git paired one of its files with a file
+upstream renamed. A rename inside an ignored folder changes nothing in your app.
+
+When upstream moves a protected file, your copy moves with it where the protection moves too: the new path is
+protected, the entry is that file, or upstream renamed the entry's whole folder. The upgrade reads upstream's moves
+commit by commit, so it follows a file upstream also edited since your last upgrade.
+
+A file that leaves protection arrives as upstream has it: one moved out of a folder upstream still has, or one that lost
+its `.app.` name. Your edited copy stays at the old path for you to port, and an unedited copy is deleted. The run and
+the upgrade PR list each such file with both paths.
+
+`unrelated` lists paths that hold other software than the app built from the template, such as an old client. An
+alignment's word renames and its `grep` terms pass over them. It protects nothing from a merge.
 
 ## Upstream tracking
 
@@ -69,7 +80,8 @@ It runs a git three-way merge in stages, and each run advances it one stage:
    branch. This is where `analyze` triages drift and you add follow-up commits.
 3. **The third run** lists the changes CI will run with the repository's secrets, pushes to `origin`, opens a PR into
    the trunk with `gh` and switches you back to the trunk. The PR description lists the upstream commits, the files
-   that conflicted in the merge, the alignments and how many files are drifted at the new upgrade point.
+   that conflicted in the merge or left protection, the alignments and how many files are drifted at the new upgrade
+   point.
 
 Your lockfile is your own, so a fix in the template's never reaches it. The second run therefore moves each package with
 an advisory to the newest version your ranges and `minimumReleaseAge` allow. What it cannot fix that way it lists for
@@ -86,9 +98,14 @@ included, in a commit of its own under the staged merge. It merges against the u
 applied, so the renamed words conflict nowhere and your edits near them stay. The stop lists what that commit changed
 that decides what runs, and `git diff --cached HEAD^` shows it with the merge.
 
+A rename can give two names in one script or SQL file the same name. A file your app added keeps its old words then, and
+the run lists it for you to rename by hand. A template file you changed is renamed, and the run lists the names to read.
+Words in strings and comments join no names.
+
 Let the rerun commit: the upgrade commit has a single parent, and its PR holds the incremental diff alone. A manual
 `git commit` records a merge commit, whose PR lists upstream's whole history. An upgrade branch is safe to delete once
-its PR merges: the first run of the next upgrade deletes each local one whose remote branch is gone.
+its PR merges: the first run of the next upgrade deletes each local one whose remote branch is gone. The upgrade commit
+keeps the review lines upstream wrote as they are: the commit hook stamps none of them with your name.
 
 `upgrade` also runs from a linked worktree while another has the trunk checked out. Commits on HEAD that build on the
 trunk, such as a CLI bump, ride in the upgrade PR.
@@ -125,10 +142,12 @@ Both commands mark each file with its status:
 |   !    | `drifted`   | App changed, not protected                                                                                                 | At risk, consider pinning                                                    |
 |   ↓    | `behind`    | Upstream changed, app did not                                                                                              | Will update from upstream; a `pinned` entry keeps the app copy (masking pin) |
 |   ⇅    | `diverged`  | Both sides changed                                                                                                         | Will merge from upstream                                                     |
-|   ⨀    | `pinned`    | Pinned and both changed (a deletion counts), moved upstream from a protected path, or edited by the app and moved into one | Protected, keeping app: review, see below                                    |
-|   →    | `renamed`   | Upstream moved a file the app left unchanged from an unprotected path                                                      | Takes upstream's copy at the new path                                        |
+|   ⨀    | `pinned`    | Pinned and both changed (a deletion counts), moved upstream with its protection, or edited and moved into a protected path | Protected, keeping app: review, see below                                    |
+|   →    | `renamed`   | Upstream moved a file the app left unchanged, from an unprotected path or out of protection                                | Takes upstream's copy at the new path                                        |
 |   ✗    | `deleted`   | App deleted it                                                                                                             | Stays deleted                                                                |
 |   +    | `local`     | Only in app, never in upstream                                                                                             | No action needed                                                             |
+
+A file that differs from upstream in its review line alone is not drifted: one line counts those files.
 
 ### Protected but behind
 
@@ -188,7 +207,7 @@ operation ids and locale keys the upgrade removed that app files still name. A l
 writes it, after its namespace prefix: `c:dialog`, never the word `dialog`.
 
 `align show <id>` adds the upstream commit and PR that brought the alignment, the files of that commit the app pins,
-ignores or changed, and the app lines that hold a `grep` term. `align run <id>` runs the codemod with `tsx` from your app
+ignores or changed, and the app lines that hold a `grep` term. `align show --all` prints every open one that way. `align run <id>` runs the codemod with `tsx` from your app
 root, report-only unless arguments follow `--`. A file that was identical to upstream gets upstream's content back after
 the run: a codemod creates no drift.
 
@@ -200,6 +219,7 @@ with it, and an app can apply a table on a branch of its own. What a table leave
 
 - No table touches lockfiles, `pnpm-workspace.yaml`, `.npmrc`, changelogs, generated output, the alignments folder or
   the upgrade's own records.
+- No table touches a path your config lists as `unrelated`.
 - In a `package.json` a table renames script values alone, so no dependency or package name changes.
 - A table that would move a path under `.git` or give it an empty, `.` or `..` segment stops the run before anything
   changes.

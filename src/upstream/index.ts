@@ -118,7 +118,7 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
   inMenu: notTemplate,
   jobs: [
     ['list', 'the open alignments, with summary and links'],
-    ['show', "one alignment's README and what git tells about it"],
+    ['show', "one alignment's README and what git tells about it, or with --all that of every open one"],
     ['run', "run one alignment's codemod; files identical to upstream stay as they are"],
     ['rename', "apply one alignment's word renames to the working tree, report-only without --write"],
     ['mark', 'record alignments as handled, with what handling them took'],
@@ -129,7 +129,7 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     "show, run and rename: one alignment id; mark: the ids to record, or to give a new outcome. run hands the words after `--` to the codemod (default: inventory and the alignment's roots)",
   ],
   options: [
-    ['--all', 'every upstream alignment, handled or not', 'list'],
+    ['--all', 'list: every upstream alignment, handled or not; show: every open one, in place of an id', ['list', 'show']],
     ['--json', 'machine-readable output for tooling/agents', 'list'],
     ['--outcome <list>', `what handling them took, comma-separated: ${outcomes.join(', ')} (nothing stands alone)`, 'mark'],
     ['--missed <text>', 'what the app had to do that the README did not say', 'mark'],
@@ -149,6 +149,10 @@ export const alignCommand: Command<AlignOptions, AlignOptions['job']> = {
     if (job === 'mark') {
       if (operands.length === 0) throw new Error('mark takes the ids to record: cella align mark <ids...> --outcome <list>');
       return { job, ids: operands, outcome: parseOutcomes(text(opts.outcome)), missed: text(opts.missed) };
+    }
+    if (job === 'show' && opts.all === true) {
+      if (operands.length > 0) throw new Error(`unexpected argument '${operands[0]}'. show --all takes no id`);
+      return { job, all: true };
     }
     const [id, ...extra] = operands;
     if (!id || extra.length > 0) throw new Error(`${job} takes one alignment id: cella align ${job} <id>`);

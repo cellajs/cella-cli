@@ -3,7 +3,7 @@
 import { basename, extname } from 'node:path';
 import ts from '@typescript/typescript6';
 import { isGeneratedFile } from '../utils/repo-files';
-import { parseSource } from './rule';
+import { blankOut, parseSource } from './rule';
 
 /** One comment of a source file, with its delimiters. */
 export interface Comment {
@@ -160,4 +160,37 @@ export function fileComments(file: string, source: string): Comment[] {
     lastComments = { file, source, comments: groupedComments(sourceComments(file, source), source) };
   }
   return lastComments.comments;
+}
+
+const literalKinds = new Set([
+  ts.SyntaxKind.StringLiteral,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle,
+  ts.SyntaxKind.TemplateTail,
+  ts.SyntaxKind.JsxText,
+]);
+
+let lastCode: { file: string; source: string; text: string } | undefined;
+
+/** SQL's comments and string literals, in one pattern: a quote in a comment opens no string, and `--` in a string no comment. */
+const sqlNonCode = /\/\*[\s\S]*?\*\/|--[^\n]*|'(?:[^']|'')*'/g;
+
+/**
+ * The code of a script or SQL file: `source` with its comments and the text of its strings, templates and JSX text
+ * blanked, each character left at its offset. The rules of one file share it.
+ */
+export function codeText(file: string, source: string): string {
+  if (lastCode?.file === file && lastCode.source === source) return lastCode.text;
+  if (extname(file) === '.sql') return source.replace(sqlNonCode, blankOut);
+  const sourceFile = parseSource(file, source);
+  const ranges = fileComments(file, source).map(({ offset, end }) => [offset, end]);
+  sourceFile.forEachChild(function visit(node) {
+    if (literalKinds.has(node.kind)) ranges.push([node.getStart(sourceFile), node.end]);
+    else node.forEachChild(visit);
+  });
+  const chars = source.split('');
+  for (const [start, end] of ranges) for (let i = start; i < end; i++) if (chars[i] !== '\n') chars[i] = ' ';
+  lastCode = { file, source, text: chars.join('') };
+  return lastCode.text;
 }

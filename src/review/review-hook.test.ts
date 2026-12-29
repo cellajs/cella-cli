@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commitSquash } from '../utils/git';
 import { runReviewCheck, runReviewHook } from './review-hook';
 
 let repo: string;
@@ -127,6 +128,26 @@ describe('runReviewHook', () => {
     as('erin');
     await runReviewHook(repo, ['a.ts']);
     expect(firstLine('a.ts')).toBe(stamped);
+  });
+
+  it('stamps no review line upstream wrote in the commit of an upgrade, whose merge state is gone by then', async () => {
+    write('a.ts', '// review:unreviewed\n\nexport const a = 1;\n');
+    commit();
+    write('.git/hooks/pre-commit', '#!/bin/sh\nenv > .git/hook-env\n');
+    fs.chmodSync(path.join(repo, '.git/hooks/pre-commit'), 0o755);
+    write('template.ts', '// review:reviewed\n\nexport const t = 1;\n');
+    exec('git add -A');
+    await commitSquash(repo, 'chore: upgrade');
+
+    const [name = '', value = ''] =
+      read('.git/hook-env')
+        .match(/^CELLA_UPGRADE_COMMIT=.*$/m)?.[0]
+        .split('=') ?? [];
+    exec('git reset -q --soft HEAD^');
+    vi.stubEnv(name, value);
+    await runReviewHook(repo, ['template.ts']);
+    vi.unstubAllEnvs();
+    expect(firstLine('template.ts')).toBe('// review:reviewed');
   });
 
   it('keeps a stamp that arrives without a merge in progress, and stamps a status raised on a stamped line', async () => {

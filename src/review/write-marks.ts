@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { git } from '../utils/git';
+import { git, upgradeCommitVariable } from '../utils/git';
 import {
   fingerprintOf,
   formatMark,
@@ -23,13 +23,14 @@ interface RunContext {
   repoRoot: string;
   /** False in `pnpm check`: a review is stamped against the commit that records it. */
   stamp: boolean;
-  /** A merge, cherry-pick or revert brings lines that others stamped: they stay as they arrive. */
+  /** A merge, cherry-pick, revert or upgrade commit brings lines that others stamped: they stay as they arrive. */
   replaying: boolean;
   /** The committer's handle, read on the first stamp; undefined when git names no handle. */
   reviewer: () => Promise<string | undefined>;
 }
 
 async function isReplaying(repoRoot: string): Promise<boolean> {
+  if (process.env[upgradeCommitVariable]) return true;
   const refs = await Promise.all(
     ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].map((ref) => git(['rev-parse', '-q', '--verify', ref], repoRoot, { ignoreErrors: true })),
   );

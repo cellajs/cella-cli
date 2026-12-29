@@ -8,6 +8,7 @@ import pc from '../utils/colors';
 import { checkMark, plural } from '../utils/display';
 import { git, requireRealFolder, revParse } from '../utils/git';
 import { alignmentsDir, renamesFile } from './alignments';
+import { isUnderAnyFolder } from './protection';
 import { decodeText, isRepositoryPath, parseRenameTable, planRenames, type RenameInput, type RenamePlan, type RenameTable } from './renames';
 import { readStoredUpgradePoint, readUpgradePoint } from './upgrade-point';
 import { renameChecks } from './upgrade-renames';
@@ -35,15 +36,19 @@ async function readTable(config: RuntimeConfig, id: string): Promise<{ table: Re
   throw new Error(`no ${relative} in the working tree, at the last upgrade or at ${config.upstreamRef}`);
 }
 
-/** The tracked files of the working tree as the tables read them: a symlink moves and keeps its target, a binary its bytes. */
-async function readWorkingTree(repoRoot: string): Promise<RenameInput[]> {
+/**
+ * The tracked files of the working tree as the tables read them: a symlink moves and keeps its target, a binary its
+ * bytes, and a file under `unrelated` stays as it is.
+ */
+async function readWorkingTree(repoRoot: string, unrelated: string[]): Promise<RenameInput[]> {
   const paths = [...new Set((await git(['ls-files', '-z'], repoRoot)).split('\0').filter(Boolean))];
   const inputs: RenameInput[] = [];
   for (const path of paths) {
     const entry = await lstat(join(repoRoot, path)).catch(() => null);
     // A tracked file deleted in the working tree, or a submodule
     if (!entry || entry.isDirectory()) continue;
-    if (!entry.isFile()) inputs.push({ path });
+    if (isUnderAnyFolder(path, unrelated)) inputs.push({ path, fixed: true });
+    else if (!entry.isFile()) inputs.push({ path });
     else inputs.push({ path, text: decodeText(await readFile(join(repoRoot, path))) });
   }
   return inputs;
@@ -94,7 +99,7 @@ function printList(lines: string[]): void {
 export async function runAlignRename(config: RuntimeConfig, id: string, write: boolean): Promise<number> {
   const { repoRoot } = config;
   const { table, from } = await readTable(config, id);
-  const plan = planRenames([table], await readWorkingTree(repoRoot));
+  const plan = planRenames([table], await readWorkingTree(repoRoot, config.unrelated ?? []));
   const counts = `${plural(plan.texts.size, 'file')} changed, ${plural(plan.moves.length, 'file')} moved`;
   console.info(pc.dim(`renames of ${id}, read from ${from}`));
   if (write) await writePlan(repoRoot, plan);

@@ -18,7 +18,7 @@ export interface ForkConfig {
 }
 
 /**
- * The app's cella/cella.config.ts. Paths in `ignored` and `pinned` are exact files or folders, never globs. Three kinds
+ * The app's cella/cella.config.ts. Paths in `ignored`, `pinned` and `unrelated` are exact files or folders, never globs. Three kinds
  * of path need no entry: generated output (a `gen` folder or a `.gen.` name) and the folder of a module with
  * `maintainer: 'app'` are ignored, and a file with an `.app.` name (`env.app.ts`) is pinned.
  */
@@ -47,6 +47,13 @@ export interface CellaCliConfig {
    */
   pinned?: string[];
 
+  /**
+   * Paths of this repository that hold other software than the app built from the template, such as a client on its way
+   * out: an alignment's word renames and its grep pass over them. It protects nothing: list a path upstream has under
+   * `ignored` too.
+   */
+  unrelated?: string[];
+
   /** Downstream forks the template pulls contributions from (`cella adopt`). */
   forks?: ForkConfig[];
 }
@@ -67,6 +74,7 @@ export const cellaConfigSchema = z
     fileLinkMode: z.unknown().optional(),
     ignored: z.array(z.string()).optional(),
     pinned: z.array(z.string()).optional(),
+    unrelated: z.array(z.string()).optional(),
     forks: z
       .array(
         z

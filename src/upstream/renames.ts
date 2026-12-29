@@ -2,7 +2,7 @@
 
 import { posix } from 'node:path';
 import { z } from 'zod';
-import { scriptExtensions } from '../style/comments';
+import { codeText, scriptExtensions } from '../style/comments';
 import { isGeneratedFile } from '../utils/repo-files';
 import { isUpstreamOnly, pendingFile, renamesFile } from './alignments';
 import { isPackageJson, manifestFile } from './managed-files';
@@ -267,7 +267,7 @@ export function renamePath(table: RenameTable, path: string): string {
   return skips(table, path) ? path : renameTerms(table, path);
 }
 
-/** A file the tables apply to: its text when it is text and may hold a term, and whether its name stays (a submodule). */
+/** A file the tables apply to: its text when it is text and may hold a term, and whether it stays as it is (a submodule, an `unrelated` path). */
 export interface RenameInput {
   path: string;
   text?: string;
@@ -290,6 +290,8 @@ export interface RenamePlan {
   moves: Array<[from: string, to: string]>;
   /** Names a rename joined to a name of the same script or SQL file, each pair once per file */
   joined: JoinedName[];
+  /** The names a rename would have joined in the files left with the text they had ({@link planRenames}) */
+  unapplied: JoinedName[];
   /** Changed files named `*-db.ts`, whose Drizzle tables hold names a database stores */
   tableFiles: string[];
 }
@@ -300,11 +302,21 @@ const codeExtensions = new Set([...scriptExtensions, '.sql']);
 const identifier = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 
 /**
- * Where a rename turned an identifier of `before` into one `before` already held, each pair once. A rename keeps every
- * line break, so the identifiers of a changed line pair up by position; a line whose count differs (a token rename
- * that adds a `-` or `.`) pairs none.
+ * Where a rename turned a name in the code of `before` into one its code already held. Two words of a string or a
+ * comment, such as an import path, are no names and join nothing.
  */
 function joinedNames(path: string, before: string, after: string): JoinedName[] {
+  // Only a file whose words join anywhere is parsed
+  if (joinedIdentifiers(path, before, after).length === 0) return [];
+  return joinedIdentifiers(path, codeText(path, before), codeText(path, after));
+}
+
+/**
+ * Where an identifier of `before` became one `before` already held, each pair once. A rename keeps every line break, so
+ * the identifiers of a changed line pair up by position; a line whose count differs (a token rename that adds a `-` or
+ * `.`) pairs none.
+ */
+function joinedIdentifiers(path: string, before: string, after: string): JoinedName[] {
   const held = new Set(before.match(identifier));
   const afterLines = after.split('\n');
   const joined = new Map<string, JoinedName>();
@@ -329,12 +341,13 @@ export function isRepositoryPath(path: string): boolean {
 }
 
 /**
- * Apply `tables` in order to every file of `files`: a later table reads the path an earlier one gave.
+ * Apply `tables` in order to every file of `files`: a later table reads the path an earlier one gave. A file that is
+ * `appAdded` keeps its text where a rename would join two of its names, and still moves: other files name its path.
  * @throws listing the paths the tables move to a segment no repository file may have ({@link isRepositoryPath}), or map
  * to one path, in letter case or as a file and a folder, where one of them moved
  */
-export function planRenames(tables: RenameTable[], files: RenameInput[]): RenamePlan {
-  const plan: RenamePlan = { texts: new Map(), moves: [], joined: [], tableFiles: [] };
+export function planRenames(tables: RenameTable[], files: RenameInput[], appAdded: (path: string) => boolean = () => false): RenamePlan {
+  const plan: RenamePlan = { texts: new Map(), moves: [], joined: [], unapplied: [], tableFiles: [] };
   const sourcesByKey = new Map<string, string[]>();
   const targets = new Map<string, string>();
   for (const file of files) {
@@ -345,9 +358,13 @@ export function planRenames(tables: RenameTable[], files: RenameInput[]): Rename
       path = renamePath(table, path);
     }
     if (text !== undefined && file.text !== undefined && text !== file.text) {
-      plan.texts.set(file.path, text);
-      if (codeExtensions.has(posix.extname(path))) plan.joined.push(...joinedNames(path, file.text, text));
-      if (path.endsWith('-db.ts')) plan.tableFiles.push(path);
+      const joined = codeExtensions.has(posix.extname(path)) ? joinedNames(path, file.text, text) : [];
+      if (joined.length > 0 && appAdded(file.path)) plan.unapplied.push(...joined);
+      else {
+        plan.texts.set(file.path, text);
+        plan.joined.push(...joined);
+        if (path.endsWith('-db.ts')) plan.tableFiles.push(path);
+      }
     }
     if (path !== file.path) plan.moves.push([file.path, path]);
     sourcesByKey.set(caseKey(path), [...(sourcesByKey.get(caseKey(path)) ?? []), file.path]);

@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeConfig } from '../config/types';
 import { plural, printStep, warningMark } from '../utils/display';
-import { git, gitWithInput } from '../utils/git';
+import { git, gitWithInput, readBlobs } from '../utils/git';
 import { alignmentsDir, arrivedAlignmentIds, renamesFile } from './alignments';
 import type { UpstreamContext } from './model';
+import { isUnderAnyFolder } from './protection';
 import {
   checkRenameTable,
   decodeText,
@@ -44,6 +45,8 @@ export interface RenamedRun {
   moved: number;
   /** Names a rename joined to a name the app file already held, in files the app added (first) or changed */
   joined: JoinedName[];
+  /** Names a rename would have joined in files the app added: those files keep the old words */
+  unapplied: JoinedName[];
   /** The app's changed table files the renamed upgrade point does not hold */
   ownTableFiles: string[];
 }
@@ -111,27 +114,6 @@ async function grepTree(repoRoot: string, treeish: string, terms: string[]): Pro
   );
 }
 
-/** Blobs per `cat-file --batch` call, which keeps each output below the git helper's buffer limit. */
-const blobsPerRead = 200;
-
-/** The bytes of each blob, read with `cat-file --batch`. */
-async function readBlobs(repoRoot: string, shas: string[]): Promise<Map<string, Buffer>> {
-  const blobs = new Map<string, Buffer>();
-  for (let first = 0; first < shas.length; first += blobsPerRead) {
-    const batch = shas.slice(first, first + blobsPerRead);
-    const out = await gitWithInput(['cat-file', '--batch'], repoRoot, `${batch.join('\n')}\n`);
-    let at = 0;
-    while (at < out.length) {
-      const lineEnd = out.indexOf(10, at);
-      const [sha, , size] = out.subarray(at, lineEnd).toString('utf8').split(' ');
-      const start = lineEnd + 1;
-      blobs.set(sha, out.subarray(start, start + Number(size)));
-      at = start + Number(size) + 1;
-    }
-  }
-  return blobs;
-}
-
 /** Write each text as a blob, in one `hash-object` call; returns their ids in order. */
 async function writeBlobs(repoRoot: string, folder: string, texts: string[]): Promise<string[]> {
   if (texts.length === 0) return [];
@@ -142,7 +124,7 @@ async function writeBlobs(repoRoot: string, folder: string, texts: string[]): Pr
 }
 
 /** A tree the tables were applied to, with how many files changed text and how many moved, and what to read by hand. */
-interface RenamedTree extends Pick<RenamePlan, 'joined' | 'tableFiles'> {
+interface RenamedTree extends Pick<RenamePlan, 'joined' | 'unapplied' | 'tableFiles'> {
   tree: string;
   changed: number;
   moved: number;
@@ -150,17 +132,24 @@ interface RenamedTree extends Pick<RenamePlan, 'joined' | 'tableFiles'> {
 
 /**
  * Apply `tables` to the tree at `treeish`, as git objects alone: the working tree and the index stay as they are. A
- * symlink moves like a file and keeps its target; a submodule keeps its name; only text files that may hold a term are
- * read.
+ * symlink moves like a file and keeps its target; a submodule and everything under `unrelated` stay as they are; only
+ * text files that may hold a term are read. `appAdded` is {@link planRenames}'.
  * @throws when the tables map two paths to one or out of the repository ({@link planRenames}), or the renamed tree holds
  * another number of entries
  */
-export async function renameTree(repoRoot: string, treeish: string, tables: RenameTable[]): Promise<RenamedTree> {
+export async function renameTree(
+  repoRoot: string,
+  treeish: string,
+  tables: RenameTable[],
+  unrelated: string[] = [],
+  appAdded?: (path: string) => boolean,
+): Promise<RenamedTree> {
   const tree = await git(['rev-parse', `${treeish}^{tree}`], repoRoot);
   const terms = tables.flatMap((table) => [...table.words.map(([source]) => source), ...Object.keys(table.tokens)]);
   const [entries, holders] = await Promise.all([listTree(repoRoot, tree), grepTree(repoRoot, tree, terms)]);
   const isFile = (entry: TreeEntry) => entry.mode === '100644' || entry.mode === '100755';
-  const read = entries.filter((entry) => isFile(entry) && holders.has(entry.path) && !isRenameExempt(entry.path));
+  const isFixed = (entry: TreeEntry) => entry.mode === submoduleMode || isUnderAnyFolder(entry.path, unrelated);
+  const read = entries.filter((entry) => isFile(entry) && holders.has(entry.path) && !isRenameExempt(entry.path) && !isFixed(entry));
   const blobs = await readBlobs(
     repoRoot,
     read.map((entry) => entry.sha),
@@ -168,11 +157,11 @@ export async function renameTree(repoRoot: string, treeish: string, tables: Rena
   const readPaths = new Set(read.map((entry) => entry.path));
   const inputs = entries.map((entry): RenameInput => {
     const bytes = readPaths.has(entry.path) ? blobs.get(entry.sha) : undefined;
-    return { path: entry.path, text: bytes && decodeText(bytes), fixed: entry.mode === submoduleMode };
+    return { path: entry.path, text: bytes && decodeText(bytes), fixed: isFixed(entry) };
   });
-  const plan = planRenames(tables, inputs);
-  const { joined, tableFiles } = plan;
-  if (plan.texts.size === 0 && plan.moves.length === 0) return { tree, changed: 0, moved: 0, joined, tableFiles };
+  const plan = planRenames(tables, inputs, appAdded);
+  const { joined, unapplied, tableFiles } = plan;
+  if (plan.texts.size === 0 && plan.moves.length === 0) return { tree, changed: 0, moved: 0, joined, unapplied, tableFiles };
 
   const folder = await mkdtemp(join(tmpdir(), 'cella-renames-'));
   try {
@@ -198,7 +187,7 @@ export async function renameTree(repoRoot: string, treeish: string, tables: Rena
     const count = (await listTree(repoRoot, renamed)).length;
     if (count !== entries.length)
       throw new Error(`the word renames left ${count} of the ${entries.length} entries of ${treeish}: nothing was committed`);
-    return { tree: renamed, changed: plan.texts.size, moved: plan.moves.length, joined, tableFiles };
+    return { tree: renamed, changed: plan.texts.size, moved: plan.moves.length, joined, unapplied, tableFiles };
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
@@ -231,27 +220,29 @@ export async function prepareRenamedRun(config: RuntimeConfig, upstream: Upstrea
   if (found.length === 0) return undefined;
   const ids = found.map(({ id }) => id);
   const tables = found.map(({ table }) => table);
+  const unrelated = config.unrelated ?? [];
 
   const bases = new Map<string, Promise<string>>();
   const renamedBase = (ref: string) => {
     const known = bases.get(ref);
     if (known) return known;
-    const made = renameTree(repoRoot, ref, tables).then(({ tree }) =>
+    const made = renameTree(repoRoot, ref, tables, unrelated).then(({ tree }) =>
       commitTree(repoRoot, ref, tree, `cella upgrade: ${ref.slice(0, 9)} with the word renames of ${ids.join(', ')}`),
     );
     bases.set(ref, made);
     return made;
   };
+  const templatePaths = new Set((await listTree(repoRoot, upstream.mergeBase)).map((entry) => entry.path));
   const [mergeBase, mergeRef, app] = await Promise.all([
     renamedBase(upstream.mergeBase),
     renamedBase(upstream.mergeRef),
-    renameTree(repoRoot, 'HEAD', tables),
+    renameTree(repoRoot, 'HEAD', tables, unrelated, (path) => !templatePaths.has(path)),
   ]);
   const head = await git(['rev-parse', 'HEAD'], repoRoot);
   const appCommit = await commitTree(repoRoot, head, app.tree, renamesMessage(ids));
   if (mergeRef === upstream.mergeRef && appCommit === head) return undefined;
 
-  const movePath = (path: string) => tables.reduce((moved, table) => renamePath(table, moved), path);
+  const movePath = (path: string) => (isUnderAnyFolder(path, unrelated) ? path : tables.reduce((moved, table) => renamePath(table, moved), path));
   return {
     config: { ...config, pinned: config.pinned?.map(movePath), ignored: config.ignored?.map(movePath) },
     upstream: { ...upstream, mergeBase, mergeRef, renamePath: movePath },
@@ -259,6 +250,7 @@ export async function prepareRenamedRun(config: RuntimeConfig, upstream: Upstrea
     ids,
     changed: app.changed,
     moved: app.moved,
+    unapplied: app.unapplied,
     ...(await appChecks(repoRoot, app, mergeBase)),
   };
 }
@@ -290,9 +282,10 @@ export interface RenameCheck {
 
 /**
  * What a person reads by hand after the renames: the names a rename joined, and the table files it changed, whose
- * stored names the database keeps. An upgrade lists what concerns the app ({@link appChecks}), `align rename` all.
+ * stored names the database keeps. An upgrade lists what concerns the app ({@link appChecks}) with the renames it left
+ * `unapplied`, `align rename` all.
  */
-export function renameChecks(joined: JoinedName[], tableFiles: string[], appOwned: boolean): RenameCheck[] {
+export function renameChecks(joined: JoinedName[], tableFiles: string[], appOwned: boolean, unapplied: JoinedName[] = []): RenameCheck[] {
   const checks: RenameCheck[] = [];
   const add = (heading: string, items: string[]) => {
     if (items.length === 0) return;
@@ -300,10 +293,10 @@ export function renameChecks(joined: JoinedName[], tableFiles: string[], appOwne
     checks.push({ heading, lines: [...items.slice(0, checkedMax), ...cut] });
   };
   const count = (amount: number, noun: string) => (appOwned ? `${amount} of the app's ${noun}s` : plural(amount, noun));
-  add(
-    `${count(new Set(joined.map(({ path }) => path)).size, 'file')} where a rename joined two names: read each, the two may now be one variable`,
-    joined.map(({ path, from, to }) => `${path}: ${from} → ${to}`),
-  );
+  const files = (names: JoinedName[]) => count(new Set(names.map(({ path }) => path)).size, 'file');
+  const pairs = (names: JoinedName[]) => names.map(({ path, from, to }) => `${path}: ${from} → ${to}`);
+  add(`${files(unapplied)} where no rename was applied, since it would join two names: rename their old words by hand`, pairs(unapplied));
+  add(`${files(joined)} where a rename joined two names: read each, the two may now be one variable`, pairs(joined));
   add(
     `${count(tableFiles.length, 'table file')} changed: a renamed column, value, index or check needs a migration hint and an UPDATE of stored rows, or the old name back`,
     tableFiles,
@@ -314,7 +307,10 @@ export function renameChecks(joined: JoinedName[], tableFiles: string[], appOwne
 /** The step lines of a renamed run: what the renames change in the app, which alignments list them, and what to read. */
 export function renamesDetail(run: RenamedRun): string {
   const what = run.app === 'HEAD' ? 'nothing in the app' : `${plural(run.changed, 'app file')} changed, ${run.moved} moved`;
-  const checks = renameChecks(run.joined, run.ownTableFiles, true).flatMap(({ heading, lines }) => [heading, ...lines.map((line) => `  ${line}`)]);
+  const checks = renameChecks(run.joined, run.ownTableFiles, true, run.unapplied).flatMap(({ heading, lines }) => [
+    heading,
+    ...lines.map((line) => `  ${line}`),
+  ]);
   return [`${what}: the word renames of ${run.ids.join(', ')} apply to both sides before the merge`, ...checks].join('\n');
 }
 

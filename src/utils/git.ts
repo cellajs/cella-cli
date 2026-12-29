@@ -214,6 +214,9 @@ export async function flattenBranch(cwd: string, baseRef: string, message: strin
   await git(['reset', '--hard', commit], cwd);
 }
 
+/** Set for the hooks of the commit an upgrade makes: it brings lines upstream wrote, as a merge does, with no `MERGE_HEAD` left to say so. */
+export const upgradeCommitVariable = 'CELLA_UPGRADE_COMMIT';
+
 /**
  * Commit the staged changes as a single-parent commit, discarding any in-progress merge state.
  *
@@ -228,7 +231,7 @@ export async function commitSquash(cwd: string, message: string): Promise<void> 
     const path = await gitPath(cwd, file);
     if (existsSync(path)) await unlink(path);
   }
-  await git(['commit', '-m', message], cwd, { skipEditor: true, hooks: true });
+  await git(['commit', '-m', message], cwd, { skipEditor: true, hooks: true, env: { [upgradeCommitVariable]: '1' } });
 }
 
 /**
@@ -505,14 +508,46 @@ export async function listMovesInHistory(cwd: string, fromRef: string, toRef: st
   return firstPath;
 }
 
-/** The old paths of the files moved between two refs at git's merge threshold (50% similar): a merge follows them. */
-export async function listMovedFrom(cwd: string, fromRef: string, toRef: string): Promise<Set<string>> {
+/** The files moved between two refs at git's merge threshold (50% similar), which a merge follows: each new path with its old one. */
+export async function listMergeMoves(cwd: string, fromRef: string, toRef: string): Promise<Map<string, string>> {
   const out = await git(['diff', '--name-status', '-z', '-M50%', '--diff-filter=R', fromRef, toRef], cwd);
   const fields = out.split('\0');
-  const moved = new Set<string>();
+  const moves = new Map<string, string>();
   // Each move is three fields: `R<score>`, the old path, the new path
-  for (let i = 0; i + 2 < fields.length; i += 3) moved.add(fields[i + 1]);
-  return moved;
+  for (let i = 0; i + 2 < fields.length; i += 3) moves.set(fields[i + 2], fields[i + 1]);
+  return moves;
+}
+
+/** The blob HEAD and the index hold at a path, null where one holds none. */
+interface IndexChange {
+  head: string | null;
+  index: string | null;
+}
+
+/**
+ * Every path whose index entry differs from HEAD, unmerged ones included: for those `index` is the app's side of the
+ * conflict. Renames are not detected.
+ */
+export async function listIndexChanges(cwd: string): Promise<Map<string, IndexChange>> {
+  const [tree, staged, unmerged] = await Promise.all([
+    git(['ls-tree', '-r', '-z', 'HEAD'], cwd),
+    git(['diff-index', '--cached', '--raw', '--no-renames', '--no-abbrev', '-z', 'HEAD'], cwd),
+    git(['ls-files', '-u', '-z'], cwd),
+  ]);
+  const headBlobs = new Map(tree.split('\0').map((line) => [line.slice(line.indexOf('\t') + 1), line.split(/\s/)[2] ?? null]));
+  const changes = new Map<string, IndexChange>();
+  // Each change is two fields: `:<mode> <mode> <blob> <blob> <status>`, then the path
+  const fields = staged.split('\0');
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [, , , blob] = fields[i].split(' ');
+    changes.set(fields[i + 1], { head: headBlobs.get(fields[i + 1]) ?? null, index: /^0+$/.test(blob) ? null : blob });
+  }
+  // Each stage is `<mode> <blob> <stage>\t<path>`; stage 2 is the app's side
+  const stages = unmerged.split('\0').filter(Boolean);
+  const sides = stages.map((line) => ({ path: line.slice(line.indexOf('\t') + 1), entry: line.slice(0, line.indexOf('\t')).split(' ') }));
+  for (const { path } of sides) changes.set(path, { head: headBlobs.get(path) ?? null, index: null });
+  for (const { path, entry } of sides) if (entry[2] === '2') changes.set(path, { head: headBlobs.get(path) ?? null, index: entry[1] });
+  return changes;
 }
 
 /** Lines added/removed for one path (`null` for binary files, where git reports `-`). */
@@ -563,6 +598,27 @@ export async function getFileHashesAtRef(cwd: string, ref: string): Promise<Map<
   }
 
   return hashes;
+}
+
+/** Blobs per `cat-file --batch` call, which keeps each output below the git helper's buffer limit. */
+const blobsPerRead = 200;
+
+/** The bytes of each blob, read with `cat-file --batch`. */
+export async function readBlobs(cwd: string, shas: string[]): Promise<Map<string, Buffer>> {
+  const blobs = new Map<string, Buffer>();
+  for (let first = 0; first < shas.length; first += blobsPerRead) {
+    const batch = shas.slice(first, first + blobsPerRead);
+    const out = await gitWithInput(['cat-file', '--batch'], cwd, `${batch.join('\n')}\n`);
+    let at = 0;
+    while (at < out.length) {
+      const lineEnd = out.indexOf(10, at);
+      const [sha, , size] = out.subarray(at, lineEnd).toString('utf8').split(' ');
+      const start = lineEnd + 1;
+      blobs.set(sha, out.subarray(start, start + Number(size)));
+      at = start + Number(size) + 1;
+    }
+  }
+  return blobs;
 }
 
 /**

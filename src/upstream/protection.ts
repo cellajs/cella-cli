@@ -88,7 +88,7 @@ export function groupIgnoredUpstreamChanges(files: AnalyzedFile[], ignored: stri
  * modules included), absent from upstream (the path is the app's own; the merge base tells a file
  * upstream deleted from one it never had), or identical to upstream (it only drops upstream's next
  * change). Also entries a name already covers: a pin of an `.app.` file and an ignored entry of
- * generated output. Upstream is read at `upstreamRef` as last fetched; while it does not resolve,
+ * generated output. An `unrelated` entry warns as a glob or when the app lacks it. Upstream is read at `upstreamRef` as last fetched; while it does not resolve,
  * every entry missing from the app warns and the upstream checks on pins are skipped.
  */
 export async function validateOverrides(config: CellaCliConfig, repoRoot: string, upstreamRef?: string): Promise<string[]> {
@@ -138,6 +138,11 @@ export async function validateOverrides(config: CellaCliConfig, repoRoot: string
       if (upstreamRef && (await fileExistsAtRef(repoRoot, upstreamRef, path))) continue;
       warnings.push(`ignored entry not found: ${entry}`);
     }
+  }
+
+  for (const entry of config.unrelated ?? []) {
+    if (/[*?]/.test(entry)) warnings.push(`unrelated entry uses glob (not supported, use a path or folder): ${entry}`);
+    else if (!existsSync(join(repoRoot, normalizeEntry(entry)))) warnings.push(`unrelated entry not found: ${entry}`);
   }
 
   return warnings;

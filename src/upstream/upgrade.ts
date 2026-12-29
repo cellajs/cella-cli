@@ -8,10 +8,11 @@ import { createSpinner, plural, printProgressStep, printStep, spinnerFail, spinn
 import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress } from '../utils/git';
 import { upgradeAlignmentsStep } from './align';
 import { applyDirectMerge, settleMerge } from './apply';
-import { classifiedResult, classifyUpgrade } from './classify';
+import { classifiedResult, classifyUpgrade, leftProtection } from './classify';
 import { BehindUpgradePointError, openUpgradeRange, requireUpstreamConfigFollowed, UpstreamConfigChangedError } from './gates';
 import type { MergeResult } from './model';
 import { runPackages } from './package-json-merge';
+import { isIgnored } from './protection';
 import { buildUpgradeCommitMessage, guardAgainstOpenUpgradePr, shipUpgradeBranch } from './pull-requests';
 import { type NextStep, printEngineReports, printNextSteps, printUpgradeComplete, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { existingUpgradeReviewPage, type ReviewPageReport, reportReviewPage, reviewStep } from './review-page';
@@ -23,6 +24,7 @@ import {
   discardUpgradeBranch,
   holdsCommittedUpgrade,
   isUpgradeBranch,
+  recordLeftProtection,
   recordMergeConflicts,
   recordReviewStop,
   rejectBranchWithoutUpgrade,
@@ -110,7 +112,7 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
       await commitRenamedApp(repoRoot, renamed);
       printProgressStep('renames', renamesDetail(renamed));
     }
-    const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files);
+    const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files, (path) => isIgnored(path, runConfig));
     const staged = await settleMerge(repoRoot, files, applied);
     await runPackages(runConfig, upstream, applied.remainingConflicts);
 
@@ -240,7 +242,10 @@ async function finalizeWorkspace(repoRoot: string): Promise<boolean> {
 async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: UpgradeRunResult): Promise<number> {
   const { repoRoot } = config;
   const conflicts = await getConflictedFiles(repoRoot);
-  if (run) await recordMergeConflicts(repoRoot, conflicts);
+  if (run) {
+    await recordMergeConflicts(repoRoot, conflicts);
+    await recordLeftProtection(repoRoot, leftProtection(run.files));
+  }
   // A first run can end before its stop printed the list: the rerun then stops in its place
   const stops = run !== undefined || (conflicts.length === 0 && !(await reviewStopShown(repoRoot)));
   if (stops) {

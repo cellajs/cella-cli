@@ -55,12 +55,20 @@ export interface AnalyzedFile {
   /** The path upstream moved the file from; `move` carries the app's copy from it. */
   renamedFrom?: string;
   /**
+   * What becomes of the app's copy at `renamedFrom` where it does not move along: it stays when the app edited it, is
+   * deleted when it did not, or there is none. Set on a file upstream moved out of protection (at a path that is neither
+   * ignored nor pinned), and on one it moved onto the app's own file under an ignored path.
+   */
+  oldCopy?: 'stays' | 'deleted' | 'absent';
+  /**
    * Protected (pinned/ignored) files only: both sides changed since the merge-base, a deletion
    * included. The app side wins whole-file, so upstream's changes to this path are dropped by the upgrade.
    */
   upstreamChanged?: boolean;
   /** For `upstreamChanged` and `upstreamOnly` files: lines upstream changed since the merge-base (undefined for binary) */
   upstreamChangedLines?: number;
+  /** `drifted` files only: the app's copy differs from upstream in its review line alone, which is no drift. */
+  reviewLineOnly?: boolean;
   /** For `upstreamChanged` and `upstreamOnly` files: upstream's change is binary, which has no line count. */
   upstreamBinary?: boolean;
   /**
@@ -76,6 +84,13 @@ export interface AnalyzedFile {
    * earlier upgrade, or removed on purpose; only a diff can tell.
    */
   upstreamLinesAbsent?: number;
+}
+
+/** A file upstream moved out of a protected path: where from and to, and whether the app's copy stays at the old path. */
+export interface LeftFile {
+  from: string;
+  to: string;
+  stays: boolean;
 }
 
 /** Summary counts by status */

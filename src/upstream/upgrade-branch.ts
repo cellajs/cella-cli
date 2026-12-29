@@ -23,6 +23,7 @@ import {
   mergeInProgress,
   revParse,
 } from '../utils/git';
+import type { LeftFile } from './model';
 import { readUpgradePoint, readUpgradePointAtRef } from './upgrade-point';
 
 /** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
@@ -237,20 +238,46 @@ export async function reviewStopShown(repoRoot: string): Promise<boolean> {
   return merged !== null && record.trim() === merged;
 }
 
-/** The file in the git dir that holds the upstream commit of the merge an upgrade run made, then the files that conflicted in it. */
+/** The files in the git dir that record a merge for the PR body the shipping run writes: its upstream commit, then a line per file. */
 const mergeConflictsFile = 'cella-upgrade-conflicts';
+const leftProtectionFile = 'cella-upgrade-left-protection';
 
-/** Record the files that conflicted in the merge in progress, which this run made, for the PR body the shipping run writes. */
-export async function recordMergeConflicts(repoRoot: string, conflicts: string[]): Promise<void> {
+/** Record `lines` in the git dir file `name` for the merge in progress, which this run made. */
+async function writeMergeRecord(repoRoot: string, name: string, lines: string[]): Promise<void> {
   const merged = await revParse(repoRoot, 'MERGE_HEAD^{commit}');
-  if (merged) await writeFile(await gitPath(repoRoot, mergeConflictsFile), [merged, ...conflicts].map((line) => `${line}\n`).join(''));
+  if (merged) await writeFile(await gitPath(repoRoot, name), [merged, ...lines].map((line) => `${line}\n`).join(''));
 }
 
-/** The files that conflicted in the merge of `upstreamCommit`; undefined without a record of that merge, such as one an older CLI made. */
-export async function readMergeConflicts(repoRoot: string, upstreamCommit: string): Promise<string[] | undefined> {
-  const record = await readFile(await gitPath(repoRoot, mergeConflictsFile), 'utf8').catch(() => '');
-  const [merged, ...conflicts] = record.split('\n').filter(Boolean);
-  return merged === upstreamCommit ? conflicts : undefined;
+/** The lines recorded in `name` for the merge of `upstreamCommit`; undefined without a record of that merge, such as one an older CLI made. */
+async function readMergeRecord(repoRoot: string, name: string, upstreamCommit: string): Promise<string[] | undefined> {
+  const record = await readFile(await gitPath(repoRoot, name), 'utf8').catch(() => '');
+  const [merged, ...lines] = record.split('\n').filter(Boolean);
+  return merged === upstreamCommit ? lines : undefined;
+}
+
+/** Record the files that conflicted in the merge in progress. */
+export function recordMergeConflicts(repoRoot: string, conflicts: string[]): Promise<void> {
+  return writeMergeRecord(repoRoot, mergeConflictsFile, conflicts);
+}
+
+/** Record the files upstream moved out of protection in the merge in progress. */
+export function recordLeftProtection(repoRoot: string, left: LeftFile[]): Promise<void> {
+  const lines = left.map(({ from, to, stays }) => [stays ? 'stays' : 'deleted', from, to].join('\t'));
+  return writeMergeRecord(repoRoot, leftProtectionFile, lines);
+}
+
+/** The files upstream moved out of protection in the merge of `upstreamCommit`; undefined without a record of that merge. */
+export async function readLeftProtection(repoRoot: string, upstreamCommit: string): Promise<LeftFile[] | undefined> {
+  const lines = await readMergeRecord(repoRoot, leftProtectionFile, upstreamCommit);
+  return lines?.map((line) => {
+    const [copy, from = '', to = ''] = line.split('\t');
+    return { from, to, stays: copy === 'stays' };
+  });
+}
+
+/** The files that conflicted in the merge of `upstreamCommit`; undefined without a record of that merge. */
+export function readMergeConflicts(repoRoot: string, upstreamCommit: string): Promise<string[] | undefined> {
+  return readMergeRecord(repoRoot, mergeConflictsFile, upstreamCommit);
 }
 
 /** Remove the record of the stop, once the merge is committed. */

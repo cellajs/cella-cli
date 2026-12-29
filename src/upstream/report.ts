@@ -15,7 +15,7 @@ import {
 } from '../utils/git';
 import { fitText, padVisible, shortAge, terminalColumns } from '../utils/layout';
 import { isGeneratedFile } from '../utils/repo-files';
-import { changedFromUpstream } from './classify';
+import { changedFromUpstream, leftProtection } from './classify';
 import { compareUpstreamOverrides } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
 import type { AnalysisSummary, AnalyzedFile, FileStatus, MergeResult, UpstreamContext } from './model';
@@ -274,6 +274,13 @@ const summaryStatusConfig: Record<SummaryStatus, StatusConfig> = {
   ignored: { ...statusConfig.ignored, description: 'protected by ignored config' },
 };
 
+/** One line with the count of files that differ from upstream in their review line alone. Silent when there are none. */
+export function printReviewLineOnly(files: AnalyzedFile[]): void {
+  const count = files.filter((file) => file.reviewLineOnly).length;
+  if (count > 0)
+    console.info(pc.dim(`\n  ${plural(count, 'file differs', 'files differ')} from upstream in the review line alone, not counted as drifted`));
+}
+
 /** The grouped count of every status, under its own section header. */
 export function printSummary(summary: AnalysisSummary, title = 'summary'): void {
   printSectionHeader(pc.cyan(title));
@@ -300,9 +307,9 @@ export function printSummary(summary: AnalysisSummary, title = 'summary'): void 
   }
 }
 
-/** Files with `status`, managed files left out: the list each analyze file group prints. */
+/** Files with `status`, managed files and those that differ in their review line alone left out: the list each analyze file group prints. */
 export function filesWithStatus(files: AnalyzedFile[], status: FileStatus): AnalyzedFile[] {
-  return files.filter((f) => f.status === status && !isManagedFile(f.path));
+  return files.filter((f) => f.status === status && !f.reviewLineOnly && !isManagedFile(f.path));
 }
 
 /**
@@ -313,6 +320,20 @@ export function filesWithStatus(files: AnalyzedFile[], status: FileStatus): Anal
 function findProtectedBehind(files: AnalyzedFile[]): AnalyzedFile[] {
   // Generated output is rebuilt from the app's own sources, so upstream's copy has nothing to adopt.
   return files.filter((file) => file.upstreamChanged && !isManagedFile(file.path) && !isGeneratedFile(file.path));
+}
+
+/** Files upstream moved out of a protected path, each with its old and new path and what became of the app's copy. Silent when empty. */
+export function printLeftProtection(files: AnalyzedFile[]): void {
+  const left = leftProtection(files);
+  if (left.length === 0) return;
+
+  console.info();
+  console.info(
+    `${warningMark} ${pc.yellow(`upstream moved ${plural(left.length, 'file')} out of a path you protect · upstream's copy arrives at the new path`)}`,
+  );
+  for (const { from, to, stays } of left)
+    console.info(`  ${from} → ${to}${stays ? pc.yellow(' · your edited copy stays at the old path') : pc.dim(' · your unedited copy is deleted')}`);
+  if (left.some(({ stays }) => stays)) console.info(pc.dim('  port what you changed to the new path by hand, then delete the old one.'));
 }
 
 /**
@@ -500,12 +521,14 @@ export function printMaskingPinWarning(files: AnalyzedFile[]): void {
 }
 
 /**
- * Print the post-engine report block shared by analyze and upgrade: the summary, then the upstream
+ * Print the post-engine report block of an upgrade: the summary, the files that left protection, then the upstream
  * changes the upgrade never brings in (ignored paths and upstream's own CLI config), and pins that
  * freeze a file at the old upstream unseen (no conflict, no type error).
  */
 export function printEngineReports(result: MergeResult, title: string): void {
   printSummary(result.summary, title);
+  printReviewLineOnly(result.files);
+  printLeftProtection(result.files);
   printIgnoredUpstreamChanges(result);
   printUpstreamOverrideChanges(result);
   printMaskingPinWarning(result.files);

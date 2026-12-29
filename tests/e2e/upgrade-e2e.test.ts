@@ -9,6 +9,7 @@
 import { execSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAnalyze } from '../../src/upstream/analyze';
+import { leftProtection } from '../../src/upstream/classify';
 import { gitDiffFile } from '../../src/upstream/diff-page';
 import { reviewSections } from '../../src/upstream/review-page';
 import { runUpgrade } from '../../src/upstream/upgrade';
@@ -363,10 +364,13 @@ describe('upgrade e2e', () => {
   });
 
   describe('drifted and local detection', () => {
-    it('detects drifted files (app-only modification)', async () => {
+    it('detects drifted files (app-only modification), and counts none that differs in its review line alone', async () => {
       // Modify an existing file only in app (not pinned, not ignored)
       makeCommit(env.repoRoot, {
-        files: { 'README.md': '# App Customized Readme\n' },
+        files: {
+          'README.md': '# App Customized Readme\n',
+          'backend/src/index.ts': `// review:unreviewed\n\n${readRepoFile(env.repoRoot, 'backend/src/index.ts')}`,
+        },
         message: 'chore: customize readme in app',
       });
 
@@ -384,6 +388,8 @@ describe('upgrade e2e', () => {
       const driftedFile = result.files.find((f) => f.path === 'README.md');
       expect(driftedFile).toBeDefined();
       expect(driftedFile?.status).toBe('drifted');
+      expect(result.files.find((f) => f.path === 'backend/src/index.ts')?.reviewLineOnly).toBe(true);
+      expect(result.summary.drifted).toBe(1);
     });
 
     it('keeps an app-only file that is a copy of an upstream file at another path', async () => {
@@ -794,6 +800,50 @@ describe('upgrade e2e', () => {
       await upgrade({ pinned: ['docs'] });
       expect(tracked('docs')).toBe('docs/GUIDE.md\n');
       expect(readRepoFile(env.repoRoot, 'docs/GUIDE.md')).toBe('# App guide\n');
+    });
+
+    it("brings upstream's copy of a file it moved out of an ignored folder, and leaves the app's edited copy to port", async () => {
+      const [old, next] = ['shared/config/transloadit-config.ts', 'shared/src/upload-templates.ts'];
+      share({ 'shared/config/config.default.ts': 'export {};\n', [old]: text, 'shared/config/plain.ts': text.replaceAll('line', 'plain') });
+      makeCommit(env.repoRoot, { files: { [old]: edit(text, 0, 'app') }, message: 'feat: app templates' });
+      commit(env.upstreamPath, `mkdir -p shared/src && git mv ${old} ${next} && git mv shared/config/plain.ts shared/src/plain.ts`);
+      makeCommit(env.upstreamPath, { files: { [next]: edit(text, 8, 'up') }, message: 'feat: new upload template' });
+
+      const result = await upgrade({ ignored: ['shared/config'] });
+      expect(result.conflicts).toEqual([]);
+      expect(readRepoFile(env.repoRoot, next)).toBe(edit(text, 8, 'up'));
+      expect(readRepoFile(env.repoRoot, old)).toBe(edit(text, 0, 'app'));
+      expect(tracked('shared/config/plain.ts shared/src/plain.ts')).toBe('shared/src/plain.ts\n');
+      expect(leftProtection(result.files)).toEqual([
+        { from: 'shared/config/plain.ts', to: 'shared/src/plain.ts', stays: false },
+        { from: old, to: next, stays: true },
+      ]);
+    });
+
+    it('leaves an ignored folder as the app has it where git pairs a baseline both sides renamed, and an app file git moves into it', async () => {
+      const [migration, snapshot] = [text, text.replaceAll('line', 'column')];
+      const baseline = (name: string) => [`backend/drizzle/${name}/migration.sql`, `backend/drizzle/${name}/snapshot.json`];
+      const [baseFiles, appFiles, upstreamFiles] = ['2026_init', '2026_app', '2027_init'].map(baseline);
+      share({ [baseFiles[0]]: migration, [baseFiles[1]]: snapshot, 'legal/terms.ts': text.replaceAll('line', 'term') });
+      commit(env.repoRoot, 'git mv backend/drizzle/2026_init backend/drizzle/2026_app');
+      makeCommit(env.repoRoot, {
+        files: {
+          [appFiles[0]]: edit(migration, 2, 'app'),
+          [appFiles[1]]: snapshot.replace('column2', 'app'),
+          'legal/own.ts': 'export const own = 1;\n',
+        },
+        message: 'feat: app baseline',
+      });
+      commit(env.upstreamPath, 'git mv backend/drizzle/2026_init backend/drizzle/2027_init && mkdir marketing && git mv legal marketing/legal');
+      makeCommit(env.upstreamPath, {
+        files: { [upstreamFiles[0]]: edit(migration, 2, 'up'), [upstreamFiles[1]]: snapshot.replace('column2', 'up') },
+        message: 'feat: new baseline',
+      });
+
+      expect((await upgrade({ ignored: ['backend/drizzle', 'marketing'] })).conflicts).toEqual([]);
+      expect(execSync('git diff HEAD --stat -- backend/drizzle', { cwd: env.repoRoot }).toString()).toBe('');
+      expect(tracked('legal marketing')).toBe('legal/own.ts\nmarketing/legal/terms.ts\n');
+      expect(readRepoFile(env.repoRoot, 'legal/own.ts')).toBe('export const own = 1;\n');
     });
 
     it('restores protected files when upstream turns a file into a folder', async () => {

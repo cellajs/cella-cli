@@ -169,6 +169,9 @@ describe('planRenames', () => {
         { path: 'src/count.ts', text: 'function count() {\n  const refused = [];\n  const rejected = 0;\n}\n' },
         { path: 'src/assign.js', text: 'refuse = reject;\n' },
         { path: 'src/fresh.ts', text: 'const refused = [];\n' },
+        // Two words of an import path or a comment are no names of the script
+        { path: 'src/import.ts', text: "import { list } from './reject/refuse';\n// refuse or reject\nexport const reject = list;\n" },
+        { path: 'src/check.sql', text: "SELECT 'refused' AS a, 'rejected' AS b; -- refused\n" },
         { path: 'docs/notes.md', text: 'A refused invite is rejected.\n' },
       ],
     );
