@@ -5,13 +5,14 @@ import { bootDiagOn } from '../../lib/deploy/boot-diag';
 import {
   databaseRuntimeSecrets,
   generatedRuntimeSecrets,
+  keyListRuntimeSecrets,
   protectsStoredData,
   type RuntimeSecretDefinition,
   runtimeSecrets,
 } from '../../lib/runtime-secrets';
 import { type KeyPair, resolveOperatorKeys } from '../../lib/scaleway/operator-keys';
 import { stateKeyOf } from '../../lib/scaleway/s3-client';
-import { controlActor, readRotations, recordRotation } from '../../lib/stack/control-store';
+import { controlActor, type RotationRecord, readRotations, recordRotation } from '../../lib/stack/control-store';
 import { checkMark, pc, warningMark } from '../../lib/utils/cli-output';
 import { ensureDatabaseForStack } from '../../tasks/ensure-database';
 import { ensureSecrets } from '../../tasks/ensure-secrets';
@@ -21,6 +22,11 @@ import { acquireAdmittedOperatorKey } from './operator-apply';
 import { shortDate } from './secrets-table';
 import { redeployAfterRotation } from './start-deploy';
 
+/** A rotation's record as the actions show it: `Oct 6 by you`. */
+export function rotatedBy({ at, by }: RotationRecord): string {
+  return `${shortDate(at)} by ${by === controlActor() ? 'you' : by.replace(/^operator:/, '')}`;
+}
+
 /**
  * The last rotation of the values infra makes, read with `key`: `Oct 6 by you`, null before the first, undefined when the record cannot be
  * read. The date is a courtesy: a key the control bucket rejects leaves it out.
@@ -29,9 +35,7 @@ export async function lastSecretsRotation(context: InfraContext, key: KeyPair): 
   try {
     const { control, bucket } = await bootDiagOn(context, key);
     const { rotations } = await readRotations(control, bucket, stackNameFor(context));
-    if (!rotations.secrets) return null;
-    const { at, by } = rotations.secrets;
-    return `${shortDate(at)} by ${by === controlActor() ? 'you' : by.replace(/^operator:/, '')}`;
+    return rotations.secrets ? rotatedBy(rotations.secrets) : null;
   } catch {
     return undefined;
   }
@@ -107,8 +111,10 @@ export async function runRotateSecrets(context: InfraContext): Promise<boolean> 
     const rotated = await ensureSecrets({ client, rotate: true, log });
     const { control, bucket } = await bootDiagOn(context, operator);
     const rotations = await recordRotation({ s3: control, bucket, stack, kind: 'secrets', by: controlActor() });
+    const lists = keyListRuntimeSecrets().map((definition) => definition.envVar);
+    const pointer = lists.length > 0 ? ` ${pointTo('rotate-data-keys')} rotates ${lists.join(', ')}.` : '';
     console.info(
-      `\n${checkMark} Database role passwords and ${rotated.length} generated secret(s) rotated; rotation ${rotations.counter} recorded. Keys that protect stored data were left as they are.`,
+      `\n${checkMark} Database role passwords and ${rotated.length} generated secret(s) rotated; rotation ${rotations.counter} recorded. Keys that protect stored data were left as they are.${pointer}`,
     );
     console.info(`  Third-party keys are pasted anew in ${pointTo('env')}.`);
   } finally {

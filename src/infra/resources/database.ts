@@ -29,6 +29,7 @@ export function provisionDatabase() {
 
   // Scaleway exposes logical replication only as vendor settings; feedback and synchronized slots preserve CDC across managed HA failovers.
   const replicationSettings = { 'rdb.enable_logical_replication': 'true', hot_standby_feedback: 'on', sync_replication_slots: 'on' };
+  const { maxConnections } = generalConfig.database;
 
   const instance = new scaleway.databases.Instance(
     dbInstanceResource,
@@ -46,7 +47,10 @@ export function provisionDatabase() {
       backupScheduleRetention: engineConfig.retention.backupDays,
       backupSameRegion: false,
       privateNetwork: { pnId: privateNetworkId, enableIpam: true },
-      settings: replicationSettings,
+      settings: {
+        ...replicationSettings,
+        ...(maxConnections !== undefined && { max_connections: String(resolvePerMode(maxConnections, mode)) }),
+      },
     },
     // A replace deletes the instance before its successor exists, and the data with it. Protected, a plan that replaces or deletes it
     // fails and names it; `pulumi state unprotect <urn>` before the apply is the deliberate way through, and a teardown lifts every

@@ -282,7 +282,7 @@ export async function secretsMenu(
         {
           name: lines.at(-1) ?? infraLabel,
           value: infra,
-          description: 'Database passwords and generated keys. Enter lists them and rotates them all.',
+          description: 'Database passwords and generated keys. Enter lists them and rotates all but the data keys.',
         },
         rule,
         { name: leave.label, value: backChoice, description: leave.description },

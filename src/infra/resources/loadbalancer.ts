@@ -2,13 +2,15 @@
 
 import * as pulumi from '@pulumi/pulumi';
 import * as scaleway from '@pulumiverse/scaleway';
+import { generalConfig } from '../lib/description';
 import { engineConfig as appConfig, pathPrefixes } from '../lib/description/app';
 import { createdBaseNames } from '../lib/description/resolve';
 import type { ServiceName } from '../lib/description/schema';
+import { resolvePerMode } from '../lib/general-config';
 import { agentHealthPath, agentPort, internalLbPort } from '../lib/machine-roles';
 import { apexHostIssue, redirectedApexOrigin, routedHostIssue } from '../lib/naming';
 import { enabledServices, type ServiceDefinition } from '../lib/services';
-import { dnsZone, naming, region, serviceHost, serviceUrl, tags, zone } from '../pulumi-context';
+import { dnsZone, mode, naming, region, serviceHost, serviceUrl, tags, zone } from '../pulumi-context';
 import { CertReadyGate, DnsPropagationGate } from './dns-cert-gates';
 import { privateNetworkId, privateNetworkSubnet } from './network';
 import { poolServers } from './slots';
@@ -268,7 +270,8 @@ const lbIp = new scaleway.loadbalancers.Ip('lb-ip', { zone });
 const lb = new scaleway.loadbalancers.LoadBalancer('main-lb', {
   name: naming.resource('lb'),
   ipIds: [lbIp.id],
-  type: 'LB-S',
+  // Filled in here: a default in the loaded description would change its hash, and every app would owe an apply.
+  type: resolvePerMode(generalConfig.loadBalancer?.type ?? 'LB-S', mode),
   zone,
   tags,
   privateNetworks: [{ privateNetworkId }],

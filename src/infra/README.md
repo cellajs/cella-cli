@@ -34,6 +34,18 @@ A service's `dockerfile` is `engine:proxy`, the engine's frontend proxy, or a pa
 
 A generated secret states its `secretName`, the container that keeps its value: another name would make a new container with a new value. The applied description holds what each derivation returns for a fixed probe input: a change to the function, or to what it calls, owes an apply. A derivation is a pure function of any string. One that throws on the probe stops every task, and one that returns another value on each call owes an apply every time.
 
+### Rotating a generated secret
+
+`rotatable` states what a rotation does with a generated secret. With `true`, `rotate-secrets` writes a fresh value. Left out, no rotation replaces it, as for a pepper of stored hashes.
+
+With `list`, the value is a comma-separated list of keys: the app encrypts with the first and decrypts with any. The app re-encrypts its stored values under the first one. `rotate-data-keys` then replaces the key in three runs, each of which ends with a deploy:
+
+1. **`add`** puts a new key in the second place. Every machine can then decrypt with it.
+2. **`promote`** moves it to the first place, where it encrypts.
+3. **`drop`** takes the older key out, once the app says that every stored value is under the first.
+
+Each run follows from the step the last one recorded, and the stored list must hold as many keys as that step left. `promote` and `drop` also wait until every machine was booted after the last rotation. A run that finds otherwise changes nothing. The version of the secret from before a run stays in Secret Manager, disabled.
+
 ### Database logins
 
 A store's `logins` declares the app's own logins on its database, each under its SQL role name: a `level`, the `variable` its connection string fills and the `services` that read it. The connection string is a runtime secret whose stored name is the variable in kebab-case. The apply makes each login after the engine's three roles and keeps its password in the engine folder, as for `runtime_role`. A rotation gives it a fresh one.

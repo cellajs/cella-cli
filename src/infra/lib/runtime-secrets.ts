@@ -99,7 +99,12 @@ export function engineMadeRuntimeSecrets(definitions: readonly RuntimeSecretDefi
   return [...generatedRuntimeSecrets(definitions), ...databaseRuntimeSecrets(definitions)];
 }
 
-/** A generated value that protects stored data: no rotation replaces it, and a teardown keeps its container beside the final dump. */
+/** The runtime secrets whose value is a list of keys, which `rotate-data-keys` rotates. */
+export function keyListRuntimeSecrets(definitions: readonly RuntimeSecretDefinition[] = runtimeSecrets): RuntimeSecretDefinition[] {
+  return definitions.filter((secret) => secret.rotatable === 'list');
+}
+
+/** A generated value that protects stored data: `rotate-secrets` leaves it, and a teardown keeps its container beside the final dump. */
 export function protectsStoredData(definition: Pick<RuntimeSecretDefinition, 'valueSource' | 'generation' | 'rotatable'>): boolean {
   return definition.valueSource === 'engine' && definition.generation === 'random' && definition.rotatable !== true;
 }

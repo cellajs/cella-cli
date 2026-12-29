@@ -22,6 +22,7 @@ import { runPreview } from './plan';
 import { runReleases } from './releases';
 import { runRepositoryKey } from './repository-key';
 import { runResetDatabase } from './reset-database';
+import { runRotateDataKeys } from './rotate-data-keys';
 import { runRotateKeys } from './rotate-keys';
 import { runRotateSecrets } from './rotate-secrets';
 import { runRuns } from './runs';
@@ -42,6 +43,7 @@ export const actionRunners: ActionRunners = {
   apply: runApply,
   'rotate-keys': runRotateKeys,
   'rotate-secrets': runRotateSecrets,
+  'rotate-data-keys': runRotateDataKeys,
   operators: runOperators,
   iam: runIamUpdate,
   'deploy-now': runStartDeploy,

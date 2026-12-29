@@ -47,6 +47,10 @@ export const operatorActions = {
     description: 'New database passwords and generated values, then deploys what serves again.',
     needs: ['pulumi'],
   },
+  'rotate-data-keys': {
+    summary: 'one step of three to a new key for stored data',
+    description: 'One step of three to a new key for stored data: add, promote, drop. Each ends with a deploy.',
+  },
   operators: {
     summary: 'make or repair the operator app and group',
     description: "Make or repair the app's operator application and operators group.",
@@ -133,7 +137,7 @@ interface MenuRow {
 /** The actions a person runs rarely, in the sections of the More pick, in pick order. A rule divides the sections; their names head them in the help. */
 export const moreSections = {
   Deploy: ['deploy-now', 'preview'],
-  'Keys and IAM': ['rotate-keys', 'rotate-secrets', 'operators', 'iam', 'repository-key'],
+  'Keys and IAM': ['rotate-keys', 'rotate-secrets', 'rotate-data-keys', 'operators', 'iam', 'repository-key'],
   Repairs: ['unlock', 'resume', 'state-remove'],
   Database: ['db-seed', 'db-reset'],
   Environment: ['env-import', 'teardown'],

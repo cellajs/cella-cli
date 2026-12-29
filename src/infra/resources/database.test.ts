@@ -64,6 +64,19 @@ describe('the database public endpoint ACL', () => {
   });
 });
 
+// CDC reads the instance through logical replication: a connection limit must not take the place of its settings
+it("sends the mode's connection limit beside the replication settings", async () => {
+  harness.resources.length = 0;
+  provisionDatabase();
+  await harness.settle();
+  expect(harness.oneOfType('scaleway:databases/instance:Instance').inputs.settings).toEqual({
+    'rdb.enable_logical_replication': 'true',
+    hot_standby_feedback: 'on',
+    sync_replication_slots: 'on',
+    max_connections: '200',
+  });
+});
+
 describe('the database secret declarations', () => {
   it('declares no secret for a role no service reads, so an app without a cdc or yjs service still loads', async () => {
     const { buildRuntimeSecrets, validateRuntimeSecrets } = await import('../lib/runtime-secrets');
