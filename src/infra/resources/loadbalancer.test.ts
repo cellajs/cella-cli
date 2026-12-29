@@ -122,6 +122,10 @@ describe('load balancer', () => {
     }
   });
 
+  it("takes the mode's load balancer type from the description", () => {
+    expect(named('main-lb').inputs.type).toBe('LB-GP-M');
+  });
+
   it('keeps the resource names of the live stack, so an update replaces no certificate, record or pool', () => {
     // Renaming a Pulumi resource replaces it: a new certificate waits on issuance and a new record on propagation, both with the old one gone.
     const names = h.resources.map((r) => r.name);

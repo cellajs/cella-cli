@@ -5,6 +5,13 @@ general:
   database:
     nodeType: DB-DEV-S
     volumeSizeGb: 10
+    maxConnections:
+      production: 200
+      staging: 100
+  loadBalancer:
+    type:
+      production: LB-GP-M
+      staging: LB-S
   assets:
     retentionDays: 14
   schedule:

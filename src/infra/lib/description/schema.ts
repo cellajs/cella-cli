@@ -208,8 +208,22 @@ export type ManagedKeyHalf = keyof ManagedKeyConfig['assign'];
 const generalSchema = z.strictObject({
   /** The machines' image: a name resolves to the newest matching Scaleway image when a deploy makes a machine, a UUID pins one. */
   compute: z.strictObject({ image: z.string() }),
-  /** The managed PostgreSQL node type, as `DB-DEV-S`, and the volume's size. */
-  database: z.strictObject({ nodeType: perMode(z.string()), volumeSizeGb: perMode(z.number()) }),
+  database: z.strictObject({
+    /** The managed PostgreSQL node type, as `DB-DEV-S`. */
+    nodeType: perMode(z.string()),
+    /** The volume's size. */
+    volumeSizeGb: perMode(z.number()),
+    /**
+     * PostgreSQL's `max_connections`, in the range Scaleway lists for PostgreSQL 17; without it the instance keeps Scaleway's 100.
+     * A change takes effect through a restart of the instance, which ends every open connection.
+     */
+    maxConnections: perMode(z.int().min(50).max(10_000)).optional(),
+  }),
+  /**
+   * The load balancer's type, which caps its open connections and bandwidth; defaults to `LB-S`, 20,000 connections and 200 Mbit/s.
+   * A change resizes it in place, and it can be unreachable for a few seconds.
+   */
+  loadBalancer: z.strictObject({ type: perMode(z.string()) }).optional(),
   /** Days a replaced release's assets stay, counted from the publish that replaced it. */
   assets: z.strictObject({ retentionDays: perMode(z.number()) }),
   /** Minutes between the main job's scheduled runs. */
