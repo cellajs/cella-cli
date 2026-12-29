@@ -83,7 +83,7 @@ it on with `VITE_PAGE_EDITOR=true` in `frontend/.env`. More info: [src/page-edit
 ## Style
 
 `pnpm cella style` is the style check an app runs. In `pnpm check` and in CI: terminology, docs, comments and
-frontend code that Biome cannot check. The rules and what they skip:
+frontend code that Biome cannot check. `--fix` rewrites what a rule can settle by itself. The rules and what they skip:
 [src/style](src/style/README.md).
 
 ## Upgrades
@@ -157,7 +157,7 @@ A reviewer sets the status: `unreviewed`, `partly` or `reviewed`. The commit add
 | :-- | --: | --: | --: | --: | --: |
 | src/infra | 400 | 0 | 0 | 0% | 0 |
 | src/upstream | 49 | 0 | 0 | 0% | 0 |
-| src/style | 32 | 0 | 0 | 0% | 0 |
+| src/style | 34 | 0 | 0 | 0% | 0 |
 | src/utils | 24 | 0 | 0 | 0% | 0 |
 | src/page-editor | 22 | 0 | 0 | 0% | 0 |
 | src/a11y | 20 | 0 | 0 | 0% | 0 |

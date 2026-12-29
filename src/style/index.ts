@@ -10,7 +10,8 @@ export const styleCommand: Command<StyleOptions> = {
   summary: 'check terminology, docs, comments and frontend code',
   jobs: [],
   operands: ['[paths...]', 'limit the files the in-file rules read to these repo-relative paths'],
-  parse: ({ operands }) => ({ paths: operands }),
+  options: [['--fix', 'first rewrite the files by the rules that can settle their own findings (function-declaration, helper-order)']],
+  parse: ({ operands, opts }) => ({ paths: operands, fix: opts.fix === true }),
   // The rules load the TypeScript parser: only a style run imports them
   run: async (root, options) => (await import('./run')).runStyle(root, options),
 };
