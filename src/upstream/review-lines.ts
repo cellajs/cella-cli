@@ -50,21 +50,22 @@ export async function keepAppReviewLines(repoRoot: string, files: AnalyzedFile[]
   spinnerText("keeping the app's review lines...");
   for (const file of files) {
     if (file.resolution !== 'merge' || !isReviewable(file.path)) continue;
-    const appMark = await readAppMark(repoRoot, file.renamedFrom ?? file.path, file.path);
+    const merged = file.movedTo ?? file.path;
+    const appMark = await readAppMark(repoRoot, file.movedTo ?? file.renamedFrom ?? file.path, merged);
     if (!appMark) continue;
-    const path = join(repoRoot, file.path);
+    const path = join(repoRoot, merged);
     const text = await readFile(path, 'utf8').catch(() => undefined);
     if (text === undefined) continue;
 
     const lines = text.split('\n');
-    const at = markLineIndex(lines, file.path);
+    const at = markLineIndex(lines, merged);
     const kept = lines.some(isConflictStart)
-      ? resolveMarkConflicts(lines, file.path)
-      : startsMark(lines[at], file.path) && lines[at] !== appMark
+      ? resolveMarkConflicts(lines, merged)
+      : startsMark(lines[at], merged) && lines[at] !== appMark
         ? lines.with(at, appMark)
         : undefined;
     if (!kept) continue;
     await writeFile(path, kept.join('\n'));
-    if (!kept.some(isConflictStart)) await git(['add', '--', file.path], repoRoot);
+    if (!kept.some(isConflictStart)) await git(['add', '--', merged], repoRoot);
   }
 }

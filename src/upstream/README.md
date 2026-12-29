@@ -10,13 +10,13 @@ An upgrade compares each file's content in the app and upstream. A file no entry
 `ignored` keeps a path out of upgrades, existing and new files alike, even one your app does not have. `pinned` keeps
 your version whole but leaves it visible to `analyze`, for files you customize:
 
-| Scenario            | `ignored` | Pinned and both changed (a deletion counts), moved upstream with its protection, or edited and moved into a protected path |     Default      |
-| ------------------- | :-------: | :------------------------------------------------------------------------------------------------------------------------: | :--------------: |
-| Content identical   |  ✅ Keep  |                                                          ✅ Keep                                                           |     ✅ Keep      |
-| Content differs     |  ⏭️ Skip  |                                                       ✅ Keep yours                                                        | ⬇️ Take upstream |
-| New upstream file   |  ⏭️ Skip  |                                                 ✅ Keep (respect deletion)                                                 |   ➕ Add file    |
-| Deleted in upstream |  ✅ Keep  |                                                          ✅ Keep                                                           |    🗑️ Delete     |
-| Only in your app    |  ✅ Keep  |                                                          ✅ Keep                                                           |     ✅ Keep      |
+| Scenario            | `ignored` |          `pinned`          |     Default      |
+| ------------------- | :-------: | :------------------------: | :--------------: |
+| Content identical   |  ✅ Keep  |          ✅ Keep           |     ✅ Keep      |
+| Content differs     |  ⏭️ Skip  |       ✅ Keep yours        | ⬇️ Take upstream |
+| New upstream file   |  ⏭️ Skip  | ✅ Keep (respect deletion) |   ➕ Add file    |
+| Deleted in upstream |  ✅ Keep  |          ✅ Keep           |    🗑️ Delete     |
+| Only in your app    |  ✅ Keep  |          ✅ Keep           |     ✅ Keep      |
 
 Every run warns about an entry that does nothing, such as a pin identical to upstream, which only drops upstream's next
 change to it.
@@ -32,17 +32,21 @@ Three kinds of path are protected by what they are, with no entry:
 A pin by name holds your edits only. A stub you never changed follows upstream, its deletion included, where a
 `pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
 
-After the merge every ignored path is as your last commit has it, also where git paired one of its files with a file
-upstream renamed. A rename inside an ignored folder changes nothing in your app. Where upstream renamed the ignored
-folder whole, your files there move along, and one upstream never had is a conflict at its new path. A folder whose only
-template file upstream moved out counts as renamed whole.
+After the merge every ignored path is as your last commit has it, and a rename inside an ignored folder changes nothing
+in your app. Where upstream renamed the ignored folder whole, your copies of its files move along, and a file upstream
+never had stays at its path.
 
-No file with your edits disappears: after the merge its content is at its own path, merged into the path upstream moved
-it to, or in a conflict. Where git's merge left it at none of these, the file goes back to its own path. The run lists it
-under `put back`, and upstream's change to it is left out.
+git's merge pairs no moves. The upgrade pairs a file with its new path where at least 90% of it stayed the same: in the
+upstream commit that moved it, or in your app since the last upgrade. What becomes of a file both sides changed:
 
-A file of upstream arrives at the path upstream gave it, also where git moved it into an ignored folder. Where a file or
-folder of your app has its name, yours stays and the run lists upstream's under `not arrived`.
+| Move                                          | Result                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| One side moved it                             | Merged at the new path, or a conflict there                                           |
+| Both sides moved it, to different paths       | Both copies stay, without a conflict                                                  |
+| No pair, such as a move that rewrote the file | A conflict at the old path, and the new path holds the file as the side that moved it |
+
+No write of the upgrade deletes another file. Where upstream has a folder at the path of a protected file, or a file at
+the path of its folder, git's result stands and the run lists your file under `not kept`.
 
 When upstream moves a protected file, your copy moves with it where the protection moves too: the new path is
 protected, the entry is that file, or upstream renamed the entry's whole folder. The upgrade reads upstream's moves
@@ -57,8 +61,6 @@ own file there. They also list an edited file upstream moved onto your own file 
 template file: a path the template has a file at stops the upgrade before it changes anything, and belongs in `ignored`.
 An upgrade treats the others as ignored. An alignment's word renames change nothing there, also inside an
 ignored folder they rename, and its `grep` terms pass over them.
-
-The upgrade needs git 2.38 or newer, and stops on an older one before it changes anything.
 
 ## Upstream tracking
 

@@ -366,19 +366,20 @@ export function protectionIcon(file: AnalyzedFile): string {
   return file.isIgnored ? statusConfig.ignored.icon : statusConfig.pinned.icon;
 }
 
-/** Per-file detail: how many lines upstream changed (dropped by the app-wins resolution). */
+/** Per-file detail: how many lines upstream changed (dropped by the app-wins resolution), or that it deleted the file. */
 function formatUpstreamChangedLines(file: AnalyzedFile): string {
+  if (!file.existsInUpstream) return pc.yellow(' · deleted upstream: its content may belong in a file that arrived in this upgrade');
   if (file.upstreamChangedLines === undefined) return '';
   return pc.yellow(` · ${plural(file.upstreamChangedLines, 'line')} changed upstream`);
 }
 
-/** The close of an upgrade's merge: its counts, `fromUpstream` files that hold a change from upstream among them, and the protected files it kept. */
-export function printUpgradeComplete(result: MergeResult, fromUpstream: number): void {
-  const merges = changedFromUpstream(result.files).filter((file) => file.resolution === 'merge').length;
+export function printUpgradeComplete(result: MergeResult): void {
+  const updated = changedFromUpstream(result.files);
+  const merges = updated.filter((file) => file.resolution === 'merge').length;
   const merged = result.autoMergedFiles?.length ?? Math.max(0, merges - result.conflicts.length);
   const conflicts = result.conflicts.length;
 
-  const counts = `${plural(fromUpstream, 'file')} updated, ${merged} auto-merged, ${plural(conflicts, 'conflict')}`;
+  const counts = `${plural(updated.length, 'file')} updated, ${merged} auto-merged, ${plural(conflicts, 'conflict')}`;
   console.info();
   if (conflicts > 0) {
     console.info(`${warningMark} upgrade merge staged with conflicts`);

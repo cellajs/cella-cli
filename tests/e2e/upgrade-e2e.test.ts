@@ -7,6 +7,8 @@
  * to verify end-to-end behavior.
  */
 import { execSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAnalyze } from '../../src/upstream/analyze';
 import { leftProtection } from '../../src/upstream/classify';
@@ -736,13 +738,13 @@ describe('upgrade e2e', () => {
       expect(readRepoFile(env.repoRoot, 'tool/index.ts')).toBe('export {};\n');
     });
 
-    it('keeps a file the app moved where upstream moved it elsewhere, as a conflict', async () => {
+    it("keeps a file the app moved beside upstream's copy where upstream moved it elsewhere", async () => {
       share({ 'a.ts': text });
       commit(env.repoRoot, 'git mv a.ts b.ts');
       commit(env.upstreamPath, 'git mv a.ts c.ts');
 
-      expect((await upgrade()).conflicts.length).toBeGreaterThan(0);
-      expect(readRepoFile(env.repoRoot, 'b.ts')).toBe(text);
+      expect((await upgrade()).conflicts).toEqual([]);
+      expect(tracked('a.ts b.ts c.ts')).toBe('b.ts\nc.ts\n');
     });
 
     it.each([[[]], [['cfg']]])("never overwrites the app's own file where upstream moves one, pinned %j", async (pinned) => {
@@ -821,7 +823,7 @@ describe('upgrade e2e', () => {
       ]);
     });
 
-    it('leaves an ignored folder as the app has it where git pairs a baseline both sides renamed, and an app file git moves into it', async () => {
+    it('leaves an ignored folder as the app has it where both sides renamed a baseline in it, and an app file where it is', async () => {
       const [migration, snapshot] = [text, text.replaceAll('line', 'column')];
       const baseline = (name: string) => [`backend/drizzle/${name}/migration.sql`, `backend/drizzle/${name}/snapshot.json`];
       const [baseFiles, appFiles, upstreamFiles] = ['2026_init', '2026_app', '2027_init'].map(baseline);
@@ -847,89 +849,73 @@ describe('upgrade e2e', () => {
       expect(readRepoFile(env.repoRoot, 'legal/own.ts')).toBe('export const own = 1;\n');
     });
 
-    describe('never loses an app file without a conflict', () => {
-      const own = 'export const own = 1;\n';
+    it('leaves a line both sides changed as a conflict of three versions at the path upstream moved the file to, and an app file at its own', async () => {
+      share({ 'lib/a.ts': text });
+      makeCommit(env.repoRoot, { files: { 'lib/a.ts': edit(text, 0, 'app'), 'lib/own.ts': 'export {};\n' }, message: 'feat: app edit' });
+      commit(env.upstreamPath, 'git mv lib pkg');
+      makeCommit(env.upstreamPath, { files: { 'pkg/a.ts': edit(text, 0, 'up') }, message: 'feat: edit' });
 
-      it('moves an edited file whose name is not ASCII along with upstream into an ignored folder', async () => {
-        share({ 'lib/é.ts': text });
-        makeCommit(env.repoRoot, { files: { 'lib/é.ts': edit(text, 0, 'app') }, message: 'feat: app edit' });
-        commit(env.upstreamPath, 'mkdir vendor && git mv lib/é.ts vendor/é.ts');
+      expect((await upgrade()).conflicts).toEqual(['pkg/a.ts']);
+      const stages = [1, 2, 3].map((stage) => execSync(`git show :${stage}:pkg/a.ts`, { cwd: env.repoRoot }).toString());
+      expect(stages).toEqual([text, edit(text, 0, 'app'), edit(text, 0, 'up')]);
+      expect(readRepoFile(env.repoRoot, 'pkg/a.ts')).toMatch(
+        /^<<<<<<< HEAD:lib\/a\.ts\n.*'app';\n=======\n.*'up';\n>>>>>>> cella-upstream\/main:pkg\/a\.ts\n/,
+      );
+      expect(readRepoFile(env.repoRoot, 'lib/a.ts')).toBeNull();
+      expect(tracked('lib')).toBe('lib/own.ts\n');
+    });
 
-        expect((await upgrade({ ignored: ['vendor'] })).conflicts).toEqual([]);
-        expect(readRepoFile(env.repoRoot, 'vendor/é.ts')).toBe(edit(text, 0, 'app'));
-      });
+    it('merges an upstream edit into the file the app moved to a folder upstream renames, whatever git is set to', async () => {
+      const long = text + text.replaceAll('line', 'more');
+      share({ 'src/t.ts': long, 'lib/a.ts': text.replaceAll('line', 'lib') });
+      commit(env.repoRoot, 'git config merge.directoryRenames true && git mv src/t.ts lib/é.ts');
+      makeCommit(env.repoRoot, { files: { 'lib/é.ts': edit(long, 0, 'app') }, message: 'feat: app edit' });
+      commit(env.upstreamPath, 'mkdir vendor && git mv lib vendor/lib');
+      makeCommit(env.upstreamPath, { files: { 'src/t.ts': edit(long, 8, 'up') }, message: 'feat: edit' });
 
-      it('leaves both of two identical app files as conflicts where upstream renames their folders, one ignored', async () => {
-        share({ 'lib/x/a.ts': text, 'own/x/b.ts': text.replaceAll('line', 'own') });
-        makeCommit(env.repoRoot, { files: { 'lib/x/index.ts': own, 'own/x/index.ts': own }, message: 'feat: own' });
-        commit(env.upstreamPath, 'git mv lib pkg && git mv own conf');
+      const { conflicts, autoMergedFiles } = await upgrade({ ignored: ['vendor'] });
+      expect({ conflicts, autoMergedFiles }).toEqual({ conflicts: [], autoMergedFiles: ['lib/é.ts'] });
+      expect(readRepoFile(env.repoRoot, 'lib/é.ts')).toBe(edit(edit(long, 0, 'app'), 8, 'up'));
+      expect(tracked('src')).toBe('');
+    });
 
-        const { conflicts } = await upgrade({ ignored: ['own'] });
-        expect(readRepoFile(env.repoRoot, 'pkg/x/index.ts')).toBe(own);
-        expect(readRepoFile(env.repoRoot, 'conf/x/index.ts')).toBe(own);
-        expect(conflicts).toEqual(['conf/x/index.ts', 'pkg/x/index.ts']);
-      });
+    it('leaves the edit to a file upstream moves and rewrites in one commit as a conflict at the old path', async () => {
+      const long = text + text.replaceAll('line', 'more');
+      const rewritten = long.replaceAll(/more[0-6] = \d/g, 'fresh = null');
+      share({ 'lib/t.ts': long });
+      makeCommit(env.repoRoot, { files: { 'lib/t.ts': edit(long, 0, 'app') }, message: 'feat: app edit' });
+      execSync('git rm -q lib/t.ts', { cwd: env.upstreamPath });
+      makeCommit(env.upstreamPath, { files: { 'pkg/t.ts': rewritten }, message: 'refactor: move and rewrite' });
 
-      it('puts back a file the app moved into a folder upstream renames into an ignored one, whatever git is set to', async () => {
-        share({ 'src/t.ts': text, 'lib/a.ts': text.replaceAll('line', 'lib') });
-        commit(env.repoRoot, 'git config merge.directoryRenames true && git mv src/t.ts lib/t2.ts');
-        makeCommit(env.repoRoot, { files: { 'lib/t2.ts': edit(text, 0, 'app') }, message: 'feat: app edit' });
-        commit(env.upstreamPath, 'mkdir vendor && git mv lib vendor/lib');
-        makeCommit(env.upstreamPath, { files: { 'src/t.ts': edit(text, 8, 'up') }, message: 'feat: edit' });
+      expect((await upgrade()).conflicts).toEqual(['lib/t.ts']);
+      expect(readRepoFile(env.repoRoot, 'lib/t.ts')).toBe(edit(long, 0, 'app'));
+      expect(readRepoFile(env.repoRoot, 'pkg/t.ts')).toBe(rewritten);
+    });
 
-        const { conflicts, autoMergedFiles } = await upgrade({ ignored: ['vendor'] });
-        expect({ conflicts, autoMergedFiles }).toEqual({ conflicts: [], autoMergedFiles: [] });
-        expect(readRepoFile(env.repoRoot, 'lib/t2.ts')).toBe(edit(text, 0, 'app'));
-      });
+    it("merges the app's edit into a file upstream renames by case alone", async () => {
+      share({ 'docs/Guide.md': text });
+      makeCommit(env.repoRoot, { files: { 'docs/Guide.md': edit(text, 0, 'app') }, message: 'docs: app guide' });
+      commit(env.upstreamPath, 'git mv docs/Guide.md docs/GUIDE.md');
+      makeCommit(env.upstreamPath, { files: { 'docs/GUIDE.md': edit(text, 8, 'up') }, message: 'docs: guide' });
 
-      it('puts back an app file where the ignored folder upstream renames its folder to holds a file of that name', async () => {
-        share({ 'lib/a.ts': text });
-        makeCommit(env.repoRoot, { files: { 'lib/n.ts': own }, message: 'feat: own' });
-        commit(env.upstreamPath, 'mkdir vendor && git mv lib vendor/lib && echo "export {};" > vendor/lib/n.ts');
+      expect((await upgrade()).conflicts).toEqual([]);
+      expect(readdirSync(join(env.repoRoot, 'docs'))).toEqual(['GUIDE.md']);
+      expect(tracked('docs')).toBe('docs/GUIDE.md\n');
+      expect(readRepoFile(env.repoRoot, 'docs/GUIDE.md')).toBe(edit(edit(text, 0, 'app'), 8, 'up'));
+    });
 
-        expect((await upgrade({ ignored: ['vendor/lib'] })).conflicts).toEqual([]);
-        expect(readRepoFile(env.repoRoot, 'lib/n.ts')).toBe(own);
-      });
+    it('lists a pinned file whose folder upstream replaced with a file, and deletes no file for another', async () => {
+      share({ 'bin/run.ts': text });
+      makeCommit(env.repoRoot, { files: { 'tool/own.ts': 'export {};\n' }, message: 'feat: own tool' });
+      commit(env.upstreamPath, 'git rm -q bin/run.ts && echo run > bin && echo tool > tool');
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
-      it('puts back an edited file upstream moves into an ignored folder and rewrites in one commit', async () => {
-        const long = text + text.replaceAll('line', 'more');
-        const rewritten = long.replaceAll(/more[0-6] = \d/g, 'fresh = null');
-        share({ 'lib/t.ts': long });
-        makeCommit(env.repoRoot, { files: { 'lib/t.ts': edit(long, 0, 'app') }, message: 'feat: app edit' });
-        execSync('git rm -q lib/t.ts', { cwd: env.upstreamPath });
-        makeCommit(env.upstreamPath, { files: { 'vendor/t.ts': rewritten }, message: 'refactor: move and rewrite' });
-
-        const { conflicts, autoMergedFiles } = await upgrade({ ignored: ['vendor'] });
-        expect({ conflicts, autoMergedFiles }).toEqual({ conflicts: [], autoMergedFiles: [] });
-        expect(readRepoFile(env.repoRoot, 'lib/t.ts')).toBe(edit(long, 0, 'app'));
-      });
-
-      it('puts back an edited file whose move into an ignored folder git pairs with the move of a near copy', async () => {
-        const swapped = (content: string) => content.replace(/(.*line4.*\n)(.*line5.*\n)/, '$2$1');
-        // The files beside them make git's merge pair by folder, where its diff pairs by content
-        share({ 'lib/a/index.ts': text, 'lib/a/a.ts': 'a\n', 'lib/b/index.ts': edit(text, 9, 'b'), 'lib/b/b.ts': 'b\n' });
-        makeCommit(env.repoRoot, { files: { 'lib/a/index.ts': edit(text, 0, 'app'), 'vendor/a/index.ts': own }, message: 'feat: own' });
-        execSync('mkdir vendor pkg && git mv lib/a vendor/a && git mv lib/b pkg/b', { cwd: env.upstreamPath });
-        makeCommit(env.upstreamPath, {
-          files: { 'vendor/a/index.ts': swapped(edit(text, 9, 'b')), 'pkg/b/index.ts': swapped(text) },
-          message: 'refactor: move both',
-        });
-
-        const { autoMergedFiles } = await upgrade({ ignored: ['vendor'] });
-        expect(readRepoFile(env.repoRoot, 'lib/a/index.ts')).toBe(edit(text, 0, 'app'));
-        expect(readRepoFile(env.repoRoot, 'vendor/a/index.ts')).toBe(own);
-        expect(autoMergedFiles).toEqual([]);
-      });
-
-      it("places upstream's new file at its own path where the app moved its folder into an ignored one", async () => {
-        share({ 'lib/a.ts': text });
-        commit(env.repoRoot, 'mkdir own && git mv lib own/lib');
-        makeCommit(env.upstreamPath, { files: { 'lib/new.ts': 'export const fresh = 1;\n' }, message: 'feat: new file' });
-
-        expect((await upgrade({ ignored: ['own'] })).conflicts).toEqual([]);
-        expect(readRepoFile(env.repoRoot, 'lib/new.ts')).toBe('export const fresh = 1;\n');
-        expect(tracked('own')).toBe('own/lib/a.ts\n');
-      });
+      const { conflicts } = await upgrade({ pinned: ['bin/run.ts'], ignored: ['tool'] });
+      const printed = info.mock.calls.flat().join('\n');
+      info.mockRestore();
+      expect(conflicts).toEqual([expect.stringMatching(/^tool/)]);
+      expect(tracked('bin tool')).toBe('bin\ntool/own.ts\n');
+      expect(printed).toMatch(/not kept.*\n.*bin\/run\.ts/);
     });
 
     it('restores protected files when upstream turns a file into a folder', async () => {

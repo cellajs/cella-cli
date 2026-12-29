@@ -5,7 +5,7 @@ import { applyRangeFixes } from '../audit/range-fixes';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
 import { createSpinner, plural, printProgressStep, printStep, spinnerFail, spinnerSuccess, warningMark } from '../utils/display';
-import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress, requireUpgradeGit } from '../utils/git';
+import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress } from '../utils/git';
 import { upgradeAlignmentsStep } from './align';
 import { applyDirectMerge, settleMerge } from './apply';
 import { classifiedResult, classifyUpgrade, leftProtection } from './classify';
@@ -65,7 +65,6 @@ export async function runUpgradeCommand(config: RuntimeConfig): Promise<number> 
   if (!(await isClean(repoRoot))) {
     throw new Error('working directory has uncommitted changes. please commit or stash before upgrading.');
   }
-  await requireUpgradeGit(repoRoot);
   const guard = await guardAgainstOpenUpgradePr(config);
   if (guard !== 'continue') return guard === 'rejected' ? 1 : 0;
 
@@ -101,7 +100,6 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
   createSpinner('starting upgrade...');
 
   let result: MergeResult;
-  let fromUpstream: number;
   try {
     const range = await openUpgradeRange(config);
     const { alignments } = range;
@@ -118,7 +116,6 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
       printProgressStep('renames', renamesDetail(renamed));
     }
     const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files, runConfig);
-    fromUpstream = applied.fromUpstream;
     const staged = await settleMerge(repoRoot, files, applied);
     await runPackages(runConfig, upstream, applied.remainingConflicts);
 
@@ -150,7 +147,7 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
     console.info();
   }
 
-  printUpgradeComplete(result, fromUpstream);
+  printUpgradeComplete(result);
   // A commit of word renames under the merge came from upstream's tables: what it changed is listed with the merge
   const start = await readUpgradeStart(repoRoot);
   const runChanges = await listRunChanges(repoRoot, start);

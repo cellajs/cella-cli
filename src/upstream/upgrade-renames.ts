@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeConfig } from '../config/types';
 import { plural, printStep, warningMark } from '../utils/display';
-import { git, gitWithInput, readBlobs } from '../utils/git';
+import { git, gitWithInput, listTree, readBlobs, type TreeEntry } from '../utils/git';
 import { alignmentsDir, arrivedAlignmentIds, renamesFile } from './alignments';
 import type { UpstreamContext } from './model';
 import { isUnderAnyFolder } from './protection';
@@ -69,26 +69,6 @@ async function readRenameTables(repoRoot: string, from: string, to: string): Pro
 
 /** The mode of a submodule entry, which keeps its path. */
 const submoduleMode = '160000';
-
-/** One entry of a tree as `ls-tree -r` lists it. */
-interface TreeEntry {
-  mode: string;
-  sha: string;
-  path: string;
-}
-
-async function listTree(repoRoot: string, treeish: string): Promise<TreeEntry[]> {
-  const out = await gitWithInput(['ls-tree', '-r', '-z', '--full-tree', treeish], repoRoot, '');
-  return out
-    .toString('utf8')
-    .split('\0')
-    .filter(Boolean)
-    .map((line) => {
-      const tab = line.indexOf('\t');
-      const [mode, , sha] = line.slice(0, tab).split(' ');
-      return { mode, sha, path: line.slice(tab + 1) };
-    });
-}
 
 /** Whether a git command ended with exit code 1, which `git grep` gives for no match. */
 const exitedWithOne = (error: unknown) => error instanceof Error && 'code' in error && error.code === 1;

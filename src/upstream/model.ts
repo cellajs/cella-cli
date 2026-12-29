@@ -55,6 +55,11 @@ export interface AnalyzedFile {
   /** The path upstream moved the file from; `move` carries the app's copy from it. */
   renamedFrom?: string;
   /**
+   * The path the app moved its copy to, on a `merge` that brings upstream's change there: the path itself where upstream
+   * moved the file to it too.
+   */
+  movedTo?: string;
+  /**
    * What becomes of the app's copy at `renamedFrom` where it does not move along: it stays when the app edited it, is
    * deleted when it did not, or there is none. Set on a file upstream moved out of protection (at a path that is neither
    * ignored nor pinned), and on one it moved onto the app's own file under an ignored path.

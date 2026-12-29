@@ -63,7 +63,7 @@ describe('printUpgradeComplete protected conflicts', () => {
     summary: emptySummary(),
   });
 
-  const capture = (result: MergeResult) => captureInfo(() => printUpgradeComplete(result, 0));
+  const capture = (result: MergeResult) => captureInfo(() => printUpgradeComplete(result));
 
   it('counts ignored binaries in one line', () => {
     const result = baseResult();
