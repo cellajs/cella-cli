@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.27.0](https://github.com/cellajs/cella-cli/compare/cli-0.26.0...cli-0.27.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **style:** a top-level function with a body is a declaration, a private function stands below its first caller, and --fix rewrites both ([#264](https://github.com/cellajs/cella-cli/issues/264))
+
+### 🎉 New features
+
+* **style:** a top-level function with a body is a declaration, a private function stands below its first caller, and --fix rewrites both ([#264](https://github.com/cellajs/cella-cli/issues/264)) ([8996032](https://github.com/cellajs/cella-cli/commit/899603252030442fb6d45371c881c99bc96a150a))
+
 ## [0.26.0](https://github.com/cellajs/cella-cli/compare/cli-0.25.3...cli-0.26.0) (2026-12-29)
 
 
