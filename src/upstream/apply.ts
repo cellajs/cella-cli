@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import type { CellaCliConfig } from '../config/types';
 import { holdsForkMarker } from '../style/vocabulary-rules';
 import { plural, printProgressStep, spinnerText } from '../utils/display';
@@ -10,11 +10,13 @@ import {
   getConflictedFiles,
   getFileHashesAtRef,
   git,
-  listIndexPaths,
+  type IndexEntry,
+  listIndexEntries,
   listMergeMoves,
   listMergeRelocations,
   listStagedPaths,
   merge,
+  mergeBlobs,
   mergeInProgress,
   moveFromRef,
   removeFilesFully,
@@ -46,58 +48,128 @@ interface MergedPaths {
   written: ReadonlySet<string>;
 }
 
+/** The blob of every path in the three trees a merge compares: its base, the app at HEAD and upstream. */
+interface MergeTrees {
+  base: ReadonlyMap<string, string>;
+  head: ReadonlyMap<string, string>;
+  upstream: ReadonlyMap<string, string>;
+}
+
+const isUnmerged = (entries: IndexEntry[] = []) => entries.some(({ stage }) => stage > 0);
+
+/** `path` and each path git moved it on to, in order: into a folder, and from there beside a clash. */
+function relocatedPaths(relocations: ReadonlyMap<string, string>, path: string): string[] {
+  const paths = new Set<string>();
+  for (let at: string | undefined = path; at !== undefined && !paths.has(at); at = relocations.get(at)) paths.add(at);
+  return [...paths];
+}
+
+/** A file of the app its own path no longer holds, and a path that may hold its content. */
+interface ContentPair {
+  from: string;
+  to: string;
+  /** Upstream's blob of the file git merged into `to`; absent where upstream has none. */
+  theirs?: string;
+}
+
+/**
+ * Which of `pairs` hold: the index has at `to` the blob HEAD has at `from`, or the blob git's merge makes of it and
+ * upstream's there. The app's own copy at `to` proves nothing, and one path proves one file, the first of `pairs` it fits.
+ * @returns each such `to` with its `from`
+ */
+async function findCarried(
+  repoRoot: string,
+  pairs: ContentPair[],
+  { base, head }: MergeTrees,
+  index: ReadonlyMap<string, IndexEntry[]>,
+): Promise<Map<string, string>> {
+  const merges = pairs.flatMap((pair) => {
+    const [baseBlob, ours] = [base.get(pair.from), head.get(pair.from)];
+    return baseBlob && ours && pair.theirs ? [{ pair, name: posix.basename(pair.to), base: baseBlob, ours, theirs: pair.theirs }] : [];
+  });
+  const blobs = merges.length > 0 ? await mergeBlobs(repoRoot, merges) : [];
+  const merged = new Map(merges.map(({ pair }, at) => [pair, blobs[at]]));
+
+  const carried = new Map<string, string>();
+  const proven = new Set<string>();
+  for (const pair of pairs) {
+    const { from, to } = pair;
+    if (proven.has(from) || carried.has(to)) continue;
+    const held = (index.get(to) ?? []).filter(({ stage, blob }) => stage !== 1 && blob !== head.get(to));
+    if (!held.some(({ blob }) => blob === head.get(from) || blob === merged.get(pair))) continue;
+    carried.set(to, from);
+    proven.add(from);
+  }
+  return carried;
+}
+
 /**
  * Put back what git's merge changed beyond the classifier's decisions, since git pairs renames at its own threshold and
  * moves app files along with a folder upstream renamed. Two rules hold for every file after it:
  * - An ignored path is as HEAD has it. A path the classifier decided keeps that result, and git's stands, conflicts
  *   included, for the files of an ignored folder upstream renamed whole.
- * - A file HEAD has is in the index, at its own path or where git moved it, unless upstream deleted it unedited or its
- *   old copy went with a move the classifier decided.
- * @returns the app's files put back, sorted
+ * - A file whose content is the app's is in the index, at its own path or with its content at another
+ *   ({@link findCarried}), unless its old copy went with a move the classifier decided.
+ * @returns the app's files put back, sorted, and the paths that hold the content of another app file
  */
 async function putAppFilesBack(
   repoRoot: string,
   upstreamRef: string,
   files: AnalyzedFile[],
   config: CellaCliConfig,
+  trees: MergeTrees,
   { upstreamMoves, relocations, written }: MergedPaths,
-): Promise<string[]> {
-  const [head, index, staged] = await Promise.all([getFileHashesAtRef(repoRoot, 'HEAD'), listIndexPaths(repoRoot), listStagedPaths(repoRoot)]);
+): Promise<{ putBack: string[]; carried: ReadonlyMap<string, string> }> {
+  const { base, head, upstream } = trees;
+  const [index, staged] = await Promise.all([listIndexEntries(repoRoot), listStagedPaths(repoRoot)]);
   const decided = new Set<string>();
   const gone = new Set<string>();
+  const classified = new Map<string, string>();
   for (const { path, renamedFrom, resolution, oldCopy } of files) {
     if (resolution === 'remove') gone.add(path);
     if (!renamedFrom) continue;
+    classified.set(renamedFrom, path);
     const moves = resolution === 'move' || resolution === 'take';
     if (moves) decided.add(path);
     if (oldCopy === 'deleted' || (moves && !oldCopy)) decided.add(renamedFrom);
     if (oldCopy === 'deleted' || (resolution !== 'merge' && !oldCopy)) gone.add(renamedFrom);
   }
 
-  const moves = new Map([...upstreamMoves, ...relocations]);
-  const oldPaths = new Map([...moves].map(([from, to]) => [to, from]));
+  const relocatedFrom = new Map([...relocations].map(([from, to]) => [to, from]));
+  const oldPaths = new Map([...upstreamMoves, ...relocations].map(([from, to]) => [to, from]));
   const upstreamPaths = files.filter((file) => file.existsInUpstream).map((file) => file.path);
   const holdsAny = (entry: string, paths: Iterable<string>) => [...paths].some((path) => isUnderAnyFolder(path, [entry]));
   const movedEntries = (config.ignored ?? []).filter((entry) => holdsAny(entry, upstreamMoves.keys()) && !holdsAny(entry, upstreamPaths));
   const movedWhole = (path: string) => isUnderAnyFolder(oldPaths.get(path) ?? path, movedEntries);
   const wrong = staged.filter((path) => isIgnored(path, config) && !decided.has(path) && !movedWhole(path));
   for (const path of wrong) {
-    if (head.has(path)) index.add(path);
+    const blob = head.get(path);
+    if (blob) index.set(path, [{ stage: 0, blob }]);
     else index.delete(path);
   }
 
-  /** Where the merge holds the file HEAD has at `path`: git may move it twice, into a folder and beside a clash there. */
-  const mergedTo = (path: string) => {
-    let to = moves.get(path);
-    for (const seen = new Set([path]); to !== undefined && !seen.has(to) && !index.has(to); to = moves.get(to)) seen.add(to);
-    return to !== undefined && index.has(to) ? to : undefined;
-  };
   const overwritten = new Set([...wrong, ...written]);
-  const missing = [...head.keys()].filter((path) => {
-    if (index.has(path) || gone.has(path)) return false;
-    const to = mergedTo(path);
-    return to === undefined || overwritten.has(to);
-  });
+  const lacking = [...head].filter(([path, blob]) => !index.has(path) && !gone.has(path) && blob !== base.get(path)).map(([path]) => path);
+  const pairOf = (from: string, to: string): ContentPair => ({ from, to, theirs: upstream.get(to) ?? upstream.get(relocatedFrom.get(to) ?? to) });
+  const paired = lacking.flatMap((path) =>
+    [relocations.get(path), classified.get(path), upstreamMoves.get(path)]
+      .flatMap((to) => (to === undefined ? [] : relocatedPaths(relocations, to)))
+      .filter((to) => index.has(to) && !overwritten.has(to))
+      .map((to) => pairOf(path, to)),
+  );
+  const carried = await findCarried(repoRoot, paired, trees, index);
+  const listMissing = () => {
+    const proven = new Set(carried.values());
+    return lacking.filter((path) => !proven.has(path));
+  };
+  // git's merge may pair a file of the base otherwise than its diff: any path that holds more than one side's own file counts
+  const mixed = [...index].filter(
+    ([path, entries]) =>
+      !overwritten.has(path) && !carried.has(path) && (isUnmerged(entries) || ![upstream.get(path), head.get(path)].includes(entries[0].blob)),
+  );
+  const others = listMissing().flatMap((path) => (base.has(path) ? mixed.map(([to]) => pairOf(path, to)) : []));
+  for (const [to, from] of await findCarried(repoRoot, others, trees, index)) carried.set(to, from);
+  const missing = listMissing();
 
   // Where git moved a file whose old path is settled, its second copy goes: upstream's own file arrives there, or nothing
   const copies = [...relocations].flatMap(([from, to]) =>
@@ -110,7 +182,39 @@ async function putAppFilesBack(
   if (removed.length > 0) await removeFilesFully(repoRoot, removed);
   if (putBack.length > 0) await checkoutFromRef(repoRoot, 'HEAD', putBack);
   if (arriving.length > 0) await checkoutFromRef(repoRoot, upstreamRef, arriving);
-  return putBack;
+  return { putBack, carried };
+}
+
+/**
+ * Place upstream's copy of each file the classifier took from upstream where the merge left neither that copy nor a
+ * conflict, as when git moved it into an ignored folder. A file the app moved or deleted stays away, and a path that
+ * holds an app file's content (`carried`) keeps it.
+ * @returns the files left out since an app file or folder has their name, sorted
+ */
+async function placeUpstreamFiles(
+  repoRoot: string,
+  upstreamRef: string,
+  files: AnalyzedFile[],
+  config: CellaCliConfig,
+  { base, upstream }: MergeTrees,
+  relocations: ReadonlyMap<string, string>,
+  carried: ReadonlyMap<string, string>,
+): Promise<string[]> {
+  const index = await listIndexEntries(repoRoot);
+  const absent = files.flatMap(({ path, resolution }) => {
+    if (resolution !== 'take' || isIgnored(path, config) || carried.has(path)) return [];
+    const entries = index.get(path);
+    const settled = entries
+      ? isUnmerged(entries) || entries[0].blob === upstream.get(path)
+      : base.has(path) || relocatedPaths(relocations, path).some((to) => isUnmerged(index.get(to)));
+    return settled ? [] : [path];
+  });
+  const clashes = (path: string) =>
+    [...index.keys()].some((held) => held !== path && (isUnderAnyFolder(held, [path]) || isUnderAnyFolder(path, [held])));
+  const notArrived = new Set(absent.filter(clashes));
+  const placed = absent.filter((path) => !notArrived.has(path));
+  if (placed.length > 0) await checkoutFromRef(repoRoot, upstreamRef, placed);
+  return [...notArrived].sort();
 }
 
 /**
@@ -118,8 +222,9 @@ async function putAppFilesBack(
  * surface in the IDE, and leave it staged for IDE 3-way conflict resolution, conflicts keeping their
  * markers. git's result stands for every file but the protected ones, which go back to the app side in
  * one batch right after it: files are classified from git refs before the merge starts. A file that left
- * protection arrives as upstream has it, whatever git merged into it from the app's old copy, and no other
- * app file is lost or changed in an ignored path ({@link putAppFilesBack}). A file both sides changed keeps
+ * protection arrives as upstream has it, whatever git merged into it from the app's old copy, no other
+ * app file is lost or changed in an ignored path ({@link putAppFilesBack}), and no file of upstream goes
+ * missing without a line that says so ({@link placeUpstreamFiles}). A file both sides changed keeps
  * the app's review line ({@link keepAppReviewLines}).
  */
 export async function applyDirectMerge(
@@ -130,7 +235,11 @@ export async function applyDirectMerge(
   config: CellaCliConfig,
 ): Promise<AppliedMerge> {
   // git follows a move the classifier does not pair, from half the content on: no ignored copy merges into its new path
-  const mergeMoves = await listMergeMoves(repoRoot, mergeBaseRef, upstreamRef);
+  const [mergeMoves, base, head, upstream] = await Promise.all([
+    listMergeMoves(repoRoot, mergeBaseRef, upstreamRef),
+    ...[mergeBaseRef, 'HEAD', upstreamRef].map((ref) => getFileHashesAtRef(repoRoot, ref)),
+  ]);
+  const trees: MergeTrees = { base, head, upstream };
   const mixesIgnored = ({ path, renamedFrom }: AnalyzedFile) => {
     const from = mergeMoves.get(path);
     return !renamedFrom && from !== undefined && isIgnored(from, config);
@@ -172,24 +281,38 @@ export async function applyDirectMerge(
   }
   if (arriving.length > 0) await checkoutFromRef(repoRoot, upstreamRef, arriving);
 
-  const putBack = await putAppFilesBack(repoRoot, upstreamRef, files, config, {
+  const { putBack, carried } = await putAppFilesBack(repoRoot, upstreamRef, files, config, trees, {
     upstreamMoves: new Map([...mergeMoves].map(([to, from]) => [from, to])),
     relocations,
     written: new Set([...restored, ...arriving, ...moved.map(({ to }) => to)]),
   });
+  const notArrived = await placeUpstreamFiles(repoRoot, upstreamRef, files, config, trees, relocations, carried);
   // Upstream's change to a file the app moved is in the moved copy: it went when that copy was put back
   const appMoves = putBack.length > 0 ? await listMergeMoves(repoRoot, mergeBaseRef, 'HEAD') : new Map<string, string>();
-  const dropped = new Set(putBack.flatMap((path) => [path, appMoves.get(path) ?? path]));
-  const upgraded = changedFromUpstream(files).filter(({ path, renamedFrom }) => !dropped.has(path) && !(renamedFrom && dropped.has(renamedFrom)));
+  const dropped = new Set([...putBack.flatMap((path) => [path, appMoves.get(path) ?? path]), ...notArrived]);
+  const lostItsSource = ({ renamedFrom }: AnalyzedFile) => renamedFrom !== undefined && dropped.has(renamedFrom);
+  const index = await listIndexEntries(repoRoot);
+  const upgraded = changedFromUpstream(files).filter(
+    (file) => !dropped.has(file.path) && !(lostItsSource(file) && index.get(file.path)?.at(0)?.blob !== upstream.get(file.path)),
+  );
   if (putBack.length > 0) {
     const count = plural(putBack.length, 'file');
     printProgressStep('put back', `${count} git merged or moved: each is as your app has it, without upstream's changes\n${putBack.join('\n')}`);
+  }
+  if (notArrived.length > 0) {
+    const count = plural(notArrived.length, 'file');
+    printProgressStep(
+      'not arrived',
+      `${count} of upstream, where a file or folder of your app has the name: take each by hand\n${notArrived.join('\n')}`,
+    );
   }
   await keepAppReviewLines(repoRoot, files);
 
   const remainingConflicts = await getConflictedFiles(repoRoot);
   const conflicted = new Set(remainingConflicts);
-  const autoMergedFiles = upgraded.filter((file) => file.resolution === 'merge' && !conflicted.has(file.path)).map((file) => file.path);
+  const autoMergedFiles = upgraded
+    .filter((file) => file.resolution === 'merge' && !conflicted.has(file.path) && !lostItsSource(file))
+    .map((file) => file.path);
   const markedFiles: string[] = [];
   for (const path of autoMergedFiles) {
     if (holdsForkMarker(path, await readFile(join(repoRoot, path), 'utf8').catch(() => ''))) markedFiles.push(path);

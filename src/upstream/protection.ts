@@ -53,6 +53,19 @@ export function isPinned(filePath: string, config: CellaCliConfig): boolean {
   return isHeldPin(filePath, config) || isAppFile(filePath);
 }
 
+/**
+ * A warning per `unrelated` entry the template has a file at, in any of `refs`: the key is for other software, and an
+ * upgrade would leave that file behind.
+ */
+export async function unrelatedFaults(config: CellaCliConfig, repoRoot: string, refs: string[]): Promise<string[]> {
+  const faults: string[] = [];
+  for (const entry of config.unrelated ?? []) {
+    const held = await Promise.all(refs.map((ref) => fileExistsAtRef(repoRoot, ref, normalizeEntry(entry))));
+    if (held.includes(true)) faults.push(`unrelated entry holds a template file (not supported, use ignored): ${entry}`);
+  }
+  return faults;
+}
+
 /** Normalized, deduplicated entries in config order, and a lookup for the most specific one holding a path. */
 function entryMatcher(list: string[]): [string[], (path: string) => string | undefined] {
   const entries = [...new Set(list.map(normalizeEntry).filter(Boolean))];
@@ -93,8 +106,9 @@ export function groupIgnoredUpstreamChanges(files: AnalyzedFile[], ignored: stri
  * modules included), absent from upstream (the path is the app's own; the merge base tells a file
  * upstream deleted from one it never had), or identical to upstream (it only drops upstream's next
  * change). Also entries a name already covers: a pin of an `.app.` file and an ignored entry of
- * generated output. An `unrelated` entry warns as a glob or when the app lacks it. Upstream is read at `upstreamRef` as last fetched; while it does not resolve,
- * every entry missing from the app warns and the upstream checks on pins are skipped.
+ * generated output. An `unrelated` entry warns as a glob, when the app lacks it or when the template has a file there
+ * ({@link unrelatedFaults}). Upstream is read at `upstreamRef` as last fetched; while it does not resolve, every entry
+ * missing from the app warns and the upstream checks are skipped.
  */
 export async function validateOverrides(config: CellaCliConfig, repoRoot: string, upstreamRef?: string): Promise<string[]> {
   const warnings: string[] = [];
@@ -148,6 +162,11 @@ export async function validateOverrides(config: CellaCliConfig, repoRoot: string
   for (const entry of config.unrelated ?? []) {
     if (/[*?]/.test(entry)) warnings.push(`unrelated entry uses glob (not supported, use a path or folder): ${entry}`);
     else if (!existsSync(join(repoRoot, normalizeEntry(entry)))) warnings.push(`unrelated entry not found: ${entry}`);
+  }
+  if (upstream && config.unrelated?.length) {
+    // An app that shares no history with upstream has no upgrade point before its first upgrade
+    mergeBase ??= await getEffectiveMergeBase(repoRoot, 'HEAD', upstream).catch(() => upstream);
+    warnings.push(...(await unrelatedFaults(config, repoRoot, [mergeBase, upstream])));
   }
 
   return warnings;

@@ -2,6 +2,7 @@
 
 import { posix } from 'node:path';
 import { z } from 'zod';
+import { codeText } from '../style/cast-rules';
 import { fileComments, scriptExtensions } from '../style/comments';
 import { moduleSpecifiers } from '../style/import-rules';
 import { blankOut } from '../style/rule';
@@ -320,6 +321,15 @@ function joinedNames(path: string, before: string, after: string): JoinedName[] 
   return joinedIdentifiers(path, withoutPaths(path, before), withoutPaths(path, after));
 }
 
+/** SQL's comments and strings, a backslash escape in an `E'...'` string included, in one pattern: a quote in a comment opens no string. */
+const sqlNonCode = /\/\*[\s\S]*?\*\/|--[^\n]*|\b[eE]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'/g;
+
+/** The part of {@link joinedNames} between two names of the code itself, outside every string and comment: there the rename breaks the file. */
+function joinedInCode(path: string, before: string, after: string): JoinedName[] {
+  const code = (source: string) => (posix.extname(path) === '.sql' ? source.replace(sqlNonCode, blankOut) : codeText(path, source));
+  return joinedIdentifiers(path, code(before), code(after));
+}
+
 /**
  * Where an identifier of `before` became one `before` already held, each pair once. A rename keeps every line break, so
  * the identifiers of a changed line pair up by position; a line whose count differs (a token rename that adds a `-` or
@@ -351,7 +361,7 @@ export function isRepositoryPath(path: string): boolean {
 
 /**
  * Apply `tables` in order to every file of `files`: a later table reads the path an earlier one gave. A file that is
- * `appAdded` keeps its text where a rename would join two of its names, and still moves: other files name its path.
+ * `appAdded` keeps its text where a rename would join two names of its code, and still moves: other files name its path.
  * @throws listing the paths the tables move to a segment no repository file may have ({@link isRepositoryPath}), or map
  * to one path, in letter case or as a file and a folder, where one of them moved
  */
@@ -368,7 +378,8 @@ export function planRenames(tables: RenameTable[], files: RenameInput[], appAdde
     }
     if (text !== undefined && file.text !== undefined && text !== file.text) {
       const joined = codeExtensions.has(posix.extname(path)) ? joinedNames(path, file.text, text) : [];
-      if (joined.length > 0 && appAdded(file.path)) plan.unapplied.push(...joined);
+      const breaking = joined.length > 0 && appAdded(file.path) ? joinedInCode(path, file.text, text) : [];
+      if (breaking.length > 0) plan.unapplied.push(...breaking);
       else {
         plan.texts.set(file.path, text);
         plan.joined.push(...joined);

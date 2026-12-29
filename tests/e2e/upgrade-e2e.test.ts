@@ -903,6 +903,33 @@ describe('upgrade e2e', () => {
         expect({ conflicts, autoMergedFiles }).toEqual({ conflicts: [], autoMergedFiles: [] });
         expect(readRepoFile(env.repoRoot, 'lib/t.ts')).toBe(edit(long, 0, 'app'));
       });
+
+      it('puts back an edited file whose move into an ignored folder git pairs with the move of a near copy', async () => {
+        const swapped = (content: string) => content.replace(/(.*line4.*\n)(.*line5.*\n)/, '$2$1');
+        // The files beside them make git's merge pair by folder, where its diff pairs by content
+        share({ 'lib/a/index.ts': text, 'lib/a/a.ts': 'a\n', 'lib/b/index.ts': edit(text, 9, 'b'), 'lib/b/b.ts': 'b\n' });
+        makeCommit(env.repoRoot, { files: { 'lib/a/index.ts': edit(text, 0, 'app'), 'vendor/a/index.ts': own }, message: 'feat: own' });
+        execSync('mkdir vendor pkg && git mv lib/a vendor/a && git mv lib/b pkg/b', { cwd: env.upstreamPath });
+        makeCommit(env.upstreamPath, {
+          files: { 'vendor/a/index.ts': swapped(edit(text, 9, 'b')), 'pkg/b/index.ts': swapped(text) },
+          message: 'refactor: move both',
+        });
+
+        const { autoMergedFiles } = await upgrade({ ignored: ['vendor'] });
+        expect(readRepoFile(env.repoRoot, 'lib/a/index.ts')).toBe(edit(text, 0, 'app'));
+        expect(readRepoFile(env.repoRoot, 'vendor/a/index.ts')).toBe(own);
+        expect(autoMergedFiles).toEqual([]);
+      });
+
+      it("places upstream's new file at its own path where the app moved its folder into an ignored one", async () => {
+        share({ 'lib/a.ts': text });
+        commit(env.repoRoot, 'mkdir own && git mv lib own/lib');
+        makeCommit(env.upstreamPath, { files: { 'lib/new.ts': 'export const fresh = 1;\n' }, message: 'feat: new file' });
+
+        expect((await upgrade({ ignored: ['own'] })).conflicts).toEqual([]);
+        expect(readRepoFile(env.repoRoot, 'lib/new.ts')).toBe('export const fresh = 1;\n');
+        expect(tracked('own')).toBe('own/lib/a.ts\n');
+      });
     });
 
     it('restores protected files when upstream turns a file into a folder', async () => {

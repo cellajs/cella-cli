@@ -34,11 +34,15 @@ A pin by name holds your edits only. A stub you never changed follows upstream, 
 
 After the merge every ignored path is as your last commit has it, also where git paired one of its files with a file
 upstream renamed. A rename inside an ignored folder changes nothing in your app. Where upstream renamed the ignored
-folder whole, your files there move along, and one upstream never had is a conflict at its new path.
+folder whole, your files there move along, and one upstream never had is a conflict at its new path. A folder whose only
+template file upstream moved out counts as renamed whole.
 
-No file of your app disappears without a conflict, unless you never edited it and upstream deleted it. A file git merged
-or moved into a path the upgrade keeps as yours goes back to its own path. The run lists it under `put back`, and
-upstream's change to it is left out.
+No file with your edits disappears: after the merge its content is at its own path, merged into the path upstream moved
+it to, or in a conflict. Where git's merge left it at none of these, the file goes back to its own path. The run lists it
+under `put back`, and upstream's change to it is left out.
+
+A file of upstream arrives at the path upstream gave it, also where git moved it into an ignored folder. Where a file or
+folder of your app has its name, yours stays and the run lists upstream's under `not arrived`.
 
 When upstream moves a protected file, your copy moves with it where the protection moves too: the new path is
 protected, the entry is that file, or upstream renamed the entry's whole folder. The upgrade reads upstream's moves
@@ -50,10 +54,11 @@ the upgrade PR list each such file with both paths and what the new one holds: u
 own file there. They also list an edited file upstream moved onto your own file in an ignored folder: both of yours stay.
 
 `unrelated` lists paths that hold other software than the app built from the template, such as an old client, and no
-template file. An upgrade treats them as ignored. An alignment's word renames change nothing there, also inside an
+template file: a path the template has a file at stops the upgrade before it changes anything, and belongs in `ignored`.
+An upgrade treats the others as ignored. An alignment's word renames change nothing there, also inside an
 ignored folder they rename, and its `grep` terms pass over them.
 
-The merge needs git 2.38 or newer.
+The upgrade needs git 2.38 or newer, and stops on an older one before it changes anything.
 
 ## Upstream tracking
 
@@ -107,14 +112,15 @@ included, in a commit of its own under the staged merge. It merges against the u
 applied, so the renamed words conflict nowhere and your edits near them stay. The stop lists what that commit changed
 that decides what runs, and `git diff --cached HEAD^` shows it with the merge.
 
-A rename can give two names in one script or SQL file the same name. A file your app added keeps its old words then, and
-the run lists it for you to rename by hand. A template file you changed is renamed, and the run lists the names to read.
-Words in strings and comments join no names.
+A rename can give two names in one script or SQL file the same name. Where both are in the code of a file your app added,
+outside its strings and comments, the file keeps its old words and the run lists it for you to rename by hand. Any other
+such file is renamed, and the run lists the names to read. Two old words that a table gives one new word are not listed.
 
 Let the rerun commit: the upgrade commit has a single parent, and its PR holds the incremental diff alone. A manual
 `git commit` records a merge commit, whose PR lists upstream's whole history. An upgrade branch is safe to delete once
 its PR merges: the first run of the next upgrade deletes each local one whose remote branch is gone. The upgrade commit
-keeps the review lines upstream wrote as they are, and the commit hook stamps only a status you raised yourself.
+keeps the review lines upstream wrote as they are, and the commit hook stamps only a status you raised yourself, or one
+in a template file you moved.
 
 `upgrade` also runs from a linked worktree while another has the trunk checked out. Commits on HEAD that build on the
 trunk, such as a CLI bump, ride in the upgrade PR.

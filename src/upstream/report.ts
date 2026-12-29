@@ -372,13 +372,13 @@ function formatUpstreamChangedLines(file: AnalyzedFile): string {
   return pc.yellow(` · ${plural(file.upstreamChangedLines, 'line')} changed upstream`);
 }
 
-export function printUpgradeComplete(result: MergeResult): void {
-  const updated = changedFromUpstream(result.files);
-  const merges = updated.filter((file) => file.resolution === 'merge').length;
+/** The close of an upgrade's merge: its counts, `fromUpstream` files that hold a change from upstream among them, and the protected files it kept. */
+export function printUpgradeComplete(result: MergeResult, fromUpstream: number): void {
+  const merges = changedFromUpstream(result.files).filter((file) => file.resolution === 'merge').length;
   const merged = result.autoMergedFiles?.length ?? Math.max(0, merges - result.conflicts.length);
   const conflicts = result.conflicts.length;
 
-  const counts = `${plural(updated.length, 'file')} updated, ${merged} auto-merged, ${plural(conflicts, 'conflict')}`;
+  const counts = `${plural(fromUpstream, 'file')} updated, ${merged} auto-merged, ${plural(conflicts, 'conflict')}`;
   console.info();
   if (conflicts > 0) {
     console.info(`${warningMark} upgrade merge staged with conflicts`);

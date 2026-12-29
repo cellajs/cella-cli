@@ -380,8 +380,21 @@ export async function isClean(cwd: string): Promise<boolean> {
   return (await getWorkingTreeChangeCount(cwd)) === 0;
 }
 
+/** One rename limit, git's own for a merge, for every command that pairs moves: the pairs the upgrade reads are then the merge's, whatever the user's git config says. */
+const renameConfig = ['diff', 'merge'].flatMap((command) => ['-c', `${command}.renameLimit=7000`]);
+
 /** A file git moves along with a folder the other side renamed is a conflict, whatever the user's git config says: never a move without one. */
-const mergeConfig = ['-c', 'merge.directoryRenames=conflict'];
+const mergeConfig = [...renameConfig, '-c', 'merge.directoryRenames=conflict'];
+
+/**
+ * Rejects a git without `merge-tree --write-tree`, which an upgrade reads the merge's moves from.
+ * @throws when git is older than 2.38
+ */
+export async function requireUpgradeGit(cwd: string): Promise<void> {
+  const version = await git(['version'], cwd);
+  const [major = 0, minor = 0] = (/\d+\.\d+/.exec(version)?.[0] ?? '').split('.').map(Number);
+  if (major < 2 || (major === 2 && minor < 38)) throw new Error(`an upgrade needs git 2.38 or newer, and this is ${version}`);
+}
 
 /**
  * Perform a merge in the current directory, leaving it staged (--no-commit --no-edit).
@@ -414,7 +427,6 @@ const relocations = ['CONFLICT (directory rename suggested)', 'CONFLICT (file/di
  * The files {@link merge} of `ref` would put at another path though neither side moved them there: along with a folder
  * the other side renamed, or beside a folder that takes their name. Each old path with its new one, as git itself
  * reports them. Writes neither the index nor the working tree.
- * @throws when git has no `merge-tree --write-tree` (before 2.38)
  */
 export async function listMergeRelocations(cwd: string, ref: string): Promise<Map<string, string>> {
   const args = [...mergeConfig, 'merge-tree', '--write-tree', '--name-only', '--messages', '-z', 'HEAD', ref];
@@ -429,6 +441,33 @@ export async function listMergeRelocations(cwd: string, ref: string): Promise<Ma
     at = kindAt + 2;
   }
   return moves;
+}
+
+/** One file {@link mergeBlobs} merges: its name without folders, and its blob at the merge base and on both sides. */
+export interface BlobMerge {
+  name: string;
+  base: string;
+  ours: string;
+  theirs: string;
+}
+
+/**
+ * The blob git's merge makes of each file, in order, computed on commits no ref holds. Where both sides changed the same
+ * lines, that blob holds conflict markers.
+ */
+export async function mergeBlobs(cwd: string, files: BlobMerge[]): Promise<(string | undefined)[]> {
+  const nameAt = (index: number) => `${index}-${files[index].name}`;
+  const commitOf = async (side: 'base' | 'ours' | 'theirs', parents: string[]) => {
+    const lines = files.map((file, index) => `100644 blob ${file[side]}\t${nameAt(index)}\0`);
+    const tree = (await gitWithInput(['mktree', '-z'], cwd, lines.join(''))).toString('utf8').trim();
+    return git(['commit-tree', tree, ...parents.flatMap((parent) => ['-p', parent]), '-m', side], cwd);
+  };
+  const base = await commitOf('base', []);
+  const [ours, theirs] = await Promise.all([commitOf('ours', [base]), commitOf('theirs', [base])]);
+  const args = [...mergeConfig, 'merge-tree', '--write-tree', '--name-only', '-z', ours, theirs];
+  const [tree] = (await git(args, cwd).catch(stdoutOfExitOne)).split('\0');
+  const merged = await getFileHashesAtRef(cwd, tree);
+  return files.map((_, index) => merged.get(nameAt(index)));
 }
 
 export async function fileExistsAtRef(cwd: string, ref: string, filePath: string): Promise<boolean> {
@@ -500,7 +539,7 @@ export interface FileChange {
  * merge follows moves at its own 50%, so a move it follows may be labelled a deletion plus an addition.
  */
 export async function getFileChanges(cwd: string, baseRef: string, targetRef: string): Promise<Map<string, FileChange>> {
-  const fields = nulSeparated(await git(['diff-tree', '-r', '-M90%', '-z', '--no-commit-id', baseRef, targetRef], cwd));
+  const fields = nulSeparated(await git([...renameConfig, 'diff-tree', '-r', '-M90%', '-z', '--no-commit-id', baseRef, targetRef], cwd));
   const changes = new Map<string, FileChange>();
 
   // diff-tree prints the all-zero hash for a missing side (added/deleted files).
@@ -538,7 +577,8 @@ function readMoves(out: string): [from: string, to: string][] {
  * commit that moved it still shows the move. A file moved twice maps to its first path.
  */
 export async function listMovesInHistory(cwd: string, fromRef: string, toRef: string): Promise<Map<string, string>> {
-  const args = ['log', '--reverse', '-M90%', '--diff-filter=R', '--name-status', '-z', '--format=', `${fromRef}..${toRef}`];
+  const listed = ['--reverse', '-M90%', '--diff-filter=R', '--name-status', '-z', '--format='];
+  const args = [...renameConfig, 'log', ...listed, `${fromRef}..${toRef}`];
   const firstPath = new Map<string, string>();
   for (const [from, to] of readMoves(await git(args, cwd, { ignoreErrors: true }))) {
     const first = firstPath.get(from) ?? from;
@@ -550,7 +590,7 @@ export async function listMovesInHistory(cwd: string, fromRef: string, toRef: st
 
 /** The files moved between two refs at git's merge threshold (50% similar), which a merge follows: each new path with its old one. */
 export async function listMergeMoves(cwd: string, fromRef: string, toRef: string): Promise<Map<string, string>> {
-  const out = await git(['diff', '--name-status', '-z', '-M50%', '--diff-filter=R', fromRef, toRef], cwd);
+  const out = await git([...renameConfig, 'diff', '--name-status', '-z', '-M50%', '--diff-filter=R', fromRef, toRef], cwd);
   return new Map(readMoves(out).map(([from, to]) => [to, from]));
 }
 
@@ -559,9 +599,23 @@ export async function listStagedPaths(cwd: string): Promise<string[]> {
   return nulSeparated(await git(['diff-index', '--cached', '--name-only', '--no-renames', '-z', 'HEAD'], cwd));
 }
 
-/** Every path the index holds, an unmerged one included. */
-export async function listIndexPaths(cwd: string): Promise<Set<string>> {
-  return new Set(nulSeparated(await git(['ls-files', '-z'], cwd)));
+/** One entry the index holds at a path: stage 0 alone where it is merged, else the base (1), the app's side (2) and upstream's (3). */
+export interface IndexEntry {
+  stage: number;
+  blob: string;
+}
+
+/** The entries of every path the index holds, unmerged ones included. */
+export async function listIndexEntries(cwd: string): Promise<Map<string, IndexEntry[]>> {
+  const entries = new Map<string, IndexEntry[]>();
+  for (const line of nulSeparated(await git(['ls-files', '-s', '-z'], cwd))) {
+    // `<mode> <blob> <stage>\t<path>`
+    const tab = line.indexOf('\t');
+    const [, blob, stage] = line.slice(0, tab).split(' ');
+    const path = line.slice(tab + 1);
+    entries.set(path, [...(entries.get(path) ?? []), { stage: Number(stage), blob }]);
+  }
+  return entries;
 }
 
 /** Lines added/removed for one path (`null` for binary files, where git reports `-`). */
