@@ -41,6 +41,8 @@ export interface Rule {
   /** Whether the rule reads `file`, a repo-relative path. */
   reads: (file: string) => boolean;
   check: (file: string, source: string, run: StyleRun) => Finding[];
+  /** The source with every finding of the rule settled, written by `--fix`; absent when only a person can settle one. */
+  fix?: (file: string, source: string) => string;
   /** Reads each path the branch changed, deleted ones included, with no source, in place of the repository's files. */
   branch?: true;
   /** Reports only on lines the branch added or changed since its merge base with `origin/main`, uncommitted edits included. */

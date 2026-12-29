@@ -1,6 +1,6 @@
 // review:unreviewed
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveModuleFolders } from '../config/app-modules';
 import { loadConfig } from '../config/load';
@@ -15,6 +15,7 @@ import { detachedCommentRule } from './comment-rules';
 import { docRules } from './doc-rules';
 import { templateExceptions } from './exceptions';
 import { frontendRules, frontendStores } from './frontend-rules';
+import { functionRules } from './function-rules';
 import { importExtensionRule } from './import-rules';
 import { type Finding, formatFinding, isUnder, type Rule, type StyleRun } from './rule';
 import { childSpacingRule, motionTimingRule } from './spacing-motion-rules';
@@ -28,6 +29,8 @@ import { wordingRules } from './wording-rules';
 export interface StyleOptions {
   /** Repo-relative paths whose files the in-file rules read; none reads every file. */
   paths: string[];
+  /** Rewrites the files first, by the rules that can settle their own findings. */
+  fix: boolean;
 }
 
 /** Every rule; findings on one position of a file print in this order. */
@@ -41,6 +44,7 @@ const styleRules: Rule[] = [
   ...docRules,
   detachedCommentRule,
   ...frontendRules,
+  ...functionRules,
   ...stampRules,
   ...castRules,
   importExtensionRule,
@@ -52,10 +56,15 @@ const styleRules: Rule[] = [
   tokenContrastRule,
 ];
 
-/** The findings of each rule in `rules` that reads `file` and is not exempt from it, by position. */
+/** Whether `rule` reads `file` and does not exempt it. */
+function appliesTo(rule: Rule, file: string): boolean {
+  return rule.reads(file) && !templateExceptions.exempt[rule.id]?.some((entry) => isUnder(file, entry));
+}
+
+/** The findings of each rule in `rules` that applies to `file`, by position. */
 export function checkFile(rules: Rule[], file: string, source: string, run: StyleRun): Finding[] {
   return rules
-    .filter((rule) => rule.reads(file) && !templateExceptions.exempt[rule.id]?.some((entry) => isUnder(file, entry)))
+    .filter((rule) => appliesTo(rule, file))
     .flatMap((rule) => rule.check(file, source, run))
     .sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0));
 }
@@ -84,8 +93,23 @@ async function appFiles(root: string): Promise<string[]> {
   return files.filter((file) => !file.includes('/') || file.startsWith('.') || packages.some(({ prefix }) => file.startsWith(prefix)));
 }
 
+/** Writes what the rules' own fixes make of `files`. The formatter runs after it: a fix sets no line breaks. */
+function fixFiles(root: string, files: string[]): void {
+  let count = 0;
+  for (const file of files) {
+    const fixes = styleRules.filter((rule) => rule.fix && appliesTo(rule, file));
+    if (fixes.length === 0) continue;
+    const source = readFileSync(join(root, file), 'utf8');
+    const fixed = fixes.reduce((text, rule) => rule.fix?.(file, text) ?? text, source);
+    if (fixed === source) continue;
+    writeFileSync(join(root, file), fixed);
+    count++;
+  }
+  console.info(`[style] rewrote ${plural(count, 'file')}: format them with Biome, then run the typecheck`);
+}
+
 /** Runs every rule over the app's files in `root` and prints the findings; 1 when there are any. */
-export async function runStyle(root: string, { paths }: StyleOptions): Promise<number> {
+export async function runStyle(root: string, { paths, fix }: StyleOptions): Promise<number> {
   const files = await appFiles(root);
   const base = await git(['merge-base', 'HEAD', 'origin/main'], root, { ignoreErrors: true });
   // Alignments are written where they live: an app's own changes to its own paths owe none. Every upgraded app has an
@@ -105,6 +129,11 @@ export async function runStyle(root: string, { paths }: StyleOptions): Promise<n
   const findings: Finding[] = paths
     .filter((path) => !files.some((file) => isRequested(file, [path])))
     .map((path) => ({ file: path, rule: 'path-argument', message: 'no file matches this path' }));
+  if (fix)
+    fixFiles(
+      root,
+      files.filter((file) => isRequested(file, paths) && !isGeneratedFile(file)),
+    );
   const branchRules = styleRules.filter((rule) => rule.branch);
   for (const file of run.branch?.changed ?? []) findings.push(...checkFile(branchRules, file, '', run));
   const fileRules = styleRules.filter((rule) => !rule.branch);

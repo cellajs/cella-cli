@@ -155,7 +155,7 @@ describe('tailwind classes', () => {
     'const cardClass = tw`rounded bad-tagged`;',
     "const edges = ['top', 'bottom'];",
     '',
-    'function rowClass(index: number) {',
+    'export function rowClass(index: number) {',
     "  if (index === 0) return 'bad-return';",
     "  return edges.includes('top') ? 'p-1' : 'p-2';",
     '}',
