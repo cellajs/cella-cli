@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.26.0](https://github.com/cellajs/cella-cli/compare/cli-0.25.3...cli-0.26.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* an upgrade merges without git's rename detection, a file that leaves a protected path takes upstream's copy, the upgrade commit stamps no template review line, and a word rename skips a file where it would join two names ([#261](https://github.com/cellajs/cella-cli/issues/261))
+
+### 🎉 New features
+
+* **infra:** rotate-data-keys replaces a key that encrypts stored data in three steps, and the description takes the database's connection limit and the load balancer's type ([#263](https://github.com/cellajs/cella-cli/issues/263)) ([51e3689](https://github.com/cellajs/cella-cli/commit/51e3689763bf5bd300c2cb26eedd8727aaa49ffb))
+
+
+### 🐞 Bug fixes
+
+* an upgrade merges without git's rename detection, a file that leaves a protected path takes upstream's copy, the upgrade commit stamps no template review line, and a word rename skips a file where it would join two names ([#261](https://github.com/cellajs/cella-cli/issues/261)) ([945066d](https://github.com/cellajs/cella-cli/commit/945066d56fe867783d717994e1ef62f5321506f1))
+
 ## [0.25.3](https://github.com/cellajs/cella-cli/compare/cli-0.25.2...cli-0.25.3) (2026-12-25)
 
 
