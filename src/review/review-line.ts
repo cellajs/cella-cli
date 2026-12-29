@@ -118,11 +118,12 @@ export function newMarkLines(lines: string[], index: number, file: string): stri
   return [formatMark({ status: 'unreviewed', reviewers: [] }, file), ...spacer];
 }
 
-/** The text of a reviewable file without its review line, and without the blank line that sets it off. */
+/** The text of a reviewable file without its review line, and without the blank line that sets it off: any other comment stays. */
 export function withoutMark(text: string, file: string): string {
   const lines = text.split('\n');
   const index = markLineIndex(lines, file);
-  if (!startsMark(lines[index] ?? '', file)) return text;
+  const mark = readMark(lines[index] ?? '', file);
+  if (!mark || !reviewStatuses.includes(mark.status)) return text;
   return lines.toSpliced(index, lines[index + 1] === '' ? 2 : 1).join('\n');
 }
 

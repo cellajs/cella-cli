@@ -23,7 +23,7 @@ import {
   mergeInProgress,
   revParse,
 } from '../utils/git';
-import type { LeftFile } from './model';
+import { type LeftFile, leftOutcomes } from './model';
 import { readUpgradePoint, readUpgradePointAtRef } from './upgrade-point';
 
 /** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
@@ -262,16 +262,17 @@ export function recordMergeConflicts(repoRoot: string, conflicts: string[]): Pro
 
 /** Record the files upstream moved out of protection in the merge in progress. */
 export function recordLeftProtection(repoRoot: string, left: LeftFile[]): Promise<void> {
-  const lines = left.map(({ from, to, stays }) => [stays ? 'stays' : 'deleted', from, to].join('\t'));
+  const lines = left.map(({ from, to, outcome, stays }) => [outcome, stays ? 'stays' : 'deleted', from, to].join('\t'));
   return writeMergeRecord(repoRoot, leftProtectionFile, lines);
 }
 
 /** The files upstream moved out of protection in the merge of `upstreamCommit`; undefined without a record of that merge. */
 export async function readLeftProtection(repoRoot: string, upstreamCommit: string): Promise<LeftFile[] | undefined> {
   const lines = await readMergeRecord(repoRoot, leftProtectionFile, upstreamCommit);
-  return lines?.map((line) => {
-    const [copy, from = '', to = ''] = line.split('\t');
-    return { from, to, stays: copy === 'stays' };
+  return lines?.flatMap((line) => {
+    const [recorded, copy, from, to] = line.split('\t');
+    const outcome = leftOutcomes.find((known) => known === recorded);
+    return outcome && from && to ? [{ from, to, outcome, stays: copy === 'stays' }] : [];
   });
 }
 

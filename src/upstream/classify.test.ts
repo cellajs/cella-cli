@@ -75,6 +75,15 @@ const cases: Case[] = [
     appEditMoves: { 'src/foo.ts': 'src/Foo.ts' },
     expected: [],
   },
+  {
+    name: 'passes a case-only rename in an ignored folder',
+    base: { 'own/Foo.ts': 'a' },
+    app: { 'own/Foo.ts': 'app' },
+    upstream: { 'own/foo.ts': 'a' },
+    upstreamMoves: { 'own/foo.ts': 'own/Foo.ts' },
+    ignored: ['own'],
+    expected: [],
+  },
 ];
 
 it.each(cases)('$name', ({ base, app, upstream, upstreamMoves, appMoves = {}, appEditMoves = {}, pinned = [], ignored = [], expected }) => {
@@ -87,6 +96,7 @@ it.each(cases)('$name', ({ base, app, upstream, upstreamMoves, appMoves = {}, ap
   const files = classifyFiles(tree, {
     isIgnored: (path) => isUnderAnyFolder(path, ignored),
     isPinned: (path) => isUnderAnyFolder(path, pinned),
+    entries: { ignored, pinned },
   });
 
   const appMoved = new Set([...Object.values(appMoves), ...Object.values(appEditMoves)]);

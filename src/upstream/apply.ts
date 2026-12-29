@@ -1,15 +1,19 @@
 // review:unreviewed
 
 import { readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
+import type { CellaCliConfig } from '../config/types';
 import { holdsForkMarker } from '../style/vocabulary-rules';
 import { plural, printProgressStep, spinnerText } from '../utils/display';
 import {
   checkoutFromRef,
   getConflictedFiles,
+  getFileHashesAtRef,
   git,
-  listIndexChanges,
+  listIndexPaths,
   listMergeMoves,
+  listMergeRelocations,
+  listStagedPaths,
   merge,
   mergeInProgress,
   moveFromRef,
@@ -17,6 +21,7 @@ import {
 } from '../utils/git';
 import { changedFromUpstream } from './classify';
 import type { AnalyzedFile } from './model';
+import { isIgnored, isUnderAnyFolder } from './protection';
 import { formatMergeInProgressDetail } from './report';
 import { keepAppReviewLines } from './review-lines';
 import { withUpgradePointGraft } from './upgrade-point';
@@ -27,42 +32,85 @@ interface AppliedMerge {
   autoMergedFiles: string[];
   /** The auto-merged files that hold a fork marker. */
   markedFiles: string[];
+  /** How many files hold a change from upstream. */
+  fromUpstream: number;
+}
+
+/** Where a merge put the files it moved, and which paths the upgrade wrote over its result. */
+interface MergedPaths {
+  /** The files upstream moved: each old path with its new one. */
+  upstreamMoves: ReadonlyMap<string, string>;
+  /** The files git moved though no side did ({@link listMergeRelocations}): each old path with its new one. */
+  relocations: ReadonlyMap<string, string>;
+  /** Paths that hold the copy the classifier chose, whatever git merged there. */
+  written: ReadonlySet<string>;
 }
 
 /**
- * Put every ignored path back as HEAD has it: git pairs renames at its own threshold, so it can merge, move or conflict
- * a path the classifier left alone. Paths of a move the classifier decided keep that result: the app's copy that moved
- * along with its entry, a file that arrived in an ignored folder, and the unedited old copy of one that left it. git
- * also moves a file the app added along with a folder upstream renamed; into or out of an ignored folder, such a file
- * goes back to its path at HEAD, so restoring the folder never loses it.
- * @returns how many paths differed
+ * Put back what git's merge changed beyond the classifier's decisions, since git pairs renames at its own threshold and
+ * moves app files along with a folder upstream renamed. Two rules hold for every file after it:
+ * - An ignored path is as HEAD has it. A path the classifier decided keeps that result, and git's stands, conflicts
+ *   included, for the files of an ignored folder upstream renamed whole.
+ * - A file HEAD has is in the index, at its own path or where git moved it, unless upstream deleted it unedited or its
+ *   old copy went with a move the classifier decided.
+ * @returns the app's files put back, sorted
  */
-async function restoreIgnoredPaths(repoRoot: string, files: AnalyzedFile[], isIgnored: (path: string) => boolean): Promise<number> {
+async function putAppFilesBack(
+  repoRoot: string,
+  upstreamRef: string,
+  files: AnalyzedFile[],
+  config: CellaCliConfig,
+  { upstreamMoves, relocations, written }: MergedPaths,
+): Promise<string[]> {
+  const [head, index, staged] = await Promise.all([getFileHashesAtRef(repoRoot, 'HEAD'), listIndexPaths(repoRoot), listStagedPaths(repoRoot)]);
   const decided = new Set<string>();
+  const gone = new Set<string>();
   for (const { path, renamedFrom, resolution, oldCopy } of files) {
+    if (resolution === 'remove') gone.add(path);
     if (!renamedFrom) continue;
     const moves = resolution === 'move' || resolution === 'take';
     if (moves) decided.add(path);
     if (oldCopy === 'deleted' || (moves && !oldCopy)) decided.add(renamedFrom);
+    if (oldCopy === 'deleted' || (resolution !== 'merge' && !oldCopy)) gone.add(renamedFrom);
   }
 
-  const changes = await listIndexChanges(repoRoot);
-  const wrong = new Set([...changes.keys()].filter((path) => isIgnored(path) && !decided.has(path)));
-  const onEitherSide = new Set(files.map((file) => file.path));
-  const appFilesGone = files.filter(({ path, resolution }) => resolution === 'none' && changes.get(path)?.index === null).map((file) => file.path);
-  for (const [path, { head, index }] of changes) {
-    if (head !== null || index === null || onEitherSide.has(path)) continue;
-    for (const from of appFilesGone) {
-      if (changes.get(from)?.head !== index || basename(from) !== basename(path) || !(isIgnored(from) || isIgnored(path))) continue;
-      wrong.add(from).add(path);
-    }
+  const moves = new Map([...upstreamMoves, ...relocations]);
+  const oldPaths = new Map([...moves].map(([from, to]) => [to, from]));
+  const upstreamPaths = files.filter((file) => file.existsInUpstream).map((file) => file.path);
+  const holdsAny = (entry: string, paths: Iterable<string>) => [...paths].some((path) => isUnderAnyFolder(path, [entry]));
+  const movedEntries = (config.ignored ?? []).filter((entry) => holdsAny(entry, upstreamMoves.keys()) && !holdsAny(entry, upstreamPaths));
+  const movedWhole = (path: string) => isUnderAnyFolder(oldPaths.get(path) ?? path, movedEntries);
+  const wrong = staged.filter((path) => isIgnored(path, config) && !decided.has(path) && !movedWhole(path));
+  for (const path of wrong) {
+    if (head.has(path)) index.add(path);
+    else index.delete(path);
   }
 
-  const removed = [...wrong].filter((path) => changes.get(path)?.head === null);
-  const restored = [...wrong].filter((path) => changes.get(path)?.head !== null);
+  /** Where the merge holds the file HEAD has at `path`: git may move it twice, into a folder and beside a clash there. */
+  const mergedTo = (path: string) => {
+    let to = moves.get(path);
+    for (const seen = new Set([path]); to !== undefined && !seen.has(to) && !index.has(to); to = moves.get(to)) seen.add(to);
+    return to !== undefined && index.has(to) ? to : undefined;
+  };
+  const overwritten = new Set([...wrong, ...written]);
+  const missing = [...head.keys()].filter((path) => {
+    if (index.has(path) || gone.has(path)) return false;
+    const to = mergedTo(path);
+    return to === undefined || overwritten.has(to);
+  });
+
+  // Where git moved a file whose old path is settled, its second copy goes: upstream's own file arrives there, or nothing
+  const copies = [...relocations].flatMap(([from, to]) =>
+    overwritten.has(from) && index.has(from) && index.has(to) && !head.has(to) && !overwritten.has(to) ? [to] : [],
+  );
+  const taken = new Set(files.filter((file) => file.resolution === 'take').map((file) => file.path));
+  const removed = [...wrong.filter((path) => !head.has(path)), ...copies.filter((path) => !upstreamPaths.includes(path))];
+  const arriving = copies.filter((path) => taken.has(path));
+  const putBack = [...wrong.filter((path) => head.has(path)), ...missing].sort();
   if (removed.length > 0) await removeFilesFully(repoRoot, removed);
-  if (restored.length > 0) await checkoutFromRef(repoRoot, 'HEAD', restored);
-  return wrong.size;
+  if (putBack.length > 0) await checkoutFromRef(repoRoot, 'HEAD', putBack);
+  if (arriving.length > 0) await checkoutFromRef(repoRoot, upstreamRef, arriving);
+  return putBack;
 }
 
 /**
@@ -70,22 +118,22 @@ async function restoreIgnoredPaths(repoRoot: string, files: AnalyzedFile[], isIg
  * surface in the IDE, and leave it staged for IDE 3-way conflict resolution, conflicts keeping their
  * markers. git's result stands for every file but the protected ones, which go back to the app side in
  * one batch right after it: files are classified from git refs before the merge starts. A file that left
- * protection arrives as upstream has it, whatever git merged into it from the app's old copy, and every
- * `isIgnored` path ends as HEAD has it ({@link restoreIgnoredPaths}). A file both sides changed keeps the
- * app's review line ({@link keepAppReviewLines}).
+ * protection arrives as upstream has it, whatever git merged into it from the app's old copy, and no other
+ * app file is lost or changed in an ignored path ({@link putAppFilesBack}). A file both sides changed keeps
+ * the app's review line ({@link keepAppReviewLines}).
  */
 export async function applyDirectMerge(
   repoRoot: string,
   upstreamRef: string,
   mergeBaseRef: string,
   files: AnalyzedFile[],
-  isIgnored: (path: string) => boolean,
+  config: CellaCliConfig,
 ): Promise<AppliedMerge> {
   // git follows a move the classifier does not pair, from half the content on: no ignored copy merges into its new path
   const mergeMoves = await listMergeMoves(repoRoot, mergeBaseRef, upstreamRef);
   const mixesIgnored = ({ path, renamedFrom }: AnalyzedFile) => {
     const from = mergeMoves.get(path);
-    return !renamedFrom && from !== undefined && isIgnored(from);
+    return !renamedFrom && from !== undefined && isIgnored(from, config);
   };
   const arriving: string[] = [];
   const restored: string[] = [];
@@ -104,7 +152,11 @@ export async function applyDirectMerge(
   // (squash-stale) merge-base; without it, upstream hunks earlier upgrades integrated re-apply or
   // re-conflict on every run. A renamed upgrade point is in neither history, so both sides get one.
   spinnerText('starting merge in the app...');
-  await withUpgradePointGraft(repoRoot, ['HEAD', upstreamRef], mergeBaseRef, () => merge(repoRoot, upstreamRef));
+  const relocations = await withUpgradePointGraft(repoRoot, ['HEAD', upstreamRef], mergeBaseRef, async () => {
+    const relocated = await listMergeRelocations(repoRoot, upstreamRef);
+    await merge(repoRoot, upstreamRef);
+    return relocated;
+  });
 
   if (restored.length > 0) {
     spinnerText(`restoring ${restored.length} protected files...`);
@@ -119,18 +171,30 @@ export async function applyDirectMerge(
     await moveFromRef(repoRoot, 'HEAD', from, to);
   }
   if (arriving.length > 0) await checkoutFromRef(repoRoot, upstreamRef, arriving);
-  const unexpected = await restoreIgnoredPaths(repoRoot, files, isIgnored);
-  if (unexpected > 0) printProgressStep('ignored', `${plural(unexpected, 'path')} git merged or moved put back as your app has them`);
+
+  const putBack = await putAppFilesBack(repoRoot, upstreamRef, files, config, {
+    upstreamMoves: new Map([...mergeMoves].map(([to, from]) => [from, to])),
+    relocations,
+    written: new Set([...restored, ...arriving, ...moved.map(({ to }) => to)]),
+  });
+  // Upstream's change to a file the app moved is in the moved copy: it went when that copy was put back
+  const appMoves = putBack.length > 0 ? await listMergeMoves(repoRoot, mergeBaseRef, 'HEAD') : new Map<string, string>();
+  const dropped = new Set(putBack.flatMap((path) => [path, appMoves.get(path) ?? path]));
+  const upgraded = changedFromUpstream(files).filter(({ path, renamedFrom }) => !dropped.has(path) && !(renamedFrom && dropped.has(renamedFrom)));
+  if (putBack.length > 0) {
+    const count = plural(putBack.length, 'file');
+    printProgressStep('put back', `${count} git merged or moved: each is as your app has it, without upstream's changes\n${putBack.join('\n')}`);
+  }
   await keepAppReviewLines(repoRoot, files);
 
   const remainingConflicts = await getConflictedFiles(repoRoot);
   const conflicted = new Set(remainingConflicts);
-  const autoMergedFiles = files.filter((file) => file.resolution === 'merge' && !conflicted.has(file.path)).map((file) => file.path);
+  const autoMergedFiles = upgraded.filter((file) => file.resolution === 'merge' && !conflicted.has(file.path)).map((file) => file.path);
   const markedFiles: string[] = [];
   for (const path of autoMergedFiles) {
     if (holdsForkMarker(path, await readFile(join(repoRoot, path), 'utf8').catch(() => ''))) markedFiles.push(path);
   }
-  return { remainingConflicts, autoMergedFiles, markedFiles };
+  return { remainingConflicts, autoMergedFiles, markedFiles, fromUpstream: upgraded.length };
 }
 
 /**
@@ -148,8 +212,10 @@ export async function settleMerge(repoRoot: string, files: AnalyzedFile[], appli
   }
   const merging = await mergeInProgress(repoRoot);
   if (merging && files.some((file) => file.resolution !== 'none')) {
-    const fromUpstream = changedFromUpstream(files).length;
-    printProgressStep('upgraded', `${fromUpstream > 0 ? `${fromUpstream} files from upstream` : 'upstream changes'} (staged for review)`);
+    printProgressStep(
+      'upgraded',
+      `${applied.fromUpstream > 0 ? `${applied.fromUpstream} files from upstream` : 'upstream changes'} (staged for review)`,
+    );
     return true;
   }
   if (merging) await git(['merge', '--abort'], repoRoot);

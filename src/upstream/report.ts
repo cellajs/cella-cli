@@ -18,7 +18,7 @@ import { isGeneratedFile } from '../utils/repo-files';
 import { changedFromUpstream, leftProtection } from './classify';
 import { compareUpstreamOverrides } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
-import type { AnalysisSummary, AnalyzedFile, FileStatus, MergeResult, UpstreamContext } from './model';
+import type { AnalysisSummary, AnalyzedFile, FileStatus, LeftFile, MergeResult, UpstreamContext } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
 import { defaultUpstreamRemote, resolveUpstream } from './upstream-ref';
 
@@ -322,17 +322,26 @@ function findProtectedBehind(files: AnalyzedFile[]): AnalyzedFile[] {
   return files.filter((file) => file.upstreamChanged && !isManagedFile(file.path) && !isGeneratedFile(file.path));
 }
 
-/** Files upstream moved out of a protected path, each with its old and new path and what became of the app's copy. Silent when empty. */
+/** What an upgrade does at both paths of a file upstream moved, with `whose` for the app's copies (`your`, `the app's`). */
+export function describeLeft({ outcome, stays }: LeftFile, whose: string): string {
+  const atNewPath = {
+    arrives: "upstream's copy arrives",
+    conflicts: `git merges upstream's copy with ${whose} own file there, a conflict to resolve`,
+    kept: `${whose} own file there stays, without upstream's copy`,
+  }[outcome];
+  return `${atNewPath}; ${whose} ${stays ? 'edited copy stays at the old path, to port' : 'unedited copy at the old path is deleted'}`;
+}
+
+/** Files upstream moved out of a protected path, or onto the app's own file in an ignored one, each with what both paths hold. Prints nothing when empty. */
 export function printLeftProtection(files: AnalyzedFile[]): void {
   const left = leftProtection(files);
   if (left.length === 0) return;
 
   console.info();
   console.info(
-    `${warningMark} ${pc.yellow(`upstream moved ${plural(left.length, 'file')} out of a path you protect · upstream's copy arrives at the new path`)}`,
+    `${warningMark} ${pc.yellow(`upstream moved ${plural(left.length, 'file')} out of a path you protect, or onto your own file in an ignored one`)}`,
   );
-  for (const { from, to, stays } of left)
-    console.info(`  ${from} → ${to}${stays ? pc.yellow(' · your edited copy stays at the old path') : pc.dim(' · your unedited copy is deleted')}`);
+  for (const file of left) console.info(`  ${file.from} → ${file.to} ${(file.stays ? pc.yellow : pc.dim)(`· ${describeLeft(file, 'your')}`)}`);
   if (left.some(({ stays }) => stays)) console.info(pc.dim('  port what you changed to the new path by hand, then delete the old one.'));
 }
 

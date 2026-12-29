@@ -49,8 +49,8 @@ export interface CellaCliConfig {
 
   /**
    * Paths of this repository that hold other software than the app built from the template, such as a client on its way
-   * out: an alignment's word renames and its grep pass over them. It protects nothing: list a path upstream has under
-   * `ignored` too.
+   * out, and no template file: an upgrade never merges, moves or renames anything there, as under `ignored`, and an
+   * alignment's word renames and its grep pass over them.
    */
   unrelated?: string[];
 

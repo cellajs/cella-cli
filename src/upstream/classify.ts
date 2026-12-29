@@ -17,7 +17,7 @@ import {
 import { isGeneratedFile } from '../utils/repo-files';
 import { isManagedFile } from './managed-files';
 import type { AnalysisSummary, AnalyzedFile, LeftFile, MergeResult, UpstreamContext } from './model';
-import { isHeldPin, isIgnored, isPinned, isUnderAnyFolder, normalizeEntry } from './protection';
+import { ignoredEntries, isHeldPin, isIgnored, isPinned, isUnderAnyFolder, normalizeEntry } from './protection';
 
 /** The protection rules the classifier applies (direction-specific). */
 interface Protection {
@@ -355,9 +355,10 @@ export function classifyFiles(trees: Trees, protection: Protection): AnalyzedFil
   });
 
   // A move within one ignored entry moves nothing in the app, which owns that folder whole: its two paths are read as
-  // any other path upstream added and deleted there.
+  // any other path upstream added and deleted there. One by letter case alone stays a move: a disk may store both as one.
   const withinIgnored = (from: string, to: string) =>
-    protection.entries?.ignored.some((entry) => isUnderAnyFolder(from, [entry]) && isUnderAnyFolder(to, [entry])) ?? false;
+    caseKey(from) !== caseKey(to) &&
+    (protection.entries?.ignored.some((entry) => isUnderAnyFolder(from, [entry]) && isUnderAnyFolder(to, [entry])) ?? false);
   const movedFrom = new Map<string, string>();
   for (const [path, { status, oldPath }] of upstreamChanges)
     if (status === 'R' && oldPath && !withinIgnored(oldPath, path)) movedFrom.set(path, oldPath);
@@ -446,7 +447,7 @@ interface ClassifiedRun {
 }
 
 /**
- * Flag, in place, each drifted file whose text equals upstream's but for the review line (`reviewLineOnly`): the line
+ * Flag, in place, each drifted file whose bytes equal upstream's but for the review line (`reviewLineOnly`): the line
  * records who read the app's copy. Only the blobs of drifted files are read.
  */
 async function flagReviewLines(repoRoot: string, files: AnalyzedFile[], { app, upstream }: Trees): Promise<void> {
@@ -456,7 +457,8 @@ async function flagReviewLines(repoRoot: string, files: AnalyzedFile[], { app, u
   });
   const blobs = await readBlobs(repoRoot, [...new Set(drifted.flatMap(({ appHash, upstreamHash }) => [appHash, upstreamHash]))]);
   for (const { file, appHash, upstreamHash } of drifted) {
-    const [own, theirs] = [appHash, upstreamHash].map((hash) => withoutMark(blobs.get(hash)?.toString('utf8') ?? hash, file.path));
+    // latin1 gives every byte a character of its own, where utf8 reads all invalid bytes as one
+    const [own, theirs] = [appHash, upstreamHash].map((hash) => withoutMark(blobs.get(hash)?.toString('latin1') ?? hash, file.path));
     if (own === theirs) file.reviewLineOnly = true;
   }
 }
@@ -593,7 +595,7 @@ function upgradeProtection(config: RuntimeConfig): Protection {
     isIgnored: (path) => isIgnored(path, config),
     isPinned: (path) => (config.unpinned ? isManagedFile(path) : isPinned(path, config)),
     isHeldPin: (path) => (config.unpinned ? isManagedFile(path) : isHeldPin(path, config)),
-    entries: { ignored: config.ignored ?? [], pinned: config.unpinned ? [] : (config.pinned ?? []) },
+    entries: { ignored: ignoredEntries(config), pinned: config.unpinned ? [] : (config.pinned ?? []) },
   };
 }
 
@@ -647,11 +649,16 @@ export function classifiedResult(files: AnalyzedFile[]): Pick<MergeResult, 'file
   return { files, summary: summarize(files), protectedConflicts };
 }
 
-/** The files upstream moved out of protection whose old path the app has a copy at, which a person may have to port. */
+/**
+ * The files upstream moved between paths of different protection while the app's copy at the old path did not move
+ * along: a person may have to port that copy.
+ */
 export function leftProtection(files: AnalyzedFile[]): LeftFile[] {
-  return files.flatMap(({ path, renamedFrom, oldCopy, isIgnored, isPinned }) =>
-    renamedFrom && oldCopy && oldCopy !== 'absent' && !isIgnored && !isPinned ? [{ from: renamedFrom, to: path, stays: oldCopy === 'stays' }] : [],
-  );
+  return files.flatMap(({ path, renamedFrom, oldCopy, resolution }) => {
+    if (!renamedFrom || !oldCopy || oldCopy === 'absent') return [];
+    const outcome = resolution === 'keep' ? 'kept' : resolution === 'merge' ? 'conflicts' : 'arrives';
+    return [{ from: renamedFrom, to: path, outcome, stays: oldCopy === 'stays' }];
+  });
 }
 
 /** Files the upgrade changes from upstream: upstream's copy, its deletion or git's merge of both sides. */

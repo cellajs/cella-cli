@@ -130,12 +130,20 @@ describe('runReviewHook', () => {
     expect(firstLine('a.ts')).toBe(stamped);
   });
 
-  it('stamps no review line upstream wrote in the commit of an upgrade, whose merge state is gone by then', async () => {
+  it('stamps the status a person raised in the commit of an upgrade, and no line upstream wrote', async () => {
     write('a.ts', '// review:unreviewed\n\nexport const a = 1;\n');
     commit();
     write('.git/hooks/pre-commit', '#!/bin/sh\nenv > .git/hook-env\n');
     fs.chmodSync(path.join(repo, '.git/hooks/pre-commit'), 0o755);
+    const main = exec('git branch --show-current');
+    exec('git switch -qc upstream');
     write('template.ts', '// review:reviewed\n\nexport const t = 1;\n');
+    write('raised.ts', '// review:unreviewed\n\nexport const r = 1;\n');
+    commit();
+    exec(`git switch -q ${main}`);
+    exec('git -c core.hooksPath=/dev/null merge -q --no-ff --no-commit upstream');
+    // A status a person raises while the merge is staged is no line of upstream's
+    setStatus('raised.ts', 'reviewed');
     exec('git add -A');
     await commitSquash(repo, 'chore: upgrade');
 
@@ -145,9 +153,10 @@ describe('runReviewHook', () => {
         .split('=') ?? [];
     exec('git reset -q --soft HEAD^');
     vi.stubEnv(name, value);
-    await runReviewHook(repo, ['template.ts']);
+    await runReviewHook(repo, ['template.ts', 'raised.ts']);
     vi.unstubAllEnvs();
     expect(firstLine('template.ts')).toBe('// review:reviewed');
+    expect(firstLine('raised.ts')).toMatch(/^\/\/ review:reviewed by:/);
   });
 
   it('keeps a stamp that arrives without a merge in progress, and stamps a status raised on a stamped line', async () => {

@@ -12,7 +12,6 @@ import { classifiedResult, classifyUpgrade, leftProtection } from './classify';
 import { BehindUpgradePointError, openUpgradeRange, requireUpstreamConfigFollowed, UpstreamConfigChangedError } from './gates';
 import type { MergeResult } from './model';
 import { runPackages } from './package-json-merge';
-import { isIgnored } from './protection';
 import { buildUpgradeCommitMessage, guardAgainstOpenUpgradePr, shipUpgradeBranch } from './pull-requests';
 import { type NextStep, printEngineReports, printNextSteps, printUpgradeComplete, printUpstreamOverrideChanges, readUpstreamReports } from './report';
 import { existingUpgradeReviewPage, type ReviewPageReport, reportReviewPage, reviewStep } from './review-page';
@@ -112,7 +111,7 @@ export async function runUpgrade(config: RuntimeConfig): Promise<UpgradeRunResul
       await commitRenamedApp(repoRoot, renamed);
       printProgressStep('renames', renamesDetail(renamed));
     }
-    const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files, (path) => isIgnored(path, runConfig));
+    const applied = await applyDirectMerge(repoRoot, upstream.ref, upstream.mergeRef, files, runConfig);
     const staged = await settleMerge(repoRoot, files, applied);
     await runPackages(runConfig, upstream, applied.remainingConflicts);
 

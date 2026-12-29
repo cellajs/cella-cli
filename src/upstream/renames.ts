@@ -2,7 +2,9 @@
 
 import { posix } from 'node:path';
 import { z } from 'zod';
-import { codeText, scriptExtensions } from '../style/comments';
+import { fileComments, scriptExtensions } from '../style/comments';
+import { moduleSpecifiers } from '../style/import-rules';
+import { blankOut } from '../style/rule';
 import { isGeneratedFile } from '../utils/repo-files';
 import { isUpstreamOnly, pendingFile, renamesFile } from './alignments';
 import { isPackageJson, manifestFile } from './managed-files';
@@ -301,14 +303,21 @@ const codeExtensions = new Set([...scriptExtensions, '.sql']);
 
 const identifier = /[A-Za-z_$][A-Za-z0-9_$]*/g;
 
+/** A script with its comments and module specifiers blanked, each other character left at its offset. */
+function withoutPaths(path: string, source: string): string {
+  const ranges = [...fileComments(path, source), ...moduleSpecifiers(path, source)];
+  return ranges.reduce((text, { offset, end }) => text.slice(0, offset) + blankOut(text.slice(offset, end)) + text.slice(end), source);
+}
+
 /**
- * Where a rename turned a name in the code of `before` into one its code already held. Two words of a string or a
- * comment, such as an import path, are no names and join nothing.
+ * Where a rename turned a name of `before` into one it already held. The words of a script's comment or import path are
+ * no names and join nothing; those of any other string are, since a key, a `case` label or a union member may be one.
  */
 function joinedNames(path: string, before: string, after: string): JoinedName[] {
-  // Only a file whose words join anywhere is parsed
-  if (joinedIdentifiers(path, before, after).length === 0) return [];
-  return joinedIdentifiers(path, codeText(path, before), codeText(path, after));
+  const joined = joinedIdentifiers(path, before, after);
+  // Only a script whose words join anywhere is parsed
+  if (joined.length === 0 || !scriptExtensions.has(posix.extname(path))) return joined;
+  return joinedIdentifiers(path, withoutPaths(path, before), withoutPaths(path, after));
 }
 
 /**

@@ -27,12 +27,17 @@ export function isUnderAnyFolder(filePath: string, folders: string[]): boolean {
   });
 }
 
+/** The config entries no merge touches: the `ignored` ones, and the `unrelated` ones, whose paths hold no template file. */
+export function ignoredEntries(config: CellaCliConfig): string[] {
+  return [...(config.ignored ?? []), ...(config.unrelated ?? [])];
+}
+
 /**
- * Whether a file is inside an ignored path, or one every app ignores without listing it: an upstream-only path
- * (alignments) and generated output, which the app's own build step writes.
+ * Whether a file is inside an ignored or unrelated path, or one every app ignores without listing it: an upstream-only
+ * path (alignments) and generated output, which the app's own build step writes.
  */
 export function isIgnored(filePath: string, config: CellaCliConfig): boolean {
-  return isUpstreamOnly(filePath) || isGeneratedFile(filePath) || isUnderAnyFolder(filePath, config.ignored || []);
+  return isUpstreamOnly(filePath) || isGeneratedFile(filePath) || isUnderAnyFolder(filePath, ignoredEntries(config));
 }
 
 /**

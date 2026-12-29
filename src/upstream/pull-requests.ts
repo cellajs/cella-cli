@@ -27,7 +27,7 @@ import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
 import { classifiedResult, classifyUpgradeRun } from './classify';
 import type { LeftFile } from './model';
-import { type NextStep, printNextSteps } from './report';
+import { describeLeft, type NextStep, printNextSteps } from './report';
 import { listRunChanges, printRunChanges } from './run-changes';
 import { readLeftProtection, readMergeConflicts, resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
 import { readManifest, readManifestAtRef, readUpgradePointAtRef, readUpgradeRange } from './upgrade-point';
@@ -247,11 +247,8 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
   }
 
   if (leftProtection && leftProtection.length > 0) {
-    lines.push('', `**Moved out of protection**: ${plural(leftProtection.length, 'file')}, which upstream's copy now fills at the new path.`, '');
-    for (const { from, to, stays } of leftProtection)
-      lines.push(
-        `- ${codeSpan(from)} → ${codeSpan(to)}: ${stays ? "the app's edited copy stays at the old path, to port" : "the app's unedited copy is deleted"}`,
-      );
+    lines.push('', `**Moved in upstream, out of a protected path or onto the app's own file**: ${plural(leftProtection.length, 'file')}.`, '');
+    for (const file of leftProtection) lines.push(`- ${codeSpan(file.from)} → ${codeSpan(file.to)}: ${describeLeft(file, "the app's")}`);
   }
 
   if (alignments && alignments.total > 0) {

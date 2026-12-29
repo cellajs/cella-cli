@@ -2,7 +2,7 @@
 
 import { basename } from 'node:path';
 import ts from '@typescript/typescript6';
-import { codeText, fileComments } from './comments';
+import { fileComments } from './comments';
 import { type Finding, lineColumn, parseSource, type Rule } from './rule';
 
 /** A cast that a template helper replaces. */
@@ -75,6 +75,32 @@ const castTable: CastRule[] = [
     message: 'narrow the object with isRecord: keyof object is never and unchecks the read',
   },
 ];
+
+const literalKinds = new Set([
+  ts.SyntaxKind.StringLiteral,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle,
+  ts.SyntaxKind.TemplateTail,
+  ts.SyntaxKind.JsxText,
+]);
+
+let lastCode: { file: string; source: string; text: string } | undefined;
+
+/** `source` with its comments and the text of its strings, templates and JSX text blanked; the rules of one file share it. */
+function codeText(file: string, source: string): string {
+  if (lastCode?.file === file && lastCode.source === source) return lastCode.text;
+  const sourceFile = parseSource(file, source);
+  const ranges = fileComments(file, source).map(({ offset, end }) => [offset, end]);
+  sourceFile.forEachChild(function visit(node) {
+    if (literalKinds.has(node.kind)) ranges.push([node.getStart(sourceFile), node.end]);
+    else node.forEachChild(visit);
+  });
+  const chars = source.split('');
+  for (const [start, end] of ranges) for (let i = start; i < end; i++) if (chars[i] !== '\n') chars[i] = ' ';
+  lastCode = { file, source, text: chars.join('') };
+  return lastCode.text;
+}
 
 /** The lines a comment of the file covers. */
 function commentLines(file: string, source: string): Set<number> {

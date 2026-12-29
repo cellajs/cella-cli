@@ -33,7 +33,12 @@ A pin by name holds your edits only. A stub you never changed follows upstream, 
 `pinned` entry would keep the old copy. An entry for a path a name already protects draws a warning.
 
 After the merge every ignored path is as your last commit has it, also where git paired one of its files with a file
-upstream renamed. A rename inside an ignored folder changes nothing in your app.
+upstream renamed. A rename inside an ignored folder changes nothing in your app. Where upstream renamed the ignored
+folder whole, your files there move along, and one upstream never had is a conflict at its new path.
+
+No file of your app disappears without a conflict, unless you never edited it and upstream deleted it. A file git merged
+or moved into a path the upgrade keeps as yours goes back to its own path. The run lists it under `put back`, and
+upstream's change to it is left out.
 
 When upstream moves a protected file, your copy moves with it where the protection moves too: the new path is
 protected, the entry is that file, or upstream renamed the entry's whole folder. The upgrade reads upstream's moves
@@ -41,10 +46,14 @@ commit by commit, so it follows a file upstream also edited since your last upgr
 
 A file that leaves protection arrives as upstream has it: one moved out of a folder upstream still has, or one that lost
 its `.app.` name. Your edited copy stays at the old path for you to port, and an unedited copy is deleted. The run and
-the upgrade PR list each such file with both paths.
+the upgrade PR list each such file with both paths and what the new one holds: upstream's copy, or a conflict with your
+own file there. They also list an edited file upstream moved onto your own file in an ignored folder: both of yours stay.
 
-`unrelated` lists paths that hold other software than the app built from the template, such as an old client. An
-alignment's word renames and its `grep` terms pass over them. It protects nothing from a merge.
+`unrelated` lists paths that hold other software than the app built from the template, such as an old client, and no
+template file. An upgrade treats them as ignored. An alignment's word renames change nothing there, also inside an
+ignored folder they rename, and its `grep` terms pass over them.
+
+The merge needs git 2.38 or newer.
 
 ## Upstream tracking
 
@@ -105,7 +114,7 @@ Words in strings and comments join no names.
 Let the rerun commit: the upgrade commit has a single parent, and its PR holds the incremental diff alone. A manual
 `git commit` records a merge commit, whose PR lists upstream's whole history. An upgrade branch is safe to delete once
 its PR merges: the first run of the next upgrade deletes each local one whose remote branch is gone. The upgrade commit
-keeps the review lines upstream wrote as they are: the commit hook stamps none of them with your name.
+keeps the review lines upstream wrote as they are, and the commit hook stamps only a status you raised yourself.
 
 `upgrade` also runs from a linked worktree while another has the trunk checked out. Commits on HEAD that build on the
 trunk, such as a CLI bump, ride in the upgrade PR.

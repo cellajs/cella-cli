@@ -23,14 +23,15 @@ interface RunContext {
   repoRoot: string;
   /** False in `pnpm check`: a review is stamped against the commit that records it. */
   stamp: boolean;
-  /** A merge, cherry-pick, revert or upgrade commit brings lines that others stamped: they stay as they arrive. */
+  /** A merge, cherry-pick or revert brings lines that others stamped: they stay as they arrive. */
   replaying: boolean;
+  /** The upstream commit an upgrade commit brings: a line equal to that commit's is upstream's and takes no stamp. */
+  upstreamCommit: string | undefined;
   /** The committer's handle, read on the first stamp; undefined when git names no handle. */
   reviewer: () => Promise<string | undefined>;
 }
 
 async function isReplaying(repoRoot: string): Promise<boolean> {
-  if (process.env[upgradeCommitVariable]) return true;
   const refs = await Promise.all(
     ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].map((ref) => git(['rev-parse', '-q', '--verify', ref], repoRoot, { ignoreErrors: true })),
   );
@@ -45,9 +46,9 @@ async function readHandle(repoRoot: string): Promise<string | undefined> {
   return /^[\w-]+$/.test(handle) ? handle : undefined;
 }
 
-/** The review line of the file as the last commit holds it; undefined for a file that commit lacks. */
-async function committedLine(repoRoot: string, file: string): Promise<string | undefined> {
-  const text = await git(['show', `HEAD:${file}`], repoRoot, { ignoreErrors: true });
+/** The review line of the file as the commit `ref` holds it; undefined for a file that commit lacks. */
+async function committedLine(repoRoot: string, ref: string, file: string): Promise<string | undefined> {
+  const text = await git(['show', `${ref}:${file}`], repoRoot, { ignoreErrors: true });
   if (!text) return undefined;
   const lines = text.split('\n');
   return lines[markLineIndex(lines, file)];
@@ -92,12 +93,13 @@ async function writeMark(context: RunContext, file: string): Promise<Outcome> {
   }
 
   if (!context.stamp || context.replaying) return keep();
-  const committed = await committedLine(context.repoRoot, file);
+  const committed = await committedLine(context.repoRoot, 'HEAD', file);
   const before = committed === undefined ? undefined : readMark(committed, file);
   // Compared by field: a line the commit only rewrites in today's form is no new review.
   if (mark.status === before?.status && sameStamp(mark, before)) return keep();
   // A person rewrites only the status: a stamp the last commit lacks came with the file, from an upgrade or a rename.
   if (mark.stamp && !sameStamp(mark, before)) return keep();
+  if (context.upstreamCommit && (await committedLine(context.repoRoot, context.upstreamCommit, file)) === current) return keep();
 
   const handle = await context.reviewer();
   if (!handle) return { error: `${file}:${index + 1}: git names no handle to stamp: set yours with git config review.handle <github-handle>` };
@@ -119,6 +121,7 @@ export async function writeMarks(repoRoot: string, paths: string[], stamp: boole
     repoRoot,
     stamp,
     replaying: await isReplaying(repoRoot),
+    upstreamCommit: process.env[upgradeCommitVariable],
     reviewer: () => {
       handle ??= readHandle(repoRoot);
       return handle;

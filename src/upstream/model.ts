@@ -86,10 +86,18 @@ export interface AnalyzedFile {
   upstreamLinesAbsent?: number;
 }
 
-/** A file upstream moved out of a protected path: where from and to, and whether the app's copy stays at the old path. */
+/**
+ * What the new path of a moved file holds: upstream's copy (`arrives`), a conflict of it with the app's own file there
+ * (`conflicts`), or that own file alone, at an ignored path (`kept`).
+ */
+export const leftOutcomes = ['arrives', 'conflicts', 'kept'] as const;
+
+/** A file upstream moved out of a protected path, or into an ignored one the app has its own file at. */
 export interface LeftFile {
   from: string;
   to: string;
+  outcome: (typeof leftOutcomes)[number];
+  /** Whether the app's copy stays at the old path: an edited one does, an unedited one is deleted. */
   stays: boolean;
 }
 
