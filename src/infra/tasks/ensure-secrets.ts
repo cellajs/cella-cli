@@ -11,7 +11,7 @@ export type EnsureSecretsClient = Pick<SecretManagerClient, 'getSecretByName' | 
 };
 
 /** A fresh generated value: 32 URL-safe characters from 192 random bits. */
-function generateSecretValue(): string {
+export function generateSecretValue(): string {
   return randomBytes(24).toString('base64url');
 }
 
@@ -24,7 +24,7 @@ function generateSecretValue(): string {
 export async function ensureSecrets(opts: {
   client: EnsureSecretsClient;
   secrets?: readonly RuntimeSecretDefinition[];
-  /** Rotate: a fresh value for every rotatable secret, the ones derived from it recomputed; connection strings are ensure-database's. */
+  /** Rotate: a fresh value for every secret with `rotatable: true`, the ones derived from it recomputed; connection strings are ensure-database's. */
   rotate?: boolean;
   log?: (message: string) => void;
 }): Promise<string[]> {

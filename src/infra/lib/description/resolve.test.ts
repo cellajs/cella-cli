@@ -129,6 +129,16 @@ describe('the description rejects', () => {
       (f) => Object.assign(f.runtimeSecrets.MAIL_API_KEY, { rotatable: true }),
     ],
     [
+      'rotatable: list without generation: random',
+      'runtimeSecrets.MAIL_API_KEY.rotatable',
+      (f) => Object.assign(f.runtimeSecrets.MAIL_API_KEY, { rotatable: 'list' }),
+    ],
+    [
+      'a rotatable that is another word',
+      'runtimeSecrets.SIGNING_KEY.rotatable',
+      (f) => Object.assign(f.runtimeSecrets.SIGNING_KEY, { rotatable: 'lists' }),
+    ],
+    [
       'secret on a value the engine makes',
       'runtimeSecrets.SIGNING_KEY.secret',
       (f) => Object.assign(f.runtimeSecrets.SIGNING_KEY, { secret: false }),
@@ -383,6 +393,7 @@ describe('the app stage reads appConfig', () => {
 describe('the description defaults', async () => {
   const { appServices, runtimeSecretsConfig, proxyHeaders } = await resolveWith();
   const { derivedFrom, ...derived } = runtimeSecretsConfig.publicKey;
+  const listed = await resolveWith((f) => Object.assign(f.runtimeSecrets.SIGNING_KEY, { rotatable: 'list' }));
 
   const cases: [fact: string, actual: unknown, expected: unknown][] = [
     ['the image of a service that builds its own', appServices.api.image, '${REGISTRY}/api:${API_TAG:-latest}'],
@@ -395,6 +406,7 @@ describe('the description defaults', async () => {
       runtimeSecretsConfig.signingKey,
       expect.objectContaining({ valueSource: 'engine', generation: 'random', required: true, rotatable: true }),
     ],
+    ['a generated list of keys', listed.runtimeSecretsConfig.signingKey, expect.objectContaining({ generation: 'random', rotatable: 'list' })],
     ['a derived secret', derived, expect.objectContaining({ valueSource: 'engine', generation: 'manual', required: true })],
     ['its derivation', { secretId: derivedFrom?.secretId, value: await derivedFrom?.derive('k') }, { secretId: 'signingKey', value: 'public:k' }],
     ['the proxy header values', proxyHeaders, appExports['shared/csp.ts']?.headers],

@@ -8,7 +8,12 @@ import { parseStored } from '../utils/stored';
 const rotationRecordSchema = z.object({ at: z.string(), by: z.string() });
 
 /** One rotation: when, and who ran it. */
-type RotationRecord = z.infer<typeof rotationRecordSchema>;
+export type RotationRecord = z.infer<typeof rotationRecordSchema>;
+
+const dataKeysRecordSchema = rotationRecordSchema.extend({ step: z.enum(['added', 'promoted', 'dropped']) });
+
+/** The step of a data key rotation that was done last: the next run follows from it (tasks/rotate-key-list.ts). */
+export type RecordedKeyStep = z.infer<typeof dataKeysRecordSchema>['step'];
 
 const rotationsSchema = z.object({
   counter: z.int().min(0),
@@ -18,6 +23,8 @@ const rotationsSchema = z.object({
   secrets: rotationRecordSchema.optional(),
   /** The last change of an operator value, in `env` or by an import: it rotates nothing, only replaces the machines. */
   values: rotationRecordSchema.optional(),
+  /** The last step of a rotation of the keys that encrypt stored data. */
+  dataKeys: dataKeysRecordSchema.optional(),
 });
 
 /**
@@ -28,7 +35,7 @@ const rotationsSchema = z.object({
 export type Rotations = z.infer<typeof rotationsSchema>;
 
 /** What a rotation rotated, each kind with its own last record. */
-type RotationKind = 'keys' | 'secrets' | 'values';
+type RotationKind = 'keys' | 'secrets' | 'values' | 'dataKeys';
 
 /** One version or delete marker of an object, as `ListObjectVersions` lists it, newest first. */
 interface ObjectVersion {
@@ -173,7 +180,7 @@ export async function readRotations(s3: S3Like, bucket: string, stack: string): 
 }
 
 /** Record a rotation of one kind: the counter rises, so every machine a deploy keeps from before it is replaced. */
-export function withRotation(rotations: Rotations, kind: RotationKind, record: RotationRecord): Rotations {
+export function withRotation<TKind extends RotationKind>(rotations: Rotations, kind: TKind, record: NonNullable<Rotations[TKind]>): Rotations {
   return { ...rotations, counter: rotations.counter + 1, [kind]: record };
 }
 
@@ -181,17 +188,20 @@ export function withRotation(rotations: Rotations, kind: RotationKind, record: R
  * Record a rotation. The caller holds the lease; the write is conditional on the object it read, so a write that raced it fails loudly and
  * nothing is lost. A stored record that does not parse throws.
  */
-export async function recordRotation(opts: {
-  s3: S3Like;
-  bucket: string;
-  stack: string;
-  kind: RotationKind;
-  by: string;
-  now?: Date;
-}): Promise<Rotations> {
+export async function recordRotation(
+  opts: {
+    s3: S3Like;
+    bucket: string;
+    stack: string;
+    by: string;
+    now?: Date;
+  } & ({ kind: Exclude<RotationKind, 'dataKeys'> } | { kind: 'dataKeys'; step: RecordedKeyStep }),
+): Promise<Rotations> {
   const { body, etag } = await readObjectText(opts.s3, opts.bucket, rotationsKey(opts.stack));
   const rotations: Rotations = body ? parseRotations(body) : { counter: 0 };
-  const next = withRotation(rotations, opts.kind, { at: (opts.now ?? new Date()).toISOString(), by: opts.by });
+  const record: RotationRecord = { at: (opts.now ?? new Date()).toISOString(), by: opts.by };
+  const next =
+    opts.kind === 'dataKeys' ? withRotation(rotations, opts.kind, { ...record, step: opts.step }) : withRotation(rotations, opts.kind, record);
   await putJsonObject(opts.s3, opts.bucket, rotationsKey(opts.stack), `${JSON.stringify(next, null, 2)}\n`, conditionOn(etag));
   return next;
 }

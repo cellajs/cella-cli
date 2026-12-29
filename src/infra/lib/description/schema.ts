@@ -117,7 +117,8 @@ export const runtimeSecretSchema = z
     secretName: kebab.optional(),
     required: z.boolean().optional(),
     generation: z.literal('random').optional(),
-    rotatable: z.boolean().optional(),
+    /** What a rotation does with the generated value: `true` replaces it, `list` adds a key to it and later drops the older one. */
+    rotatable: z.union([z.boolean(), z.literal('list')], 'takes true, false or list').optional(),
     group: z.string().optional(),
     derivedFrom: z.strictObject({ secret: variable, with: referenceSchema }).optional(),
     /** False for a value the operator sets that is no secret, such as an email address or a public client id: `env` shows it as it is typed. */

@@ -30,9 +30,10 @@ export interface RuntimeSecretConfig {
   /**
    * A generated value `rotate-secrets` may replace: one that protects no stored data (a signing key, a secret two services share). A key that
    * encrypts or hashes stored data is left out: a new value would leave that data unreadable or unmatched. A value derived from a rotatable
-   * one follows it.
+   * one follows it. `'list'` marks a comma-separated list of keys, whose first entry encrypts and every entry decrypts: `rotate-secrets`
+   * leaves it, and `rotate-data-keys` replaces its key one step a run (tasks/rotate-key-list.ts).
    */
-  rotatable?: boolean;
+  rotatable?: boolean | 'list';
 }
 
 /** A runtime-secret id, a plain string: store contributions register ids outside the app-config key union. Load-time validation rejects duplicates. */

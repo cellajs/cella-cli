@@ -152,7 +152,7 @@ runtimeSecrets:
     generation: random
     rotatable: true
     services: [ backend, yjs ]
-  # This one and the next are not rotatable: they protect stored data.
+  # rotate-secrets leaves this one and the next: they protect stored data.
   DATA_HASH_SECRET:
     secretName: pii-hash-secret
     description: HMAC pepper for PII-derived pseudonyms and stored token hashes
@@ -162,6 +162,7 @@ runtimeSecrets:
     secretName: data-encryption-key
     description: Root key for reversible encryption of sensitive database fields
     generation: random
+    rotatable: list
     services: [ backend, mcp, oauth, jobs ]
   ADMIN_EMAIL:
     description: Primary administrative contact email

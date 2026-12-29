@@ -57,9 +57,13 @@ describe('ensureSecrets', () => {
     expect(writes).toEqual({});
   });
 
-  it('must not rotate a key that protects stored data: the data would become unreadable', async () => {
-    const { client, writes } = fakeSecretStore({ '/runtime/data-encryption-key': 'kept-data-key-of-32-characters-x' });
-    await ensureSecrets({ client, secrets: [secret('data-encryption-key')], rotate: true, log: () => {} });
+  const kept: [what: string, definition: RuntimeSecretDefinition][] = [
+    ['a value that is not rotatable', { ...secret('pii-hash-secret'), rotatable: undefined }],
+    ['a list of keys', { ...secret('data-encryption-key'), rotatable: 'list' }],
+  ];
+  it.each(kept)('must not rotate %s: the stored data it protects would become unreadable', async (_what, definition) => {
+    const { client, writes } = fakeSecretStore({ [`/runtime/${definition.secretName}`]: 'kept-data-key-of-32-characters-x' });
+    await ensureSecrets({ client, secrets: [definition], rotate: true, log: () => {} });
     expect(writes).toEqual({});
   });
 

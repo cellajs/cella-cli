@@ -113,8 +113,15 @@ describe('rotations', () => {
     const once = withRotation({ counter: 0 }, 'keys', { at: 'a', by: 'x' });
     const twice = withRotation(once, 'secrets', { at: 'b', by: 'y' });
     const thrice = withRotation(twice, 'values', { at: 'c', by: 'z' });
-    expect(thrice).toEqual({ counter: 3, keys: { at: 'a', by: 'x' }, secrets: { at: 'b', by: 'y' }, values: { at: 'c', by: 'z' } });
-    expect(parseRotations(JSON.stringify(thrice))).toEqual(thrice);
+    const last = withRotation(thrice, 'dataKeys', { at: 'd', by: 'x', step: 'added' });
+    expect(last).toEqual({
+      counter: 4,
+      keys: { at: 'a', by: 'x' },
+      secrets: { at: 'b', by: 'y' },
+      values: { at: 'c', by: 'z' },
+      dataKeys: { at: 'd', by: 'x', step: 'added' },
+    });
+    expect(parseRotations(JSON.stringify(last))).toEqual(last);
   });
 
   it('writes the rotation conditional on the object it read, so a racing write fails loudly', async () => {
