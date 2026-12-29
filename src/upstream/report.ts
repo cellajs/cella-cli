@@ -15,10 +15,10 @@ import {
 } from '../utils/git';
 import { fitText, padVisible, shortAge, terminalColumns } from '../utils/layout';
 import { isGeneratedFile } from '../utils/repo-files';
-import { changedFromUpstream } from './classify';
+import { changedFromUpstream, leftProtection, unmergedFiles } from './classify';
 import { compareUpstreamOverrides } from './config-gate';
 import { configFile, isManagedFile } from './managed-files';
-import type { AnalysisSummary, AnalyzedFile, FileStatus, MergeResult, UpstreamContext } from './model';
+import type { AnalysisSummary, AnalyzedFile, FileStatus, LeftFile, MergeResult, UnmergedFile, UpstreamContext } from './model';
 import { groupIgnoredUpstreamChanges } from './protection';
 import { defaultUpstreamRemote, resolveUpstream } from './upstream-ref';
 
@@ -274,6 +274,13 @@ const summaryStatusConfig: Record<SummaryStatus, StatusConfig> = {
   ignored: { ...statusConfig.ignored, description: 'protected by ignored config' },
 };
 
+/** One line with the count of files that differ from upstream in their review line alone. Silent when there are none. */
+export function printReviewLineOnly(files: AnalyzedFile[]): void {
+  const count = files.filter((file) => file.reviewLineOnly).length;
+  if (count > 0)
+    console.info(pc.dim(`\n  ${plural(count, 'file differs', 'files differ')} from upstream in the review line alone, not counted as drifted`));
+}
+
 /** The grouped count of every status, under its own section header. */
 export function printSummary(summary: AnalysisSummary, title = 'summary'): void {
   printSectionHeader(pc.cyan(title));
@@ -300,9 +307,9 @@ export function printSummary(summary: AnalysisSummary, title = 'summary'): void 
   }
 }
 
-/** Files with `status`, managed files left out: the list each analyze file group prints. */
+/** Files with `status`, managed files and those that differ in their review line alone left out: the list each analyze file group prints. */
 export function filesWithStatus(files: AnalyzedFile[], status: FileStatus): AnalyzedFile[] {
-  return files.filter((f) => f.status === status && !isManagedFile(f.path));
+  return files.filter((f) => f.status === status && !f.reviewLineOnly && !isManagedFile(f.path));
 }
 
 /**
@@ -313,6 +320,52 @@ export function filesWithStatus(files: AnalyzedFile[], status: FileStatus): Anal
 function findProtectedBehind(files: AnalyzedFile[]): AnalyzedFile[] {
   // Generated output is rebuilt from the app's own sources, so upstream's copy has nothing to adopt.
   return files.filter((file) => file.upstreamChanged && !isManagedFile(file.path) && !isGeneratedFile(file.path));
+}
+
+/** What an upgrade does at both paths of a file upstream moved, with `whose` for the app's copies (`your`, `the app's`). */
+export function describeLeft({ outcome, stays }: LeftFile, whose: string): string {
+  const atNewPath = {
+    arrives: "upstream's copy arrives",
+    conflicts: `git merges upstream's copy with ${whose} own file there, a conflict to resolve`,
+    kept: `${whose} own file there stays, without upstream's copy`,
+  }[outcome];
+  return `${atNewPath}; ${whose} ${stays ? 'edited copy stays at the old path, to port' : 'unedited copy at the old path is deleted'}`;
+}
+
+/** Files upstream moved out of a protected path, or onto the app's own file in an ignored one, each with what both paths hold. Prints nothing when empty. */
+export function printLeftProtection(files: AnalyzedFile[]): void {
+  const left = leftProtection(files);
+  if (left.length === 0) return;
+
+  console.info();
+  console.info(
+    `${warningMark} ${pc.yellow(`upstream moved ${plural(left.length, 'file')} out of a path you protect, or onto your own file in an ignored one`)}`,
+  );
+  for (const file of left) console.info(`  ${file.from} → ${file.to} ${(file.stays ? pc.yellow : pc.dim)(`· ${describeLeft(file, 'your')}`)}`);
+  if (left.some(({ stays }) => stays)) console.info(pc.dim('  port what you changed to the new path by hand, then delete the old one.'));
+}
+
+/** What upstream did that no merge brings to a file of the app, with `whose` for the app's copies and `other` as it is printed. */
+export function describeUnmerged(kind: UnmergedFile['kind'], other: string, whose: string): string {
+  return {
+    moved: `upstream moved the same file to ${other}: both copies stay`,
+    deleted: `upstream deleted the original, ${other}: ${whose} copy stays`,
+    changed: `upstream's change to ${other} is not in ${whose} moved copy`,
+    folder: `upstream moved its folder to ${other}: ${whose} file stays in the old one`,
+  }[kind];
+}
+
+/** Files of the app that stay as they are, without a conflict, each with what upstream did. Prints nothing when empty. */
+export function printUnmerged(files: AnalyzedFile[]): void {
+  const unmerged = unmergedFiles(files);
+  if (unmerged.length === 0) return;
+
+  console.info();
+  const count = plural(unmerged.length, 'file of your app stays as it is', 'files of your app stay as they are');
+  console.info(
+    `${warningMark} ${pc.yellow(`${count}, without a conflict, where upstream moved, changed or deleted the original or moved the folder`)}`,
+  );
+  for (const { path, kind, other } of unmerged) console.info(`  ${path} ${pc.yellow(`· ${describeUnmerged(kind, other, 'your')}`)}`);
 }
 
 /**
@@ -336,8 +389,9 @@ export function protectionIcon(file: AnalyzedFile): string {
   return file.isIgnored ? statusConfig.ignored.icon : statusConfig.pinned.icon;
 }
 
-/** Per-file detail: how many lines upstream changed (dropped by the app-wins resolution). */
+/** Per-file detail: how many lines upstream changed (dropped by the app-wins resolution), or that it deleted the file. */
 function formatUpstreamChangedLines(file: AnalyzedFile): string {
+  if (!file.existsInUpstream) return pc.yellow(' · deleted upstream: its content may belong in a file that arrived in this upgrade');
   if (file.upstreamChangedLines === undefined) return '';
   return pc.yellow(` · ${plural(file.upstreamChangedLines, 'line')} changed upstream`);
 }
@@ -500,12 +554,16 @@ export function printMaskingPinWarning(files: AnalyzedFile[]): void {
 }
 
 /**
- * Print the post-engine report block shared by analyze and upgrade: the summary, then the upstream
+ * Print the post-engine report block of an upgrade: the summary, the files that left protection or that no merge brings
+ * upstream's part to, then the upstream
  * changes the upgrade never brings in (ignored paths and upstream's own CLI config), and pins that
  * freeze a file at the old upstream unseen (no conflict, no type error).
  */
 export function printEngineReports(result: MergeResult, title: string): void {
   printSummary(result.summary, title);
+  printReviewLineOnly(result.files);
+  printLeftProtection(result.files);
+  printUnmerged(result.files);
   printIgnoredUpstreamChanges(result);
   printUpstreamOverrideChanges(result);
   printMaskingPinWarning(result.files);

@@ -4,7 +4,8 @@ import process from 'node:process';
 import { defaultBranch } from '../config/load';
 import type { RuntimeConfig } from '../config/types';
 import pc from '../utils/colors';
-import { checkMark, hyperlink, plural, writeStdout } from '../utils/display';
+import { checkMark, divider, hyperlink, plural, writeStdout } from '../utils/display';
+import { errorMessage } from '../utils/errors';
 import { ensureRemote, git, gitHubRepo, revParse } from '../utils/git';
 import { isAppFile, isGeneratedFile } from '../utils/repo-files';
 import { printable } from '../utils/terminal-text';
@@ -49,6 +50,7 @@ const showListMax = 30;
 export type AlignOptions =
   | { job: 'list'; all: boolean; json: boolean }
   | { job: 'show'; id: string }
+  | { job: 'show'; all: true }
   | { job: 'run'; id: string; codemodArgs: string[] }
   | { job: 'rename'; id: string; write: boolean }
   | { job: 'mark'; ids: string[]; outcome: Outcome[]; missed?: string }
@@ -165,9 +167,10 @@ export async function alignmentsStep(config: RuntimeConfig, view: AlignmentsView
 
 /** Read the app's `pinned` and `ignored` entries and its differences from the upgrade point, for the derived fields. */
 async function readAppView(config: RuntimeConfig, ref: string): Promise<AppView> {
-  const { pinned = [], ignored = [] } = config;
+  const { pinned = [], ignored = [], unrelated = [] } = config;
   // The pending list names each open alignment by id, which would match its own grep terms
-  const counts = (path: string) => path !== pendingFile && !isManagedFile(path) && !isGeneratedFile(path) && !isUpstreamOnly(path);
+  const counts = (path: string) =>
+    path !== pendingFile && !isManagedFile(path) && !isGeneratedFile(path) && !isUpstreamOnly(path) && !isUnderAnyFolder(path, unrelated);
   const [out, leftOut] = await Promise.all([
     git(['diff', '--name-only', '--no-renames', '-z', ref, '--'], config.repoRoot),
     readLeftOut(config.repoRoot, ref),
@@ -313,6 +316,21 @@ async function showAlignment(config: RuntimeConfig, ref: string, pending: string
   );
 }
 
+/**
+ * `align show --all`: every open alignment in the list's order, each as `show <id>` prints it under a line with its
+ * number. One upstream no longer has says so in its place.
+ */
+async function showOpenAlignments(config: RuntimeConfig, ref: string, pending: string[]): Promise<void> {
+  if (pending.length === 0) console.info(pc.dim('no open alignments'));
+  for (const [index, id] of pending.entries()) {
+    if (index > 0) console.info();
+    console.info(divider);
+    console.info(`${pc.bold(`alignment ${index + 1} of ${pending.length}`)}  ${id}`);
+    console.info(divider);
+    await showAlignment(config, ref, pending, id).catch((error: unknown) => console.info(pc.dim(errorMessage(error))));
+  }
+}
+
 /** `align mark <ids…>`: move handled alignments from the pending list to the marks; a marked id takes a new outcome. */
 async function markAlignments(config: RuntimeConfig, ref: string, options: Extract<AlignOptions, { job: 'mark' }>): Promise<void> {
   const { pending, marks } = await readAlignmentsRecord(config.repoRoot);
@@ -411,8 +429,10 @@ export async function runAlign(config: RuntimeConfig, options: AlignOptions): Pr
   const pending = await readPending(config.repoRoot);
   if (options.job === 'mark') await markAlignments(config, ref, options);
   else if (options.job === 'report') await reportAlignments(config, ref);
-  else if (options.job === 'show') await showAlignment(config, ref, pending, options.id);
-  else await listAlignments(config, ref, pending, options);
+  else if (options.job === 'show') {
+    if ('all' in options) await showOpenAlignments(config, ref, pending);
+    else await showAlignment(config, ref, pending, options.id);
+  } else await listAlignments(config, ref, pending, options);
   return 0;
 }
 

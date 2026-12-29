@@ -88,7 +88,7 @@ const literalKinds = new Set([
 let lastCode: { file: string; source: string; text: string } | undefined;
 
 /** `source` with its comments and the text of its strings, templates and JSX text blanked; the rules of one file share it. */
-function codeText(file: string, source: string): string {
+export function codeText(file: string, source: string): string {
   if (lastCode?.file === file && lastCode.source === source) return lastCode.text;
   const sourceFile = parseSource(file, source);
   const ranges = fileComments(file, source).map(({ offset, end }) => [offset, end]);

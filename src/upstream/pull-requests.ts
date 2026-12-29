@@ -26,9 +26,10 @@ import { printable } from '../utils/terminal-text';
 import { upgradeAlignmentsStep } from './align';
 import { alignmentUrl, listAlignmentIds, type OutcomeRow, outcomeRows, outcomeTable, readAlignmentsRecord } from './alignments';
 import { classifiedResult, classifyUpgradeRun } from './classify';
-import { type NextStep, printNextSteps } from './report';
+import type { LeftFile, UnmergedFile } from './model';
+import { describeLeft, describeUnmerged, type NextStep, printNextSteps } from './report';
 import { listRunChanges, printRunChanges } from './run-changes';
-import { readMergeConflicts, resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
+import { readLeftProtection, readMergeConflicts, readUnmerged, resolveTrunkRef, returnToTrunk, upgradeBranchPrefix } from './upgrade-branch';
 import { readManifest, readManifestAtRef, readUpgradePointAtRef, readUpgradeRange } from './upgrade-point';
 
 /** An open pull request, as returned by `gh pr list --json`. */
@@ -211,13 +212,17 @@ interface UpgradePrBodyInput {
   alignments?: { total: number; open: number; rows: OutcomeRow[] };
   /** Files that conflicted in the upgrade's merge; unset without a record of that merge. */
   conflicts?: string[];
+  /** Files upstream moved out of a protected path in that merge; unset without a record of it. */
+  leftProtection?: LeftFile[];
+  /** Files of the app that merge left as they are, without a conflict, where upstream did something to them; unset without a record of it. */
+  unmerged?: UnmergedFile[];
   /** How many unprotected template files the shipped branch changed against its upgrade point; unset when the analysis failed. */
   drifted?: number;
 }
 
-/** Render the upgrade PR body: where the upgrade moved to, the upstream commits it brought in, its merge's conflicts, the alignments and the drift left. */
+/** Render the upgrade PR body: where the upgrade moved to, the upstream commits it brought in, its merge's conflicts and files that left protection, the alignments and the drift left. */
 export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
-  const { repoSlug, version, fromSha, toSha, commits, totalCount, alignments, conflicts, drifted } = input;
+  const { repoSlug, version, fromSha, toSha, commits, totalCount, alignments, conflicts, leftProtection, unmerged, drifted } = input;
   const githubUrl = repoSlug ? gitHubRepo(repoSlug)?.url : undefined;
   const short = (sha: string) => sha.slice(0, 7);
   const commitRef = (sha: string) => (githubUrl ? `[\`${short(sha)}\`](${githubUrl}/commit/${sha})` : `\`${short(sha)}\``);
@@ -241,6 +246,15 @@ export function buildUpgradePrBody(input: UpgradePrBodyInput): string {
     lines.push('', `**Conflicts** in ${plural(conflicts.length, 'file')}:`, '');
     for (const file of conflicts.slice(0, conflictListMax)) lines.push(`- ${codeSpan(file)}`);
     if (conflicts.length > conflictListMax) lines.push(`- …${plural(conflicts.length - conflictListMax, 'more file')} not shown`);
+  }
+
+  if (leftProtection && leftProtection.length > 0) {
+    lines.push('', `**Moved in upstream, out of a protected path or onto the app's own file**: ${plural(leftProtection.length, 'file')}.`, '');
+    for (const file of leftProtection) lines.push(`- ${codeSpan(file.from)} → ${codeSpan(file.to)}: ${describeLeft(file, "the app's")}`);
+  }
+  if (unmerged && unmerged.length > 0) {
+    lines.push('', `**Left as the app has it, without a conflict**: ${plural(unmerged.length, 'file')}.`, '');
+    for (const { path, kind, other } of unmerged) lines.push(`- ${codeSpan(path)}: ${describeUnmerged(kind, codeSpan(other), "the app's")}`);
   }
 
   if (alignments && alignments.total > 0) {
@@ -273,9 +287,11 @@ async function buildUpgradePrBodyForBranch(config: RuntimeConfig, trunk: string)
   const totalCount = fromSha ? await countCommitsBetween(repoRoot, fromSha, toSha).catch(() => 0) : 0;
   const commits = fromSha && totalCount > 0 ? await listCommitsBetween(repoRoot, fromSha, toSha, commitListMax) : [];
 
-  const [alignments, conflicts, drifted] = await Promise.all([
+  const [alignments, conflicts, leftProtection, unmerged, drifted] = await Promise.all([
     readPrBodyAlignments(repoRoot, toSha, manifest.upstream.repo).catch(() => undefined),
     readMergeConflicts(repoRoot, toSha).catch(() => undefined),
+    readLeftProtection(repoRoot, toSha).catch(() => undefined),
+    readUnmerged(repoRoot, toSha).catch(() => undefined),
     countDrifted(config, toSha).catch(() => undefined),
   ]);
   return buildUpgradePrBody({
@@ -287,6 +303,8 @@ async function buildUpgradePrBodyForBranch(config: RuntimeConfig, trunk: string)
     totalCount,
     alignments,
     conflicts,
+    leftProtection,
+    unmerged,
     drifted,
   });
 }

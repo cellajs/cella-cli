@@ -57,9 +57,13 @@ export function checkAlignmentReadme(source: string): ReadmeCheck {
   return { roots: splitList(frontmatter.get('roots')), errors };
 }
 
+/** A SQL comment line that holds drizzle's statement separator: the separator on a line of its own is none. */
+const separatorInComment = /^\s*--(?!> statement-breakpoint\s*$).*--> statement-breakpoint/;
+
 /**
  * The shape `pnpm cella align` reads in an alignment folder: its name and README on the folder's first file, the README's
- * shape and `roots` exactly beside a codemod on the README, and a rename table the upgrade can apply on `renames.json`.
+ * shape and `roots` exactly beside a codemod on the README, a rename table the upgrade can apply on `renames.json`, and
+ * a `data.sql` an app can place in a drizzle migration.
  */
 export const alignmentRule: Rule = {
   id: 'alignment',
@@ -76,6 +80,10 @@ export const alignmentRule: Rule = {
       if (!names.includes('README.md')) finding(folderPath, 'alignment folder has no README.md');
     }
     if (rest.join('/') === renamesFile) for (const error of checkRenameTable(source).errors) finding(file, error, 1);
+    if (rest.join('/') === 'data.sql')
+      for (const [index, line] of source.split('\n').entries())
+        if (separatorInComment.test(line))
+          finding(file, 'drizzle splits a migration at `--> statement-breakpoint`, in a comment too: word the comment without it', index + 1);
     if (rest.join('/') !== 'README.md') return findings;
     const { roots, errors } = checkAlignmentReadme(source);
     for (const error of errors) finding(file, error, 1);

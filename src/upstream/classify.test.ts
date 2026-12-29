@@ -18,8 +18,6 @@ interface Case {
   upstreamMoves?: Record<string, string>;
   /** New path onto the path the app moved a file away from. */
   appMoves?: Record<string, string>;
-  /** The same for a move with an edit, which git's merge follows at 50% similarity and `-M90%` reads as an add and a delete. */
-  appEditMoves?: Record<string, string>;
   pinned?: string[];
   ignored?: string[];
   expected: [string, string][];
@@ -68,16 +66,25 @@ const cases: Case[] = [
     expected: [],
   },
   {
-    name: "passes the app's own case-only rename with an edit that upstream later edits",
+    // Unpaired, git writes upstream's edit at the old name, which is the app's file on a case-insensitive disk
+    name: "rejects the app's own case-only rename that an edit leaves unpaired, where upstream edits the file",
     base: { 'src/Foo.ts': 'a' },
     app: { 'src/foo.ts': 'a2' },
     upstream: { 'src/Foo.ts': 'b' },
-    appEditMoves: { 'src/foo.ts': 'src/Foo.ts' },
+    expected: [['src/Foo.ts', 'src/foo.ts']],
+  },
+  {
+    name: 'passes a case-only rename in an ignored folder',
+    base: { 'own/Foo.ts': 'a' },
+    app: { 'own/Foo.ts': 'app' },
+    upstream: { 'own/foo.ts': 'a' },
+    upstreamMoves: { 'own/foo.ts': 'own/Foo.ts' },
+    ignored: ['own'],
     expected: [],
   },
 ];
 
-it.each(cases)('$name', ({ base, app, upstream, upstreamMoves, appMoves = {}, appEditMoves = {}, pinned = [], ignored = [], expected }) => {
+it.each(cases)('$name', ({ base, app, upstream, upstreamMoves, appMoves = {}, pinned = [], ignored = [], expected }) => {
   const tree = trees(base, app, upstream, upstreamMoves);
   for (const [to, from] of Object.entries(appMoves)) {
     tree.appChanges.delete(from);
@@ -87,10 +94,10 @@ it.each(cases)('$name', ({ base, app, upstream, upstreamMoves, appMoves = {}, ap
   const files = classifyFiles(tree, {
     isIgnored: (path) => isUnderAnyFolder(path, ignored),
     isPinned: (path) => isUnderAnyFolder(path, pinned),
+    entries: { ignored, pinned },
   });
 
-  const appMoved = new Set([...Object.values(appMoves), ...Object.values(appEditMoves)]);
-  expect(caseCollisions(tree, files, appMoved)).toEqual(expected);
+  expect(caseCollisions(tree, files)).toEqual(expected);
 });
 
 /**

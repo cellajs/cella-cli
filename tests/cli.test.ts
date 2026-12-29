@@ -89,7 +89,9 @@ describe('parseCommandLine', () => {
     expect(() => parse('align', 'show', id, '--outcome', 'code')).toThrow(/--outcome goes with `align mark`/);
     expect(parse('align', 'report')).toEqual({ job: 'report' });
     expect(() => parse('align', '--', 'rewrite')).toThrow(/only `align run <id>` takes arguments after --/);
-    expect(() => parse('align', 'show', id, '--all')).toThrow(/--all goes with `align list`/);
+    expect(parse('align', 'show', '--all')).toEqual({ job: 'show', all: true });
+    expect(() => parse('align', 'show', id, '--all')).toThrow(/show --all takes no id/);
+    expect(() => parse('align', 'run', id, '--all')).toThrow(/--all goes with `align list` or `align show`/);
     expect(() => parse('align', 'show')).toThrow(/show takes one alignment id/);
   });
 

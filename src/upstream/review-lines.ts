@@ -44,27 +44,29 @@ function resolveMarkConflicts(lines: string[], file: string): string[] | undefin
 /**
  * Give each file both sides changed the app's review line back after the merge: the line records what a person read of
  * the app's copy, and upstream's line never covered the merged one. A conflict between two review lines resolves to the
- * app's, and a file left with no other conflict is staged.
+ * app's, and a file left with no other conflict is staged. Where a moved file was not merged (`isApart`), the new path
+ * holds one side's file, which keeps its own line.
  */
-export async function keepAppReviewLines(repoRoot: string, files: AnalyzedFile[]): Promise<void> {
+export async function keepAppReviewLines(repoRoot: string, files: AnalyzedFile[], isApart: (file: AnalyzedFile) => boolean): Promise<void> {
   spinnerText("keeping the app's review lines...");
   for (const file of files) {
     if (file.resolution !== 'merge' || !isReviewable(file.path)) continue;
-    const appMark = await readAppMark(repoRoot, file.renamedFrom ?? file.path, file.path);
+    const merged = file.movedTo ?? file.path;
+    const appMark = await readAppMark(repoRoot, file.movedTo ?? file.renamedFrom ?? file.path, merged);
     if (!appMark) continue;
-    const path = join(repoRoot, file.path);
+    const path = join(repoRoot, merged);
     const text = await readFile(path, 'utf8').catch(() => undefined);
     if (text === undefined) continue;
 
     const lines = text.split('\n');
-    const at = markLineIndex(lines, file.path);
+    const at = markLineIndex(lines, merged);
     const kept = lines.some(isConflictStart)
-      ? resolveMarkConflicts(lines, file.path)
-      : startsMark(lines[at], file.path) && lines[at] !== appMark
+      ? resolveMarkConflicts(lines, merged)
+      : !isApart(file) && startsMark(lines[at], merged) && lines[at] !== appMark
         ? lines.with(at, appMark)
         : undefined;
     if (!kept) continue;
     await writeFile(path, kept.join('\n'));
-    if (!kept.some(isConflictStart)) await git(['add', '--', file.path], repoRoot);
+    if (!kept.some(isConflictStart)) await git(['add', '--', merged], repoRoot);
   }
 }

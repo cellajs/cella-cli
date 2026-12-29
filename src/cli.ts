@@ -47,11 +47,11 @@ function addCommand(program: CommanderCommand, declared: Command, argv: string[]
   // Commander takes one variadic argument, the last: the command's own words, else the words after `--`
   if (declared.operands) command.argument(...declared.operands);
   else if (declared.passthrough) command.argument(`[${declared.passthrough[0]}...]`, declared.passthrough[1]);
-  const jobOptions: [Option, string][] = [];
-  for (const [flags, description, job] of declared.options ?? []) {
-    const option = new Option(flags, job ? `${job}: ${description}` : description);
+  const jobOptions: [Option, string[]][] = [];
+  for (const [flags, description, owners] of declared.options ?? []) {
+    const option = new Option(flags, typeof owners === 'string' ? `${owners}: ${description}` : description);
     command.addOption(option);
-    if (job) jobOptions.push([option, job]);
+    if (owners) jobOptions.push([option, [owners].flat()]);
   }
 
   command.action((...args: unknown[]) => {
@@ -72,9 +72,9 @@ function addCommand(program: CommanderCommand, declared: Command, argv: string[]
     if (job !== undefined && !jobs.includes(job)) {
       throw new Error(`unknown job '${job}'. expected one of: ${jobs.join(', ')}`);
     }
-    for (const [option, owner] of jobOptions) {
-      if (opts[option.attributeName()] !== undefined && owner !== job) {
-        throw new Error(`${option.long} goes with \`${declared.name} ${owner}\``);
+    for (const [option, owners] of jobOptions) {
+      if (opts[option.attributeName()] !== undefined && !owners.some((owner) => owner === job)) {
+        throw new Error(`${option.long} goes with ${owners.map((owner) => `\`${declared.name} ${owner}\``).join(' or ')}`);
       }
     }
     pick({

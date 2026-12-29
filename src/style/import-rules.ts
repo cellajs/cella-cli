@@ -26,6 +26,28 @@ function specifier(node: ts.Node): ts.StringLiteralLike | undefined {
   }
 }
 
+/** The string a module is loaded by outside {@link specifier}'s forms: that of an `import()` type or a `require()`. */
+function otherSpecifier(node: ts.Node): ts.Node | undefined {
+  if (ts.isImportTypeNode(node)) return node.argument;
+  if (ts.isExternalModuleReference(node)) return node.expression;
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
+    const [argument] = node.arguments;
+    if (argument && ts.isStringLiteralLike(argument)) return argument;
+  }
+}
+
+/** Where a script holds a module specifier: each string an import, an export, an `import()` or a `require()` loads a module by. */
+export function moduleSpecifiers(file: string, source: string): { offset: number; end: number }[] {
+  const sourceFile = parseSource(file, source);
+  const found: { offset: number; end: number }[] = [];
+  sourceFile.forEachChild(function visit(node) {
+    const literal = specifier(node) ?? otherSpecifier(node);
+    if (literal) found.push({ offset: literal.getStart(sourceFile), end: literal.end });
+    node.forEachChild(visit);
+  });
+  return found;
+}
+
 /** A relative import without its file extension, which node cannot resolve in a file it runs. */
 export const importExtensionRule: Rule = {
   id: 'import-extension',

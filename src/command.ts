@@ -50,8 +50,11 @@ export interface Command<Options = unknown, Job extends string | undefined = str
    * Variadic ones also collect the words after `--`, which `parse` gets apart as the passthrough.
    */
   operands?: CommandOption;
-  /** Its options; one that names a job is rejected with any other job and says so in `--help`. */
-  options?: [flags: string, description: string, job?: Exclude<Job, undefined>][];
+  /**
+   * Its options; one that names a job is rejected with any other job and says so in `--help`. The description of one
+   * that names several says what it does in each.
+   */
+  options?: [flags: string, description: string, job?: Exclude<Job, undefined> | Exclude<Job, undefined>[]][];
   /** What the words after `--` are for, in `--help`, for a command without operands. */
   passthrough?: CommandOption;
   /** The options, by attribute name (`json` for `--json`), and the jobs that keep stdout for the payload: the rest goes to stderr. */

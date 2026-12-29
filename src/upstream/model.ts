@@ -55,12 +55,27 @@ export interface AnalyzedFile {
   /** The path upstream moved the file from; `move` carries the app's copy from it. */
   renamedFrom?: string;
   /**
+   * The path the app moved its copy to, on a `merge` that brings upstream's change there: the path itself where upstream
+   * moved the file to it too.
+   */
+  movedTo?: string;
+  /**
+   * What becomes of the app's copy at `renamedFrom` where it does not move along: it stays when the app edited it, is
+   * deleted when it did not, or there is none. Set on a file upstream moved out of protection (at a path that is neither
+   * ignored nor pinned), and on one it moved onto the app's own file under an ignored path.
+   */
+  oldCopy?: 'stays' | 'deleted' | 'absent';
+  /** What upstream did to the file the app moved here, or to the folder of the app's own file, where no merge brings it. */
+  unmerged?: Pick<UnmergedFile, 'kind' | 'other'>;
+  /**
    * Protected (pinned/ignored) files only: both sides changed since the merge-base, a deletion
    * included. The app side wins whole-file, so upstream's changes to this path are dropped by the upgrade.
    */
   upstreamChanged?: boolean;
   /** For `upstreamChanged` and `upstreamOnly` files: lines upstream changed since the merge-base (undefined for binary) */
   upstreamChangedLines?: number;
+  /** `drifted` files only: the app's copy differs from upstream in its review line alone, which is no drift. */
+  reviewLineOnly?: boolean;
   /** For `upstreamChanged` and `upstreamOnly` files: upstream's change is binary, which has no line count. */
   upstreamBinary?: boolean;
   /**
@@ -76,6 +91,36 @@ export interface AnalyzedFile {
    * earlier upgrade, or removed on purpose; only a diff can tell.
    */
   upstreamLinesAbsent?: number;
+}
+
+/**
+ * What the new path of a moved file holds: upstream's copy (`arrives`), a conflict of it with the app's own file there
+ * (`conflicts`), or that own file alone, at an ignored path (`kept`).
+ */
+export const leftOutcomes = ['arrives', 'conflicts', 'kept'] as const;
+
+/** A file upstream moved out of a protected path, or into an ignored one the app has its own file at. */
+export interface LeftFile {
+  from: string;
+  to: string;
+  outcome: (typeof leftOutcomes)[number];
+  /** Whether the app's copy stays at the old path: an edited one does, an unedited one is deleted. */
+  stays: boolean;
+}
+
+/**
+ * What no merge brings to a file of the app: upstream moved the original of a file the app moved to another path
+ * (`moved`), deleted it (`deleted`), or changed it at a path that is protected (`changed`), or moved the folder an app file
+ * is in (`folder`).
+ */
+export const unmergedKinds = ['moved', 'deleted', 'changed', 'folder'] as const;
+
+/** A file of the app that stays as it is at `path`, with no conflict, while upstream moved, deleted or changed what it belongs to. */
+export interface UnmergedFile {
+  path: string;
+  kind: (typeof unmergedKinds)[number];
+  /** The new path or folder in upstream (`moved`, `folder`), or the original's path. */
+  other: string;
 }
 
 /** Summary counts by status */

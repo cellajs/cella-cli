@@ -209,6 +209,24 @@ describe('word renames e2e', () => {
     expect(await mergeInProgress(env.repoRoot)).toBe(false);
   });
 
+  it('leaves a file the app added as it is where a rename would join two of its names, and lists it', async () => {
+    // tracy: its own function called the template's, and the table gave both one name
+    const own = "import { refuseUrl } from './invite';\nexport const rejectUrl = (url: string) => refuseUrl(url);\n";
+    const mock = "vi.mock('./refuseUrl');\nexport const rejectUrl = 1;\n";
+    makeCommit(env.repoRoot, { files: { 'backend/src/own-url.ts': own, 'backend/src/own-mock.ts': mock }, message: 'feat: own url' });
+    await upstreamSweep(true);
+    fetchUpstream(env.repoRoot);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    await runUpgrade(buildRuntimeConfig(env, { pinned: ['backend/src/refusal-reasons.ts'] }));
+    const printed = info.mock.calls.flat().join('\n');
+    info.mockRestore();
+    expect(readRepoFile(env.repoRoot, 'backend/src/own-url.ts')).toBe(own);
+    // A path in a string is no name of the code
+    expect(readRepoFile(env.repoRoot, 'backend/src/own-mock.ts')).toBe(mock.replace('refuseUrl', 'rejectUrl'));
+    expect(printed).toMatch(/where no rename was applied.*\n.*backend\/src\/own-url\.ts: refuseUrl → rejectUrl/);
+  });
+
   it('lists the script values the renames changed at the review stop, and commits the upgrade on top of them', async () => {
     makeCommit(env.repoRoot, {
       files: { 'package.json': '{"name": "test-upstream", "scripts": {"check:refusals": "node check-refusals.js"}}\n' },
