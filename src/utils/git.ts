@@ -573,6 +573,14 @@ export async function listMovesInHistory(cwd: string, fromRef: string, toRef: st
   return firstPath;
 }
 
+/**
+ * Whether the file at `from` in `fromRef` and the one at `to` in `toRef` are at least 50% alike, where git reads a move.
+ * The two are compared alone: among more files git pairs near copies crosswise.
+ */
+export async function isMoveBetween(cwd: string, fromRef: string, toRef: string, from: string, to: string): Promise<boolean> {
+  return (await git(['diff', '--name-only', '-z', '-M50%', '--diff-filter=R', fromRef, toRef, '--', from, to], cwd)) !== '';
+}
+
 /** Every path whose index entry differs from HEAD, unmerged ones included. Renames are not detected. */
 export async function listStagedPaths(cwd: string): Promise<string[]> {
   return nulSeparated(await git(['diff-index', '--cached', '--name-only', '--no-renames', '-z', 'HEAD'], cwd));

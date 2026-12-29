@@ -44,9 +44,10 @@ function resolveMarkConflicts(lines: string[], file: string): string[] | undefin
 /**
  * Give each file both sides changed the app's review line back after the merge: the line records what a person read of
  * the app's copy, and upstream's line never covered the merged one. A conflict between two review lines resolves to the
- * app's, and a file left with no other conflict is staged.
+ * app's, and a file left with no other conflict is staged. Where a moved file was not merged (`isApart`), the new path
+ * holds one side's file, which keeps its own line.
  */
-export async function keepAppReviewLines(repoRoot: string, files: AnalyzedFile[]): Promise<void> {
+export async function keepAppReviewLines(repoRoot: string, files: AnalyzedFile[], isApart: (file: AnalyzedFile) => boolean): Promise<void> {
   spinnerText("keeping the app's review lines...");
   for (const file of files) {
     if (file.resolution !== 'merge' || !isReviewable(file.path)) continue;
@@ -61,7 +62,7 @@ export async function keepAppReviewLines(repoRoot: string, files: AnalyzedFile[]
     const at = markLineIndex(lines, merged);
     const kept = lines.some(isConflictStart)
       ? resolveMarkConflicts(lines, merged)
-      : startsMark(lines[at], merged) && lines[at] !== appMark
+      : !isApart(file) && startsMark(lines[at], merged) && lines[at] !== appMark
         ? lines.with(at, appMark)
         : undefined;
     if (!kept) continue;

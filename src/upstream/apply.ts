@@ -11,6 +11,7 @@ import {
   getFileHashesAtRef,
   git,
   hasMergeAttribute,
+  isMoveBetween,
   listIndexEntries,
   listStagedPaths,
   listTree,
@@ -52,7 +53,7 @@ async function listClashes(repoRoot: string, paths: string[]): Promise<Set<strin
  * Merge each file a side moved and both changed, which git's merge of paths left apart at its old and its new one. The
  * result stands at the new path alone, merged or as a conflict of three versions. A file git left in any other state than
  * its three versions give at those paths stays as it is, and so does one that git merges by no line: its conflicts hold
- * every side.
+ * every side. A pair whose two ends are no longer alike stays apart too: that check only leaves pairs out, and makes none.
  * @returns the files it merged, those left as a conflict included
  */
 async function mergeMovedFiles(repoRoot: string, upstreamRef: string, mergeBaseRef: string, files: AnalyzedFile[]): Promise<Set<AnalyzedFile>> {
@@ -84,6 +85,9 @@ async function mergeMovedFiles(repoRoot: string, upstreamRef: string, mergeBaseR
       return held.length === expected.length && held.every(({ stage, sha }, n) => stage === expected[n].stage && sha === expected[n].sha);
     };
     if (!paths.every(isAsMerged) || (await hasMergeAttribute(repoRoot, to))) continue;
+    const ends = [ours, theirs].filter((version) => version.path !== base.path);
+    const alike = await Promise.all(ends.map((end) => isMoveBetween(repoRoot, mergeBaseRef, refs[end.stage - 1], base.path, end.path)));
+    if (alike.includes(false)) continue;
     const merged = await mergeBlobs(repoRoot, ours, base, theirs);
     if (!merged) continue;
     const mode = ours.mode === base.mode ? theirs.mode : ours.mode;
@@ -197,14 +201,14 @@ export async function applyDirectMerge(
     printProgressStep('not kept', `${count} of your app, where another file or folder has the name: git's result stands\n${[...clashes].join('\n')}`);
   }
   const mergedMoves = await mergeMovedFiles(repoRoot, upstreamRef, mergeBaseRef, files);
-  await keepAppReviewLines(repoRoot, files);
+  const isApart = (file: AnalyzedFile) => Boolean(file.renamedFrom || file.movedTo) && !mergedMoves.has(file);
+  await keepAppReviewLines(repoRoot, files, isApart);
 
   const remainingConflicts = await getConflictedFiles(repoRoot);
   const conflicted = new Set(remainingConflicts.map(originOf));
   const isMerged = (file: AnalyzedFile) => {
-    const { path, resolution, renamedFrom, movedTo } = file;
-    if (resolution !== 'merge' || conflicted.has(movedTo ?? path)) return false;
-    return mergedMoves.has(file) || (!renamedFrom && !movedTo);
+    const { path, resolution, movedTo } = file;
+    return resolution === 'merge' && !conflicted.has(movedTo ?? path) && !isApart(file);
   };
   const autoMergedFiles = files.filter(isMerged).map(({ path, movedTo }) => movedTo ?? path);
   const markedFiles: string[] = [];

@@ -936,6 +936,20 @@ describe('upgrade e2e', () => {
       ]);
     });
 
+    it('merges no edit into a file upstream moved and then replaced with an unrelated one', async () => {
+      const [unread, read] = ['// review:unreviewed\n\n', '// review:scanned by:app-dev (2026-12-01, 1a2b3c4d)\n\n'];
+      const own = `${read}${text}export function app() {}\n`;
+      const unrelated = `${unread}${text.replaceAll(/line[0-8] = \d/g, 'fresh = null')}`;
+      share({ 'm/a.ts': unread + text });
+      makeCommit(env.repoRoot, { files: { 'm/a.ts': own }, message: 'feat: app function' });
+      commit(env.upstreamPath, 'git mv m/a.ts m/b.ts');
+      makeCommit(env.upstreamPath, { files: { 'm/b.ts': unrelated }, message: 'refactor: replace' });
+
+      expect((await upgrade()).conflicts).toEqual(['m/a.ts']);
+      expect(readRepoFile(env.repoRoot, 'm/a.ts')).toBe(own);
+      expect(readRepoFile(env.repoRoot, 'm/b.ts')).toBe(unrelated);
+    });
+
     it('lists a pinned file whose folder upstream replaced with a file', async () => {
       share({ 'bin/run.ts': text });
       commit(env.upstreamPath, 'git rm -q bin/run.ts && echo run > bin');

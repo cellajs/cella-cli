@@ -41,11 +41,11 @@ git's merge pairs no moves. The upgrade pairs a file with its new path where at 
 upstream commit that moved it, or in your app since the last upgrade. A file upstream deleted after it moved it has no
 pair, whatever arrived at its path later. What becomes of a file both sides changed:
 
-| Move                                          | Result                                                                                |
-| --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| One side moved it                             | Merged at the new path, or a conflict there                                           |
-| Both sides moved it, to different paths       | Both copies stay, without a conflict                                                  |
-| No pair, such as a move that rewrote the file | A conflict at the old path, and the new path holds the file as the side that moved it |
+| Move                                        | Result                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| One side moved it                           | Merged at the new path, or a conflict there                                           |
+| Both sides moved it, to different paths     | Both copies stay, without a conflict                                                  |
+| No pair, or less than half of the file left | A conflict at the old path, and the new path holds the file as the side that moved it |
 
 Some of your files stay as they are, with no conflict to tell you what upstream did. The run and the upgrade PR list
 each one:
