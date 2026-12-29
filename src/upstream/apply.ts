@@ -53,17 +53,20 @@ async function listClashes(repoRoot: string, paths: string[]): Promise<Set<strin
  * result stands at the new path alone, merged or as a conflict of three versions. A file git left in any other state than
  * its three versions give at those paths stays as it is, and so does one that git merges by no line: its conflicts hold
  * every side.
+ * @returns the files it merged, those left as a conflict included
  */
-async function mergeMovedFiles(repoRoot: string, upstreamRef: string, mergeBaseRef: string, files: AnalyzedFile[]): Promise<void> {
+async function mergeMovedFiles(repoRoot: string, upstreamRef: string, mergeBaseRef: string, files: AnalyzedFile[]): Promise<Set<AnalyzedFile>> {
+  const mergedFiles = new Set<AnalyzedFile>();
   const moved = files.filter(({ resolution, oldCopy, renamedFrom, movedTo }) => resolution === 'merge' && !oldCopy && (renamedFrom || movedTo));
-  if (moved.length === 0) return;
+  if (moved.length === 0) return mergedFiles;
   spinnerText(`merging ${moved.length} moved files...`);
   const refs = [mergeBaseRef, 'HEAD', upstreamRef];
   const trees = await Promise.all(refs.map(async (ref) => new Map((await listTree(repoRoot, ref)).map((entry) => [entry.path, entry]))));
   const names = [await git(['rev-parse', '--short', mergeBaseRef], repoRoot), 'HEAD', upstreamRef];
   const index = await listIndexEntries(repoRoot);
 
-  for (const { path, renamedFrom = path, movedTo } of moved) {
+  for (const file of moved) {
+    const { path, renamedFrom = path, movedTo } = file;
     const paths = [renamedFrom, movedTo ?? renamedFrom, path];
     const versions = paths.flatMap((at, side) => {
       const entry = trees[side].get(at);
@@ -86,7 +89,9 @@ async function mergeMovedFiles(repoRoot: string, upstreamRef: string, mergeBaseR
     const mode = ours.mode === base.mode ? theirs.mode : ours.mode;
     const old = paths.filter((at) => at !== to && index.has(at));
     await placeMerge(repoRoot, { mode, sha: merged.sha, path: to }, old, merged.clean ? [] : versions);
+    mergedFiles.add(file);
   }
+  return mergedFiles;
 }
 
 /**
@@ -95,9 +100,10 @@ async function mergeMovedFiles(repoRoot: string, upstreamRef: string, mergeBaseR
  * markers. git merges each path alone and pairs no move: files are classified from git refs before the
  * merge starts, and the classifier's moves are the only ones. Right after the merge the protected files
  * go back to the app side in one batch, every ignored path the classifier did not decide with them, and
- * a moved file both sides changed is merged at its new path ({@link mergeMovedFiles}). A write that would
- * delete another file is left out and listed. A file both sides changed keeps the app's review line
- * ({@link keepAppReviewLines}).
+ * a moved file both sides changed is merged at its new path ({@link mergeMovedFiles}). The app's file at an
+ * ignored path wins its name: a file of upstream whose folder it is, or that has the name of its folder, is
+ * removed and listed. Any other write that would delete a file is left out and listed. A file both sides
+ * changed keeps the app's review line ({@link keepAppReviewLines}).
  */
 export async function applyDirectMerge(
   repoRoot: string,
@@ -125,8 +131,35 @@ export async function applyDirectMerge(
   spinnerText('starting merge in the app...');
   await withUpgradePointGraft(repoRoot, ['HEAD', upstreamRef], mergeBaseRef, () => merge(repoRoot, upstreamRef));
 
-  const [head, staged] = await Promise.all([getFileHashesAtRef(repoRoot, 'HEAD'), listStagedPaths(repoRoot)]);
-  for (const path of staged) if (isIgnored(path, config) && !decided.has(path)) (head.has(path) ? restored : removed).add(path);
+  const [head, upstream, staged] = await Promise.all([
+    getFileHashesAtRef(repoRoot, 'HEAD'),
+    getFileHashesAtRef(repoRoot, upstreamRef),
+    listStagedPaths(repoRoot),
+  ]);
+  const own = new Set([...head.keys()].filter((path) => isIgnored(path, config) && !decided.has(path)));
+  const ownInFolder = new Map(
+    [...own].flatMap((path) =>
+      withFolders(path)
+        .slice(1)
+        .map((folder): [string, string] => [folder, path]),
+    ),
+  );
+  // Where one side has a folder at the path of the other's file, git gives the file a name neither has (`tool~HEAD`)
+  const originOf = (path: string) => (head.has(path) || upstream.has(path) ? path : path.replace(/~[^~]*$/, ''));
+  const renamedByGit = new Map(staged.filter((path) => originOf(path) !== path).map((path) => [originOf(path), path]));
+  const notArrived: string[] = [];
+  for (const path of staged) {
+    if (own.has(path)) restored.add(path);
+    if (head.has(path)) continue;
+    const origin = originOf(path);
+    const holder =
+      withFolders(origin)
+        .slice(1)
+        .find((folder) => own.has(folder)) ?? ownInFolder.get(origin);
+    const nameTaken = holder !== undefined && (path === origin || isIgnored(origin, config));
+    if (nameTaken || (isIgnored(origin, config) && !decided.has(origin))) removed.add(path);
+    if (nameTaken && upstream.has(origin)) notArrived.push(`${origin} · your app has ${holder}`);
+  }
 
   if (removed.size > 0) {
     spinnerText(`removing ${removed.size} protected files the app lacks...`);
@@ -149,18 +182,30 @@ export async function applyDirectMerge(
     }
     spinnerText(`→ ${from} → ${to}: keeping your copy (moved in upstream)`);
     await moveFromRef(repoRoot, 'HEAD', from, to);
+    const leftCopy = renamedByGit.get(from);
+    if (leftCopy) await removeFilesFully(repoRoot, [leftCopy]);
+  }
+  if (notArrived.length > 0) {
+    const count = plural(notArrived.length, 'file');
+    printProgressStep(
+      'not arrived',
+      `${count} of upstream, where your app has a file or folder of that name in an ignored path\n${notArrived.join('\n')}`,
+    );
   }
   if (clashes.size > 0) {
     const count = plural(clashes.size, 'protected file');
     printProgressStep('not kept', `${count} of your app, where another file or folder has the name: git's result stands\n${[...clashes].join('\n')}`);
   }
-  await mergeMovedFiles(repoRoot, upstreamRef, mergeBaseRef, files);
+  const mergedMoves = await mergeMovedFiles(repoRoot, upstreamRef, mergeBaseRef, files);
   await keepAppReviewLines(repoRoot, files);
 
   const remainingConflicts = await getConflictedFiles(repoRoot);
-  const conflicted = new Set(remainingConflicts);
-  const isMerged = ({ path, resolution, renamedFrom = path, movedTo = path }: AnalyzedFile) =>
-    resolution === 'merge' && ![path, renamedFrom, movedTo].some((at) => conflicted.has(at));
+  const conflicted = new Set(remainingConflicts.map(originOf));
+  const isMerged = (file: AnalyzedFile) => {
+    const { path, resolution, renamedFrom, movedTo } = file;
+    if (resolution !== 'merge' || conflicted.has(movedTo ?? path)) return false;
+    return mergedMoves.has(file) || (!renamedFrom && !movedTo);
+  };
   const autoMergedFiles = files.filter(isMerged).map(({ path, movedTo }) => movedTo ?? path);
   const markedFiles: string[] = [];
   for (const path of autoMergedFiles) {

@@ -34,10 +34,12 @@ A pin by name holds your edits only. A stub you never changed follows upstream, 
 
 After the merge every ignored path is as your last commit has it, and a rename inside an ignored folder changes nothing
 in your app. Where upstream renamed the ignored folder whole, your copies of its files move along, and a file upstream
-never had stays at its path.
+never had stays at its path. A file of upstream does not arrive where an ignored file or folder of yours has its name or
+the name of its folder: the run lists it under `not arrived`.
 
 git's merge pairs no moves. The upgrade pairs a file with its new path where at least 90% of it stayed the same: in the
-upstream commit that moved it, or in your app since the last upgrade. What becomes of a file both sides changed:
+upstream commit that moved it, or in your app since the last upgrade. A file upstream deleted after it moved it has no
+pair, whatever arrived at its path later. What becomes of a file both sides changed:
 
 | Move                                          | Result                                                                                |
 | --------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -45,7 +47,15 @@ upstream commit that moved it, or in your app since the last upgrade. What becom
 | Both sides moved it, to different paths       | Both copies stay, without a conflict                                                  |
 | No pair, such as a move that rewrote the file | A conflict at the old path, and the new path holds the file as the side that moved it |
 
-No write of the upgrade deletes another file. Where upstream has a folder at the path of a protected file, or a file at
+Some of your files stay as they are, with no conflict to tell you what upstream did. The run and the upgrade PR list
+each one:
+
+- a file both sides moved, to different paths
+- a file you moved while upstream deleted the original
+- a file you moved out of a protected path, where upstream changed the original
+- your own file in a folder upstream renamed whole
+
+No write of the upgrade deletes a file of yours. Where upstream has a folder at the path of a pinned file, or a file at
 the path of its folder, git's result stands and the run lists your file under `not kept`.
 
 When upstream moves a protected file, your copy moves with it where the protection moves too: the new path is

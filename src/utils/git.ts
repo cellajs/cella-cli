@@ -411,7 +411,7 @@ interface BlobSide {
 /**
  * git's merge of three versions of a file by line (`git merge-file`), written as a blob. Lines both sides changed stand
  * between markers in the user's `merge.conflictStyle`.
- * @returns undefined where git merges no lines, as in a binary file
+ * @returns undefined where git merges no lines, as in a binary file, and where the base is empty: any two files start alike there
  */
 export async function mergeBlobs(
   cwd: string,
@@ -424,6 +424,7 @@ export async function mergeBlobs(
     cwd,
     sides.map(({ sha }) => sha),
   );
+  if (blobs.get(base.sha)?.length === 0) return undefined;
   const folder = await mkdtemp(join(await git(['rev-parse', '--absolute-git-dir'], cwd), 'cella-merge-'));
   try {
     const paths = await Promise.all(
@@ -546,27 +547,28 @@ export async function getFileChanges(cwd: string, baseRef: string, targetRef: st
   return changes;
 }
 
-/** The moves git lists under `--name-status -z --diff-filter=R`, in its order: `R<score>`, the old path and the new one each. */
-function readMoves(out: string): [from: string, to: string][] {
-  const fields = nulSeparated(out);
-  const moves: [string, string][] = [];
-  for (let i = 0; i + 2 < fields.length; i += 3) moves.push([fields[i + 1], fields[i + 2]]);
-  return moves;
-}
-
 /**
  * The files `toRef`'s history moved since `fromRef`, read commit by commit: each new path with the path the file had
  * at `fromRef`. A file moved in one commit and edited in others no longer pairs across the whole range, where the
- * commit that moved it still shows the move. A file moved twice maps to its first path.
+ * commit that moved it still shows the move. A file moved twice maps to its first path. A path a file left, by a move or a
+ * deletion, holds another file from then on, which maps to none.
  */
 export async function listMovesInHistory(cwd: string, fromRef: string, toRef: string): Promise<Map<string, string>> {
-  const listed = ['--reverse', '-M90%', '--diff-filter=R', '--name-status', '-z', '--format='];
+  const listed = ['--reverse', '-M90%', '--diff-filter=RD', '--name-status', '-z', '--format='];
   const args = [...renameLimit, 'log', ...listed, `${fromRef}..${toRef}`];
+  const fields = nulSeparated(await git(args, cwd, { ignoreErrors: true }));
   const firstPath = new Map<string, string>();
-  for (const [from, to] of readMoves(await git(args, cwd, { ignoreErrors: true }))) {
-    const first = firstPath.get(from) ?? from;
+  const left = new Set<string>();
+  let at = 0;
+  while (at < fields.length) {
+    // `D` and the path, or `R<score>`, the old path and the new one
+    const [status, from, to] = fields.slice(at, at + 3);
+    const first = firstPath.get(from) ?? (left.has(from) ? undefined : from);
     firstPath.delete(from);
-    if (first !== to) firstPath.set(to, first);
+    left.add(from);
+    if (first === to) left.delete(to);
+    else if (status !== 'D' && first !== undefined) firstPath.set(to, first);
+    at += status === 'D' ? 2 : 3;
   }
   return firstPath;
 }
@@ -746,12 +748,12 @@ export async function removeFileFromWorktree(cwd: string, filePath: string): Pro
 }
 
 /**
- * Fully remove files: tracked delete from the index (git rm) plus filesystem removal
- * for cases git rm leaves behind (e.g. during a merge), including empty parent dirs.
+ * Fully remove files: from the index, then from the filesystem with the folders that leaves empty. A path the
+ * filesystem holds as a folder keeps it: a merge can leave a file in the index where the worktree has a folder.
  */
 export async function removeFilesFully(cwd: string, paths: string[]): Promise<void> {
   for (const path of paths) await requireRealFolder(cwd, path);
-  await gitRm(cwd, paths);
+  await gitRm(cwd, paths, { cached: true });
   for (const path of paths) await removeFileFromWorktree(cwd, path);
 }
 

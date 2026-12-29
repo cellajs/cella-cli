@@ -15,7 +15,7 @@ import {
 } from '../utils/git';
 import { isGeneratedFile } from '../utils/repo-files';
 import { isManagedFile } from './managed-files';
-import type { AnalysisSummary, AnalyzedFile, LeftFile, MergeResult, UpstreamContext } from './model';
+import type { AnalysisSummary, AnalyzedFile, LeftFile, MergeResult, UnmergedFile, UpstreamContext } from './model';
 import { ignoredEntries, isHeldPin, isIgnored, isPinned, isUnderAnyFolder, normalizeEntry } from './protection';
 
 /** The protection rules the classifier applies (direction-specific). */
@@ -340,6 +340,40 @@ function appMoves(trees: Trees): Map<string, string> {
 }
 
 /**
+ * Set, in place, what upstream did to a file of the app that no merge brings to it (`unmerged`): the app's copy stays
+ * without a conflict. `upstreamChanges` holds upstream's moves after their repair.
+ */
+function flagUnmerged(files: AnalyzedFile[], trees: Trees, protection: Protection, upstreamChanges: Map<string, FileChange>): void {
+  const { base, app, upstream, appChanges } = trees;
+  const upstreamMoves = new Map([...upstreamChanges].flatMap(([path, { status, oldPath }]) => (status === 'R' && oldPath ? [[oldPath, path]] : [])));
+  const arriving = new Set(files.filter(({ resolution }) => resolution === 'take' || resolution === 'merge').map(({ path }) => path));
+  const folderMoves = directoryMoves(upstreamChanges);
+  const upstreamFolders = new Set([...upstream.keys()].flatMap((path) => withFolders(path).slice(1)));
+
+  const findUnmerged = (path: string): AnalyzedFile['unmerged'] => {
+    const change = appChanges.get(path);
+    const ignored = protection.isIgnored(path);
+    if (change?.status === 'R' && change.oldPath) {
+      const { oldPath } = change;
+      const now = upstreamMoves.get(oldPath) ?? oldPath;
+      if (now !== oldPath && now !== path && arriving.has(now)) return { kind: 'moved', other: now };
+      if (!ignored && !upstream.has(now)) return { kind: 'deleted', other: oldPath };
+      const heldBack = [oldPath, now].some((at) => protection.isIgnored(at) || protection.isPinned(at));
+      if (!ignored && heldBack && now !== path && upstream.get(now) !== base.get(oldPath)) return { kind: 'changed', other: oldPath };
+    }
+    if (ignored || base.has(path) || upstream.has(path)) return undefined;
+    for (const folder of withFolders(path).slice(1)) {
+      const movedTo = folderMoves.get(folder);
+      if (movedTo !== undefined) return upstreamFolders.has(folder) ? undefined : { kind: 'folder', other: movedTo || '.' };
+    }
+  };
+  for (const file of files) {
+    const unmerged = app.has(file.path) ? findUnmerged(file.path) : undefined;
+    if (unmerged) file.unmerged = unmerged;
+  }
+}
+
+/**
  * Classify every file of the three trees: its status, and its resolution, what the upgrade does with
  * it. Upgrade compares the app at HEAD with upstream, adopt cella's branch (the app side) with the
  * fork's (the upstream side).
@@ -367,7 +401,7 @@ export function classifyFiles(trees: Trees, protection: Protection): AnalyzedFil
   const changed = new Set([...trees.appChanges.keys(), ...upstreamChanges.keys()]);
   const appMoved = appMoves(trees);
 
-  return [...new Set([...trees.app.keys(), ...trees.upstream.keys()])].flatMap((path): AnalyzedFile[] => {
+  const files = [...new Set([...trees.app.keys(), ...trees.upstream.keys()])].flatMap((path): AnalyzedFile[] => {
     const oldPath = movedFrom.get(path);
     // Old paths of upstream moves are classified at the new path.
     if (oldPath === undefined && oldPaths.has(path)) return [];
@@ -390,6 +424,8 @@ export function classifyFiles(trees: Trees, protection: Protection): AnalyzedFil
       },
     ];
   });
+  flagUnmerged(files, trees, protection, upstreamChanges);
+  return files;
 }
 
 /** `path` and every folder above it. */
@@ -655,6 +691,11 @@ export function leftProtection(files: AnalyzedFile[]): LeftFile[] {
     const outcome = resolution === 'keep' ? 'kept' : resolution === 'merge' ? 'conflicts' : 'arrives';
     return [{ from: renamedFrom, to: path, outcome, stays: oldCopy === 'stays' }];
   });
+}
+
+/** The files of the app that stay as they are, without a conflict, where upstream moved, deleted or changed what they belong to. */
+export function unmergedFiles(files: AnalyzedFile[]): UnmergedFile[] {
+  return files.flatMap(({ path, unmerged }) => (unmerged ? [{ path, ...unmerged }] : []));
 }
 
 /** Files the upgrade changes from upstream: upstream's copy, its deletion or a merge of both sides. */

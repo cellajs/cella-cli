@@ -16,6 +16,7 @@ import {
   printNextSteps,
   printReviewLineOnly,
   printSummary,
+  printUnmerged,
   printUpstreamOverrideChanges,
   readUpstreamReports,
 } from './report';
@@ -136,6 +137,7 @@ export async function runAnalyze(config: RuntimeConfig, output: AnalyzeOutput): 
   printUpstreamOverrideChanges(result);
   printMaskingPinWarning(result.files);
   printLeftProtection(result.files);
+  printUnmerged(result.files);
   printSummary(result.summary, 'analysis summary');
   printReviewLineOnly(result.files);
 

@@ -23,7 +23,7 @@ import {
   mergeInProgress,
   revParse,
 } from '../utils/git';
-import { type LeftFile, leftOutcomes } from './model';
+import { type LeftFile, leftOutcomes, type UnmergedFile, unmergedKinds } from './model';
 import { readUpgradePoint, readUpgradePointAtRef } from './upgrade-point';
 
 /** Prefix of the branch each `cella upgrade` run cuts, such as `cella/upgrade/20260702-1430`. */
@@ -241,6 +241,7 @@ export async function reviewStopShown(repoRoot: string): Promise<boolean> {
 /** The files in the git dir that record a merge for the PR body the shipping run writes: its upstream commit, then a line per file. */
 const mergeConflictsFile = 'cella-upgrade-conflicts';
 const leftProtectionFile = 'cella-upgrade-left-protection';
+const unmergedFile = 'cella-upgrade-unmerged';
 
 /** Record `lines` in the git dir file `name` for the merge in progress, which this run made. */
 async function writeMergeRecord(repoRoot: string, name: string, lines: string[]): Promise<void> {
@@ -273,6 +274,22 @@ export async function readLeftProtection(repoRoot: string, upstreamCommit: strin
     const [recorded, copy, from, to] = line.split('\t');
     const outcome = leftOutcomes.find((known) => known === recorded);
     return outcome && from && to ? [{ from, to, outcome, stays: copy === 'stays' }] : [];
+  });
+}
+
+/** Record the files of the app that the merge in progress brings upstream's part to neither merged nor as a conflict. */
+export function recordUnmerged(repoRoot: string, unmerged: UnmergedFile[]): Promise<void> {
+  const lines = unmerged.map(({ path, kind, other }) => [kind, path, other].join('\t'));
+  return writeMergeRecord(repoRoot, unmergedFile, lines);
+}
+
+/** The files {@link recordUnmerged} recorded for the merge of `upstreamCommit`; undefined without a record of that merge. */
+export async function readUnmerged(repoRoot: string, upstreamCommit: string): Promise<UnmergedFile[] | undefined> {
+  const lines = await readMergeRecord(repoRoot, unmergedFile, upstreamCommit);
+  return lines?.flatMap((line) => {
+    const [recorded, path, other] = line.split('\t');
+    const kind = unmergedKinds.find((known) => known === recorded);
+    return kind && path && other ? [{ path, kind, other }] : [];
   });
 }
 

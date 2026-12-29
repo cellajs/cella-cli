@@ -904,17 +904,47 @@ describe('upgrade e2e', () => {
       expect(readRepoFile(env.repoRoot, 'docs/GUIDE.md')).toBe(edit(edit(text, 0, 'app'), 8, 'up'));
     });
 
-    it('lists a pinned file whose folder upstream replaced with a file, and deletes no file for another', async () => {
-      share({ 'bin/run.ts': text });
-      makeCommit(env.repoRoot, { files: { 'tool/own.ts': 'export {};\n' }, message: 'feat: own tool' });
-      commit(env.upstreamPath, 'git rm -q bin/run.ts && echo run > bin && echo tool > tool');
+    it("keeps the app's file and folder in an ignored path where upstream moves files to their names, and lists those", async () => {
+      share({ 'lib/x.ts': text, 'lib/y.ts': text.replaceAll('line', 'other') });
+      makeCommit(env.repoRoot, { files: { 'own/tool': 'own file\n', 'own/kit/m.ts': 'export {};\n' }, message: 'feat: own' });
+      commit(env.upstreamPath, 'mkdir -p own/tool && git mv lib/x.ts own/tool/x.ts && git mv lib/y.ts own/kit');
       const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
-      const { conflicts } = await upgrade({ pinned: ['bin/run.ts'], ignored: ['tool'] });
+      expect((await upgrade({ ignored: ['own'] })).conflicts).toEqual([]);
       const printed = info.mock.calls.flat().join('\n');
       info.mockRestore();
-      expect(conflicts).toEqual([expect.stringMatching(/^tool/)]);
-      expect(tracked('bin tool')).toBe('bin\ntool/own.ts\n');
+      expect(execSync('git diff HEAD --stat -- own', { cwd: env.repoRoot }).toString()).toBe('');
+      expect(tracked('own')).toBe('own/kit/m.ts\nown/tool\n');
+      expect(printed).toMatch(/not arrived.*2 files.*\n.*own\/kit · .*own\/kit\/m\.ts\n.*own\/tool\/x\.ts · .*own\/tool\n/);
+      expect(printed).not.toContain('not kept');
+    });
+
+    it('merges no edit into an unrelated file at a path the edited one had before upstream deleted it', async () => {
+      const [other, unrelated] = ['other', 'unrelated'].map((name) => text.replaceAll('line', name));
+      share({ 'm/a.ts': text, 'm/c.ts': other });
+      makeCommit(env.repoRoot, { files: { 'm/a.ts': edit(text, 0, 'app'), 'm/c.ts': `${other}app\n` }, message: 'feat: app edits' });
+      commit(env.upstreamPath, 'git mv m/a.ts m/b.ts');
+      commit(env.upstreamPath, 'git rm -q m/b.ts m/c.ts');
+      makeCommit(env.upstreamPath, { files: { 'm/b.ts': unrelated, 'm/c.ts': unrelated.toUpperCase() }, message: 'feat: other files' });
+      commit(env.upstreamPath, 'git mv m/c.ts m/d.ts');
+
+      expect((await upgrade()).conflicts).toEqual(['m/a.ts', 'm/c.ts']);
+      expect(['m/a.ts', 'm/b.ts', 'm/d.ts'].map((path) => readRepoFile(env.repoRoot, path))).toEqual([
+        edit(text, 0, 'app'),
+        unrelated,
+        unrelated.toUpperCase(),
+      ]);
+    });
+
+    it('lists a pinned file whose folder upstream replaced with a file', async () => {
+      share({ 'bin/run.ts': text });
+      commit(env.upstreamPath, 'git rm -q bin/run.ts && echo run > bin');
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+      await upgrade({ pinned: ['bin/run.ts'] });
+      const printed = info.mock.calls.flat().join('\n');
+      info.mockRestore();
+      expect(tracked('bin')).toBe('bin\n');
       expect(printed).toMatch(/not kept.*\n.*bin\/run\.ts/);
     });
 

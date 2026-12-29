@@ -8,7 +8,7 @@ import { createSpinner, plural, printProgressStep, printStep, spinnerFail, spinn
 import { commitSquash, getConflictedFiles, getCurrentBranch, git, isClean, mergeInProgress } from '../utils/git';
 import { upgradeAlignmentsStep } from './align';
 import { applyDirectMerge, settleMerge } from './apply';
-import { classifiedResult, classifyUpgrade, leftProtection } from './classify';
+import { classifiedResult, classifyUpgrade, leftProtection, unmergedFiles } from './classify';
 import { BehindUpgradePointError, openUpgradeRange, requireUpstreamConfigFollowed, UpstreamConfigChangedError } from './gates';
 import { configFile } from './managed-files';
 import type { MergeResult } from './model';
@@ -28,6 +28,7 @@ import {
   recordLeftProtection,
   recordMergeConflicts,
   recordReviewStop,
+  recordUnmerged,
   rejectBranchWithoutUpgrade,
   reviewStopShown,
   undoUnfinishedMerge,
@@ -248,6 +249,7 @@ async function commitUpgradeMerge(config: RuntimeConfig, branch: string, run?: U
   if (run) {
     await recordMergeConflicts(repoRoot, conflicts);
     await recordLeftProtection(repoRoot, leftProtection(run.files));
+    await recordUnmerged(repoRoot, unmergedFiles(run.files));
   }
   // A first run can end before its stop printed the list: the rerun then stops in its place
   const stops = run !== undefined || (conflicts.length === 0 && !(await reviewStopShown(repoRoot)));
