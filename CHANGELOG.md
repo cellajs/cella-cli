@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/cellajs/cella-cli/compare/cli-0.27.0...cli-0.27.1) (2026-12-30)
+
+
+### 🐞 Bug fixes
+
+* **infra:** the DNS and certificate gates wait between polls instead of failing the apply ([#266](https://github.com/cellajs/cella-cli/issues/266)) ([5de06e8](https://github.com/cellajs/cella-cli/commit/5de06e882f1a518ccc70573eaee26c9fec85087b))
+
 ## [0.27.0](https://github.com/cellajs/cella-cli/compare/cli-0.26.0...cli-0.27.0) (2026-12-29)
 
 
