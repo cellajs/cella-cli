@@ -1,6 +1,5 @@
 // review:unreviewed
 
-import { setTimeout as sleep } from 'node:timers/promises';
 import * as pulumi from '@pulumi/pulumi';
 
 /** Resolvers polled for propagation; both must return the LB IP. */
@@ -10,6 +9,9 @@ const dnsTimeoutMs = 300_000;
 const certTimeoutMs = 600_000;
 const pollIntervalMs = 5_000;
 
+// Pulumi stores each `create` as text and runs it apart from this file, so `create` imports its Node modules itself. The build renames a
+// `sleep` imported at the top to `setTimeout`, which is the global callback timer where the text runs.
+
 interface DnsGateState {
   fqdn: string;
   expectedIp: string;
@@ -18,6 +20,7 @@ interface DnsGateState {
 const dnsPropagationProvider: pulumi.dynamic.ResourceProvider = {
   async create(inputs: DnsGateState) {
     const { Resolver } = await import('node:dns/promises');
+    const { setTimeout: sleep } = await import('node:timers/promises');
     const deadline = Date.now() + dnsTimeoutMs;
     let lastSeen = 'no addresses yet';
     while (Date.now() < deadline) {
@@ -54,6 +57,7 @@ interface CertGateState {
 
 const certReadyProvider: pulumi.dynamic.ResourceProvider = {
   async create(inputs: CertGateState) {
+    const { setTimeout: sleep } = await import('node:timers/promises');
     const [zone, certId] = inputs.certificateId.split('/');
     if (!zone || !certId) throw new Error(`CertReadyGate: certificate id '${inputs.certificateId}' is not '<zone>/<uuid>'`);
     const secretKey = process.env.SCW_SECRET_KEY;

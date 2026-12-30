@@ -1,7 +1,7 @@
 // review:unreviewed
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import ts from '@typescript/typescript6';
@@ -57,9 +57,9 @@ describe('release package', () => {
     const { peerDependencies } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
     const peers = Object.entries(peerDependencies).map(([name, range]) => `${name}@${range}`);
     execFileSync('pnpm', ['add', join(tempRoot, tarball!), ...peers], { cwd: appDir, stdio: 'pipe' });
-    // The contract reads the app's description when it loads
-    mkdirSync(join(appDir, 'cella/infra'), { recursive: true });
-    copyFileSync(join(repoRoot, 'src/infra/tests/fixtures/app/cella/infra/description.yml'), join(appDir, 'cella/infra/description.yml'));
+    // The contract reads the app's description when it loads, and the Pulumi program the modules the description names
+    for (const folder of ['cella', 'shared'])
+      cpSync(join(repoRoot, 'src/infra/tests/fixtures/app', folder), join(appDir, folder), { recursive: true });
   });
 
   afterAll(() => {
@@ -100,6 +100,36 @@ describe('release package', () => {
       const { vitePlugin } = pageEditor({ repoRoot: process.cwd(), routeOf: () => undefined, createProcessor: () => ({ parse }), syntaxPlugins: [] });
       console.log(vitePlugin.load(vitePlugin.resolveId('virtual:page-editor')).length);`;
     expect(Number(run(process.execPath, ['--input-type=module', '-e', script]))).toBeGreaterThan(100_000);
+  });
+
+  // Pulumi stores a gate's code as text and runs it apart from the built file, so a name the bundler changed can mean something else there.
+  // Each gate's first poll finds nothing and its second passes, after the real wait between them.
+  it('ships DNS and certificate gates that wait and poll again', () => {
+    const footprint = join(tempRoot, 'footprint.json');
+    run(join(appDir, 'node_modules/.bin/cella'), ['infra', 'privileged-footprint', '--mode', 'production', '--out', footprint]);
+    const script = `import { Resolver } from 'node:dns/promises';
+      import { readFileSync } from 'node:fs';
+      import Module from 'node:module';
+      const { resources } = JSON.parse(readFileSync(${JSON.stringify(footprint)}, 'utf8'));
+      const gates = resources.filter(({ type }) => type === 'pulumi-nodejs:dynamic:Resource');
+      const start = Date.now();
+      const passes = () => Date.now() - start > 2_000;
+      process.env.SCW_SECRET_KEY = 'fake';
+      Resolver.prototype.resolve4 = async () => (passes() ? [gates.find(({ inputs }) => inputs.expectedIp).inputs.expectedIp] : []);
+      globalThis.fetch = async () => Response.json({ status: passes() ? 'ready' : 'pending' });
+      const outcomes = await Promise.all(gates.map(async ({ name, inputs }) => {
+        const gate = new Module(name);
+        gate._compile(inputs.__provider, name + '.cjs');
+        const certificateId = inputs.certificateId && 'nl-ams-1/' + name;
+        return [name, await gate.exports.handler().create({ ...inputs, certificateId }).then(() => 'passed', (error) => error.message)];
+      }));
+      console.log(JSON.stringify(Object.fromEntries(outcomes)));`;
+    expect(JSON.parse(run(process.execPath, ['--input-type=module', '-e', script]))).toEqual({
+      'app-dns-gate': 'passed',
+      'apex-dns-gate': 'passed',
+      'app-cert-ready': 'passed',
+      'apex-cert-ready': 'passed',
+    });
   });
 
   // Plain Node rejects some specifiers vitest and tsx resolve, such as a folder, and a dynamic import loads only when its step runs
